@@ -322,7 +322,7 @@ pub fn reaction_targets(
         return Ok((vec![], None));
     }
     let incoming = incoming(c)?;
-    if special::ally_shield(m) && selected.is_none() {
+    if special::enabled(c) && special::ally_shield(m) {
         return Ok((special::allies(c, id)?, None));
     }
     let ids = selected

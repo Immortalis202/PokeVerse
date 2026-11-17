@@ -1499,6 +1499,7 @@ pub fn preview(c: &Campaign, a: &Action, cat: &Catalog) -> Result<ActionPreview>
                 combatant_id,
                 ids,
                 (house::enabled(c) && move_name == "Bide")
+                    || (special::enabled(c) && special::automatic_allies(&m))
                     || judgment::active(c, &m)
                     || type_ops::snipe(c, &m)
                     || interactions::cover_bypass(c, combatant_id, &m)
@@ -2086,6 +2087,7 @@ fn transition_inner(
                 combatant_id,
                 targets,
                 (house::enabled(c) && move_name == "Bide")
+                    || (special::enabled(c) && special::automatic_allies(&m))
                     || interactions::cover_bypass(c, combatant_id, &m)
                     || judgment::active(c, &m)
                     || type_ops::snipe(c, &m)

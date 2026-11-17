@@ -152,8 +152,21 @@ export default function AdvancedTargeting({
     move === "Baddy Bad" && b.flow?.completion.blocks.includes("MOVE-A20")
       ? "Foe"
       : m?.Target;
+  const automaticAllies =
+    b.flow?.special.enabled &&
+    [
+      "Aromatherapy",
+      "Heal Bell",
+      "Jungle Healing",
+      "Crafty Shield",
+      "Mat Block",
+      "Quick Guard",
+      "Wide Guard",
+    ].includes(move);
   const automatic =
-    targetPattern === "Area" || targetPattern?.includes("Battlefield");
+    automaticAllies ||
+    targetPattern === "Area" ||
+    targetPattern?.includes("Battlefield");
   const toggle = (id: string) =>
     setTargets((v) =>
       v.includes(id) ? v.filter((k) => k !== id) : [...v, id],
@@ -256,11 +269,15 @@ export default function AdvancedTargeting({
       {m && (
         <p>
           Target pattern: {targetPattern}.{" "}
-          {automatic
-            ? "Targets are determined by field scope or the GM-confirmed range."
-            : coaching
-              ? "Select allies; Coaching cannot target its user."
-              : "Select the affected Pokémon below; user-and-allies moves must include the user."}
+          {automaticAllies
+            ? b.slots_per_side > 0
+              ? "Automatically includes the user and allies in adjacent slots."
+              : "Automatically includes the user and all active allies."
+            : automatic
+              ? "Targets are determined by field scope or the GM-confirmed range."
+              : coaching
+                ? "Select allies; Coaching cannot target its user."
+                : "Select the affected Pokémon below; user-and-allies moves must include the user."}
         </p>
       )}
       <fieldset disabled={disabled || !actor}>
@@ -273,6 +290,7 @@ export default function AdvancedTargeting({
                 checked={targets.includes(t.id)}
                 onChange={() => toggle(t.id)}
                 disabled={
+                  automaticAllies ||
                   (automatic && !gm) ||
                   (coaching && (t.id === actor || t.side !== p?.side))
                 }
@@ -282,13 +300,13 @@ export default function AdvancedTargeting({
           ))}
         </div>
       </fieldset>
-      {p && (
+      {p && !automaticAllies && (
         <p>
           Current range:{" "}
           {b.flow?.ranges[actor]
             ?.map((id) => active.find((v) => v.id === id)?.name || id)
             .join(", ") ?? "All active Pokémon"}
-          . Range is a GM ruling; no map distance is inferred.
+          . This range applies to moves with manual targeting.
         </p>
       )}
       {notice && (

@@ -1,5 +1,5 @@
 use super::*;
-use crate::combat::{field, tactics};
+use crate::combat::{field, tactics, Status};
 fn setup(name: &str) -> (Campaign, String, String) {
     let (mut c, a, t) = super::special_tests::setup(name);
     c.battle
@@ -156,6 +156,80 @@ fn turn(c: &mut Campaign, id: &str) {
     f.cursor = f.order.iter().position(|v| v == id).unwrap();
     f.turn += 1;
     f.reacted.clear();
+}
+#[test]
+fn adjacency_limits_jungle_healing_in_team_battles_but_not_encounters() {
+    for slots in [3, 0] {
+        let (mut c, a, foe) = setup("Jungle Healing");
+        let near = add(&mut c, &a, true);
+        let far = add(&mut c, &a, true);
+        let reserve = add(&mut c, &a, false);
+        let battle = c.battle.as_mut().unwrap();
+        battle.slots_per_side = slots;
+        for member in &mut battle.combatants {
+            if member.id == far {
+                member.field_slot = Some(2);
+            }
+            member.hp = member.max_hp - 2;
+            member.runtime.statuses.push(Status {
+                kind: "Poison".into(),
+                detail: String::new(),
+                rounds: None,
+                progress: 0,
+                elapsed_rounds: 0,
+            });
+        }
+        let will = fighter(&c, &a).runtime.will;
+        let mut c = run(&c, "gm", &action(&a, vec![], "Jungle Healing"), 6);
+        for _ in 0..8 {
+            if f(&c).queue.is_empty() {
+                break;
+            }
+            c = if f(&c).window { pass(&c) } else { effect(&c) };
+        }
+        assert!(f(&c).queue.is_empty());
+        assert_eq!(fighter(&c, &a).runtime.will, will - 1);
+        for (id, healed) in [
+            (&a, true),
+            (&near, true),
+            (&far, slots == 0),
+            (&foe, false),
+            (&reserve, false),
+        ] {
+            let p = fighter(&c, id);
+            assert_eq!(p.hp, p.max_hp - if healed { 1 } else { 2 }, "{id}");
+            assert_eq!(p.runtime.statuses.is_empty(), healed, "{id}");
+        }
+    }
+}
+#[test]
+fn adjacency_applies_to_explicit_and_automatic_ally_shield_reactions() {
+    let (mut c, a, foe) = setup("Wide Guard");
+    let near = add(&mut c, &a, true);
+    let far = add(&mut c, &a, true);
+    c.battle
+        .as_mut()
+        .unwrap()
+        .combatants
+        .iter_mut()
+        .find(|p| p.id == far)
+        .unwrap()
+        .field_slot = Some(2);
+    learn(&mut c, &foe, "Tackle");
+    turn(&mut c, &foe);
+    let c = hit(&c, &foe, &a, "Tackle");
+    let cat = catalog();
+    for name in ["Crafty Shield", "Mat Block", "Quick Guard", "Wide Guard"] {
+        let card = cat.find("moves", "Name", name).unwrap();
+        for selected in [None, Some(std::slice::from_ref(&far))] {
+            assert_eq!(
+                tactics::reaction_targets(&c, &a, &card, selected, &cat)
+                    .unwrap()
+                    .0,
+                vec![a.clone(), near.clone()]
+            );
+        }
+    }
 }
 #[test]
 fn tactics_multi_target_reaction_resolves_each_response_then_resumes_the_original_attack() {

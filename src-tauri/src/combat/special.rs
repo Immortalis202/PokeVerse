@@ -1807,15 +1807,7 @@ pub fn effects(c: &mut Campaign, q: &QueuedAction, dice: &[u8], cat: &Catalog) -
             extra::change_stat(c, a, a, "SpecialDefense", 1)?;
         }
         "Heal Bell" | "Aromatherapy" => {
-            let ids: Vec<_> = battle(c)?
-                .combatants
-                .iter()
-                .filter(|p| p.side == fighter(c, a).unwrap().side)
-                .map(|p| p.id.clone())
-                .collect();
-            for id in ids {
-                cure(c, &id, true)?;
-            }
+            cure(c, t, true)?;
         }
         "Jungle Healing" => {
             if !state(c)
@@ -3380,28 +3372,34 @@ pub fn ally_shield(m: &serde_json::Value) -> bool {
     ["Wide Guard", "Quick Guard", "Crafty Shield", "Mat Block"]
         .contains(&m["Name"].as_str().unwrap_or(""))
 }
+pub(super) fn automatic_allies(m: &serde_json::Value) -> bool {
+    ally_shield(m)
+        || matches!(
+            m["Name"].as_str(),
+            Some("Aromatherapy" | "Heal Bell" | "Jungle Healing")
+        )
+}
+
 pub fn allies(c: &Campaign, id: &str) -> Result<Vec<String>> {
     let p = fighter(c, id)?;
-    let mut ids: Vec<_> = battle(c)?
+    let battle = battle(c)?;
+    let mut ids: Vec<_> = battle
         .combatants
         .iter()
         .filter(|v| {
             v.deployed
                 && v.hp > 0
+                && v.available_round <= battle.round
                 && v.side == p.side
                 && (v.id == id
-                    || flow(c)
-                        .unwrap()
-                        .ranges
-                        .get(id)
-                        .is_none_or(|range| range.contains(&v.id)))
+                    || battle.slots_per_side == 0
+                    || p.field_slot
+                        .zip(v.field_slot)
+                        .is_some_and(|(from, to)| from.abs_diff(to) == 1))
         })
         .map(|p| p.id.clone())
         .collect();
     ids.sort_by_key(|v| (v != id, v.clone()));
-    ids.truncate(
-        [1, 2, 3, 4, 5, 6, 8, 10][crate::creation::rank(&c.sheets[&p.sheet_id].rank).unwrap_or(0)],
-    );
     Ok(ids)
 }
 pub fn ticks_pending(c: &Campaign) -> bool {

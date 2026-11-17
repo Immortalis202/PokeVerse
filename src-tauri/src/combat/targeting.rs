@@ -164,6 +164,9 @@ pub(super) fn plan(
     m: &serde_json::Value,
 ) -> Result<(Vec<String>, Option<String>)> {
     let p = fighter(c, id)?;
+    if special::enabled(c) && special::automatic_allies(m) {
+        return Ok((special::allies(c, id)?, None));
+    }
     if house::enabled(c) && m["Name"] == "Bide" {
         if let Some(b) = flow(c)?.special.bides.get(id).filter(|b| b.received >= 2) {
             let target = fighter(c, &b.target_id)?;
