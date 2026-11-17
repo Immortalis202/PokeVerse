@@ -850,8 +850,12 @@ fn ice_damage_pool(c: &Campaign, q: &QueuedAction, modifier: i32, cat: &Catalog)
     let m = move_entry(cat, &q.move_name)?;
     let stab = i32::from(field::types(c, p, cat)?.iter().any(|t| m["Type"] == *t));
     let conditional = type_ability(c, p, m["Type"].as_str().unwrap_or(""));
-    let n = (rules::score(&s, m["Damage1"].as_str().unwrap_or(""))?
-        + m["Power"].as_i64().unwrap_or(0) as i32
+    let power = if field::exhausted_power(c, p, &field::move_data(c, p, &m)) {
+        0
+    } else {
+        m["Power"].as_i64().unwrap_or(0) as i32
+    };
+    let n = (rules::score(&s, m["Damage1"].as_str().unwrap_or(""))? + power
         - if field::weather(c, Some(fighter(c, &q.target_id)?)) == Some(field::Weather::Snow)
             && (!flow(c)?.battlefield_review || m["Category"] == "Physical")
         {

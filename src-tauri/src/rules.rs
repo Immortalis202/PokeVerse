@@ -470,7 +470,8 @@ pub fn damage_pool(
                 || p > 100
                 || (p == 0
                     && !crate::combat::completion::sport(c, &m)
-                    && !crate::combat::judgment::active(c, &m))
+                    && !crate::combat::judgment::active(c, &m)
+                    && !crate::combat::field::exhausted_power(c, attacker, &m))
         })
     {
         return Err(AppError::new(
@@ -508,18 +509,7 @@ pub fn damage_pool(
             "Champion modifiers require GM adjudication",
         ));
     }
-    let lost_type = crate::combat::field::enabled(c)
-        && c.battle
-            .as_ref()
-            .and_then(|b| b.flow.as_ref())
-            .is_some_and(|f| {
-                f.battlefield.rules.iter().any(|r| {
-                    r.scope == format!("combatant:{}", attacker.id)
-                        && r.kind == format!("typing:remove:{}", m["Type"].as_str().unwrap_or(""))
-                })
-            });
-    let power = if lost_type
-        || m["Type"] == "Dragon" && crate::combat::field::has(c, "Misty Terrain", attacker)
+    let power = if m["Type"] == "Dragon" && crate::combat::field::has(c, "Misty Terrain", attacker)
     {
         0
     } else {

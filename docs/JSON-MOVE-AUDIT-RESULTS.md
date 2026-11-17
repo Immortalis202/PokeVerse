@@ -22,7 +22,7 @@ Review state: **892 reviewed, 0 not reviewed**. Unresolved results represent ind
 
 ## Confirmed JSON gaps
 
-- **Burn Up and Double Shock** — Type removal is implemented. Both cards also say the user’s remaining same-type Physical and Special moves have Power 0 for the scene. No persistent restriction or later damage-pool check implements that clause.
+- **Burn Up and Double Shock** — The audit flagged scene-long Power 0 as incomplete. Ordinary attacks already checked for type removal, but that check disappeared if the user was retyped. The follow-up fix stores Power 0 separately for matching Physical and Special moves, so it persists through switching and retyping. The totals above describe the audited commit.
 - **Chilly Reception** — Its Effect includes optional Cool loss on learning and Cool restoration when forgotten. Runtime supports weather/switch behavior only; no move learn/forget score hook exists.
 - **Fling** — Description says the item remains in the field for recovery after battle. Runtime consumes a held unit; no post-battle recovery path exists.
 - **Floral Healing, Lunar Blessing, Rest, and Swallow** — JSON calls for a Complete Heal (Floral Healing only on Grassy Terrain). The relevant resolver passes `5` to `special::heal`; that routine heals at most the passed amount and does not set HP to max. Other supported cures, stat changes, and healing behavior are recorded separately.

@@ -567,6 +567,35 @@ fn type_rule(c: &mut Campaign, id: &str, mode: &str, types: &[String]) -> Result
     }
     Ok(())
 }
+fn exhaust_type(c: &mut Campaign, q: &QueuedAction, move_type: &str) -> Result<()> {
+    type_rule(c, &q.actor_id, "remove", &[move_type.into()])?;
+    let scope = format!("combatant:{}", q.actor_id);
+    let kind = format!("power-zero:{move_type}");
+    if !state_mut(c)
+        .rules
+        .iter()
+        .any(|r| r.scope == scope && r.kind == kind)
+    {
+        insert(c, &kind, &q.move_name, &scope, None, 0);
+    }
+    Ok(())
+}
+
+pub(crate) fn exhausted_power(c: &Campaign, p: &Combatant, m: &serde_json::Value) -> bool {
+    if !enabled(c) || !matches!(m["Category"].as_str(), Some("Physical" | "Special")) {
+        return false;
+    }
+    let Some(move_type) = m["Type"].as_str() else {
+        return false;
+    };
+    let scope = format!("combatant:{}", p.id);
+    state(c).is_some_and(|f| {
+        f.rules
+            .iter()
+            .any(|r| r.scope == scope && r.kind.strip_prefix("power-zero:") == Some(move_type))
+    })
+}
+
 pub fn types(c: &Campaign, p: &Combatant, cat: &Catalog) -> Result<Vec<String>> {
     if let Some(ts) = frozen(c).and_then(|f| f.types.get(&p.id)) {
         return Ok(ts.clone());
@@ -1212,7 +1241,7 @@ pub fn move_effect(c: &mut Campaign, q: &QueuedAction, cat: &Catalog) -> Result<
         "Trick-or-Treat" | "Trick-Or-Treat" => {
             type_rule(c, &q.target_id, "add", &["Ghost".into()])?
         }
-        "Burn Up" => type_rule(c, &q.actor_id, "remove", &["Fire".into()])?,
+        "Burn Up" => exhaust_type(c, q, "Fire")?,
         "Defog" => {
             let safeguard = cure_protection::enabled(c);
             let hazards = entry_hazards::enabled(c);
@@ -1232,7 +1261,7 @@ pub fn move_effect(c: &mut Campaign, q: &QueuedAction, cat: &Catalog) -> Result<
                     .contains(&r.kind.as_str()))
             });
         }
-        "Double Shock" => type_rule(c, &q.actor_id, "remove", &["Electric".into()])?,
+        "Double Shock" => exhaust_type(c, q, "Electric")?,
         "Synthesis" | "Morning Sun" | "Moonlight" => {
             let amount = match weather(c, Some(&p)) {
                 Some(Weather::Sunny | Weather::Desolate) => 5,
@@ -2046,6 +2075,9 @@ pub fn move_data(c: &Campaign, p: &Combatant, m: &serde_json::Value) -> serde_js
         items::completion::move_data(c, p, &mut m);
     }
     completion::final_move_data(c, p, &mut m);
+    if exhausted_power(c, p, &m) {
+        m["Power"] = 0.into();
+    }
     m
 }
 pub fn target_bonus(c: &Campaign, target: &Combatant, m: &serde_json::Value) -> i32 {

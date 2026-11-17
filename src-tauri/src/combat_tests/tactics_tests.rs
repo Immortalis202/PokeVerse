@@ -1282,6 +1282,75 @@ fn decoys_do_not_cancel_user_switcher_or_burn_up_type_cost() {
     }
 }
 #[test]
+fn burn_up_and_double_shock_keep_matching_attacks_at_zero_power_after_retyping_and_switching() {
+    for (name, move_type, matching_move, other_move) in [
+        ("Burn Up", "Fire", "Ember", "Thunder Shock"),
+        ("Double Shock", "Electric", "Thunder Shock", "Ember"),
+    ] {
+        let cat = catalog();
+        let (mut c, a, t) = decoy_setup(name);
+        let reserve = add(&mut c, &a, false);
+        field::change_type(&mut c, &a, "replace", &[move_type.into()]).unwrap();
+        learn(&mut c, &a, "U-Turn");
+        let matching = cat.find("moves", "Name", matching_move).unwrap();
+        let other = cat.find("moves", "Name", other_move).unwrap();
+        assert_ne!(field::move_data(&c, fighter(&c, &a), &matching)["Power"], 0);
+
+        let mut c = effect(&damage(&pass(&hit(&c, &a, &t, name))));
+        assert!(!field::types(&c, fighter(&c, &a), &cat)
+            .unwrap()
+            .contains(&move_type.into()));
+
+        field::change_type(&mut c, &a, "replace", &[move_type.into()]).unwrap();
+        assert_eq!(field::move_data(&c, fighter(&c, &a), &matching)["Power"], 0);
+        assert_eq!(
+            field::move_data(&c, fighter(&c, &a), &other)["Power"],
+            other["Power"]
+        );
+        assert_eq!(
+            field::move_data(&c, fighter(&c, &reserve), &matching)["Power"],
+            matching["Power"]
+        );
+
+        let mut pool_campaign = c.clone();
+        let attacker = pool_campaign
+            .battle
+            .as_mut()
+            .unwrap()
+            .combatants
+            .iter_mut()
+            .find(|p| p.id == a)
+            .unwrap();
+        attacker.pending_damage = Some(PendingDamage {
+            sequence: 100,
+            target_id: t.clone(),
+            move_name: matching_move.into(),
+            critical: false,
+        });
+        assert_eq!(
+            rules::damage_pool(&pool_campaign, &a, 100, 0, &cat)
+                .unwrap()
+                .power,
+            0
+        );
+
+        turn(&mut c, &a);
+        let c = effect(&damage(&pass(&hit(&c, &a, &t, "U-Turn"))));
+        let c = run(
+            &c,
+            "gm",
+            &tac(tactics::TacticsCommand::Switch {
+                request_id: f(&c).tactics.switches[0].id.clone(),
+                incoming_id: Some(reserve.clone()),
+                ruling: "replace".into(),
+            }),
+            4,
+        );
+        assert!(!fighter(&c, &a).deployed);
+        assert_eq!(field::move_data(&c, fighter(&c, &a), &matching)["Power"], 0);
+    }
+}
+#[test]
 fn decoys_sonic_boom_damages_decoy_and_unseen_fist_only_bypasses_non_ranged_physical() {
     let (mut c, a, t) = decoy_setup("Sonic Boom");
     crate::combat::decoys::cast(&mut c, &t, "Substitute", &catalog()).unwrap();
