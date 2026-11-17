@@ -23,9 +23,9 @@ Review state: **892 reviewed, 0 not reviewed**. Unresolved results represent ind
 ## Confirmed JSON gaps
 
 - **Burn Up and Double Shock** — The audit flagged scene-long Power 0 as incomplete. Ordinary attacks already checked for type removal, but that check disappeared if the user was retyped. The follow-up fix stores Power 0 separately for matching Physical and Special moves, so it persists through switching and retyping. The totals above describe the audited commit.
-- **Chilly Reception** — Its Effect includes optional Cool loss on learning and Cool restoration when forgotten. Runtime supports weather/switch behavior only; no move learn/forget score hook exists.
-- **Fling** — Description says the item remains in the field for recovery after battle. Runtime consumes a held unit; no post-battle recovery path exists.
-- **Floral Healing, Lunar Blessing, Rest, and Swallow** — JSON calls for a Complete Heal (Floral Healing only on Grassy Terrain). The relevant resolver passes `5` to `special::heal`; that routine heals at most the passed amount and does not set HP to max. Other supported cures, stat changes, and healing behavior are recorded separately.
+- **Chilly Reception** — The user ruled that learning or forgetting this move does not change Cool. Weather and switching remain in scope.
+- **Fling** — The user ruled that post-battle item recovery is outside scope. Fling still consumes the held item.
+- **Floral Healing, Lunar Blessing, Rest, and Swallow** — The user ruled that these Complete Heals bypass the 5 HP limit and the per-round healing cap. Floral Healing only gets Complete Heal on Grassy Terrain; its ordinary Basic Heal remains capped. Healing prevention and unrecoverable damage still apply.
 - **Lucky Chant** — JSON allows rerolling an unsuccessful die from all rolls. Runtime reroll paths cover accuracy, checks, and tactics/reactions, but no damage-roll reroll path is wired to Lucky Chant.
 - **Lunar Dance** — JSON sets `UserFaints: true`. Runtime reduces the user’s HP by the number of successes rolled but has no generic `UserFaints` handler or explicit assignment that sets HP to zero. Its reserve-recipient path only deploys the recipient when the user happens to faint.
 - **Run Away (Move)** — No move handler implements ending the battle with the printed opposing Dexterity + Athletic blocking contest. The only runtime references found are for the distinct Run Away Ability.

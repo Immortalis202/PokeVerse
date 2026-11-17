@@ -1261,6 +1261,10 @@ pub fn healing_blocked(c: &Campaign, id: &str) -> bool {
             }))
 }
 pub fn heal(c: &mut Campaign, id: &str, n: i32, revive: bool) -> Result<()> {
+    heal_amount(c, id, Some(n), revive)
+}
+
+fn heal_amount(c: &mut Campaign, id: &str, limit: Option<i32>, revive: bool) -> Result<()> {
     let recipient = if enabled(c) {
         state(c)
             .effects
@@ -1288,11 +1292,14 @@ pub fn heal(c: &mut Campaign, id: &str, n: i32, revive: bool) -> Result<()> {
     if p.hp == 0 && !revive {
         return Ok(());
     }
-    let cap = if n >= 5 { n } else { 3 };
-    let amount = n
-        .max(0)
-        .min((p.max_hp - debt - p.hp).max(0))
-        .min((cap - p.runtime.healed).max(0));
+    let missing = (p.max_hp - debt - p.hp).max(0);
+    let amount = match limit {
+        Some(n) => {
+            let cap = if n >= 5 { n } else { 3 };
+            n.max(0).min(missing).min((cap - p.runtime.healed).max(0))
+        }
+        None => missing,
+    };
     p.hp += amount;
     p.runtime.healed += amount;
     Ok(())
@@ -1498,10 +1505,10 @@ pub fn effects(c: &mut Campaign, q: &QueuedAction, dice: &[u8], cat: &Catalog) -
         let p = fighter(c, a)?;
         let weather = field::weather(c, Some(p));
         let amount = match name {
-            "Rest" | "Lunar Blessing" | "Swallow" => 5,
-            "Floral Healing" if field::has(c, "Grassy Terrain", fighter(c, t)?) => 5,
-            "Heal Pulse" if p.has_ability("Mega Launcher") => 5,
-            "Shore Up" if weather == Some(field::Weather::Sandstorm) => 5,
+            "Rest" | "Lunar Blessing" | "Swallow" => None,
+            "Floral Healing" if field::has(c, "Grassy Terrain", fighter(c, t)?) => None,
+            "Heal Pulse" if p.has_ability("Mega Launcher") => Some(5),
+            "Shore Up" if weather == Some(field::Weather::Sandstorm) => Some(5),
             "Synthesis" | "Morning Sun" | "Moonlight" => {
                 if matches!(
                     weather,
@@ -1513,7 +1520,7 @@ pub fn effects(c: &mut Campaign, q: &QueuedAction, dice: &[u8], cat: &Catalog) -
                         state(c).parameters.get(a).and_then(|p| p.night_override),
                     ))
                 {
-                    5
+                    Some(5)
                 } else if matches!(
                     weather,
                     Some(
@@ -1524,17 +1531,17 @@ pub fn effects(c: &mut Campaign, q: &QueuedAction, dice: &[u8], cat: &Catalog) -
                             | field::Weather::Hail
                     )
                 ) {
-                    1
+                    Some(1)
                 } else {
-                    3
+                    Some(3)
                 }
             }
-            _ => 3,
+            _ => Some(3),
         };
         if name == "Rest" {
             abilities::inflict(c, a, a, "Sleep", "Rest", None, cat)?;
         }
-        heal(c, t, amount, false)?;
+        heal_amount(c, t, amount, false)?;
         if name == "Lunar Blessing" {
             cure(c, t, true)?;
             let selected = state(c)

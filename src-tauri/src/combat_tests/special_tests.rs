@@ -243,9 +243,10 @@ fn special_fixed_and_rank_damage_use_reviewed_pools_and_type_immunity() {
     assert_eq!(hp(&c, &t), 20);
 }
 #[test]
-fn special_healing_caps_will_and_rest_does_not_invent_a_status_cure() {
+fn special_rest_heals_to_max_despite_round_cap_without_curing_other_statuses() {
     let (mut c, a, _) = setup("Rest");
     c.battle.as_mut().unwrap().combatants[0].hp = 10;
+    c.battle.as_mut().unwrap().combatants[0].runtime.healed = 5;
     c.battle.as_mut().unwrap().combatants[0]
         .runtime
         .statuses
@@ -259,10 +260,70 @@ fn special_healing_caps_will_and_rest_does_not_invent_a_status_cure() {
     let c = attack(&c, &a, &a, "Rest");
     let c = effect(&c);
     let p = &c.battle.as_ref().unwrap().combatants[0];
-    assert_eq!(p.hp, 15);
+    assert_eq!(p.hp, p.max_hp);
     assert_eq!(p.runtime.will, 5);
     assert!(p.runtime.statuses.iter().any(|s| s.kind == "Poison"));
     assert!(p.runtime.statuses.iter().any(|s| s.kind == "Sleep"));
+}
+#[test]
+fn special_complete_heals_bypass_the_cap_only_under_their_move_conditions() {
+    for (name, grassy, expected) in [
+        ("Floral Healing", false, 10),
+        ("Floral Healing", true, 20),
+        ("Lunar Blessing", false, 20),
+        ("Swallow", false, 20),
+    ] {
+        let (mut c, a, t) = setup(name);
+        let target = if name == "Floral Healing" { &t } else { &a };
+        let participants = &mut c.battle.as_mut().unwrap().combatants;
+        if name == "Floral Healing" {
+            participants[1].side = participants[0].side.clone();
+        }
+        let recipient = participants.iter_mut().find(|p| &p.id == target).unwrap();
+        recipient.hp = 10;
+        recipient.runtime.healed = 5;
+        let flow = c.battle.as_mut().unwrap().flow.as_mut().unwrap();
+        if grassy {
+            flow.battlefield.rules.push(field::FieldRule {
+                id: "field:test".into(),
+                kind: "Grassy Terrain".into(),
+                source: "test".into(),
+                scope: "all".into(),
+                rounds: Some(4),
+                parameter: 0,
+                started_round: 1,
+            });
+        }
+        if name == "Swallow" {
+            flow.special.effects.push(special::TimedEffect {
+                name: "Stockpile".into(),
+                source: a.clone(),
+                target: a.clone(),
+                rounds: None,
+                amount: 0,
+                started: 0,
+                slot: String::new(),
+            });
+        }
+        let mut c = attack(&c, &a, target, name);
+        if c.battle.as_ref().unwrap().flow.as_ref().unwrap().window {
+            c = pass(&c);
+        }
+        if name == "Lunar Blessing" {
+            let seq = c.battle.as_ref().unwrap().flow.as_ref().unwrap().queue[0].sequence;
+            c = roll(
+                &c,
+                "gm",
+                &cmd(special::SpecialCommand::Select {
+                    sequence: seq,
+                    recipient_id: a.clone(),
+                    secondary_id: t.clone(),
+                }),
+                4,
+            );
+        }
+        assert_eq!(hp(&effect(&c), target), expected, "{name}, grassy={grassy}");
+    }
 }
 #[test]
 fn special_shield_reduction_and_contact_retaliation_are_separate() {
