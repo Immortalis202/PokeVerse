@@ -19,6 +19,7 @@ import FormControls from "./FormControls";
 import AdvancedTargeting from "./AdvancedTargeting";
 import CoreBattleFlow from "./CoreBattleFlow";
 import BattleTools from "./BattleTools";
+import BattleNextAction from "./BattleNextAction";
 
 export default function BattleView({
   campaign,
@@ -247,22 +248,41 @@ export default function BattleView({
           </p>
         </div>
         {battle?.active && gm && (
-          <div className="inline">
-            <button
-              disabled={busy}
-              onClick={() => execute({ type: "next_round" })}
-            >
-              <SkipForward size={16} /> Next round
-            </button>
-            <button
-              disabled={busy}
-              onClick={() => execute({ type: "end_battle" })}
-            >
-              <Flag size={16} /> End battle
-            </button>
-          </div>
+          <details className="battle-management">
+            <summary>Manage battle</summary>
+            <div className="inline">
+              <button
+                disabled={busy}
+                onClick={() => execute({ type: "next_round" })}
+              >
+                <SkipForward size={16} /> Next round
+              </button>
+              <button
+                disabled={busy}
+                onClick={() => execute({ type: "end_battle" })}
+              >
+                <Flag size={16} /> End battle
+              </button>
+            </div>
+          </details>
         )}
       </div>
+      <BattleNextAction
+        campaign={campaign}
+        catalog={catalog}
+        playerId={playerId}
+        disabled={busy}
+        error={error}
+        execute={execute}
+        chooseMove={(id) => {
+          if (actor !== id) {
+            setActor(id);
+            setMove("");
+            setTarget("");
+          }
+          document.getElementById("battle-declare-move")?.focus();
+        }}
+      />
       <div className="notice">
         <strong>
           {core ? "Pokerole 3.0 core rolls." : "Legacy manual campaign."}
@@ -297,18 +317,22 @@ export default function BattleView({
         execute={execute}
         disabled={busy}
       />
-      <AbilityControls
-        campaign={campaign}
-        playerId={playerId}
-        execute={execute}
-        disabled={busy}
-      />
-      <SpecialMoveControls
-        campaign={campaign}
-        playerId={playerId}
-        execute={execute}
-        disabled={busy}
-      />
+      <div id="battle-abilities">
+        <AbilityControls
+          campaign={campaign}
+          playerId={playerId}
+          execute={execute}
+          disabled={busy}
+        />
+      </div>
+      <div id="battle-special-moves">
+        <SpecialMoveControls
+          campaign={campaign}
+          playerId={playerId}
+          execute={execute}
+          disabled={busy}
+        />
+      </div>
       <FormControls
         campaign={campaign}
         playerId={playerId}
@@ -355,7 +379,10 @@ export default function BattleView({
         disabled={busy}
       />
       {battle && gm && (
-        <BattleTools campaign={campaign} disabled={busy} execute={execute} />
+        <details className="panel battle-management">
+          <summary>GM configuration and recovery</summary>
+          <BattleTools campaign={campaign} disabled={busy} execute={execute} />
+        </details>
       )}
       {!battle?.active ? (
         <>
@@ -1058,7 +1085,11 @@ export default function BattleView({
               }
               <label>
                 Move
-                <select value={move} onChange={(e) => setMove(e.target.value)}>
+                <select
+                  id="battle-declare-move"
+                  value={move}
+                  onChange={(e) => setMove(e.target.value)}
+                >
                   <option value="">Other / manual action</option>
                   {(gm && !battle.automatic_validation
                     ? catalog.moves.map((m) => m.Name)
@@ -1716,7 +1747,7 @@ export default function BattleView({
           </div>
         </>
       )}
-      <div className="panel">
+      <div className="panel" id="battle-event-log">
         <h3>Battle & campaign log</h3>
         <div className="event-log">
           {[...campaign.events]

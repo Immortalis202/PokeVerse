@@ -197,6 +197,7 @@ describe("structured core battle controls", () => {
     symbiosis = "",
     completion = false,
     groupRules = false,
+    stage?: "damage" | "effects" | "round-complete",
   ) {
     const combatants = ["active", "opponent"].map(fighter);
     if (provenance) combatants[0].selected_ability = "Sheer Force";
@@ -1480,6 +1481,16 @@ describe("structured core battle controls", () => {
         note: "Manual-review marker: this effect requires GM adjudication.",
       };
     }
+    if (stage) {
+      const flow = c.battle!.flow!;
+      flow.window = false;
+      if (stage === "round-complete") {
+        flow.order = [];
+      } else if (stage === "effects") {
+        flow.queue[0].damage_done = true;
+        flow.queue[0].damage = 3;
+      }
+    }
     return renderToStaticMarkup(
       <BattleView
         campaign={c}
@@ -1491,6 +1502,55 @@ describe("structured core battle controls", () => {
       />,
     );
   }
+  it("puts the current turn and available response ahead of the advanced controls", () => {
+    const overview = (html: string) =>
+      html.match(
+        /<section[^>]*aria-label="Battle next action"[^>]*>(.*?)<\/section>/,
+      )?.[1];
+    const ready = core("player");
+    expect(ready.indexOf('aria-label="Battle next action"')).toBeLessThan(
+      ready.indexOf('aria-label="Core battle turn flow"'),
+    );
+    expect(overview(ready)).toContain("Choose a move");
+    expect(overview(core("player", true))).toContain("Pass reaction");
+    expect(overview(core("player", true))).toContain(
+      "opponent used Tackle on active",
+    );
+    expect(overview(core("host", true))).toContain(
+      "Waiting for Player trainer",
+    );
+    expect(overview(core("host", true))).not.toContain("Pass reaction");
+  });
+  it("shows damage, effects and round advancement to the person who can act", () => {
+    const stage = (
+      player: string,
+      stage: "damage" | "effects" | "round-complete",
+    ) =>
+      core(
+        player,
+        stage !== "round-complete",
+        undefined,
+        false,
+        false,
+        false,
+        false,
+        false,
+        "",
+        false,
+        false,
+        stage,
+      ).match(
+        /<section[^>]*aria-label="Battle next action"[^>]*>(.*?)<\/section>/,
+      )?.[1];
+    expect(stage("gm", "damage")).toContain("Roll damage");
+    expect(stage("player", "damage")).not.toContain("Roll damage");
+    expect(stage("gm", "effects")).toContain(
+      "active took 3 damage from Tackle",
+    );
+    expect(stage("gm", "effects")).toContain("Resolve effects");
+    expect(stage("gm", "effects")).not.toContain("Roll damage");
+    expect(stage("gm", "round-complete")).toContain("Advance round");
+  });
   it("shows private item effect reviews and printed Gluttony/Klutz boundaries", () => {
     const html = (player: string, kind: string) =>
       core(player, false, "0.17.0-core", false, true, false, false, true, kind);

@@ -751,6 +751,65 @@ main {
 .notice p {
   margin: 0;
 }
+.battle-next-action {
+  border-inline-start: 3px solid var(--accent);
+  background: var(--surface);
+  padding: clamp(14px, 2vw, 24px);
+}
+.battle-next-status h2 {
+  margin: 6px 0;
+  font-size: clamp(1.15rem, 2.2vw, 1.55rem);
+  overflow-wrap: anywhere;
+}
+.battle-next-status p,
+.battle-next-event p {
+  margin: 0;
+}
+.battle-next-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 14px;
+}
+.battle-next-controls a,
+.battle-next-event a {
+  color: var(--accent-text);
+  text-underline-offset: 3px;
+}
+.battle-next-error {
+  color: var(--danger);
+  margin: 10px 0 0;
+}
+.battle-next-event {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 14px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.battle-next-event p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.battle-management summary,
+.battle-damage-modifiers summary {
+  cursor: pointer;
+}
+.battle-management > div,
+.battle-damage-modifiers > div {
+  margin-top: 8px;
+}
+#battle-abilities,
+#battle-special-moves,
+#battle-turn-controls,
+#battle-declare-move,
+#battle-event-log {
+  scroll-margin-top: 16px;
+}
 .error {
   background: var(--danger-soft);
   border: 1px solid var(--danger);

@@ -70,7 +70,11 @@ export default function CoreBattleFlow({
   }
   const why = reason.trim() || "Player battle decision";
   return (
-    <section className="panel" aria-label="Core battle turn flow">
+    <section
+      className="panel"
+      id="battle-turn-controls"
+      aria-label="Core battle turn flow"
+    >
       <BattlefieldControls
         campaign={campaign}
         playerId={playerId}
@@ -432,30 +436,33 @@ export default function CoreBattleFlow({
           </p>
           <div className="toolbar">
             {gm && (
-              <div className="form-grid">
-                {[
-                  ["Dice adjustment", poolModifier, setPoolModifier],
-                  ["Success adjustment", successModifier, setSuccessModifier],
-                  [
-                    "Final damage adjustment",
-                    damageModifier,
-                    setDamageModifier,
-                  ],
-                ].map(([label, value, set]) => (
-                  <label key={String(label)}>
-                    {String(label)}
-                    <input
-                      type="number"
-                      min={-20}
-                      max={20}
-                      value={Number(value)}
-                      onChange={(e) =>
-                        (set as (n: number) => void)(Number(e.target.value))
-                      }
-                    />
-                  </label>
-                ))}
-              </div>
+              <details className="battle-damage-modifiers">
+                <summary>GM damage adjustments</summary>
+                <div className="form-grid">
+                  {[
+                    ["Dice adjustment", poolModifier, setPoolModifier],
+                    ["Success adjustment", successModifier, setSuccessModifier],
+                    [
+                      "Final damage adjustment",
+                      damageModifier,
+                      setDamageModifier,
+                    ],
+                  ].map(([label, value, set]) => (
+                    <label key={String(label)}>
+                      {String(label)}
+                      <input
+                        type="number"
+                        min={-20}
+                        max={20}
+                        value={Number(value)}
+                        onChange={(e) =>
+                          (set as (n: number) => void)(Number(e.target.value))
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+              </details>
             )}
             {pending.targets.length > 0 && (
               <p>
