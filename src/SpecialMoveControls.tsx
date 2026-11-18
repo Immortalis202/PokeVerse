@@ -31,6 +31,7 @@ export default function SpecialMoveControls({
     [secondary, setSecondary] = useState(""),
     [reason, setReason] = useState(""),
     [notice, setNotice] = useState("");
+  const [technoType, setTechnoType] = useState("Normal");
   const [asReaction, setAsReaction] = useState(false);
   const [lift, setLift] = useState("");
   const [nightOverride, setNightOverride] = useState("arena");
@@ -63,6 +64,13 @@ export default function SpecialMoveControls({
     pending = f.queue[0];
   const name = (id: string) =>
     b.combatants.find((p) => p.id === id)?.name ?? id;
+  const technoUsers = f.completion.blocks.includes("MOVE-A50")
+    ? active.filter((p) =>
+        battleSheet(campaign, p.id)?.moves.includes("Techno Blast"),
+      )
+    : [];
+  const [preparedTurn, preparedType] =
+    f.completion.techno_blast_prepared?.[actor] ?? [];
   const action = (command: SpecialCommand): Action => ({
     type: "special_move",
     command,
@@ -90,6 +98,56 @@ export default function SpecialMoveControls({
   return (
     <section className="panel" aria-label="Special move automation">
       <h3>Special moves</h3>
+      {gm && technoUsers.length > 0 && (
+        <section aria-label="Techno Blast type">
+          <h4>Techno Blast</h4>
+          <label>
+            User
+            <select
+              value={technoUsers.some((p) => p.id === actor) ? actor : ""}
+              onChange={(e) => setActor(e.target.value)}
+            >
+              <option value="">Choose user</option>
+              {technoUsers.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Type
+            <select
+              value={technoType}
+              onChange={(e) => setTechnoType(e.target.value)}
+            >
+              {["Normal", "Fire", "Ice", "Water", "Electric"].map((type) => (
+                <option key={type}>{type}</option>
+              ))}
+            </select>
+          </label>
+          <button
+            disabled={
+              disabled ||
+              !f.started ||
+              !!f.queue.length ||
+              !technoUsers.some((p) => p.id === actor)
+            }
+            onClick={() =>
+              send({
+                kind: "PrepareTechnoBlast",
+                combatant_id: actor,
+                move_type: technoType,
+              })
+            }
+          >
+            Save Techno Blast type
+          </button>
+          {preparedTurn === f.turn && (
+            <p>Saved type: {preparedType}. Power 5; normal defenses apply.</p>
+          )}
+        </section>
+      )}
       <JudgmentControls
         campaign={campaign}
         playerId={playerId}

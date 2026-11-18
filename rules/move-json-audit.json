@@ -3,11 +3,14 @@
   "audited_commit": "3d12e36f669f595046703f0a248040f14d615729",
   "tracked_worktree_state": "clean before audit artifacts; pre-existing untracked scratch excluded",
   "scope": "JSON-only full per-card semantic audit against catalog, runtime, public commands, tests, and relevant Description text; no PDFs consulted",
+  "follow_up_through": "2026-11-18 move rulings",
+  "baseline_counts": { "verified": 808, "gap": 17, "excluded": 44, "unresolved": 23 },
   "counts": {
-    "verified": 808,
-    "gap": 17,
+    "verified": 828,
+    "gap": 1,
+    "deferred": 2,
     "excluded": 44,
-    "unresolved": 23
+    "unresolved": 17
   },
   "moves": [
     {
@@ -5144,7 +5147,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Aromatherapy.json",
       "sha256": "8ba5f3283f8ce26c5ea3bb936fdf38b9708f40aa1cb698a8f741a8450640ba73",
       "name": "Aromatherapy",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","commit":"e9eb2f6","note":"User and active allies in adjacent slots are in range; encounters without slots skip range. Applied to ally cure, heal or shield recipients as appropriate."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#effects",
         "src-tauri/src/combat/special.rs#allies"
@@ -12632,7 +12636,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Bleakwind Storm.json",
       "sha256": "3d4aff4781529c548adf4eac7fbada0c1608460b8b21f1c0943aac6e0258976d",
       "name": "Bleakwind Storm",
-      "result": "verified",
+      "result": "unresolved",
+      "follow_up": {"baseline_result":"verified","commit":null,"note":"The record already documents a catalog departure and an outstanding ruling. Align its result with that finding."},
       "implementation_refs": [
         "rules/chance-status-moves.json#Bleakwind Storm",
         "src-tauri/src/combat/chance_status.rs",
@@ -18414,7 +18419,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Burn Up.json",
       "sha256": "8a0179aa6ef55fcdb0294dee5a1bcef526cfeda580a34558bc0f6fb6956d5c51",
       "name": "Burn Up",
-      "result": "gap",
+      "result": "verified",
+      "follow_up": {"baseline_result":"gap","commit":"2566bbf","note":"Scene-long matching-type Power 0 verified by combat regression; survives switching and retyping."},
       "implementation_refs": [
         "src-tauri/src/combat/field.rs#move_effect",
         "src-tauri/src/combat/special.rs#effect"
@@ -20832,7 +20838,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Chilly Reception.json",
       "sha256": "58a5964b2b3f51c0bf102a3f76ab3ff958068f34d75a361d33f1560148c94022",
       "name": "Chilly Reception",
-      "result": "gap",
+      "result": "verified",
+      "follow_up": {"baseline_result":"gap","commit":"f40ef0a","note":"User excluded Cool changes on learning or forgetting. Existing weather and switch behavior remains in scope."},
       "implementation_refs": [
         "rules/move-completion.json#MOVE-A51",
         "src-tauri/src/combat.rs",
@@ -27356,7 +27363,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Crafty Shield.json",
       "sha256": "861d90ad63a9e77788ef5f8077863e988a2020cd6ade501e8343c812f5d71a5c",
       "name": "Crafty Shield",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","commit":"e9eb2f6","note":"User and active allies in adjacent slots are in range; encounters without slots skip range. Applied to ally cure, heal or shield recipients as appropriate."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#target_effects_blocked",
         "src-tauri/src/combat/special.rs#shield"
@@ -33997,7 +34005,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Double Shock.json",
       "sha256": "b75c11d0587ccd86b70d68167bbf5db5605fbd14265869c90daa4100a38593c7",
       "name": "Double Shock",
-      "result": "gap",
+      "result": "verified",
+      "follow_up": {"baseline_result":"gap","commit":"2566bbf","note":"Scene-long matching-type Power 0 verified by combat regression; survives switching and retyping."},
       "implementation_refs": [
         "src-tauri/src/combat/field.rs#move_effect",
         "src-tauri/src/combat/special.rs#effect"
@@ -51134,7 +51143,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Fling.json",
       "sha256": "37aa14186f3b11d2a3f93231c7b7c657c02354cdaf9da341868671d83d02b9df",
       "name": "Fling",
-      "result": "gap",
+      "result": "verified",
+      "follow_up": {"baseline_result":"gap","commit":"f40ef0a","note":"User excluded post-battle item recovery. Held-item consumption remains in scope."},
       "implementation_refs": [
         "src-tauri/src/combat/completion.rs",
         "src-tauri/src/combat/items.rs",
@@ -51745,7 +51755,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Floral Healing.json",
       "sha256": "c15969aecebbab3f298203b3bb0371d9e2d9da7cd98714fee7a24e39e936827f",
       "name": "Floral Healing",
-      "result": "gap",
+      "result": "verified",
+      "follow_up": {"baseline_result":"gap","commit":"f40ef0a","note":"Complete Heal bypasses healing caps; Floral Healing requires Grassy Terrain for Complete Heal. Covered by special-move regressions."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#heal",
         "src-tauri/src/combat/special.rs#ordinary_heal",
@@ -64555,7 +64566,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Heal Bell.json",
       "sha256": "502e19cdcf249b83fa17f06d6b1f1c7048e490af3e47058037a763c24de88479",
       "name": "Heal Bell",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","commit":"e9eb2f6","note":"User and active allies in adjacent slots are in range; encounters without slots skip range. Applied to ally cure, heal or shield recipients as appropriate."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#effects",
         "src-tauri/src/combat/special.rs#allies"
@@ -76833,7 +76845,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Jungle Healing.json",
       "sha256": "c844ea7eb7574a59d589ba77277844b3776100496a9b2016e84ae1ff0306455e",
       "name": "Jungle Healing",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","commit":"e9eb2f6","note":"User and active allies in adjacent slots are in range; encounters without slots skip range. Applied to ally cure, heal or shield recipients as appropriate."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#effects",
         "src-tauri/src/combat/special.rs#allies"
@@ -82785,7 +82798,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Lunar Blessing.json",
       "sha256": "8d47d5f77aaf1a0ce5df9f7c8e08f8b0700f77a9ca927348e13720ba0348320f",
       "name": "Lunar Blessing",
-      "result": "gap",
+      "result": "verified",
+      "follow_up": {"baseline_result":"gap","commit":"f40ef0a","note":"Complete Heal bypasses healing caps; Floral Healing requires Grassy Terrain for Complete Heal. Covered by special-move regressions."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#heal",
         "src-tauri/src/combat/special.rs#ordinary_heal",
@@ -83092,7 +83106,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Lunar Dance.json",
       "sha256": "e617281ed9b5554e37b0043b1f5bd27e08ea377c371453bcecc9821c32eaeece",
       "name": "Lunar Dance",
-      "result": "gap",
+      "result": "verified",
+      "follow_up": {"baseline_result":"gap","note":"User faints, rolling remaining HP as dice to heal the selected next ally by successes."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#effect_dice",
         "src-tauri/src/combat/special.rs#effects",
@@ -86377,7 +86392,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Mat Block.json",
       "sha256": "dc8f46885bf0895da6ea5f83ea6ec756ecb72c64844fe180fc362dabc0f6fde8",
       "name": "Mat Block",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","commit":"e9eb2f6","note":"User and active allies in adjacent slots are in range; encounters without slots skip range. Applied to ally cure, heal or shield recipients as appropriate."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#target_effects_blocked",
         "src-tauri/src/combat/special.rs#shield"
@@ -115277,7 +115293,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Quick Guard.json",
       "sha256": "a1ce75515ad93dd78983416bc6ea4a05b22715031eb890a1e4a958c552586c66",
       "name": "Quick Guard",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","commit":"e9eb2f6","note":"User and active allies in adjacent slots are in range; encounters without slots skip range. Applied to ally cure, heal or shield recipients as appropriate."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#target_effects_blocked",
         "src-tauri/src/combat/special.rs#shield"
@@ -119106,7 +119123,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Rest.json",
       "sha256": "1f06c6f8859d426097ff36d1841f4e2bd7beae35db0de707f9f7e63ceb193c37",
       "name": "Rest",
-      "result": "gap",
+      "result": "verified",
+      "follow_up": {"baseline_result":"gap","commit":"f40ef0a","note":"Complete Heal bypasses healing caps; Floral Healing requires Grassy Terrain for Complete Heal. Covered by special-move regressions."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#heal",
         "src-tauri/src/combat/special.rs#ordinary_heal",
@@ -124092,7 +124110,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Run Away.json",
       "sha256": "dd1feb3966ea25d49da2ea2468719651dad093a7dd53615e81c0fe5556ce2402",
       "name": "Run Away",
-      "result": "gap",
+      "result": "verified",
+      "follow_up": {"baseline_result":"gap","note":"A successful use ends a team fight immediately, without a foe contest. Unavailable in slotless encounters."},
       "implementation_refs": [
         "src-tauri/src/combat/sequencing.rs#move_action",
         "src-tauri/src/combat/tactics.rs#battle_end"
@@ -137412,7 +137431,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Snap Trap.json",
       "sha256": "38bd2dd3b729fd680cd07adff440a567c698ff410db6189a29950c7be41e9ea1",
       "name": "Snap Trap",
-      "result": "verified",
+      "result": "unresolved",
+      "follow_up": {"baseline_result":"verified","commit":null,"note":"The record already documents a catalog departure and an outstanding ruling. Align its result with that finding."},
       "implementation_refs": [
         "rules/move-completion.json#MOVE-A03",
         "src-tauri/src/combat.rs",
@@ -139542,7 +139562,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Sonic Boom.json",
       "sha256": "cca5dde6719fc1a4bae35a5654f412cf51481818438808db24a93df1a03d31fb",
       "name": "Sonic Boom",
-      "result": "gap",
+      "result": "verified",
+      "follow_up": {"baseline_result":"gap","note":"One typeless damage bypasses range, Cover, shields, decoys, damage-preventing abilities, and ordinary defensive calculations."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#formula",
         "src-tauri/src/combat/special.rs#resolve_formula",
@@ -140403,7 +140424,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Sparkly Swirl.json",
       "sha256": "179a5e3eb0797ed783904775ac2d673f9360893740fa2350d2a5674a81cd7fe2",
       "name": "Sparkly Swirl",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","commit":"e9eb2f6","note":"User and active allies in adjacent slots are in range; encounters without slots skip range. Applied to ally cure, heal or shield recipients as appropriate."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#effects",
         "src-tauri/src/combat/special.rs#allies"
@@ -140844,7 +140866,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Speed Swap.json",
       "sha256": "ae9f265f5bd4953a87127fef01f7f0ae008d917eda77c477b0eefe3b556f989f",
       "name": "Speed Swap",
-      "result": "gap",
+      "result": "verified",
+      "follow_up": {"baseline_result":"gap","note":"User ruling: swap only scene base Dexterity; no bonus damage."},
       "implementation_refs": [
         "rules/move-completion.json#MOVE-A48",
         "src-tauri/src/combat.rs",
@@ -151547,7 +151570,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Swallow.json",
       "sha256": "46f65f65bcdcea0bba0475ef9a448d71525f511ee7d39065e8a3dec461b1e04a",
       "name": "Swallow",
-      "result": "gap",
+      "result": "verified",
+      "follow_up": {"baseline_result":"gap","commit":"f40ef0a","note":"Complete Heal bypasses healing caps; Floral Healing requires Grassy Terrain for Complete Heal. Covered by special-move regressions."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#heal",
         "src-tauri/src/combat/special.rs#ordinary_heal",
@@ -155339,7 +155363,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Teatime.json",
       "sha256": "f57a3a98354f0e82cccd4f4c8da3e3e11fc228a1abed8ef27c51d39aa4bee4eb",
       "name": "Teatime",
-      "result": "gap",
+      "result": "verified",
+      "follow_up": {"baseline_result":"gap","note":"Affected targets consume held berries and their linked trainers' bag berries without effects."},
       "implementation_refs": [
         "rules/move-completion.json#MOVE-A57",
         "src-tauri/src/combat.rs",
@@ -155504,7 +155529,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Techno Blast.json",
       "sha256": "7998ced2bfbeff9341ae7b24a75fefbca26ee1a806f90426d2e9558d917a326d",
       "name": "Techno Blast",
-      "result": "gap",
+      "result": "verified",
+      "follow_up": {"baseline_result":"gap","note":"User ruling: GM chooses Normal, Fire, Ice, Water or Electric before the cast. Power stays 5 and ordinary defenses apply."},
       "implementation_refs": [
         "rules/move-completion.json#MOVE-A50",
         "src-tauri/src/combat.rs",
@@ -156484,7 +156510,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Tera Blast.json",
       "sha256": "b44fc9627ab2f446ef88d084aaa008fcf4eae901a538240ccf01b3e214035104",
       "name": "Tera Blast",
-      "result": "gap",
+      "result": "deferred",
+      "follow_up": {"baseline_result":"gap","note":"Tera-dependent clauses wait for Terastallization."},
       "implementation_refs": [
         "rules/move-completion.json#MOVE-A50",
         "src-tauri/src/combat.rs",
@@ -156652,7 +156679,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Tera Starstorm.json",
       "sha256": "c2583ca07195437603877f8fe0aa0006ed6ea4b4e6ac9079925c4b64b3ee25bf",
       "name": "Tera Starstorm",
-      "result": "gap",
+      "result": "deferred",
+      "follow_up": {"baseline_result":"gap","note":"Tera-dependent clauses wait for Terastallization; existing random retyping remains."},
       "implementation_refs": [
         "rules/move-completion.json#MOVE-A50",
         "src-tauri/src/combat.rs",
@@ -169994,7 +170022,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Wide Guard.json",
       "sha256": "0a9737bdbc789978a731a661a3dd1278b22822fb3aebfdc9903eb1818aa36d90",
       "name": "Wide Guard",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","commit":"e9eb2f6","note":"User and active allies in adjacent slots are in range; encounters without slots skip range. Applied to ally cure, heal or shield recipients as appropriate."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#target_effects_blocked",
         "src-tauri/src/combat/special.rs#shield"

@@ -13,6 +13,7 @@ import type { MetronomeTable } from "./MetronomeTable";
 import type { MoneyAward } from "./MoneyAward";
 
 export type MoveCompletionState = {
+  techno_blast_prepared: { [key in string]?: [number, string] };
   judgment_prepared: { [key in string]?: JudgmentProfile };
   judgment_casts: { [key in number]?: JudgmentCast };
   metronome_table: MetronomeTable | null;

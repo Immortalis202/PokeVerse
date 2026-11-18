@@ -1364,6 +1364,23 @@ pub fn transition(
         None
     };
     let (mut next, log) = sequencing::transition(&input, actor, a, dice, cat)?;
+    if matches!(a, Action::Accuracy { move_name, .. } | Action::AccuracyTargets { move_name, .. } if move_name == "Run Away")
+        && battle(c)?.slots_per_side > 0
+        && flow(&next)?
+            .queue
+            .iter()
+            .any(|q| q.move_name == "Run Away" && !q.cancelled && q.sequence == c.revision + 1)
+    {
+        let f = flow_mut(&mut next);
+        f.queue.clear();
+        f.order.clear();
+        f.window = false;
+        let (mut ended, end_log) = transition(&next, &c.gm_id, &Action::EndBattle, vec![], cat)?;
+        let log = format!("{log} Run Away ended the fight. {end_log}");
+        ended.battle_undo = c.battle_undo.clone();
+        checkpoint(c, &mut ended, &log);
+        return Ok((ended, log));
+    }
     let log = match money {
         Some(money) => format!("{log} {money}"),
         None => log,

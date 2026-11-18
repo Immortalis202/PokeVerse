@@ -1425,14 +1425,22 @@ fn burn_up_and_double_shock_keep_matching_attacks_at_zero_power_after_retyping_a
     }
 }
 #[test]
-fn decoys_sonic_boom_damages_decoy_and_unseen_fist_only_bypasses_non_ranged_physical() {
+fn sonic_boom_bypasses_range_and_decoys_and_unseen_fist_keeps_its_existing_limits() {
     let (mut c, a, t) = decoy_setup("Sonic Boom");
+    c.battle
+        .as_mut()
+        .unwrap()
+        .flow
+        .as_mut()
+        .unwrap()
+        .ranges
+        .insert(a.clone(), vec![]);
     crate::combat::decoys::cast(&mut c, &t, "Substitute", &catalog()).unwrap();
     let before = fighter(&c, &t).hp;
     let c = pass(&hit(&c, &a, &t, "Sonic Boom"));
     let c = damage(&c);
-    assert_eq!(fighter(&c, &t).hp, before);
-    assert_eq!(f(&c).decoys.active[&t].hp, 1);
+    assert_eq!(fighter(&c, &t).hp, before - 1);
+    assert_eq!(f(&c).decoys.active[&t].hp, 2);
     let (mut c, a, t) = decoy_setup("Tackle");
     ability(&mut c, &a, "Unseen Fist");
     crate::combat::decoys::cast(&mut c, &t, "Substitute", &catalog()).unwrap();
@@ -1445,6 +1453,53 @@ fn decoys_sonic_boom_damages_decoy_and_unseen_fist_only_bypasses_non_ranged_phys
     }
 }
 
+#[test]
+fn run_away_ends_team_fights_but_not_encounters() {
+    let (mut c, a, _) = setup("Run Away");
+    let escape = action(&a, vec![a.clone()], "Run Away");
+    let end = run(&c, "gm", &escape, 6);
+    assert!(!end.battle.as_ref().unwrap().active);
+    c.battle.as_mut().unwrap().slots_per_side = 0;
+    let result = battle::transition(&c, "gm", &escape, vec![], &catalog());
+    assert!(matches!(result, Err(e) if e.message.contains("cannot end an encounter")));
+}
+#[test]
+fn lunar_dance_faints_the_user_and_heals_the_reserve_by_successes() {
+    let (mut c, a, _) = setup("Lunar Dance");
+    let reserve = add(&mut c, &a, false);
+    let battle = c.battle.as_mut().unwrap();
+    battle.combatants.iter_mut().find(|p| p.id == a).unwrap().hp = 2;
+    battle
+        .combatants
+        .iter_mut()
+        .find(|p| p.id == reserve)
+        .unwrap()
+        .hp = 0;
+    let c = hit(&c, &a, &a, "Lunar Dance");
+    let sequence = f(&c).queue[0].sequence;
+    let c = run(
+        &c,
+        "gm",
+        &Action::SpecialMove {
+            command: crate::combat::special::SpecialCommand::Select {
+                sequence,
+                recipient_id: reserve.clone(),
+                secondary_id: String::new(),
+            },
+            reason: "Select the next Pokémon".into(),
+        },
+        6,
+    );
+    let resolve = Action::ResolveEffect {
+        sequence,
+        reason: "Lunar Dance".into(),
+    };
+    assert_eq!(rules::dice_count(&c, &resolve, &catalog()).unwrap(), 2);
+    let (done, _) = battle::transition(&c, "gm", &resolve, vec![6, 1], &catalog()).unwrap();
+    assert_eq!(fighter(&done, &a).hp, 0);
+    assert_eq!(fighter(&done, &reserve).hp, 1);
+    assert!(fighter(&done, &reserve).deployed);
+}
 #[test]
 fn decoys_clash_hits_both_decoys_without_harming_or_triggering_the_owners() {
     let (mut c, a, t) = decoy_setup("Tackle");

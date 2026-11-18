@@ -143,4 +143,4 @@ Every transfer uses the battle item units: final equipment is validated for both
 - **Incinerate:** destroys the held items of those it damages.
 - **Bug Bite / Pluck:** eat a damaged target's berry and give its reviewed effect to the user; Pluck also adds 1 damage die against a berry holder. Berries without a reviewed effect still ask the GM.
 - **Stuff Cheeks:** applies the held berry's effect without consuming it, then raises Defense by 2.
-- **Teatime:** those affected eat their held berries with no effect. Berries in the Trainer's bag are not changed.
+- **Teatime:** affected Pokémon eat their held berries and the berries in their linked Trainer's bag without effects. Other bag items are unchanged.

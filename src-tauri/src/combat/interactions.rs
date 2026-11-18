@@ -9,7 +9,8 @@ pub fn unseen(c: &Campaign, p: &Combatant, m: &serde_json::Value) -> bool {
         && abilities::contact(m)
 }
 pub fn cover_bypass(c: &Campaign, id: &str, m: &serde_json::Value) -> bool {
-    fighter(c, id).is_ok_and(|p| enabled(c) && (unseen(c, p, m) || reviewed::extreme(c, p)))
+    m["Name"] == "Sonic Boom"
+        || fighter(c, id).is_ok_and(|p| enabled(c) && (unseen(c, p, m) || reviewed::extreme(c, p)))
 }
 #[derive(Deserialize)]
 struct Definition {

@@ -5,6 +5,7 @@ use super::*;
 #[serde(default)]
 #[ts(export, export_to = "../../src/bindings/")]
 pub struct MoveCompletionState {
+    pub techno_blast_prepared: BTreeMap<String, (u32, String)>,
     pub judgment_prepared: BTreeMap<String, judgment::JudgmentProfile>,
     pub judgment_casts: BTreeMap<u32, judgment::JudgmentCast>,
     pub metronome_table: Option<copies::MetronomeTable>,

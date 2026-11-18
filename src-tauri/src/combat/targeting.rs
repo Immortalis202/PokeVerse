@@ -164,6 +164,12 @@ pub(super) fn plan(
     m: &serde_json::Value,
 ) -> Result<(Vec<String>, Option<String>)> {
     let p = fighter(c, id)?;
+    damage_ops::techno_guard(c, id, m)?;
+    if m["Name"] == "Run Away" && battle(c)?.slots_per_side == 0 {
+        return Err(error(
+            "Run Away ends team fights only; it cannot end an encounter",
+        ));
+    }
     if special::enabled(c) && special::automatic_allies(m) {
         return Ok((special::allies(c, id)?, None));
     }
@@ -247,6 +253,7 @@ pub(super) fn plan(
         |v: &&Combatant| v.deployed && v.hp > 0 && v.available_round <= battle(c).unwrap().round;
     let in_range = |key: &str| {
         key == id
+            || m["Name"] == "Sonic Boom"
             || flow(c)
                 .unwrap()
                 .ranges

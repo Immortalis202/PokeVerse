@@ -208,6 +208,18 @@ pub fn effect(c: &mut Campaign, q: &QueuedAction, cat: &Catalog) -> Result<()> {
             if !berries.is_empty() {
                 items::after_loss(c, &t, cat)?;
             }
+            let trainer = c.sheets[&fighter(c, &t)?.sheet_id].trainer_id.clone();
+            if let Some(bag) = trainer.and_then(|id| c.sheets.get_mut(&id)) {
+                bag.inventory.retain(|name, _| {
+                    !cat.find("items", "Name", name)
+                        .is_some_and(|item| item["Category"] == "Berry")
+                });
+                if let Some(stored) = &mut bag.stored_items {
+                    stored.retain(|unit| {
+                        !items::definition(cat, unit).is_ok_and(|item| item["Category"] == "Berry")
+                    });
+                }
+            }
         }
         _ => {}
     }

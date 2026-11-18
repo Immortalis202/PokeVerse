@@ -110,6 +110,10 @@ pub struct Series {
 #[serde(tag = "kind")]
 #[ts(export, export_to = "../../src/bindings/")]
 pub enum SpecialCommand {
+    PrepareTechnoBlast {
+        combatant_id: String,
+        move_type: String,
+    },
     PrepareJudgment {
         combatant_id: String,
         move_type: String,
@@ -305,6 +309,7 @@ pub fn dice(c: &Campaign, cmd: &SpecialCommand, cat: &Catalog) -> Result<u32> {
         return Err(error("Upgrade special-move rules between battles"));
     }
     Ok(match cmd {
+        SpecialCommand::PrepareTechnoBlast { .. } => 0,
         SpecialCommand::PrepareJudgment { .. }
         | SpecialCommand::BeginJudgmentEffects { .. }
         | SpecialCommand::RuleJudgment { .. } => judgment::dice(c, cmd)?,
@@ -435,6 +440,15 @@ pub fn command(
         ));
     }
     match cmd {
+        SpecialCommand::PrepareTechnoBlast {
+            combatant_id,
+            move_type,
+        } => {
+            damage_ops::prepare_techno(c, actor, combatant_id, move_type)?;
+            return Ok(format!(
+                "GM prepared Techno Blast as {move_type}, Power 5: {r}"
+            ));
+        }
         SpecialCommand::PrepareJudgment { .. }
         | SpecialCommand::BeginJudgmentEffects { .. }
         | SpecialCommand::RuleJudgment { .. } => return judgment::command(c, actor, cmd, r, cat),
@@ -1261,10 +1275,16 @@ pub fn healing_blocked(c: &Campaign, id: &str) -> bool {
             }))
 }
 pub fn heal(c: &mut Campaign, id: &str, n: i32, revive: bool) -> Result<()> {
-    heal_amount(c, id, Some(n), revive)
+    heal_amount(c, id, Some(n), revive, true)
 }
 
-fn heal_amount(c: &mut Campaign, id: &str, limit: Option<i32>, revive: bool) -> Result<()> {
+fn heal_amount(
+    c: &mut Campaign,
+    id: &str,
+    limit: Option<i32>,
+    revive: bool,
+    capped: bool,
+) -> Result<()> {
     let recipient = if enabled(c) {
         state(c)
             .effects
@@ -1294,10 +1314,11 @@ fn heal_amount(c: &mut Campaign, id: &str, limit: Option<i32>, revive: bool) -> 
     }
     let missing = (p.max_hp - debt - p.hp).max(0);
     let amount = match limit {
-        Some(n) => {
+        Some(n) if capped => {
             let cap = if n >= 5 { n } else { 3 };
             n.max(0).min(missing).min((cap - p.runtime.healed).max(0))
         }
+        Some(n) => n.max(0).min(missing),
         None => missing,
     };
     p.hp += amount;
@@ -1541,7 +1562,7 @@ pub fn effects(c: &mut Campaign, q: &QueuedAction, dice: &[u8], cat: &Catalog) -
         if name == "Rest" {
             abilities::inflict(c, a, a, "Sleep", "Rest", None, cat)?;
         }
-        heal_amount(c, t, amount, false)?;
+        heal_amount(c, t, amount, false, true)?;
         if name == "Lunar Blessing" {
             cure(c, t, true)?;
             let selected = state(c)
@@ -1888,28 +1909,18 @@ pub fn effects(c: &mut Campaign, q: &QueuedAction, dice: &[u8], cat: &Catalog) -
             if target.side != source.side || (target.hp == 0 && name == "Healing Wish") {
                 return Err(error("Healing Wish cannot revive; Lunar Dance can"));
             }
-            let loss = if name == "Lunar Dance" {
-                rules::successes(dice)
-            } else {
-                source.hp
-            };
-            fighter_mut(c, a)?.hp = (source.hp - loss).max(0);
-            // These are explicit full recovery effects; the ordinary healing cap does not apply.
+            fighter_mut(c, a)?.hp = 0;
+            let lunar = name == "Lunar Dance";
             if !healing_blocked(c, &target.id) {
-                let n = target.max_hp + target.runtime.healed;
-                heal(c, &target.id, n, name == "Lunar Dance")?;
+                let limit = lunar.then(|| rules::successes(dice));
+                heal_amount(c, &target.id, limit, lunar, false)?;
                 fighter_mut(c, &target.id)?.runtime.statuses.clear();
             }
             if registered(c, &target.id)?.hp == 0 {
-                return Err(error("The chosen recipient cannot recover consciousness under its current healing restrictions"));
+                return Ok(true);
             }
             if !target.deployed {
                 let round = battle(c)?.round;
-                if source.hp - loss > 0 {
-                    return Err(error(
-                        "The user's active slot is occupied; resolve its fainting first",
-                    ));
-                }
                 let p = fighter_mut(c, &target.id)?;
                 p.deployed = true;
                 p.field_slot = source.field_slot;
@@ -2325,7 +2336,10 @@ pub fn formula(
         (effect, immune) = rules::move_matchup(c, a, t, m, cat)?;
     }
     reviewed::unique_damage_guard(c, a, t, effect)?;
-    immune |= abilities::damage_immune_from(c, a, t, m) || extra::source_immune(c, a, t, effect);
+    if name != "Sonic Boom" {
+        immune |=
+            abilities::damage_immune_from(c, a, t, m) || extra::source_immune(c, a, t, effect);
+    }
     let rank = crate::creation::rank(&c.sheets[&a.sheet_id].rank)
         .ok_or_else(|| error("Unknown damage rank"))?;
     let n = match name {
@@ -2474,16 +2488,18 @@ pub fn resolve_formula(
     } else {
         (base + pool.effectiveness + damage_modifier).max(0)
     };
-    amount += provenance::stakeout_bonus(c, q, pool.immune);
-    amount += items::extra_damage(
-        c,
-        &q.actor_id,
-        &q.target_id,
-        q.sequence,
-        (pool.effectiveness, pool.immune),
-        cat,
-    )?;
-    provenance::consume_stakeout(c, q, pool.immune);
+    if q.move_name != "Sonic Boom" {
+        amount += provenance::stakeout_bonus(c, q, pool.immune);
+        amount += items::extra_damage(
+            c,
+            &q.actor_id,
+            &q.target_id,
+            q.sequence,
+            (pool.effectiveness, pool.immune),
+            cat,
+        )?;
+        provenance::consume_stakeout(c, q, pool.immune);
+    }
     if q.move_name == "Endeavor" {
         amount = amount.min((fighter(c, &q.target_id)?.hp - fighter(c, &q.actor_id)?.hp).max(0));
     }
@@ -2504,15 +2520,16 @@ pub fn resolve_formula(
     }
     let before = fighter(c, &q.target_id)?.hp;
     // Set damage and explicitly defense-ignoring formulas bypass Shields; Endure remains a survival effect.
-    if state(c)
-        .shields
-        .get(&q.target_id)
-        .is_some_and(|s| s.name == "Endure")
+    if q.move_name != "Sonic Boom"
+        && state(c)
+            .shields
+            .get(&q.target_id)
+            .is_some_and(|s| s.name == "Endure")
     {
         amount = before_damage(c, q, &m, amount, cat)?;
     }
     let decoy_hit = decoys::damage(c, q, &m, amount);
-    let amount = if decoy_hit {
+    let amount = if decoy_hit || q.move_name == "Sonic Boom" {
         amount
     } else {
         abilities::sturdy(c, &q.target_id, amount, before)?

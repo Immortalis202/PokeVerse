@@ -6,12 +6,7 @@ const TYPES: [&str; 18] = [
     "Normal", "Fire", "Water", "Electric", "Grass", "Ice", "Fight", "Poison", "Ground", "Flying",
     "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel", "Fairy",
 ];
-const DRIVES: [(&str, &str); 4] = [
-    ("Burn Drive", "Fire"),
-    ("Chill Drive", "Ice"),
-    ("Douse Drive", "Water"),
-    ("Shock Drive", "Electric"),
-];
+const TECHNO_TYPES: [&str; 5] = ["Normal", "Fire", "Ice", "Water", "Electric"];
 
 fn op(c: &Campaign, name: &str) -> Option<&'static str> {
     completion::definition(c, name)
@@ -25,6 +20,56 @@ fn category_choice(c: &Campaign, name: &str) -> bool {
 }
 fn name(m: &serde_json::Value) -> &str {
     m["Name"].as_str().unwrap_or("")
+}
+fn techno_type<'a>(c: &'a Campaign, id: &str) -> Option<&'a str> {
+    let flow = flow(c).ok()?;
+    flow.completion
+        .techno_blast_prepared
+        .get(id)
+        .filter(|(turn, _)| *turn == flow.turn)
+        .map(|(_, move_type)| move_type.as_str())
+}
+
+pub(super) fn techno_guard(c: &Campaign, id: &str, m: &serde_json::Value) -> Result<()> {
+    if op(c, name(m)) == Some("techno-blast") && techno_type(c, id).is_none() {
+        return Err(error(
+            "The GM must save Techno Blast's type before the cast",
+        ));
+    }
+    Ok(())
+}
+
+pub(super) fn prepare_techno(
+    c: &mut Campaign,
+    actor: &str,
+    id: &str,
+    move_type: &str,
+) -> Result<()> {
+    gm(c, actor)?;
+    let p = fighter(c, id)?;
+    let f = flow(c)?;
+    if op(c, "Techno Blast") != Some("techno-blast")
+        || !f.started
+        || !f.queue.is_empty()
+        || p.hp <= 0
+        || !rules::effective_sheet(c, p)?
+            .moves
+            .iter()
+            .any(|name| name == "Techno Blast")
+    {
+        return Err(error(
+            "Prepare Techno Blast for its active user between actions",
+        ));
+    }
+    if !TECHNO_TYPES.contains(&move_type) {
+        return Err(error("Choose Normal, Fire, Ice, Water or Electric"));
+    }
+    let turn = f.turn;
+    flow_mut(c)
+        .completion
+        .techno_blast_prepared
+        .insert(id.into(), (turn, move_type.into()));
+    Ok(())
 }
 /// The saved choice for `p`'s queued cast of `move_name`, if any.
 fn choice<'a>(c: &'a Campaign, p: &str, move_name: &str) -> Option<&'a String> {
@@ -56,18 +101,8 @@ pub fn move_data(c: &Campaign, p: &Combatant, m: &mut serde_json::Value) {
             }
         }
         Some("techno-blast") => {
-            let sheet = &c.sheets[&p.sheet_id];
-            let genesect = sheet
-                .species_id
-                .as_deref()
-                .is_some_and(|s| s.starts_with("0649:"));
-            if genesect {
-                if let Some((_, t)) = DRIVES
-                    .iter()
-                    .find(|(item, _)| items::completion::has(c, &p.id, item))
-                {
-                    m["Type"] = (*t).into();
-                }
+            if let Some(t) = techno_type(c, &p.id) {
+                m["Type"] = t.into();
             }
         }
         _ => {}

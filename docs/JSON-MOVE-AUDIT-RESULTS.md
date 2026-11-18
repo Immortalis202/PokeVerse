@@ -4,7 +4,7 @@
 
 The JSON-only semantic audit is complete for all 892 move source identities. It compares the actual source JSON and SHA256 to the application catalog, runtime paths, public action handling, tests, and mechanically relevant `Description` text. No PDFs, PDF pages, printed-review fields, or historical PDF claims were used as audit evidence. The existing semantic-completion ledger and closure gate were not changed; the ledger remains conservative with zero whole-card semantic certifications.
 
-Audited repository commit: `3d12e36f669f595046703f0a248040f14d615729`. The tracked worktree was clean at audit start. Existing untracked scratch files were preserved. No gameplay code or supplied move JSON was changed.
+Baseline audit: `3d12e36f669f595046703f0a248040f14d615729`. The current results incorporate the 18 November move rulings. The per-card artifact preserves original findings and records follow-ups separately. Supplied move JSON was not changed.
 
 ## Reproducible totals
 
@@ -12,41 +12,61 @@ Audited repository commit: `3d12e36f669f595046703f0a248040f14d615729`. The track
 
 | Result | Cards |
 | --- | ---: |
-| Verified | 808 |
-| Gap | 17 |
+| Verified within agreed scope | 828 |
+| Gap | 1 |
+| Deferred | 2 |
 | Excluded | 44 |
-| Unresolved | 23 |
+| Unresolved | 17 |
 | **Total** | **892** |
 
 Review state: **892 reviewed, 0 not reviewed**. Unresolved results represent individually reviewed, specific conflicts or targeting ambiguities, not pending work. The JSON artifact retains the source path/hash, complete card fields, implementation references, test evidence, and per-card findings.
 
-## Confirmed JSON gaps
+## Resolved since the baseline
 
-- **Burn Up and Double Shock** — The audit flagged scene-long Power 0 as incomplete. Ordinary attacks already checked for type removal, but that check disappeared if the user was retyped. The follow-up fix stores Power 0 separately for matching Physical and Special moves, so it persists through switching and retyping. The totals above describe the audited commit.
+- **Burn Up and Double Shock** — Matching Physical and Special moves have Power 0 for the scene, including after switching and retyping.
 - **Chilly Reception** — The user ruled that learning or forgetting this move does not change Cool. Weather and switching remain in scope.
 - **Fling** — The user ruled that post-battle item recovery is outside scope. Fling still consumes the held item.
 - **Floral Healing, Lunar Blessing, Rest, and Swallow** — The user ruled that these Complete Heals bypass the 5 HP limit and the per-round healing cap. Floral Healing only gets Complete Heal on Grassy Terrain; its ordinary Basic Heal remains capped. Healing prevention and unrecoverable damage still apply.
+- **Aromatherapy, Heal Bell, Jungle Healing, Sparkly Swirl, Crafty Shield, Mat Block, Quick Guard, and Wide Guard** — Include the user and living, available allies one slot away on the same side. Encounters without assigned slots include all living, available allies. Sparkly Swirl applies this rule to its cure recipients; its attack targeting is separate.
+
+- **Lunar Dance** — The user faints. Roll its remaining HP in dice; each success heals the chosen next ally by 1 HP. A revived reserve takes the user's slot and action count. A fainted ally that gains no HP remains fainted.
+- **Run Away (Move)** — Successful use ends a team fight immediately with no opposing contest. Slotless encounters cannot be ended this way.
+- **Sonic Boom** — One typeless damage bypasses defenses, Force Fields, shields, Cover, range, decoys, and damage-preventing abilities.
+- **Speed Swap** — Swaps only base Dexterity; applied changes stay with their Pokémon. No damage bonus.
+- **Teatime** — Affected Pokémon eat held berries and berries in their linked trainers' bags, without berry effects.
+- **Techno Blast** — The GM saves Normal, Fire, Ice, Water, or Electric before the cast. Power stays 5 and ordinary defenses apply. No Drive items are required.
+
+## Remaining implementation gaps
+
 - **Lucky Chant** — JSON allows rerolling an unsuccessful die from all rolls. Runtime reroll paths cover accuracy, checks, and tactics/reactions, but no damage-roll reroll path is wired to Lucky Chant.
-- **Lunar Dance** — JSON sets `UserFaints: true`. Runtime reduces the user’s HP by the number of successes rolled but has no generic `UserFaints` handler or explicit assignment that sets HP to zero. Its reserve-recipient path only deploys the recipient when the user happens to faint.
-- **Run Away (Move)** — No move handler implements ending the battle with the printed opposing Dexterity + Athletic blocking contest. The only runtime references found are for the distinct Run Away Ability.
-- **Sonic Boom** — The one typeless damage and type-chart bypass are implemented. JSON also says to ignore defenses, Force Fields, shields, Cover, out-of-range state, and damage-preventing abilities; ordinary target, shield/cover, and damage-immunity gates still prevent or redirect the hit. A regression confirms a decoy can intercept it.
-- **Speed Swap** — Description says damage increases when the user has boosts. Effect/runtime only swap Dexterity; there is no damage bonus or boost predicate.
-- **Teatime** — JSON includes berries in Trainers’ bags. Runtime applies to held berries only.
-- **Techno Blast** — JSON requires Drive-based type choice, but the supplied item catalog has no Drives, so the prerequisite is not representable.
-- **Tera Blast and Tera Starstorm** — JSON requires active Tera-Type behavior for typing, effectiveness, and STAB; the runtime has no Tera state. Tera Starstorm’s separate random target-typing clause is implemented.
+
+## Deferred
+
+- **Tera Blast and Tera Starstorm** — Tera-Type behavior waits for Terastallization. Tera Starstorm keeps its separate random target retyping.
 
 ## Reviewed unresolved judgments
 
-- **Aromatherapy, Heal Bell, Jungle Healing, and Sparkly Swirl** — Follow-up ruling: include the user and living, available allies one slot away on the same side in a team battle. In encounters without assigned slots, include all living, available allies. Sparkly Swirl uses this rule for its cure recipients; its attack targeting is separate.
 - **Belly Drum** — JSON Effect says half the user’s HP; `AddedEffects.FixedDamage` says `MaxHpPercentage: 0.5`, while runtime follows the current-HP prose interpretation.
 - **Bide** — The wording says damage received by “the Target” although the move targets the foe. Runtime requires a GM-recorded User-or-Target damage basis outside the user’s house ruling; the two-hit and no-Evasion/no-Clash behavior is implemented.
-- **Blizzard, Double Slap, Follow Me, Magic Coat, Matcha Gotcha, Shadow Force, Snap Trap, Substitute, Triple Arrows, and Triple Axel** — These have application-owned catalog overrides differing from source JSON. Each card record gives exact differing values and cites `rules/battle-reviewed.json` as provenance and `scripts/catalog-review.mjs` as the override path. Historical printed-source claims were not consulted and do not certify JSON fidelity.
-- **Crafty Shield, Mat Block, Quick Guard, and Wide Guard** — The same follow-up ruling applies to shield recipients. Reaction targeting automatically uses these allies.
 - **Giga Drain** — JSON Effect says the user restores HP, while `AddedEffects.Heal.Target` is `Targets`; runtime heals the user.
 - **Milk Drink and Soft Boiled** — In-battle Basic Heal is supported. JSON also permits out-of-battle ally use but supplies no amount/timing, and the app exposes encounter healing only. This remains a specific scope ambiguity; missing UI alone is not recorded as a gap.
 - **Mist** — JSON protects against reductions to Attributes or Traits. The focused test establishes Attribute protection; the supported Trait-reduction interactions are not resolved by the current runtime path.
 
-The 11 catalog departures above remain unresolved pending an explicit ruling or source correction; the JSON-only audit does not judge their historical basis.
+Eleven catalog departures await a ruling or source correction. The per-card audit records the exact values and override provenance. Bleakwind Storm and Snap Trap were originally counted as verified even though their records flagged these departures; their labels are now consistent with the findings.
+
+| Move | App override compared with JSON |
+| --- | --- |
+| Bleakwind Storm | Accuracy reduction changes from 2 to −2, consistent with the prose saying Low Accuracy 2. |
+| Blizzard | Removes unconditional Never Miss. |
+| Double Slap | Drops Double Action while retaining Successive Actions. |
+| Follow Me | Uses Reaction 5 instead of Reaction 4. |
+| Magic Coat | Targets self instead of the foe’s battlefield. |
+| Matcha Gotcha | Adds Projectile Move. |
+| Shadow Force | Adds Ignore Defenses. |
+| Snap Trap | Drops Ongoing Damage; the prose describes blocking only. |
+| Substitute | Drops Switcher Move. |
+| Triple Arrows | Drops High Critical. |
+| Triple Axel | Changes AccuracyReduction from 1 to 0. |
 
 ## Exclusions
 
@@ -61,4 +81,4 @@ Discretionary narrative or physical-world outcomes remain clause-level exclusion
 - Earlier `npm test` — frontend suite passed (21 files, 94 tests); 58/59 Node checks passed. The unrelated catalog review fingerprint check failed at `scripts/catalog-review.check.mjs:126` (expected `9abd9a78cfaa697f03b0ea365a43d98c91dcf3d06cee7d11c2cf1afaf26228ea`, actual `dca222851d389c3cc1640f1a857732df7681e10c2d0b67d9029f10e653243fcc`).
 - Earlier `cargo test --manifest-path src-tauri/Cargo.toml --lib` — 1,039 passed, 31 failed, 1 ignored. Every reported failure was a reconnect/network test unable to bind a socket under the Windows environment (`os error 10013`, access forbidden by socket permissions); no move behavior test was reported as failing. These environment failures do not establish acceptance of those network scenarios.
 
-No package/build, Clippy, native/network acceptance, gameplay fix, or push was performed.
+The baseline audit did not package, run Clippy, perform native/network acceptance, or push. Follow-up gameplay fixes are listed above.

@@ -404,6 +404,7 @@ describe("structured core battle controls", () => {
             metronome_table: null,
             metronome_draw: null,
             copied_cast: null,
+            techno_blast_prepared: {},
             judgment_prepared: {},
             judgment_casts: {},
             stat_bases: {},

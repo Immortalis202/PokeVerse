@@ -9560,13 +9560,26 @@ fn completion_a50_conversion_2_offers_resisting_types_after_damage() {
 }
 #[test]
 fn completion_a50_techno_blast_completes_and_old_encounters_stay_manual() {
-    let (c, a, t) = setup("Techno Blast");
-    let done = resolve(&roll(
-        &a50_hit(&c, &a, &t, "Techno Blast"),
-        "gm",
-        &damage_command(&a50_hit(&c, &a, &t, "Techno Blast")),
-        6,
-    ));
+    let (mut c, a, t) = setup("Techno Blast");
+    turn(&mut c, &a, "Techno Blast");
+    let cast = super::targeting_tests::attack(&a, vec![t], "Techno Blast");
+    assert!(rules::dice_count(&c, &cast, &catalog()).is_err());
+    let prepare = Action::SpecialMove {
+        command: special::SpecialCommand::PrepareTechnoBlast {
+            combatant_id: a.clone(),
+            move_type: "Fire".into(),
+        },
+        reason: "GM selects the type".into(),
+    };
+    assert!(battle::transition(&c, &p(&c, &a).owner_id, &prepare, vec![], &catalog()).is_err());
+    let c = roll(&c, "gm", &prepare, 6);
+    let m = catalog().find("moves", "Name", "Techno Blast").unwrap();
+    let resolved = crate::combat::field::move_data(&c, p(&c, &a), &m);
+    assert_eq!(resolved["Type"], "Fire");
+    assert_eq!(resolved["Power"], 5);
+    let pending = pass(&roll(&c, "gm", &cast, 6));
+    assert_eq!(a50_pool(&pending).unwrap().power, 5);
+    let done = resolve(&roll(&pending, "gm", &damage_command(&pending), 6));
     assert!(done
         .battle
         .as_ref()
@@ -10939,10 +10952,22 @@ fn completion_a57_berry_moves_eat_share_or_waste_berries() {
 
     let (mut c, a, t) = setup("Teatime");
     a57_items(&mut c, &[(&t, "Oran Berry")]);
+    let target_sheet = p(&c, &t).sheet_id.clone();
+    let mut trainer = c.sheets[&target_sheet].clone();
+    trainer.id = "teatime-trainer".into();
+    trainer.kind = "trainer".into();
+    trainer.held_items = None;
+    trainer.inventory = [("Oran Berry".into(), 3), ("Potion".into(), 2)].into();
+    c.sheets.get_mut(&target_sheet).unwrap().trainer_id = Some(trainer.id.clone());
+    c.sheets.insert(trainer.id.clone(), trainer);
     pm(&mut c, &t).hp = 50;
     let done = support_cast(&c, &a, vec![t.clone()], "Teatime");
     assert!(a57_held(&done, &t).is_empty());
     assert_eq!(p(&done, &t).hp, 50, "eaten without effect");
+    assert_eq!(
+        done.sheets["teatime-trainer"].inventory,
+        [("Potion".into(), 2)].into()
+    );
 
     let (mut old, a, t) = setup("Thief");
     old.battle
