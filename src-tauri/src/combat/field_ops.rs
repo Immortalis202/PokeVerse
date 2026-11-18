@@ -32,6 +32,21 @@ pub fn reroll(c: &Campaign, p: &Combatant) -> bool {
     (battle(c).is_ok_and(|b| p.runtime.chance_round == b.round) && !p.runtime.chance_cancelled)
         || lucky(c, p)
 }
+
+pub(super) fn try_reroll_failed(dice: &mut Vec<u8>, base: u32, reroll: bool) -> Result<()> {
+    check_count(dice, base + u32::from(reroll))?;
+    if reroll {
+        replace_failed(dice, 0..base as usize, 4);
+    }
+    Ok(())
+}
+
+pub(super) fn replace_failed(dice: &mut Vec<u8>, pool: std::ops::Range<usize>, threshold: u8) {
+    let replacement = dice.pop().unwrap();
+    if let Some(failed) = dice[pool].iter_mut().find(|face| **face < threshold) {
+        *failed = replacement;
+    }
+}
 /// Fire Pledge's round-end damage reuses the ongoing-damage ticks.
 pub fn tick_definition(c: &Campaign, name: &str) -> Option<&'static serde_json::Value> {
     op(c, name).filter(|d| d["op"] == "fire-pledge")

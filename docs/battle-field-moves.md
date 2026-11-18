@@ -10,7 +10,7 @@ App 0.99.0 / engine 0.91.0-core / protocol 100. Older encounters keep their save
 
 **Mist.** For 4 rounds on the user's side, other combatants cannot reduce Attributes; earlier reductions stay. Screen Cleaner removes it. Trait reductions (such as Accuracy losses) are not blocked.
 
-**Lucky Chant.** For the scene on the user's side, one failed die of each Accuracy, reaction and check roll may be rerolled; this is the same reroll a spent Chance grants, and the two do not add. Critical hits grant no bonus dice against these combatants. Damage rolls are not rerolled, and the outside-battle clause is narrative.
+**Lucky Chant.** For the scene on the user's side, one failed die of each Accuracy, reaction, status check and damage roll may be rerolled. Lunar Dance healing and supported added-effect Chance pools also reroll one failure; Chance Dice succeed only on a six. On rolls already eligible for a spent Chance reroll, the two do not add. A shared damage roll rerolls at most one die when first rolled; later targets reuse that roll. Fixed damage has no die to reroll. Critical hits grant no bonus dice against these combatants. The outside-battle clause is narrative.
 
 **Court Change.** Swaps every side-scoped battlefield rule and entry hazard (force fields, Tailwind, Safeguard, Mist, Lucky Chant, Spikes and similar) between the two sides, keeping their remaining durations. Battle-wide effects stay. Battles with more than two sides need GM adjudication.
 

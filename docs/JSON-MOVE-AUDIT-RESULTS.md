@@ -38,7 +38,7 @@ Review state: **892 reviewed, 0 not reviewed**. Unresolved results represent ind
 
 ## Remaining implementation gaps
 
-- **Lucky Chant** — JSON allows rerolling an unsuccessful die from all rolls. Runtime reroll paths cover accuracy, checks, and tactics/reactions, but no damage-roll reroll path is wired to Lucky Chant.
+- **Lucky Chant** — The follow-up adds one failed-die reroll to damage, the remaining status checks, Lunar Dance healing, and supported added-effect Chance pools. Accuracy and reactions already supported it. Other effect-specific pools still need review before the JSON's “all rolls” wording can be marked complete.
 
 ## Deferred
 

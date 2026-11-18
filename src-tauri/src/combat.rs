@@ -989,7 +989,8 @@ fn base_dice_count(c: &Campaign, a: &Action, cat: &Catalog) -> Result<u32> {
         }
         Action::ResolveEffect { .. } => {
             let q = current(c)?;
-            effect_dice(c, q, cat)?
+            let count = effect_dice(c, q, cat)?;
+            count + u32::from(lucky_effect_pool(c, q, count, cat)?.is_some())
         }
         Action::Accuracy { combatant_id, .. } | Action::AccuracyTargets { combatant_id, .. } => {
             let name = match a {
@@ -1100,7 +1101,11 @@ fn base_dice_count(c: &Campaign, a: &Action, cat: &Catalog) -> Result<u32> {
         | Action::BreakIce { combatant_id, .. } => Some(combatant_id),
         Action::StatusCheck {
             combatant_id, kind, ..
-        } if ["sleep", "burn"].contains(&kind.as_str()) => Some(combatant_id),
+        } if ["sleep", "burn"].contains(&kind.as_str())
+            || fighter(c, combatant_id).is_ok_and(|p| field_ops::lucky(c, p)) =>
+        {
+            Some(combatant_id)
+        }
         _ => None,
     };
     Ok(
@@ -3179,7 +3184,13 @@ fn transition_inner(
                 if m["Category"] != "Support" && !q.damage_done {
                     return Err(error("Resolve damage first"));
                 }
-                check_count(&dice, effect_dice(c, &q, cat)?)?;
+                let count = effect_dice(c, &q, cat)?;
+                let pool = lucky_effect_pool(c, &q, count, cat)?;
+                check_count(&dice, count + u32::from(pool.is_some()))?;
+                let mut dice = dice;
+                if let Some((pool, threshold)) = pool {
+                    field_ops::replace_failed(&mut dice, pool, threshold);
+                }
                 effects(&mut next, &q, &dice, cat)?;
             }
             finish(&mut next);
@@ -3281,6 +3292,10 @@ fn transition_inner(
                 action_success(&mut next, combatant_id, &dice, base)
                     + i32::from(p.runtime.fate_pending)
             } else {
+                let mut dice = dice.clone();
+                let reroll = field_ops::lucky(c, p);
+                let base = dice.len() as u32 - u32::from(reroll);
+                field_ops::try_reroll_failed(&mut dice, base, reroll)?;
                 (rules::successes(&dice) - confusion(c, p)).max(0)
             };
             match kind.as_str() {
@@ -6606,6 +6621,36 @@ fn base_effect_dice(c: &Campaign, q: &QueuedAction, _cat: &Catalog) -> Result<u3
         })
     })
 }
+fn lucky_effect_pool(
+    c: &Campaign,
+    q: &QueuedAction,
+    count: u32,
+    cat: &Catalog,
+) -> Result<Option<(std::ops::Range<usize>, u8)>> {
+    if count == 0 || !fighter(c, &q.actor_id).is_ok_and(|p| field_ops::lucky(c, p)) {
+        return Ok(None);
+    }
+    if q.move_name == "Lunar Dance" {
+        return Ok(Some((0..count as usize, 4)));
+    }
+    let recoil = items::recoil_dice(c, q, cat)? as usize;
+    let item_chance = items::chance_dice(c, q, cat)? as usize;
+    let end = count as usize;
+    let m = move_entry(cat, &q.move_name)?;
+    let native_chance = m["Attributes"]["Recoil"] != true
+        && (chance_status::effect_dice(c, q, cat)?.is_some()
+            || damaging_stats::effect_dice(c, q)?.is_some()
+            || interactions::effect_dice(c, q)?.is_some()
+            || chance_effect(&q.move_name).is_some()
+            || q.move_name == "Springtide Storm");
+    let chance_end = if native_chance {
+        end
+    } else {
+        (recoil + item_chance).min(end)
+    };
+    Ok((chance_end > recoil).then_some((recoil..chance_end, 6)))
+}
+
 fn effects(c: &mut Campaign, q: &QueuedAction, dice: &[u8], cat: &Catalog) -> Result<()> {
     let m = move_entry(cat, &q.move_name)?;
     if items::completion::added_immune(c, &q.target_id, &m)

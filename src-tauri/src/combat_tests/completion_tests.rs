@@ -10762,6 +10762,58 @@ fn completion_a56_mist_and_lucky_chant_protect_the_users_side() {
     );
 }
 #[test]
+fn completion_a56_lucky_chant_rerolls_one_failed_damage_die() {
+    let (c, a, t) = setup("Lucky Chant");
+    let chanted = support_cast(&c, &a, vec![a.clone()], "Lucky Chant");
+    let plain = a50_hit(&c, &a, &t, "Tackle");
+    let pending = a50_hit(&chanted, &a, &t, "Tackle");
+    let action = damage_command(&pending);
+    let base = rules::dice_count(&plain, &damage_command(&plain), &catalog()).unwrap();
+    assert!(base >= 2);
+    assert_eq!(
+        rules::dice_count(&pending, &action, &catalog()).unwrap(),
+        base + 1
+    );
+    let apply = |campaign: &Campaign, command: &Action, dice: Vec<u8>| {
+        let target = p(campaign, &t).hp;
+        let (after, _) = battle::transition(campaign, "gm", command, dice, &catalog()).unwrap();
+        target - p(&after, &t).hp
+    };
+    let mut dice = vec![1; base as usize];
+    dice[0] = 6;
+    let normal_damage = apply(&plain, &damage_command(&plain), dice.clone());
+    dice.push(6);
+    assert_eq!(apply(&pending, &action, dice), normal_damage + 1);
+    let successes = vec![6; base as usize];
+    let mut all_successes = successes.clone();
+    all_successes.push(6);
+    assert_eq!(
+        apply(&pending, &action, all_successes),
+        apply(&plain, &damage_command(&plain), successes)
+    );
+}
+#[test]
+fn completion_a56_lucky_chant_uses_six_as_the_chance_die_threshold() {
+    let (c, a, t) = setup("Lucky Chant");
+    let c = support_cast(&c, &a, vec![a.clone()], "Lucky Chant");
+    let pending = a50_hit(&c, &a, &t, "Thunder Shock");
+    let pending = roll(&pending, "gm", &damage_command(&pending), 1);
+    let action = cmd(&pending);
+    let count = rules::dice_count(&pending, &action, &catalog()).unwrap();
+    assert_eq!(count, 2);
+    let resolve = |reroll| {
+        let (after, _) =
+            battle::transition(&pending, "gm", &action, vec![5, reroll], &catalog()).unwrap();
+        p(&after, &t)
+            .runtime
+            .statuses
+            .iter()
+            .any(|status| status.kind == "Paralysis")
+    };
+    assert!(!resolve(5));
+    assert!(resolve(6));
+}
+#[test]
 fn completion_a56_court_change_swaps_side_effects_and_hazards() {
     let (mut c, a, t) = setup("Court Change");
     let (mine, theirs) = (p(&c, &a).side.clone(), p(&c, &t).side.clone());

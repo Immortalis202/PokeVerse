@@ -166,9 +166,19 @@ fn parental(c: &Campaign, a: &Action) -> bool {
                 == "Parental Bond"
         })
 }
+fn lucky_damage(c: &Campaign, a: &Action, dice: u32) -> bool {
+    dice > 0
+        && matches!(a, Action::Damage { .. })
+        && current(c).is_ok_and(|q| {
+            q.shared_dice.is_empty()
+                && fighter(c, &q.actor_id).is_ok_and(|p| field_ops::lucky(c, p))
+        })
+}
+
 pub fn dice(c: &Campaign, a: &Action, cat: &Catalog) -> Result<u32> {
     validate_action(c, a)?;
-    let n = base_dice_count(c, a, cat)?;
+    let base = base_dice_count(c, a, cat)?;
+    let n = base + u32::from(lucky_damage(c, a, base));
     if parental(c, a) {
         return n
             .checked_mul(2)
@@ -187,9 +197,15 @@ pub fn transition(
     c: &Campaign,
     actor: &str,
     a: &Action,
-    faces: Vec<u8>,
+    mut faces: Vec<u8>,
     cat: &Catalog,
 ) -> Result<(Campaign, String)> {
+    if matches!(a, Action::Damage { .. }) && !parental(c, a) {
+        let base = base_dice_count(c, a, cat)?;
+        if lucky_damage(c, a, base) {
+            field_ops::try_reroll_failed(&mut faces, base, true)?;
+        }
+    }
     if !enabled(c) {
         return transition_inner(c, actor, a, faces, cat);
     }
@@ -198,7 +214,12 @@ pub fn transition(
     // may choose different winners when their defense requires another prefix.
     if parental(c, a) {
         let base = base_dice_count(c, a, cat)? as usize;
-        check_count(&faces, (base * 2) as u32)?;
+        let reroll = lucky_damage(c, a, base as u32);
+        let lane = base + usize::from(reroll);
+        check_count(&faces, (lane * 2) as u32)?;
+        let mut second = faces.split_off(lane);
+        field_ops::try_reroll_failed(&mut faces, base as u32, reroll)?;
+        field_ops::try_reroll_failed(&mut second, base as u32, reroll)?;
         let q = current(c)?.clone();
         let key = format!("{}:{}:{}", q.actor_id, q.sequence, q.special_index);
         let mut temp = c.clone();
@@ -208,8 +229,8 @@ pub fn transition(
             .get(&key)
             .cloned()
             .unwrap_or_default();
-        lanes[0].extend_from_slice(&faces[..base]);
-        lanes[1].extend_from_slice(&faces[base..]);
+        lanes[0].extend_from_slice(&faces);
+        lanes[1].extend_from_slice(&second);
         let total = if q.targets.is_empty() {
             base
         } else {
