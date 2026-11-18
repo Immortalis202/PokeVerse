@@ -110,12 +110,10 @@
       "families": [
         "fixed-varied"
       ],
-      "status": "partial",
-      "scope": "Ambiguous printed User/Target damage basis requires a recorded GM choice; then tracks two incoming attacks and releases the chosen literal basis.",
+      "status": "automated",
+      "scope": "Tracks damage received by the user over two incoming attacks and uses it as the release damage basis.",
       "page": 488,
-      "dependencies": [
-        "manual-wording-decision"
-      ]
+      "dependencies": []
     },
     "Bitter Blade": {
       "id": "bitter-blade:Bitter Blade",

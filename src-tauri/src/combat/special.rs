@@ -734,7 +734,6 @@ pub fn command(
                 "Lunar Blessing",
                 "Parabolic Charge",
                 "Purify",
-                "Bide",
             ]
             .contains(&q.move_name.as_str())
             {
@@ -748,12 +747,6 @@ pub fn command(
             }
             if !secondary_id.is_empty() {
                 registered(c, secondary_id)?;
-            }
-            if q.move_name == "Bide" && !house::enabled(c) {
-                gm(c, actor)?;
-                if secondary_id != &q.actor_id && secondary_id != &q.target_id {
-                    return Err(error("Bide's ambiguous wording requires a GM-recorded User or Target damage basis"));
-                }
             }
             state_mut(c).selections.insert(
                 *sequence,
@@ -1674,16 +1667,11 @@ pub fn effects(c: &mut Campaign, q: &QueuedAction, dice: &[u8], cat: &Catalog) -
             }
         }
         "Bide" => {
-            let basis = if house::enabled(c) {
-                a.clone()
-            } else {
-                state(c).selections.get(&q.sequence).ok_or_else(|| error("Bide requires the GM to choose User or Target as the ambiguous damage basis"))?.secondary_id.clone()
-            };
             state_mut(c).bides.insert(
                 a.clone(),
                 Bide {
                     target_id: t.clone(),
-                    basis_id: basis,
+                    basis_id: a.clone(),
                     received: 0,
                     damage: 0,
                 },
@@ -3379,7 +3367,7 @@ pub fn preview_notes(c: &Campaign, a: &Action, cat: &Catalog) -> Result<Vec<Stri
         Action::SpecialMove{command:SpecialCommand::Successive{attempts,..},..}=>notes.push(format!("Commit {attempts} actions and independent accuracy rolls now. All hits retain one turn and one Evasion/reaction slot; each incoming attack may still be Clashed.")),
         Action::Accuracy{combatant_id,move_name,..}|Action::AccuracyTargets{combatant_id,move_name,..}=>{let m=move_entry(cat,move_name)?;if m["Attributes"]["Charge"]==true{notes.push("Charge accuracy is stored. Release spends another action on a later user turn; reactions open only on release. Reviewed weather may skip or extend preparation.".into());}
  if m["Attributes"]["Rampage"]==true{notes.push("Rampage permits up to three uses this round. Ending it inflicts Confusion; Evasion requires ending it first.".into());}
- if move_name=="Bide" && !house::enabled(c){notes.push(format!("Bide requires a recorded GM choice for its ambiguous damage basis; {} then forgoes Evasion/Clash against the next two attacks",fighter(c,combatant_id)?.name));}},
+ if move_name=="Bide"{notes.push(format!("Bide records damage received by {}; the user forgoes Evasion/Clash against the next two attacks",fighter(c,combatant_id)?.name));}},
         Action::Damage{combatant_id,pool_modifier,..}=>{let q=current(c)?;let mut temp=old(c);install_pending(&mut temp,q);let pool=rules::damage_pool(&temp,combatant_id,q.sequence,*pool_modifier,cat)?;let m=field::move_data(c,fighter(c,combatant_id)?,&move_entry(cat,&q.move_name)?);if formula_name(&q.move_name){notes.push(format!("{}: literal card formula, {} dice, effectiveness {}, immunity {}; set/varied pools bypass ordinary attribute/defense calculations",q.move_name,pool.dice,pool.effectiveness,pool.immune));}else{let n=q.damage_context.as_ref().and_then(|ctx|ctx.special_bonus.get(&q.target_id)).copied().unwrap_or(bonus(c,fighter(c,combatant_id)?,fighter(c,&q.target_id)?,&m,cat)?);if n!=0{notes.push(format!("{} conditional/successive damage modifier: {n:+} dice",q.move_name));}}},
         _=>{},
     }

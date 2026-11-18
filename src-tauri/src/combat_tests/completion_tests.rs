@@ -1883,7 +1883,7 @@ fn completion_a13_acrobatics_uses_held_item_presence_and_old_encounters_keep_ori
 #[test]
 fn completion_a14_self_damage_uses_exact_half_hp_dice_and_flat_damage() {
     for (name, hp, max_hp, dice, loss, keys, amount) in [
-        ("Belly Drum", 9, 21, 4, 4, vec!["Strength"], 3),
+        ("Belly Drum", 11, 21, 10, 10, vec!["Strength"], 3),
         (
             "Clangorous Soul",
             9,
@@ -1937,22 +1937,22 @@ fn completion_a14_self_damage_uses_exact_half_hp_dice_and_flat_damage() {
         );
     }
     let (mut c, a, _) = setup("Belly Drum");
-    pm(&mut c, &a).hp = 1;
-    let c = pending(&c, &a, &a, "Belly Drum");
-    assert_eq!(rules::dice_count(&c, &cmd(&c), &catalog()).unwrap(), 0);
-    let c = resolve(&c);
-    assert_eq!(p(&c, &a).hp, 1);
-    assert_eq!(stat(&c, &a, "Strength"), 3);
+    pm(&mut c, &a).hp = 10;
+    pm(&mut c, &a).max_hp = 21;
+    let cast = super::targeting_tests::attack(&a, vec![a.clone()], "Belly Drum");
+    let error = rules::dice_count(&c, &cast, &catalog()).unwrap_err();
+    assert!(error.message.contains("could faint"));
 }
 #[test]
 fn completion_a14_self_damage_is_not_chance_and_retains_indirect_protection() {
     let (mut c, a, _) = setup("Belly Drum");
     pm(&mut c, &a).selected_ability = "Serene Grace".into();
-    pm(&mut c, &a).hp = 9;
+    pm(&mut c, &a).hp = 11;
+    pm(&mut c, &a).max_hp = 21;
     let c = pending(&c, &a, &a, "Belly Drum");
-    assert_eq!(rules::dice_count(&c, &cmd(&c), &catalog()).unwrap(), 4);
+    assert_eq!(rules::dice_count(&c, &cmd(&c), &catalog()).unwrap(), 10);
     let after = roll(&c, "gm", &cmd(&c), 1);
-    assert_eq!(p(&after, &a).hp, 9);
+    assert_eq!(p(&after, &a).hp, 11);
     assert_eq!(stat(&after, &a, "Strength"), 3);
     for name in ["Belly Drum", "Clangorous Soul", "Fillet Away"] {
         let (mut c, a, _) = setup(name);

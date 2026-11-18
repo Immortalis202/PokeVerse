@@ -328,9 +328,8 @@ test("special move inventory has stable IDs, manual boundaries and a compatibili
   );
   assert.equal(inventory.entries.length, 221);
   assert.equal(registry.entries["Max Guard"].status, "manual");
-  assert.ok(
-    registry.entries["Bide"].dependencies.includes("manual-wording-decision"),
-  );
+  assert.equal(registry.entries["Bide"].status, "automated");
+  assert.deepEqual(registry.entries["Bide"].dependencies, []);
   const db = new DatabaseSync("src-tauri/resources/catalog.db", {
     readOnly: true,
   });

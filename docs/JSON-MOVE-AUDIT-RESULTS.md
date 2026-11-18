@@ -12,11 +12,11 @@ Baseline audit: `3d12e36f669f595046703f0a248040f14d615729`. The current results 
 
 | Result | Cards |
 | --- | ---: |
-| Verified within agreed scope | 828 |
+| Verified within agreed scope | 845 |
 | Gap | 1 |
 | Deferred | 2 |
 | Excluded | 44 |
-| Unresolved | 17 |
+| Unresolved | 0 |
 | **Total** | **892** |
 
 Review state: **892 reviewed, 0 not reviewed**. Unresolved results represent individually reviewed, specific conflicts or targeting ambiguities, not pending work. The JSON artifact retains the source path/hash, complete card fields, implementation references, test evidence, and per-card findings.
@@ -44,29 +44,26 @@ Review state: **892 reviewed, 0 not reviewed**. Unresolved results represent ind
 
 - **Tera Blast and Tera Starstorm** — Tera-Type behavior waits for Terastallization. Tera Starstorm keeps its separate random target retyping.
 
-## Reviewed unresolved judgments
+## Final rules decisions
 
-- **Belly Drum** — JSON Effect says half the user’s HP; `AddedEffects.FixedDamage` says `MaxHpPercentage: 0.5`, while runtime follows the current-HP prose interpretation.
-- **Bide** — The wording says damage received by “the Target” although the move targets the foe. Runtime requires a GM-recorded User-or-Target damage basis outside the user’s house ruling; the two-hit and no-Evasion/no-Clash behavior is implemented.
-- **Giga Drain** — JSON Effect says the user restores HP, while `AddedEffects.Heal.Target` is `Targets`; runtime heals the user.
-- **Milk Drink and Soft Boiled** — In-battle Basic Heal is supported. JSON also permits out-of-battle ally use but supplies no amount/timing, and the app exposes encounter healing only. This remains a specific scope ambiguity; missing UI alone is not recorded as a gap.
-- **Mist** — JSON protects against reductions to Attributes or Traits. The focused test establishes Attribute protection; the supported Trait-reduction interactions are not resolved by the current runtime path.
-
-Eleven catalog departures await a ruling or source correction. The per-card audit records the exact values and override provenance. Bleakwind Storm and Snap Trap were originally counted as verified even though their records flagged these departures; their labels are now consistent with the findings.
-
-| Move | App override compared with JSON |
+| Move | Agreed behavior |
 | --- | --- |
-| Bleakwind Storm | Accuracy reduction changes from 2 to −2, consistent with the prose saying Low Accuracy 2. |
-| Blizzard | Removes unconditional Never Miss. |
-| Double Slap | Drops Double Action while retaining Successive Actions. |
-| Follow Me | Uses Reaction 5 instead of Reaction 4. |
-| Magic Coat | Targets self instead of the foe’s battlefield. |
-| Matcha Gotcha | Adds Projectile Move. |
-| Shadow Force | Adds Ignore Defenses. |
-| Snap Trap | Drops Ongoing Damage; the prose describes blocking only. |
-| Substitute | Drops Switcher Move. |
-| Triple Arrows | Drops High Critical. |
-| Triple Axel | Changes AccuracyReduction from 1 to 0. |
+| Belly Drum | Rolls half maximum HP, rounded down, as self-damage dice. Cannot be used if the worst possible roll could faint the user. |
+| Bide | Records damage taken by the Pokémon using Bide, without a GM basis choice. |
+| Giga Drain | Heals the user. |
+| Milk Drink, Soft Boiled | Keep the current battle healing; no out-of-battle automation is required. |
+| Mist | Keep existing Attribute protection; no additional Trait protection is required. |
+| Bleakwind Storm | Low Accuracy 2. |
+| Blizzard | Never Miss in Snow or Hail only. |
+| Double Slap | Successive Actions, without Double Action. |
+| Follow Me | Reaction 5. |
+| Magic Coat | Targets self to reflect eligible incoming effects. |
+| Matcha Gotcha | Projectile Move. |
+| Shadow Force | Ignore Defenses. |
+| Snap Trap | Blocks without ongoing damage. |
+| Substitute | No Switcher Move. |
+| Triple Arrows | Has High Critical on its own hits and keeps the scene bonus when all three land. |
+| Triple Axel | Triple Action: base values, then +1 damage die/−1 Accuracy success, then +2 damage dice/−2 Accuracy successes. |
 
 ## Exclusions
 

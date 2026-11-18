@@ -24514,6 +24514,7 @@
     },
     {
       "catalog_attributes": {
+        "HighCritical": true,
         "Ranged": true,
         "TripleAction": true
       },

@@ -19,7 +19,7 @@ These recurring choices are present in current runtime code and documented batch
 | Choice Scarf timing | Granted Reaction conflicts with a move's Late Reaction | `combat/items/completion.rs` |
 | Mycelium Might / ability timing | Granted timing conflicts with a printed reaction | `combat/tactics.rs` |
 | Magic Coat duration | Printed card does not specify duration | `combat/tactics.rs` |
-| Bide recipient interpretation | Contradictory User/Target wording | See `battle-special-moves.md` and current special-move rules |
+| Bide damage basis | User ruling | Uses damage the Pokémon using Bide took; no GM selection required. |
 
 Keep actor-specific choices separate from campaign policies. A learned move for a Choice item, the actual weight of a form, a private Forewarn comparison, accessible supplies, individual herbal acceptance and a replacement Pokémon are not global rules defaults.
 

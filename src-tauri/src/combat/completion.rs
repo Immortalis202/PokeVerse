@@ -132,6 +132,9 @@ pub fn definition(c: &Campaign, name: &str) -> Option<(&'static str, &'static se
 pub fn effect_dice(c: &Campaign, q: &QueuedAction) -> Result<Option<u32>> {
     if let Some(("cost-stat", d)) = definition(c, &q.move_name) {
         let p = fighter(c, &q.actor_id)?;
+        if q.move_name == "Belly Drum" && !q.ice {
+            belly_drum_guard(p)?;
+        }
         return Ok(Some(if q.ice {
             0
         } else {
@@ -1121,6 +1124,9 @@ pub fn guard_move(c: &Campaign, p: &Combatant, m: &serde_json::Value) -> Result<
     delayed_ops::guard(c, p, m)?;
     item_ops::guard(c, p, m)?;
     copy_ops::guard(c, p, m)?;
+    if m["Name"] == "Belly Drum" && definition(c, "Belly Drum").is_some() {
+        belly_drum_guard(p)?;
+    }
     if definition(c, m["Name"].as_str().unwrap_or(""))
         .is_some_and(|(_, d)| d["requires_terrain"] == true)
         && !flow(c)?
@@ -1130,6 +1136,15 @@ pub fn guard_move(c: &Campaign, p: &Combatant, m: &serde_json::Value) -> Result<
             .any(|r| r.kind.ends_with("Terrain"))
     {
         return Err(error("Steel Roller requires an active Terrain"));
+    }
+    Ok(())
+}
+
+fn belly_drum_guard(p: &Combatant) -> Result<()> {
+    if p.hp <= p.max_hp / 2 {
+        return Err(error(
+            "Belly Drum cannot be used if its self-damage could faint the user",
+        ));
     }
     Ok(())
 }

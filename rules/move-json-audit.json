@@ -6,11 +6,11 @@
   "follow_up_through": "2026-11-18 move rulings",
   "baseline_counts": { "verified": 808, "gap": 17, "excluded": 44, "unresolved": 23 },
   "counts": {
-    "verified": 828,
+    "verified": 845,
     "gap": 1,
     "deferred": 2,
     "excluded": 44,
-    "unresolved": 17
+    "unresolved": 0
   },
   "moves": [
     {
@@ -10461,7 +10461,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Belly Drum.json",
       "sha256": "edd1f54f82623a499c8fe0b3c74fc81abf5cfbf2ae5a5574332b1f7c3272bcc5",
       "name": "Belly Drum",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","note":"Roll half maximum HP, rounded down, as self-damage dice. Reject if the maximum possible damage could faint the user."},
       "implementation_refs": [
         "src-tauri/src/combat/completion.rs",
         "src-tauri/src/combat/field.rs",
@@ -10837,7 +10838,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Bide.json",
       "sha256": "92c17197d30d3cdb06e87874da2b37b8d34d0793235739335950f74ac16f59e4",
       "name": "Bide",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","note":"The Pokémon using Bide is the damage basis. No GM selection is required."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#validate",
         "src-tauri/src/combat/special.rs#formula",
@@ -12636,8 +12638,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Bleakwind Storm.json",
       "sha256": "3d4aff4781529c548adf4eac7fbada0c1608460b8b21f1c0943aac6e0258976d",
       "name": "Bleakwind Storm",
-      "result": "unresolved",
-      "follow_up": {"baseline_result":"verified","commit":null,"note":"The record already documents a catalog departure and an outstanding ruling. Align its result with that finding."},
+      "result": "verified",
+      "follow_up": {"baseline_result":"verified","note":"The user confirmed Low Accuracy 2; the existing −2 correction is retained."},
       "implementation_refs": [
         "rules/chance-status-moves.json#Bleakwind Storm",
         "src-tauri/src/combat/chance_status.rs",
@@ -12863,7 +12865,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Blizzard.json",
       "sha256": "1c856769573a298dde2190ee49420df474d26ba0e3499c1cb553b1950ec5af78",
       "name": "Blizzard",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","note":"The user confirmed Never Miss only in Snow or Hail."},
       "implementation_refs": [],
       "test_evidence": [],
       "findings": [
@@ -34286,7 +34289,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Double Slap.json",
       "sha256": "4a3e76c8dc0db4d4d2f3c2a894e7fa6481161697765830ffd383c9ca8e5d7f95",
       "name": "Double Slap",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","note":"The user accepted Successive Actions without the Double Action flag."},
       "implementation_refs": [],
       "test_evidence": [],
       "findings": [
@@ -53415,7 +53419,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Follow Me.json",
       "sha256": "6008adb832a5423cd124e059e7ae2f5b032d304f06b2dfd44e685b2d55f90a6a",
       "name": "Follow Me",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","note":"The user confirmed Reaction 5."},
       "implementation_refs": [],
       "test_evidence": [],
       "findings": [
@@ -57823,7 +57828,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Giga Drain.json",
       "sha256": "904b989522981fbc7816853298c776dea1c1f1ea6a9b9bcd243352945b8e9602",
       "name": "Giga Drain",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","note":"The user confirmed the existing effect heals the user."},
       "implementation_refs": [],
       "test_evidence": [],
       "findings": [
@@ -83960,7 +83966,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Magic Coat.json",
       "sha256": "61709c43156f001b9af7444445f4d9d910e8563832babde8cda3c1150d6ecb27",
       "name": "Magic Coat",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","note":"The user confirmed self-targeting to reflect eligible incoming effects."},
       "implementation_refs": [],
       "test_evidence": [],
       "findings": [
@@ -86635,7 +86642,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Matcha Gotcha.json",
       "sha256": "c6b30fffba9fe7f7b6022bb04f35d35c3e6a6de312265eea1531f0d7ee3d53ed",
       "name": "Matcha Gotcha",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","note":"The user accepted the Projectile Move flag."},
       "implementation_refs": [],
       "test_evidence": [],
       "findings": [
@@ -92840,7 +92848,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Milk Drink.json",
       "sha256": "5383a1eba49c613985e3e5ac63c0c11c84ef90322d64d1b0bd3fadfeddff577a",
       "name": "Milk Drink",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","note":"The user accepted the existing scope; no out-of-battle automation."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#ordinary_heal"
       ],
@@ -94838,7 +94847,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Mist.json",
       "sha256": "993096ca43cd9fc86d750a54cb8f50661d2612515c1a531c46b2c2be17aab91e",
       "name": "Mist",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","note":"The user accepted existing Attribute protection without additional Trait protection."},
       "implementation_refs": [
         "rules/move-completion.json#MOVE-A56",
         "src-tauri/src/combat.rs",
@@ -129233,7 +129243,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Shadow Force.json",
       "sha256": "837a31762c5eb95e0ad493c58dcdcb938ba94c175a8b0428603dbe51321a4b30",
       "name": "Shadow Force",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","note":"The user accepted Ignore Defenses."},
       "implementation_refs": [],
       "test_evidence": [],
       "findings": [
@@ -137431,8 +137442,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Snap Trap.json",
       "sha256": "38bd2dd3b729fd680cd07adff440a567c698ff410db6189a29950c7be41e9ea1",
       "name": "Snap Trap",
-      "result": "unresolved",
-      "follow_up": {"baseline_result":"verified","commit":null,"note":"The record already documents a catalog departure and an outstanding ruling. Align its result with that finding."},
+      "result": "verified",
+      "follow_up": {"baseline_result":"verified","note":"The user accepted blocking without Ongoing Damage."},
       "implementation_refs": [
         "rules/move-completion.json#MOVE-A03",
         "src-tauri/src/combat.rs",
@@ -138895,7 +138906,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Soft Boiled.json",
       "sha256": "d4070894feec0777d1f6542f5c47b9c1b34c0fe0375bfb5258338b0f7dc018b4",
       "name": "Soft Boiled",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","note":"The user accepted the existing scope; no out-of-battle automation."},
       "implementation_refs": [
         "src-tauri/src/combat/special.rs#ordinary_heal"
       ],
@@ -148927,7 +148939,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Substitute.json",
       "sha256": "280bf94fc53a92a1311b1c61c59b23df6e9ba90cc753d7ad889dd252ae867328",
       "name": "Substitute",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","note":"The user confirmed no Switcher Move flag."},
       "implementation_refs": [],
       "test_evidence": [],
       "findings": [
@@ -162786,7 +162799,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Triple Arrows.json",
       "sha256": "6c85a8df9365bdc179c367462a71d796d2a3d8bef0bfba1d5bec1b4258c1e9b6",
       "name": "Triple Arrows",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","note":"High Critical restored on the move itself; the existing three-hit scene bonus is retained."},
       "implementation_refs": [],
       "test_evidence": [],
       "findings": [
@@ -163068,7 +163082,8 @@
       "source": "Pokerole-Data/v3.0/Moves/Triple Axel.json",
       "sha256": "6ee4e00b01271e8e435db3154ac6f957bb036fd22dbe749c310d9007fa07c8cb",
       "name": "Triple Axel",
-      "result": "unresolved",
+      "result": "verified",
+      "follow_up": {"baseline_result":"unresolved","note":"The user confirmed damage dice offsets 0/+1/+2 and Accuracy success offsets 0/−1/−2 on hits one through three."},
       "implementation_refs": [],
       "test_evidence": [],
       "findings": [

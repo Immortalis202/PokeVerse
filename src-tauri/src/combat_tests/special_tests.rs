@@ -118,6 +118,60 @@ fn special_charge_stores_accuracy_spends_two_actions_and_opens_reactions_only_on
     assert!(hp(&c, &t) < 20);
 }
 #[test]
+fn special_triple_axel_steps_damage_up_and_accuracy_down_on_each_hit() {
+    let (mut c, a, t) = setup("Triple Axel");
+    c.battle.as_mut().unwrap().combatants[1].hp = 100;
+    c.battle.as_mut().unwrap().combatants[1].max_hp = 100;
+    let cat = catalog();
+    let card = cat.find("moves", "Name", "Triple Axel").unwrap();
+    let mut c = roll(
+        &c,
+        "gm",
+        &cmd(special::SpecialCommand::Successive {
+            reaction: false,
+            combatant_id: a,
+            target_id: t,
+            move_name: "Triple Axel".into(),
+            attempts: 3,
+        }),
+        6,
+    );
+    let first = c.battle.as_ref().unwrap().flow.as_ref().unwrap().queue[0].successes;
+    for index in 0..3 {
+        let battle = c.battle.as_ref().unwrap();
+        let hit = &battle.flow.as_ref().unwrap().queue[0];
+        assert_eq!(hit.special_index, index + 1);
+        assert_eq!(hit.successes, first - index as i32);
+        assert_eq!(
+            special::bonus(
+                &c,
+                &battle.combatants[0],
+                &battle.combatants[1],
+                &card,
+                &cat
+            )
+            .unwrap(),
+            index as i32
+        );
+        c = pass(&c);
+        c = roll(&c, "gm", &damage_command(&c), 1);
+        if c.battle
+            .as_ref()
+            .unwrap()
+            .flow
+            .as_ref()
+            .unwrap()
+            .queue
+            .first()
+            .is_some_and(|q| q.damage_done)
+        {
+            c = effect(&c);
+        }
+    }
+    let triple_arrows = cat.find("moves", "Name", "Triple Arrows").unwrap();
+    assert_eq!(triple_arrows["Attributes"]["HighCritical"], true);
+}
+#[test]
 fn special_weather_charge_skip_and_extra_preparation_obey_the_manual() {
     for (weather, expected) in [(field::Weather::Sunny, false), (field::Weather::Rain, true)] {
         let (mut c, a, t) = setup("Solar Beam");
@@ -706,21 +760,25 @@ fn special_successive_reactions_resume_the_original_attack_after_every_hit() {
     assert_eq!(c.battle.as_ref().unwrap().combatants[1].actions, 2);
 }
 #[test]
-fn special_bide_requires_gm_basis_then_records_two_real_hits() {
+fn special_bide_automatically_records_two_hits_received_by_the_user() {
     let (mut c, a, t) = setup("Bide");
     let tid = c.battle.as_ref().unwrap().combatants[1].sheet_id.clone();
     c.sheets.get_mut(&tid).unwrap().moves.push("Swift".into());
     let c = attack(&c, &a, &t, "Bide");
     let c = pass(&c);
-    let seq = c.battle.as_ref().unwrap().flow.as_ref().unwrap().queue[0].sequence;
-    let selection = cmd(special::SpecialCommand::Select {
-        sequence: seq,
-        recipient_id: String::new(),
-        secondary_id: a.clone(),
-    });
-    assert!(battle::transition(&c, "player", &selection, vec![], &catalog()).is_err());
-    let c = roll(&c, "gm", &selection, 4);
     let mut c = effect(&c);
+    assert_eq!(
+        c.battle
+            .as_ref()
+            .unwrap()
+            .flow
+            .as_ref()
+            .unwrap()
+            .special
+            .bides[&a]
+            .basis_id,
+        a
+    );
     for name in ["Tackle", "Swift"] {
         force_turn(&mut c, &t);
         let next = attack(&c, &t, &a, name);

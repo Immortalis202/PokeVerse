@@ -4121,19 +4121,6 @@ fn items_item_sheer_force_does_not_suppress_bide_preparation() {
     let c = hit(&c, &a, &t, "Bide");
     assert!(!c.battle.as_ref().unwrap().flow.as_ref().unwrap().queue[0].sheer_force);
     let c = super::targeting_tests::pass(&c);
-    let sequence = c.battle.as_ref().unwrap().flow.as_ref().unwrap().queue[0].sequence;
-    let c = decision(
-        &c,
-        "gm",
-        Action::SpecialMove {
-            command: crate::combat::special::SpecialCommand::Select {
-                sequence,
-                recipient_id: String::new(),
-                secondary_id: a.clone(),
-            },
-            reason: "GM retains the existing explicit Bide damage-basis ruling".into(),
-        },
-    );
     let done = super::targeting_tests::roll(&c, "player", &orb_effect(&c), 1);
     assert!(done
         .battle

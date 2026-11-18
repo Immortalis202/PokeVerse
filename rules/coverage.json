@@ -1362,7 +1362,7 @@
     }
   ],
   "ability_registry_hash": "9e86f5fb99433a04aef397c11df252301c53286f292eef943dbb6e0be952ee16",
-  "special_registry_hash": "ef7d506fc98bed2d88c4c6d92fc0875de33c220fc01635894dbb60b53e9852fa",
+  "special_registry_hash": "2f04d8032514edf321c4b0dd5a67e84161bfff4fd0e6036190b614f653d0b9fb",
   "tactics_registry_hash": "99b66de76eab04726a6a35dabdc8d8626e4816eb1bb0089dae7d1c8006179a14",
   "form_registry_hash": "c770d0bee88d2d26020d087dcd945e2b0b0edb00653781a4fcd5d97bb48a469e",
   "interaction_registry_hash": "89a963cd535446eaa5c4ee6386348c8eccf67c723a407d68a8fc881ebb41efe4",
@@ -1375,5 +1375,5 @@
   "cure_protection_registry_hash": "e87c52e5a2e3d634fee2bec4d76729517b153ece9685c606419020a812899beb",
   "damaging_stats_registry_hash": "8efb04956d610230c5ba149234d2a4516aaa8b6853a480e631edf20f74001492",
   "entry_hazards_registry_hash": "ab636797b4dd469c981de007ba07ffa6e3e813ebe9b8f008a684289a2f3402c3",
-  "move_completion_registry_hash": "e0e1d2ec330041197dcf5d8bf10c8bfc5ce89f204c6fed8a75bbd59c39201926"
+  "move_completion_registry_hash": "2d45ebe2ec271022d6532a061fd7ab53a176b19f83892bb23fb04de608306ccd"
 }

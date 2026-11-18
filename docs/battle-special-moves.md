@@ -6,7 +6,7 @@ Engine `0.8.0-core`; protocol 16; user database schema 4. Original Pokerole JSON
 
 - Healing: Basic/Complete/Minor caps, successful-use Will costs, weather-dependent amounts, drains, Liquid Ooze, recovery blocks, status cures, Rest, Roost, Stockpile/Swallow, delayed Wish, Aqua Ring/Ingrain/Life Dew, Leech Seed and explicit revival/sacrifice exceptions. Ordinary healing never revives a fainted participant. Training resources and permanent sheets are not rewritten by these effects.
 - Shields: once-per-round use, escalating consecutive-round accuracy penalties, reduction and effect protection by shield type, contact retaliation, priority restrictions and Endure rearming on its user's turn.
-- Fixed/varied damage: card-specific formulas, rank pools, type immunity, defense bypass and named caps. Final Gambit and Endeavor deliberately follow the supplied Pokerole wording. Bide requires a recorded GM decision about its ambiguous damage basis before preparation is accepted.
+- Fixed/varied damage: card-specific formulas, rank pools, type immunity, defense bypass and named caps. Final Gambit and Endeavor deliberately follow the supplied Pokerole wording. Bide uses damage received by its user.
 - Conditional damage: HP, Dexterity, Happiness, Will, weight, battlefield and ordered-hit conditions. Shared attacks freeze special damage contributions with their existing damage context.
 - Charge: roll accuracy during preparation, spend a second action on a later user turn to release, then open responses without rerolling accuracy. Weather shortcuts, extra preparation, preparation bonuses, out-of-range and vulnerable states, lifting restrictions and charge cancellation apply. Clash uses the charging move without preparation and cancels stored preparation.
 - Rampage: up to three consecutive uses per round, including Clash while already rampaging; explicit ending applies Confusion. Ending is required before Evasion or another move.
@@ -21,7 +21,7 @@ Family rules: RULING pp.61,73â€“83; lifting and Snatch details in MASTER pp.531â
 
 The registry covers 213 selected family definitions: 209 have automated scopes, three are partial and one is manual. This is not a claim that all 892 moves or every interaction is automated.
 
-- Bide: explicit GM choice resolves the printed User/Target ambiguity; the chosen basis is recorded and then calculated automatically.
+- Bide: preparation records the user as the damage basis; no GM choice is required.
 - Snatch: supported move modifiers, shields, healing targeting and typed side effects transfer. Decoys are implemented in 0.17.0; ability-modifier transfer and unmodelled effects remain GM adjudication.
 - Shadow Force: preparation, bypass and healing debt inside the encounter are supported. Enforcing its 24-hour debt after leaving the encounter remains manual.
 - Max Guard: explicitly out of scope with Dynamax, all Max Moves and Z-Moves.

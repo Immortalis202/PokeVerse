@@ -7904,7 +7904,7 @@
         {
           "registry": "rules/move-completion.json",
           "status": "automated",
-          "scope": "MOVE-A14: Five stat/Blocking cards. Belly Drum rolls half current HP as typeless self-damage dice; Clangorous Soul half total HP rounded down; Fillet Away deals two self damage. No Retreat blocks the user and Octolock blocks the target independently of protected stat changes. Ordinary indirect protection and stat channels retained.",
+          "scope": "MOVE-A14: Five stat/Blocking cards. Belly Drum rolls half maximum HP rounded down as typeless self-damage dice and requires enough HP to survive all dice succeeding; Clangorous Soul rolls half total HP rounded down; Fillet Away deals two self damage. No Retreat blocks the user and Octolock blocks the target independently of protected stat changes. Ordinary indirect protection and stat channels retained.",
           "dependencies": []
         }
       ],
@@ -8192,10 +8192,10 @@
       "existing_scopes_to_verify": [
         {
           "registry": "rules/special-moves.json",
-          "status": "partial",
-          "scope": "Ambiguous printed User/Target damage basis requires a recorded GM choice; then tracks two incoming attacks and releases the chosen literal basis.",
+          "status": "automated",
+          "scope": "Tracks damage received by the user over two incoming attacks and uses it as the release damage basis.",
           "page": 488,
-          "dependencies": ["manual-wording-decision"]
+          "dependencies": []
         }
       ],
       "printed_review": null,
@@ -16536,7 +16536,7 @@
         {
           "registry": "rules/move-completion.json",
           "status": "automated",
-          "scope": "MOVE-A14: Five stat/Blocking cards. Belly Drum rolls half current HP as typeless self-damage dice; Clangorous Soul half total HP rounded down; Fillet Away deals two self damage. No Retreat blocks the user and Octolock blocks the target independently of protected stat changes. Ordinary indirect protection and stat channels retained.",
+          "scope": "MOVE-A14: Five stat/Blocking cards. Belly Drum rolls half maximum HP rounded down as typeless self-damage dice and requires enough HP to survive all dice succeeding; Clangorous Soul rolls half total HP rounded down; Fillet Away deals two self damage. No Retreat blocks the user and Octolock blocks the target independently of protected stat changes. Ordinary indirect protection and stat channels retained.",
           "dependencies": []
         }
       ],
@@ -34847,7 +34847,7 @@
         {
           "registry": "rules/move-completion.json",
           "status": "automated",
-          "scope": "MOVE-A14: Five stat/Blocking cards. Belly Drum rolls half current HP as typeless self-damage dice; Clangorous Soul half total HP rounded down; Fillet Away deals two self damage. No Retreat blocks the user and Octolock blocks the target independently of protected stat changes. Ordinary indirect protection and stat channels retained.",
+          "scope": "MOVE-A14: Five stat/Blocking cards. Belly Drum rolls half maximum HP rounded down as typeless self-damage dice and requires enough HP to survive all dice succeeding; Clangorous Soul rolls half total HP rounded down; Fillet Away deals two self damage. No Retreat blocks the user and Octolock blocks the target independently of protected stat changes. Ordinary indirect protection and stat channels retained.",
           "dependencies": []
         }
       ],
@@ -74217,7 +74217,7 @@
         {
           "registry": "rules/move-completion.json",
           "status": "automated",
-          "scope": "MOVE-A14: Five stat/Blocking cards. Belly Drum rolls half current HP as typeless self-damage dice; Clangorous Soul half total HP rounded down; Fillet Away deals two self damage. No Retreat blocks the user and Octolock blocks the target independently of protected stat changes. Ordinary indirect protection and stat channels retained.",
+          "scope": "MOVE-A14: Five stat/Blocking cards. Belly Drum rolls half maximum HP rounded down as typeless self-damage dice and requires enough HP to survive all dice succeeding; Clangorous Soul rolls half total HP rounded down; Fillet Away deals two self damage. No Retreat blocks the user and Octolock blocks the target independently of protected stat changes. Ordinary indirect protection and stat channels retained.",
           "dependencies": []
         }
       ],
@@ -75257,7 +75257,7 @@
         {
           "registry": "rules/move-completion.json",
           "status": "automated",
-          "scope": "MOVE-A14: Five stat/Blocking cards. Belly Drum rolls half current HP as typeless self-damage dice; Clangorous Soul half total HP rounded down; Fillet Away deals two self damage. No Retreat blocks the user and Octolock blocks the target independently of protected stat changes. Ordinary indirect protection and stat channels retained.",
+          "scope": "MOVE-A14: Five stat/Blocking cards. Belly Drum rolls half maximum HP rounded down as typeless self-damage dice and requires enough HP to survive all dice succeeding; Clangorous Soul rolls half total HP rounded down; Fillet Away deals two self damage. No Retreat blocks the user and Octolock blocks the target independently of protected stat changes. Ordinary indirect protection and stat channels retained.",
           "dependencies": []
         }
       ],
@@ -119757,12 +119757,7 @@
         }
       ],
       "printed_review": null,
-      "catalog_differences": {
-        "attributes": {
-          "Ranged": true,
-          "TripleAction": true
-        }
-      },
+      "catalog_differences": {},
       "clauses": [
         {
           "id": "effect:0-15",

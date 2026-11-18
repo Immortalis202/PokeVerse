@@ -1110,6 +1110,7 @@
       "fields": {
         "Type": "Fight",
         "Attributes": {
+          "HighCritical": true,
           "Ranged": true,
           "TripleAction": true
         }
