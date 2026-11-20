@@ -124,10 +124,14 @@ export default function SheetEditor({
       },
   );
   const [step, setStep] = useState(0);
-  const [preview, setPreview] = useState<WorkflowPreview | null>(null);
+  const [checked, setChecked] = useState<{
+    request: WorkflowRequest;
+    preview: WorkflowPreview | null;
+  } | null>(null);
+  const pending = checked?.request !== request;
+  const preview = pending ? null : checked.preview;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [pending, setPending] = useState(false);
   const [extra, setExtra] = useState("");
   const [item, setItem] = useState("");
   const [moveSearch, setMoveSearch] = useState("");
@@ -188,22 +192,20 @@ export default function SheetEditor({
     edit({ workflow: { ...build, ...patch } });
   useEffect(() => {
     let cancelled = false;
-    setPending(true);
-    setPreview(null);
     const timer = setTimeout(
       () =>
         (previewRequest ?? api.previewWorkflow)(request)
-          .then((p) => {
+          .then((preview) => {
             if (!cancelled) {
-              setPreview(p);
+              setChecked({ request, preview });
               setError("");
             }
           })
           .catch((e) => {
-            if (!cancelled) setError(errorOf(e).message);
-          })
-          .finally(() => {
-            if (!cancelled) setPending(false);
+            if (!cancelled) {
+              setChecked({ request, preview: null });
+              setError(errorOf(e).message);
+            }
           }),
       250,
     );
@@ -211,7 +213,7 @@ export default function SheetEditor({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [request]);
+  }, [request, previewRequest]);
   async function submit(draft: boolean) {
     setBusy(true);
     setError("");
@@ -246,6 +248,33 @@ export default function SheetEditor({
     </label>
   );
   const visible = creation ? steps[step] : "Operation";
+  const budget = (pool: "Attributes" | "Socials" | "Skills") => {
+    const remaining = preview?.remaining[pool];
+    return (
+      <p
+        className={
+          remaining != null && remaining < 0 ? "warning-text" : "muted"
+        }
+      >
+        {remaining == null
+          ? pending
+            ? "Updating point budget…"
+            : "Point budget unavailable."
+          : remaining < 0
+            ? `${Math.abs(remaining)} ${remaining === -1 ? "point" : "points"} over budget`
+            : `${remaining} ${remaining === 1 ? "point" : "points"} remaining`}
+      </p>
+    );
+  };
+  const applyLabel = captureSave
+    ? "Keep validated capture"
+    : request.kind === "create"
+      ? sheet.kind === "pokemon"
+        ? "Create Pokémon"
+        : "Create trainer"
+      : request.kind === "review"
+        ? "Finalize sheet review"
+        : "Apply progression";
   return (
     <div className="overlay">
       <div
@@ -530,6 +559,7 @@ export default function SheetEditor({
           {(visible === "Attributes" || (!creation && allocation)) && (
             <>
               <h3>Attribute allocations</h3>
+              {budget("Attributes")}
               <p>
                 Enter allocated points, not total scores. Species baselines and
                 ability modifiers are calculated separately.
@@ -568,6 +598,7 @@ export default function SheetEditor({
           {(visible === "Socials" || (!creation && allocation)) && (
             <>
               <h3>Social allocations</h3>
+              {budget("Socials")}
               <div className="form-grid">
                 {["Tough", "Cool", "Beauty", "Cute", "Clever"].map((a) =>
                   number(
@@ -584,6 +615,7 @@ export default function SheetEditor({
           {(visible === "Skills" || (!creation && allocation)) && (
             <>
               <h3>Skills</h3>
+              {budget("Skills")}
               <div className="form-grid">
                 {[...new Set([...skills, ...Object.keys(sheet.skills)])]
                   .filter(
@@ -992,7 +1024,8 @@ export default function SheetEditor({
             />
           </label>
           <div className="workflow-review">
-            <h3>{pending ? "Calculating…" : "Rules preview"}</h3>
+            <h3>Rules preview</h3>
+            {pending && <p role="status">Checking current edits…</p>}
             {preview && (
               <>
                 <div className="counter-row">
@@ -1040,6 +1073,11 @@ export default function SheetEditor({
             )}
           </div>
         </div>
+        {!captureSave && !!preview?.approvals.length && (
+          <p className="muted">
+            Save draft, then choose Submit draft in Room for GM review.
+          </p>
+        )}
         <div className="modal-foot inline between">
           {creation && (
             <div className="inline">
@@ -1066,13 +1104,11 @@ export default function SheetEditor({
                 !preview ||
                 !!preview.errors.length ||
                 (!captureSave && !!preview.approvals.length) ||
-                (creation && step !== 6)
+                (creation && visible !== "Review")
               }
               onClick={() => submit(false)}
             >
-              {captureSave
-                ? "Keep validated capture"
-                : "Commit verified operation"}
+              {applyLabel}
             </button>
           </div>
         </div>

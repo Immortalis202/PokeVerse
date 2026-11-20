@@ -1,0 +1,14 @@
+.compendium-detail-toolbar .compendium-results-back {
+  display: none;
+}
+
+@media (max-width: 899px) {
+  .compendium-workspace[data-show-detail="false"] > .compendium-detail-panel,
+  .compendium-workspace[data-show-detail="true"] > .compendium-list-panel {
+    display: none;
+  }
+
+  .compendium-detail-toolbar .compendium-results-back {
+    display: inline-flex;
+  }
+}

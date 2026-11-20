@@ -12,6 +12,7 @@ import {
 } from "./catalog";
 import type { CompendiumDetail } from "./bindings/CompendiumDetail";
 import type { CompendiumReference } from "./bindings/CompendiumReference";
+import "./compendium-navigation.css";
 const categories: [CatalogKind, string][] = [
   ["species", "Pokémon"],
   ["moves", "Moves"],
@@ -45,9 +46,30 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
   const [detail, setDetail] = useState<CompendiumDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
+  const [showDetail, setShowDetail] = useState(false);
   const listPane = useRef<HTMLDivElement>(null);
   const detailPane = useRef<HTMLDivElement>(null);
   const restoreScroll = useRef(0);
+  const listReturn = useRef<{
+    button: HTMLButtonElement;
+    scroll: number;
+  } | null>(null);
+  const detailHeading = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!window.matchMedia("(max-width: 899px)").matches || !listReturn.current)
+      return;
+    if (showDetail) {
+      detailHeading.current?.focus({ preventScroll: true });
+      detailHeading.current?.scrollIntoView({ block: "start" });
+    } else {
+      const { button, scroll } = listReturn.current;
+      button.focus();
+      if (listPane.current) listPane.current.scrollTop = scroll;
+      if (detailPane.current)
+        detailPane.current.scrollTop = restoreScroll.current;
+      listReturn.current = null;
+    }
+  }, [showDetail]);
   function fresh(kind: CatalogKind, id: string) {
     setHistory([]);
     if (detailPane.current) detailPane.current.scrollTop = 0;
@@ -55,6 +77,8 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
     setLocation({ kind, id, tab: "Stats", scroll: 0 });
   }
   function filters(change: () => void) {
+    listReturn.current = null;
+    setShowDetail(false);
     change();
     setOffset(0);
     setHistory([]);
@@ -218,7 +242,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
           </button>
         ))}
       </nav>
-      <div className="compendium-workspace">
+      <div className="compendium-workspace" data-show-detail={showDetail}>
         <section className="compendium-list-panel" aria-label="Catalog list">
           <div className="compendium-filters">
             <label className="search">
@@ -270,7 +294,14 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                   <button
                     key={item.AppId}
                     className={`compendium-card ${listSelection?.kind === category && listSelection.id === item.AppId ? "selected" : ""}`}
-                    onClick={() => fresh(category, item.AppId)}
+                    onClick={(event) => {
+                      listReturn.current = {
+                        button: event.currentTarget,
+                        scroll: listPane.current?.scrollTop ?? 0,
+                      };
+                      fresh(category, item.AppId);
+                      setShowDetail(true);
+                    }}
                     aria-pressed={
                       listSelection?.kind === category &&
                       listSelection.id === item.AppId
@@ -319,8 +350,16 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
         <section
           className="compendium-detail-panel"
           aria-label="Catalog details"
+          tabIndex={-1}
+          ref={detailHeading}
         >
           <div className="compendium-detail-toolbar">
+            <button
+              className="compendium-results-back"
+              onClick={() => setShowDetail(false)}
+            >
+              <ArrowLeft size={16} /> Results
+            </button>
             <button disabled={!history.length} onClick={back}>
               <ArrowLeft size={16} /> Back
             </button>
