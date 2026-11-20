@@ -56,7 +56,7 @@ export default function BattleWorkspace(props: Props) {
       .then((result) => {
         if (!stale)
           setPreview(
-            [result.dice + " accuracy dice", ...result.warnings].join(" � "),
+            [result.dice + " accuracy dice", ...result.warnings].join(" · "),
           );
       })
       .catch((error) => {
