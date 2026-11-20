@@ -19,6 +19,7 @@
   --accent: #9184d9;
   --accent-hover: #b5abfc;
   --accent-text: #d2cefd;
+  --accent-ink: var(--stage);
   --accent-soft: rgb(145 132 217 / 14%);
   --success: #7dd3a3;
   --success-soft: #18352b;
@@ -69,7 +70,7 @@ button:disabled {
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: var(--stage);
+  color: var(--accent-ink);
 }
 button.primary:hover {
   background: var(--accent-hover);
@@ -1340,7 +1341,7 @@ textarea::placeholder {
   opacity: 1;
 }
 button.primary {
-  color: var(--stage);
+  color: var(--accent-ink);
 }
 .notice {
   border-color: var(--warning);

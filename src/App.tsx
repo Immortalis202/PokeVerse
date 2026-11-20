@@ -35,6 +35,7 @@ import BattleView from "./BattleView";
 import GmAssignment from "./GmAssignment";
 import WorkflowRoom from "./WorkflowRoom";
 import TrainingEncounters from "./TrainingEncounters";
+import ThemeSettings from "./ThemeSettings";
 import { WorkspaceRail, WorkspaceToolbar } from "./WorkspaceChrome";
 import type { WorkflowRequest } from "./bindings/WorkflowRequest";
 
@@ -1135,11 +1136,11 @@ export default function App() {
                   <span className="eyebrow">YOUR DATA, ON YOUR COMPUTER</span>
                   <h1>Workspace settings</h1>
                   <p>
-                    Backups, portable sheets, and the rules version behind your
-                    campaign.
+                    Appearance, backups, portable sheets, and campaign rules.
                   </p>
                 </div>
               </div>
+              <ThemeSettings />
               <div className="two-columns">
                 <div className="panel">
                   <h2>Personal library</h2>
