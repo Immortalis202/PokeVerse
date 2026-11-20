@@ -2076,17 +2076,33 @@ main.compendium-main {
   gap: 14px;
   margin-block: 12px 22px;
 }
-.journal-field, .journal-workspace .battle-next-action {
+.journal-field,
+.journal-workspace .battle-next-action {
   min-width: 0;
   margin: 0;
   padding: 16px;
   border-radius: 12px;
 }
-.journal-field { background: var(--surface-inset); border: 1px solid var(--line); }
-.journal-field h2 { margin: 0; font-size: 19px; }
-.field-side h3 { margin: 10px 0 5px; color: var(--accent-text); font-size: 13px; }
-.field-slots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(90px,100%), 1fr)); gap: 5px; }
-.field-card, .field-empty {
+.journal-field {
+  background: var(--surface-inset);
+  border: 1px solid var(--line);
+}
+.journal-field h2 {
+  margin: 0;
+  font-size: 19px;
+}
+.field-side h3 {
+  margin: 10px 0 5px;
+  color: var(--accent-text);
+  font-size: 13px;
+}
+.field-slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(90px, 100%), 1fr));
+  gap: 5px;
+}
+.field-card,
+.field-empty {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2101,21 +2117,81 @@ main.compendium-main {
   border-radius: 8px;
   font-size: 13px;
 }
-.field-card.acting { border-color: var(--accent); }
-.field-card[aria-pressed="true"] { background: var(--accent-soft); outline: 2px solid var(--accent-hover); }
-.field-card img { width: 38px; height: 38px; object-fit: contain; image-rendering: pixelated; }
-.field-card meter { width: 100%; height: 8px; accent-color: var(--success); }
-.field-card small, .field-empty, .field-order { color: var(--text-secondary); }
-.field-empty { border-style: dashed; background: transparent; }
-.field-order { margin: 9px 0 0; font-size: 12px; }
-.journal-composer { display: grid; width: 100%; gap: 8px; }
-.journal-composer select { min-width: 0; width: 100%; }
-.journal-workspace .battle-next-controls { margin-bottom: 0; }
-@media (max-width: 730px) {
-  .journal-workspace { grid-template-columns: minmax(0, 1fr); }
+.field-card.acting {
+  border-color: var(--accent);
 }
-.journal-tools { margin: 8px 0; border-bottom: 1px solid var(--line); }
-.journal-tools > summary { cursor: pointer; padding: 10px 2px; color: var(--text-secondary); }
-.journal-composer { margin-top: 12px; }
-.training-stage { color: var(--accent-text); }
-.battle-action-targets { margin: 8px 0; padding-inline-start: 20px; color: var(--text-secondary); }
+.field-card[aria-pressed="true"] {
+  background: var(--accent-soft);
+  outline: 2px solid var(--accent-hover);
+}
+.field-card img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.field-card meter {
+  width: 100%;
+  height: 8px;
+  accent-color: var(--success);
+}
+.field-card small,
+.field-empty,
+.field-order {
+  color: var(--text-secondary);
+}
+.field-empty {
+  border-style: dashed;
+  background: transparent;
+}
+.field-order {
+  margin: 9px 0 0;
+  font-size: 12px;
+}
+.journal-composer {
+  display: grid;
+  width: 100%;
+  gap: 8px;
+}
+.journal-composer select {
+  min-width: 0;
+  width: 100%;
+}
+.journal-workspace .battle-next-controls {
+  margin-bottom: 0;
+}
+@media (max-width: 730px) {
+  .journal-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.journal-tools {
+  margin: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.journal-tools > summary {
+  cursor: pointer;
+  padding: 10px 2px;
+  color: var(--text-secondary);
+}
+.journal-composer {
+  margin-top: 12px;
+}
+.training-stage {
+  color: var(--accent-text);
+}
+.battle-action-targets {
+  margin: 8px 0;
+  padding-inline-start: 20px;
+  color: var(--text-secondary);
+}
+.journal-composer label {
+  margin: 0;
+}
+.journal-composer label + label {
+  margin-top: 2px;
+}
+.journal-workspace .battle-next-controls {
+  margin-top: 12px;
+  justify-content: flex-start;
+}
