@@ -100,7 +100,12 @@ export default function BattlefieldControls({
     }
   }
   return (
-    <details className="panel" open={!!event}>
+    <details
+      className="panel"
+      id="battlefield-controls"
+      tabIndex={-1}
+      open={!!event}
+    >
       <summary>
         Battlefield · {field.weather?.weather ?? field.natural ?? "Clear"} ·{" "}
         {field.rules.length} active effects

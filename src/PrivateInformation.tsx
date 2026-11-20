@@ -37,7 +37,12 @@ export default function PrivateInformation({
     ...(offer?.candidates.map((m) => m.power ?? 0) ?? []),
   );
   return (
-    <section className="panel" aria-label="Private trainer information">
+    <section
+      className="panel"
+      id="battle-private-information"
+      tabIndex={-1}
+      aria-label="Private trainer information"
+    >
       <h3>Private trainer information</h3>
       {pending && (
         <p>

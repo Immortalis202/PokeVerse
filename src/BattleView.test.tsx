@@ -197,7 +197,12 @@ describe("structured core battle controls", () => {
     symbiosis = "",
     completion = false,
     groupRules = false,
-    stage?: "damage" | "effects" | "round-complete",
+    stage?:
+      | "damage"
+      | "effects"
+      | "round-complete"
+      | "multi-damage"
+      | "judgment-ruling",
   ) {
     const combatants = ["active", "opponent"].map(fighter);
     if (provenance) combatants[0].selected_ability = "Sheer Force";
@@ -1486,9 +1491,24 @@ describe("structured core battle controls", () => {
       flow.window = false;
       if (stage === "round-complete") {
         flow.order = [];
-      } else if (stage === "effects") {
+      } else if (stage === "effects" || stage === "judgment-ruling") {
         flow.queue[0].damage_done = true;
         flow.queue[0].damage = 3;
+        if (stage === "judgment-ruling") {
+          flow.completion.blocks.push("MOVE-A47");
+          flow.special.enabled = true;
+          flow.queue[0].move_name = "Judgment";
+          flow.queue[0].actor_id = "active";
+        }
+      } else if (stage === "multi-damage") {
+        flow.queue[0].targets = combatants.map((p) => ({
+          target_id: p.id,
+          successes: 2,
+          critical: false,
+          responded: true,
+          avoided: false,
+          resolved: p.id !== "active",
+        }));
       }
     }
     return renderToStaticMarkup(
@@ -1522,10 +1542,7 @@ describe("structured core battle controls", () => {
     expect(overview(core("host", true))).not.toContain("Pass reaction");
   });
   it("shows damage, effects and round advancement to the person who can act", () => {
-    const stage = (
-      player: string,
-      stage: "damage" | "effects" | "round-complete",
-    ) =>
+    const stage = (player: string, stage: Parameters<typeof core>[11]) =>
       core(
         player,
         stage !== "round-complete",
@@ -1550,6 +1567,14 @@ describe("structured core battle controls", () => {
     expect(stage("gm", "effects")).toContain("Resolve effects");
     expect(stage("gm", "effects")).not.toContain("Roll damage");
     expect(stage("gm", "round-complete")).toContain("Advance round");
+    expect(stage("gm", "multi-damage")).toContain(
+      "Resolve damage for Tackle on active",
+    );
+    expect(stage("gm", "multi-damage")).toContain("opponent · resolved");
+    expect(stage("gm", "multi-damage")).toContain("Roll damage");
+    expect(stage("gm", "judgment-ruling")).toContain('href="#battle-judgment"');
+    expect(stage("player", "judgment-ruling")).toContain("Waiting for the GM.");
+    expect(stage("player", "judgment-ruling")).not.toContain("Resolve effects");
   });
   it("shows private item effect reviews and printed Gluttony/Klutz boundaries", () => {
     const html = (player: string, kind: string) =>

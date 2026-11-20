@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { supportsAdvancedTargeting } from "./AdvancedTargeting";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
 import type { Action } from "./bindings/Action";
 import type { AppError } from "./bindings/AppError";
@@ -7,6 +8,7 @@ import type { Combatant } from "./bindings/Combatant";
 import type { QueuedAction } from "./bindings/QueuedAction";
 import type { Catalog } from "./catalog";
 import { battleSheet } from "./sheets";
+import { abilityDecisionNeedsGm } from "./AbilityControls";
 
 type Reaction = { label: string; action: Action };
 
@@ -40,6 +42,7 @@ export default function BattleNextAction({
   error,
   execute,
   chooseMove,
+  composer,
 }: {
   campaign: Campaign;
   catalog: Catalog;
@@ -48,6 +51,7 @@ export default function BattleNextAction({
   error: AppError | null;
   execute: (action: Action) => Promise<boolean>;
   chooseMove: (combatantId: string) => void;
+  composer?: ReactNode;
 }) {
   const battle = campaign.battle;
   const flow = battle?.active ? battle.flow : null;
@@ -147,19 +151,37 @@ export default function BattleNextAction({
   let headline: string;
   let detail: string;
   let controls;
+  let moveComposer;
+  let targets: ReactNode;
 
   if (abilityEvent || fieldEvent) {
+    const privateDecision =
+      abilityEvent && abilityEvent.kind.startsWith("info-");
+    const decider = abilityEvent
+      ? abilityDecisionNeedsGm(abilityEvent.kind) || privateDecision
+        ? undefined
+        : pokemon(abilityEvent.combatant_id)
+      : fieldEvent && ["heal", "weather-choice"].includes(fieldEvent.kind)
+        ? pokemon(fieldEvent.target)
+        : undefined;
+    const anchor = privateDecision
+      ? "#battle-private-information"
+      : abilityEvent
+        ? "#battle-abilities"
+        : "#battlefield-controls";
     stage = "Resolve a trigger";
-    headline = abilityEvent
-      ? `${abilityEvent.ability} needs a decision`
-      : "A battlefield effect needs a decision";
-    detail = abilityEvent
-      ? who(pokemon(abilityEvent.combatant_id))
-      : "Resolve the battlefield effect before continuing.";
-    controls = (
-      <a href={abilityEvent ? "#battle-abilities" : "#battle-turn-controls"}>
-        Go to trigger controls
-      </a>
+    headline = privateDecision
+      ? "A private decision is pending"
+      : abilityEvent
+        ? `${abilityEvent.ability} needs a decision`
+        : "A battlefield effect needs a decision";
+    detail = decider
+      ? who(decider)
+      : gm
+        ? "You can resolve this as GM."
+        : "Waiting for the GM.";
+    controls = (gm || decider?.owner_id === playerId) && (
+      <a href={anchor}>Go to trigger controls</a>
     );
   } else if (incoming && defender) {
     stage = "Reaction";
@@ -172,6 +194,11 @@ export default function BattleNextAction({
           : undefined;
       controls = (
         <>
+          {choices?.map((choice, index) => (
+            <span key={choice.label}>
+              {button(choice.label, choice.action, index === 0)}
+            </span>
+          ))}
           {button(
             "Pass reaction",
             {
@@ -179,15 +206,13 @@ export default function BattleNextAction({
               combatant_id: defender.id,
               reason: "Pass reaction",
             },
-            !choices?.length,
+            false,
           )}
-          {choices?.map((choice, index) => (
-            <span key={choice.label}>
-              {button(choice.label, choice.action, index === 0)}
-            </span>
-          ))}
           {!choices && !disabled && (
             <span className="muted">Checking available reactions…</span>
+          )}
+          {choices?.length === 0 && (
+            <span className="muted">No reactions confirmed.</span>
           )}
           <a href="#battle-turn-controls">More reaction options</a>
         </>
@@ -206,41 +231,59 @@ export default function BattleNextAction({
           (pending.move_name === "Bide" &&
             (flow.special.bides[pending.actor_id]?.received ?? 0) < 2)));
     const damage = !pending.field_scope && !pending.damage_done && !support;
+    const specialRuling =
+      pending.move_name === "Judgment" &&
+      pending.damage_done &&
+      flow.completion?.blocks.includes("MOVE-A47");
+    const modifiers = pending.damage_modifiers ?? [0, 0, 0];
+    const requiresGm =
+      specialRuling || (damage && modifiers.some((value) => value !== 0));
     stage = damage ? "Damage" : "Move effects";
-    headline =
-      pending.damage_done && target
+    headline = specialRuling
+      ? "Judgment needs a GM ruling"
+      : pending.damage_done && target
         ? `${target.name} took ${pending.damage} damage from ${pending.move_name}`
         : damage
-          ? `Resolve damage for ${pending.move_name}`
+          ? `Resolve damage for ${pending.move_name}${pending.targets.length > 1 && target ? ` on ${target.name}` : ""}`
           : `Resolve effects for ${pending.move_name}`;
-    detail = who(attacker);
-    if (gm || attacker?.owner_id === playerId) {
-      const specialRuling =
-        pending.move_name === "Judgment" &&
-        pending.damage_done &&
-        flow.completion?.blocks.includes("MOVE-A47");
-      const modifiers = pending.damage_modifiers ?? [0, 0, 0];
-      const requiresGm = !gm && modifiers.some((value) => value !== 0);
+    detail = requiresGm
+      ? gm
+        ? "You can resolve this as GM."
+        : "Waiting for the GM."
+      : who(attacker);
+    if (pending.targets.length > 1) {
+      targets = (
+        <ul className="battle-action-targets" aria-label="Move targets">
+          {pending.targets.map((impact) => (
+            <li key={impact.target_id}>
+              {pokemon(impact.target_id)?.name ?? impact.target_id} ·{" "}
+              {impact.avoided
+                ? "avoided"
+                : impact.resolved
+                  ? "resolved"
+                  : impact.target_id === pending.target_id
+                    ? "current target"
+                    : "pending"}
+            </li>
+          ))}
+        </ul>
+      );
+    }
+    if (gm || (!requiresGm && attacker?.owner_id === playerId)) {
       controls = (
         <>
           {specialRuling ? (
-            <a href="#battle-special-moves">Go to Judgment ruling</a>
+            <a href="#battle-judgment">Go to Judgment ruling</a>
           ) : damage ? (
-            requiresGm ? (
-              <span className="muted">
-                The GM must resolve this roll with the saved adjustments.
-              </span>
-            ) : (
-              button("Roll damage", {
-                type: "damage",
-                combatant_id: pending.actor_id,
-                sequence: pending.sequence,
-                pool_modifier: modifiers[0],
-                success_modifier: modifiers[1],
-                damage_modifier: modifiers[2],
-                reason: "Resolve damage",
-              })
-            )
+            button("Roll damage", {
+              type: "damage",
+              combatant_id: pending.actor_id,
+              sequence: pending.sequence,
+              pool_modifier: modifiers[0],
+              success_modifier: modifiers[1],
+              damage_modifier: modifiers[2],
+              reason: "Resolve damage",
+            })
           ) : (
             (!pending.field_scope || flow.battlefield?.enabled) &&
             button("Resolve effects", {
@@ -284,15 +327,35 @@ export default function BattleNextAction({
     headline = `${turn.name}’s turn`;
     detail = who(turn);
     if (gm || turn.owner_id === playerId) {
+      moveComposer = composer;
       controls = (
         <>
-          <button
-            className="primary"
-            disabled={disabled}
-            onClick={() => chooseMove(turn.id)}
-          >
-            Choose a move
-          </button>
+          {!composer && (
+            <button
+              className="primary"
+              disabled={disabled}
+              onClick={() => chooseMove(turn.id)}
+            >
+              Choose a move
+            </button>
+          )}
+          {supportsAdvancedTargeting(campaign.engine) && (
+            <a href="#battle-targeting">Multi-target moves</a>
+          )}
+          {gm &&
+            flow.completion?.blocks.includes("MOVE-A47") &&
+            battleSheet(campaign, turn.id)?.moves.includes("Judgment") &&
+            flow.completion.judgment_prepared?.[turn.id]?.turn !==
+              flow.turn && <a href="#battle-judgment">Prepare Judgment</a>}
+          {button(
+            "Hold / skip turn",
+            {
+              type: "pass_turn",
+              combatant_id: turn.id,
+              reason: "Hold or skip turn",
+            },
+            false,
+          )}
           <a href="#battle-turn-controls">Turn options</a>
         </>
       );
@@ -324,6 +387,8 @@ export default function BattleNextAction({
           {error.message}
         </p>
       )}
+      {moveComposer}
+      {targets}
       {controls && (
         <div className="toolbar battle-next-controls">{controls}</div>
       )}

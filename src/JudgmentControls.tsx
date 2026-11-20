@@ -25,7 +25,7 @@ export default function JudgmentControls({ campaign, playerId, execute, disabled
   const q = f.queue[0];
   const cast = q?.move_name === "Judgment" ? state.judgment_casts?.[q.sequence] : undefined;
   const send = (command: SpecialCommand, why: string) => execute({ type: "special_move", command, reason: why });
-  return <section aria-label="Judgment rulings">
+  return <section id="battle-judgment" tabIndex={-1} aria-label="Judgment rulings">
     <h4>Judgment</h4>
     <p>The GM chooses Type, Power and extra effects. Damage ignores defenses, ordinary immunities, shields and decoys; Accuracy and normal action eligibility still apply. Judgment cannot be Clashed.</p>
     <label>Judgment user<select value={actor} onChange={(e) => setActor(e.target.value)}><option value="">Choose user</option>{eligible.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>

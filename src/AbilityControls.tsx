@@ -4,6 +4,16 @@ import type { Action } from "./bindings/Action";
 import { api, errorOf } from "./api";
 import formRules from "../rules/battle-forms.json";
 
+export const abilityDecisionNeedsGm = (kind: string) =>
+  [
+    "extra-download",
+    "ability-gas",
+    "transfer-review",
+    "item-symbiosis-order",
+    "item-symbiosis-cycle",
+    "item-frisk",
+  ].includes(kind);
+
 export default function AbilityControls({
   campaign,
   playerId,
@@ -31,14 +41,7 @@ export default function AbilityControls({
   const owned =
     owner &&
     (gm ||
-      (![
-        "extra-download",
-        "ability-gas",
-        "transfer-review",
-        "item-symbiosis-order",
-        "item-symbiosis-cycle",
-        "item-frisk",
-      ].includes(event?.kind ?? "") &&
+      (!abilityDecisionNeedsGm(event?.kind ?? "") &&
         owner.owner_id === playerId));
   const hitBerryId = event && owned ? f.items?.berry_hits[event.id] : undefined;
   const hitBerryName = hitBerryId
