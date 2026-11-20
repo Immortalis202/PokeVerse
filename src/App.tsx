@@ -50,6 +50,9 @@ export default function App() {
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [roomInfo, setRoomInfo] = useState<RoomInfo | null>(null);
+  const [offlinePreparation, setOfflinePreparation] = useState(false);
+  const [inviteHost, setInviteHost] = useState("");
+  const [historySheet, setHistorySheet] = useState("");
   const [connected, setConnected] = useState(false);
   const [connectionMessage, setConnectionMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -276,6 +279,7 @@ export default function App() {
       />
       <div className="workspace">
         <WorkspaceToolbar
+          offlinePreparation={offlinePreparation}
           page={page}
           campaign={campaign}
           playerId={library.player_id}
@@ -339,7 +343,7 @@ export default function App() {
               </button>
             </div>
           )}
-          {campaign && !connected && (
+          {campaign && !connected && !offlinePreparation && (
             <div className="notice">
               <WifiOff size={16} />
               {connectionMessage || "Host unavailable; battle is paused."}
@@ -421,7 +425,11 @@ export default function App() {
               <div className="page-head">
                 <div>
                   <span className="eyebrow">YOUR ADVENTURE STARTS HERE</span>
-                  <h1>A partner for every journey.</h1>
+                  <h1>
+                    {trainers.length
+                      ? "Trainer library"
+                      : "A partner for every journey."}
+                  </h1>
                   <p>Your trainers and Pokémon, always close at hand.</p>
                 </div>
                 <button
@@ -433,44 +441,46 @@ export default function App() {
                   <Plus size={17} /> New trainer
                 </button>
               </div>
-              <div className="hero">
-                <div>
-                  <span className="eyebrow">BUILT FOR YOUR NEXT SESSION</span>
-                  <h2>
-                    Train on your own.
-                    <br />
-                    Adventure together.
-                  </h2>
-                  <p>
-                    Build your squad offline, then bring it into a shared room
-                    <br className="wide" /> when your group is ready to play.
-                  </p>
-                  <button onClick={() => setPage("Room")}>
-                    Open a room <ArrowUpRight size={17} />
-                  </button>
+              {!library.sheets.length && (
+                <div className="hero">
+                  <div>
+                    <span className="eyebrow">BUILT FOR YOUR NEXT SESSION</span>
+                    <h2>
+                      Train on your own.
+                      <br />
+                      Adventure together.
+                    </h2>
+                    <p>
+                      Build your squad offline, then bring it into a shared room
+                      <br className="wide" /> when your group is ready to play.
+                    </p>
+                    <button onClick={() => setPage("Room")}>
+                      Open a room <ArrowUpRight size={17} />
+                    </button>
+                  </div>
+                  <div className="hero-art">
+                    <div className="orbit" />
+                    <img
+                      className="hero-pokemon one"
+                      src="/sprites/bulbasaur.png"
+                      alt="Bulbasaur"
+                    />
+                    <img
+                      className="hero-pokemon two"
+                      src="/sprites/charmander.png"
+                      alt="Charmander"
+                    />
+                    <img
+                      className="hero-pokemon three"
+                      src="/sprites/squirtle.png"
+                      alt="Squirtle"
+                    />
+                    <span className="hero-tag">
+                      <Leaf size={15} /> A little progress, every day.
+                    </span>
+                  </div>
                 </div>
-                <div className="hero-art">
-                  <div className="orbit" />
-                  <img
-                    className="hero-pokemon one"
-                    src="/sprites/bulbasaur.png"
-                    alt="Bulbasaur"
-                  />
-                  <img
-                    className="hero-pokemon two"
-                    src="/sprites/charmander.png"
-                    alt="Charmander"
-                  />
-                  <img
-                    className="hero-pokemon three"
-                    src="/sprites/squirtle.png"
-                    alt="Squirtle"
-                  />
-                  <span className="hero-tag">
-                    <Leaf size={15} /> A little progress, every day.
-                  </span>
-                </div>
-              </div>
+              )}
               <div className="section-head">
                 <h2>
                   Your trainers <span>{trainers.length}</span>
@@ -575,19 +585,6 @@ export default function App() {
                       />
                     </div>
                   </div>
-                  <TrainingPointPool
-                    key={trainer.id}
-                    trainer={trainer}
-                    pokemon={library.sheets.filter(
-                      (s) =>
-                        s.kind === "pokemon" &&
-                        s.trainer_id === trainer.id &&
-                        !s.archived,
-                    )}
-                    catalogHash={catalog.hash}
-                    onChanged={refresh}
-                    disabled={busy || !desktop}
-                  />
                   <div className="pokemon-grid">
                     {squad.map((p) => {
                       const species = catalog.species.find(
@@ -618,7 +615,7 @@ export default function App() {
                           </div>
                           <h3>{p.name}</h3>
                           <p>
-                            {species?.Name} � {genderLabel(p)}
+                            {species?.Name} · {genderLabel(p)}
                           </p>
                           <div className="type-row">
                             <span className="type">{species?.Type1}</span>
@@ -660,6 +657,19 @@ export default function App() {
                       <span>Grow your squad</span>
                     </button>
                   </div>
+                  <TrainingPointPool
+                    key={trainer.id}
+                    trainer={trainer}
+                    pokemon={library.sheets.filter(
+                      (s) =>
+                        s.kind === "pokemon" &&
+                        s.trainer_id === trainer.id &&
+                        !s.archived,
+                    )}
+                    catalogHash={catalog.hash}
+                    onChanged={refresh}
+                    disabled={busy || !desktop}
+                  />
                 </>
               )}
             </>
@@ -745,43 +755,19 @@ export default function App() {
                           ))}
                       </select>
                     </label>
-                    <label>
-                      Offline preparation
-                      <select
-                        value=""
-                        onChange={(e) => {
-                          const cached = campaigns.find(
-                            (c) => c.id === e.target.value,
-                          );
-                          if (cached) {
-                            setRoom(cached);
-                            setConnected(false);
-                            setRoomInfo(null);
-                            setSelection([]);
-                            loadPending(cached.id);
-                          }
-                        }}
-                      >
-                        <option value="">
-                          Open a saved campaign without connecting…
-                        </option>
-                        {campaigns.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} · revision {c.revision}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label>
-                      Port
-                      <input
-                        type="number"
-                        min={1024}
-                        max={65535}
-                        value={port}
-                        onChange={(e) => setPort(Number(e.target.value))}
-                      />
-                    </label>
+                    <details>
+                      <summary>Host options</summary>
+                      <label>
+                        Port
+                        <input
+                          type="number"
+                          min={1024}
+                          max={65535}
+                          value={port}
+                          onChange={(e) => setPort(Number(e.target.value))}
+                        />
+                      </label>
+                    </details>
                     <button
                       className="primary"
                       disabled={busy || !campaignId}
@@ -789,8 +775,10 @@ export default function App() {
                         run(async () => {
                           const info = await api.host(campaignId, port);
                           setRoomInfo(info);
+                          setInviteHost("");
                           const c = campaigns.find((c) => c.id === campaignId)!;
                           setRoom(c);
+                          setOfflinePreparation(false);
                           setConnected(true);
                           loadPending(c.id);
                           setSelection([]);
@@ -828,6 +816,7 @@ export default function App() {
                         run(async () => {
                           const c = await api.join(address, token);
                           setRoom(c);
+                          setOfflinePreparation(false);
                           setConnected(true);
                           setRoomInfo(null);
                           loadPending(c.id);
@@ -843,19 +832,111 @@ export default function App() {
                       internet hosting is outside v1.
                     </p>
                   </div>
+                  <div className="panel">
+                    {" "}
+                    <label>
+                      Open campaign offline
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          const cached = campaigns.find(
+                            (c) => c.id === e.target.value,
+                          );
+                          if (cached) {
+                            setOfflinePreparation(true);
+                            setRoom(cached);
+                            setConnected(false);
+                            setRoomInfo(null);
+                            setSelection([]);
+                            loadPending(cached.id);
+                          }
+                        }}
+                      >
+                        <option value="">
+                          Open a saved campaign without connecting…
+                        </option>
+                        {campaigns.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} · revision {c.revision}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
                 </div>
               ) : (
                 <>
+                  <div className="panel">
+                    <h2>Campaign roster</h2>
+                    {!Object.keys(campaign.sheets).length && (
+                      <p>
+                        Bring your trainer and squad into this campaign below.
+                      </p>
+                    )}
+                    {sheetValues(campaign.sheets).map((s) => (
+                      <div className="list-row" key={s.id}>
+                        <div>
+                          <strong>{s.name}</strong>
+                          <small>
+                            {s.owner_id === library.player_id
+                              ? "Your sheet"
+                              : "Other player"}{" "}
+                            · {s.kind} · {s.rank}
+                          </small>
+                        </div>
+                        <span>
+                          HP {s.hp}/{s.max_hp} · TP{" "}
+                          {s.workflow?.training_points ??
+                            (s.kind === "trainer" ? 0 : s.xp)}
+                        </span>
+                      </div>
+                    ))}
+                    <button onClick={() => setPage("Battle")}>
+                      Open battle control <Swords size={16} />
+                    </button>
+                  </div>
                   {roomInfo && (
                     <div className="panel room-share">
                       <div>
                         <span className="eyebrow">SHARE WITH YOUR GROUP</span>
                         <h3>Room access</h3>
-                        <p>
-                          Replace <code>&lt;host-ip&gt;</code> with your LAN or
-                          VPN IPv4 address.
-                        </p>
-                        <code>{roomInfo.address}</code>
+                        <label>
+                          Host LAN or VPN IPv4 address
+                          <input
+                            placeholder="192.168.1.10"
+                            value={inviteHost}
+                            onChange={(event) =>
+                              setInviteHost(event.target.value.trim())
+                            }
+                          />
+                        </label>
+                        <code>
+                          {roomInfo.address.replace(
+                            "<host-ip>",
+                            inviteHost || "<host-ip>",
+                          )}
+                        </code>
+                        <button
+                          disabled={
+                            !/^\d{1,3}(\.\d{1,3}){3}$/.test(inviteHost) ||
+                            inviteHost
+                              .split(".")
+                              .some((part) => Number(part) > 255)
+                          }
+                          onClick={() =>
+                            run(async () => {
+                              await navigator.clipboard.writeText(
+                                roomInfo.address.replace(
+                                  "<host-ip>",
+                                  inviteHost,
+                                ),
+                              );
+                              setToast("Room address copied.");
+                            })
+                          }
+                        >
+                          <Copy size={15} /> Copy address
+                        </button>
                       </div>
                       <div>
                         <small>Access token</small>
@@ -951,43 +1032,19 @@ export default function App() {
                       and squad before using them in another campaign.
                     </p>
                   </div>
-                  <div className="panel">
-                    <h2>Campaign roster</h2>
-                    <WorkflowRoom
-                      campaign={campaign}
-                      drafts={drafts}
-                      playerId={library.player_id}
-                      disabled={busy || !connected || !!pending}
-                      execute={execute}
-                      pull={async (ids) => {
-                        await run(async () => {
-                          await api.accept(campaign, ids, resolutions);
-                          await refresh();
-                        });
-                      }}
-                    />
-                    {sheetValues(campaign.sheets).map((s) => (
-                      <div className="list-row" key={s.id}>
-                        <div>
-                          <strong>{s.name}</strong>
-                          <small>
-                            {s.owner_id === library.player_id
-                              ? "Your sheet"
-                              : "Other player"}{" "}
-                            · {s.kind} · {s.rank}
-                          </small>
-                        </div>
-                        <span>
-                          HP {s.hp}/{s.max_hp} · TP{" "}
-                          {s.workflow?.training_points ??
-                            (s.kind === "trainer" ? 0 : s.xp)}
-                        </span>
-                      </div>
-                    ))}
-                    <button onClick={() => setPage("Battle")}>
-                      Open battle control <Swords size={16} />
-                    </button>
-                  </div>
+                  <WorkflowRoom
+                    campaign={campaign}
+                    drafts={drafts}
+                    playerId={library.player_id}
+                    disabled={busy || !connected || !!pending}
+                    execute={execute}
+                    pull={async (ids) => {
+                      await run(async () => {
+                        await api.accept(campaign, ids, resolutions);
+                        await refresh();
+                      });
+                    }}
+                  />
                   {roomInfo &&
                     (campaign.host_id || campaign.gm_id) ===
                       library.player_id && (
@@ -1107,18 +1164,45 @@ export default function App() {
                 </div>
               </div>
               <div className="panel">
-                {[...library.history].reverse().map((h) => (
-                  <div className="list-row" key={h.id}>
-                    <div>
-                      <strong>{h.after.name}</strong>
-                      <p>{h.description}</p>
-                      <small>
-                        Revision {h.revision} · Points spent {h.xp_cost}
-                      </small>
+                {!!library.history.length && (
+                  <label>
+                    Filter by sheet
+                    <select
+                      value={historySheet}
+                      onChange={(e) => setHistorySheet(e.target.value)}
+                    >
+                      <option value="">All sheets</option>
+                      {Array.from(
+                        new Map(
+                          library.history.map((h) => [
+                            h.sheet_id,
+                            h.after.name,
+                          ]),
+                        ),
+                        ([id, name]) => (
+                          <option key={id} value={id}>
+                            {name}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                  </label>
+                )}
+                {[...library.history]
+                  .reverse()
+                  .filter((h) => !historySheet || h.sheet_id === historySheet)
+                  .map((h) => (
+                    <div className="list-row" key={h.id}>
+                      <div>
+                        <strong>{h.after.name}</strong>
+                        <p>{h.description}</p>
+                        <small>
+                          Revision {h.revision} · Points spent {h.xp_cost}
+                        </small>
+                      </div>
+                      <span className="pill">{h.after.rank}</span>
                     </div>
-                    <span className="pill">{h.after.rank}</span>
-                  </div>
-                ))}
+                  ))}
                 {!library.history.length && (
                   <div className="empty">
                     <History size={30} />
@@ -1189,7 +1273,9 @@ export default function App() {
                       }}
                     />
                   </div>
-                  <h3>Local backups</h3>
+                </div>
+                <div className="panel">
+                  <h2>Back up this workspace</h2>
                   <p>
                     Consistent SQLite backups include campaigns, memberships,
                     and reconnect credentials.
@@ -1206,47 +1292,53 @@ export default function App() {
                   >
                     <Download size={16} /> Create backup
                   </button>
-                  <label>
-                    Backup to restore
-                    <select
-                      value={restoreId}
-                      onChange={(e) => {
-                        setRestoreId(e.target.value);
-                        setConfirmRestore(false);
-                      }}
+                  <details>
+                    <summary>Restore from backup</summary>
+                    {campaign && (
+                      <p>Leave the campaign to restore a workspace backup.</p>
+                    )}
+                    <label>
+                      Backup to restore
+                      <select
+                        value={restoreId}
+                        onChange={(e) => {
+                          setRestoreId(e.target.value);
+                          setConfirmRestore(false);
+                        }}
+                      >
+                        <option value="">Select backup</option>
+                        {backups.map((id) => (
+                          <option key={id}>{id}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="checkbox">
+                      <input
+                        type="checkbox"
+                        checked={confirmRestore}
+                        onChange={(e) => setConfirmRestore(e.target.checked)}
+                      />{" "}
+                      Replace current data with this backup
+                    </label>
+                    <button
+                      disabled={
+                        busy || !!campaign || !restoreId || !confirmRestore
+                      }
+                      onClick={() =>
+                        run(async () => {
+                          await call("restore_backup", { backupId: restoreId });
+                          await refresh();
+                          setBackups(await call<string[]>("list_backups"));
+                          setConfirmRestore(false);
+                          setToast(
+                            "Backup restored. A safety backup was created first.",
+                          );
+                        })
+                      }
                     >
-                      <option value="">Select backup</option>
-                      {backups.map((id) => (
-                        <option key={id}>{id}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="checkbox">
-                    <input
-                      type="checkbox"
-                      checked={confirmRestore}
-                      onChange={(e) => setConfirmRestore(e.target.checked)}
-                    />{" "}
-                    Replace current data with this backup
-                  </label>
-                  <button
-                    disabled={
-                      busy || !!campaign || !restoreId || !confirmRestore
-                    }
-                    onClick={() =>
-                      run(async () => {
-                        await call("restore_backup", { backupId: restoreId });
-                        await refresh();
-                        setBackups(await call<string[]>("list_backups"));
-                        setConfirmRestore(false);
-                        setToast(
-                          "Backup restored. A safety backup was created first.",
-                        );
-                      })
-                    }
-                  >
-                    Restore selected backup
-                  </button>
+                      Restore selected backup
+                    </button>
+                  </details>
                 </div>
                 <div className="panel">
                   <h2>Rules & compatibility</h2>

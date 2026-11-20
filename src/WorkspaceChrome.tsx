@@ -86,12 +86,14 @@ export function WorkspaceToolbar({
   campaign,
   playerId,
   connected,
+  offlinePreparation = false,
   avatar,
 }: {
   page: string;
   campaign: Campaign | null;
   playerId: string;
   connected: boolean;
+  offlinePreparation?: boolean;
   avatar: string;
 }) {
   return (
@@ -131,7 +133,9 @@ export function WorkspaceToolbar({
           {campaign
             ? connected
               ? "Connected"
-              : "Host unavailable"
+              : offlinePreparation
+                ? "Preparing offline"
+                : "Host unavailable"
             : "Offline ready"}
         </span>
         <div className="avatar" aria-hidden="true">

@@ -49,7 +49,11 @@ export default function WorkflowRoom({
   }, [campaign]);
   return (
     <div className="panel">
-      <h2>Creation, progression & GM review</h2>
+      <h2>
+        {gm
+          ? `GM review · ${campaign.proposals.length} pending`
+          : "My progression requests"}
+      </h2>
       <p>
         Verified purchases work offline. Submit narrative drafts here; accepted
         campaign sheets change only after GM approval. Synchronize the trainer

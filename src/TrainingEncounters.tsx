@@ -65,7 +65,11 @@ export default function TrainingEncounters({
       : [];
   const published =
     campaign?.training_encounters.filter((e) => e.status === "published") ?? [];
-  const encounter = draft ?? published[published.length - 1] ?? null;
+  const selectedEncounter = gm
+    ? draft
+    : published.find((entry) => entry.id === draft?.id);
+  const encounter =
+    selectedEncounter ?? published[published.length - 1] ?? null;
   const pending = busy || working;
   async function run(f: () => Promise<void>) {
     setWorking(true);
@@ -133,7 +137,7 @@ export default function TrainingEncounters({
     setReward({});
     setReview(false);
     setTrainer("");
-  }, [campaign?.id]);
+  }, [campaign?.id, gm]);
   useEffect(() => {
     if (trainers[0]) setRank(trainers[0].rank);
   }, [campaign?.id, trainers[0]?.id]);
@@ -354,6 +358,15 @@ export default function TrainingEncounters({
             {c.name} · {gm ? "GAME MASTER" : "PLAYER"}
           </span>
           <h1>Training encounters</h1>
+          {encounter && (
+            <strong className="training-stage">
+              {encounter.status === "draft"
+                ? "Private draft · Ready to review and reveal"
+                : review
+                  ? "Review captures and rewards"
+                  : "Published · Awaiting GM outcome"}
+            </strong>
+          )}
           <p>
             Victory is assumed. The GM confirms captures and Training Point
             rewards.
@@ -382,8 +395,12 @@ export default function TrainingEncounters({
         </div>
       )}
       {gm && (
-        <div className="panel">
-          <h2>Prepare privately</h2>
+        <details
+          className="panel"
+          key={encounter?.id ?? "prepare"}
+          open={!encounter}
+        >
+          <summary>Prepare privately</summary>
           <div className="form-grid">
             <label>
               Primary trainer
@@ -490,7 +507,7 @@ export default function TrainingEncounters({
                 </button>
               </div>
             ))}
-        </div>
+        </details>
       )}
       {published.length > 0 && (
         <div className="panel">
@@ -851,25 +868,28 @@ export default function TrainingEncounters({
                 >
                   Review outcome
                 </button>
-                <button
-                  disabled={pending || !connected || !reason.trim()}
-                  onClick={() =>
-                    run(async () => {
-                      if (
-                        await execute({
-                          type: "cancel_training",
-                          encounter_id: encounter.id,
-                          reason,
-                        })
-                      ) {
-                        setDraft(null);
-                        setCaptures({});
-                      }
-                    })
-                  }
-                >
-                  Cancel encounter
-                </button>
+                <details>
+                  <summary>Manage encounter</summary>
+                  <button
+                    disabled={pending || !connected || !reason.trim()}
+                    onClick={() =>
+                      run(async () => {
+                        if (
+                          await execute({
+                            type: "cancel_training",
+                            encounter_id: encounter.id,
+                            reason,
+                          })
+                        ) {
+                          setDraft(null);
+                          setCaptures({});
+                        }
+                      })
+                    }
+                  >
+                    Cancel encounter
+                  </button>
+                </details>
               </div>
               {review && (
                 <div className="notice">
