@@ -2071,20 +2071,32 @@ main.compendium-main {
 }
 .journal-workspace {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 10px;
   margin-block: 10px 18px;
 }
 .battle-page-head {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 20px;
   margin-bottom: 8px;
+}
+.battle-page-head > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  min-width: 0;
+}
+.battle-page-head .eyebrow,
+.battle-page-head .battle-management {
+  margin: 0;
 }
 .battle-page-head h1 {
   margin: 2px 0;
-}
-@media (min-width: 860px) {
-  .journal-workspace {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
-  }
+  font-size: 24px;
 }
 .journal-field,
 .journal-workspace .battle-next-action {
@@ -2276,7 +2288,7 @@ button.field-card:disabled {
 .journal-composer .move-card-hand {
   grid-auto-flow: column;
   grid-template-columns: none;
-  grid-auto-columns: clamp(174px, 44%, 225px);
+  grid-auto-columns: clamp(174px, 25%, 225px);
   max-block-size: 310px;
   align-items: start;
   overflow: auto;
@@ -2298,8 +2310,17 @@ button.field-card:disabled {
   margin: 4px 0;
   padding-inline-start: 18px;
 }
+.journal-workspace .battle-next-status {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+}
+.journal-workspace .battle-next-status .eyebrow {
+  margin: 0;
+}
 .journal-workspace .battle-next-status h2 {
-  margin: 2px 0;
+  margin: 0;
   font-size: 17px;
 }
 .journal-workspace .battle-next-status p {
@@ -2334,6 +2355,18 @@ button.field-card:disabled {
 }
 .battle-next-event-compact a {
   flex-shrink: 0;
+}
+@media (max-height: 720px) {
+  main:has(> .journal-workspace) {
+    padding-block-start: 16px;
+  }
+  .field-card,
+  .field-empty {
+    min-height: 72px;
+  }
+  .field-sprite img {
+    height: 60px;
+  }
 }
 @container battlefield (max-width: 560px) {
   .field-card {
