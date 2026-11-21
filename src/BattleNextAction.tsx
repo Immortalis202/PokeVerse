@@ -146,7 +146,6 @@ export default function BattleNextAction({
       {label}
     </button>
   );
-  const latest = campaign.events.at(-1);
   let stage: string;
   let headline: string;
   let detail: string;
@@ -387,28 +386,10 @@ export default function BattleNextAction({
           {error.message}
         </p>
       )}
-      {moveComposer && latest && (
-        <div className="battle-next-event battle-next-event-compact">
-          <details>
-            <summary>
-              <strong>Latest</strong> {latest.description}
-            </summary>
-          </details>
-          <a href="#battle-event-log">View log</a>
-        </div>
-      )}
       {moveComposer}
       {targets}
       {controls && (
         <div className="toolbar battle-next-controls">{controls}</div>
-      )}
-      {!moveComposer && latest && (
-        <div className="battle-next-event">
-          <p>
-            <strong>Latest:</strong> {latest.description}
-          </p>
-          <a href="#battle-event-log">View log</a>
-        </div>
       )}
     </section>
   );

@@ -20,6 +20,7 @@ import AdvancedTargeting from "./AdvancedTargeting";
 import CoreBattleFlow from "./CoreBattleFlow";
 import BattleTools from "./BattleTools";
 import BattleWorkspace from "./BattleWorkspace";
+import BattleMenus from "./BattleMenus";
 import MoveCards, { useBattleMoveDetail } from "./MoveCards";
 
 function BattleSection({
@@ -244,38 +245,47 @@ export default function BattleView({
     );
   return (
     <>
-      <div className={battle?.active ? "page-head battle-page-head" : "page-head"}>
-        <div>
-          <span className="eyebrow">
-            {campaign.name} · {gm ? "GAME MASTER" : "PLAYER"}
-          </span>
-          <h1>{battle?.active ? `Round ${battle.round}` : "Battle control"}</h1>
-          <p>
-            {battle?.active
-              ? battle.phase
-              : "Choose the participants and bring your encounter to life."}
-          </p>
-        </div>
-        {battle?.active && gm && (
-          <details className="battle-management">
-            <summary>Manage battle</summary>
-            <div className="inline">
-              <button
-                disabled={busy}
-                onClick={() => execute({ type: "next_round" })}
-              >
-                <SkipForward size={16} /> Next round
-              </button>
-              <button
-                disabled={busy}
-                onClick={() => execute({ type: "end_battle" })}
-              >
-                <Flag size={16} /> End battle
-              </button>
-            </div>
-          </details>
-        )}
-      </div>
+      <BattleMenus
+        key={JSON.stringify([campaign.id, battle?.id, battle?.active])}
+        campaign={campaign}
+        heading={
+          <div className="battle-page-title">
+            <span className="eyebrow">
+              {campaign.name} · {gm ? "GAME MASTER" : "PLAYER"}
+            </span>
+            <h1>
+              {battle?.active ? `Round ${battle.round}` : "Battle control"}
+            </h1>
+            <p>
+              {battle?.active
+                ? battle.phase
+                : "Choose the participants and bring your encounter to life."}
+            </p>
+          </div>
+        }
+        management={
+          battle?.active &&
+          gm && (
+            <details className="battle-management">
+              <summary>Manage battle</summary>
+              <div className="inline">
+                <button
+                  disabled={busy}
+                  onClick={() => execute({ type: "next_round" })}
+                >
+                  <SkipForward size={16} /> Next round
+                </button>
+                <button
+                  disabled={busy}
+                  onClick={() => execute({ type: "end_battle" })}
+                >
+                  <Flag size={16} /> End battle
+                </button>
+              </div>
+            </details>
+          )
+        }
+      />
       {battle?.active && battle.flow && (
         <BattleWorkspace
           key={JSON.stringify([
@@ -1771,36 +1781,6 @@ export default function BattleView({
           </BattleSection>
         </>
       )}
-      <div className="panel" id="battle-event-log">
-        <h3>Battle & campaign log</h3>
-        <div className="event-log">
-          {[...campaign.events]
-            .reverse()
-            .slice(0, 100)
-            .map((e) => (
-              <div className="event" key={e.sequence}>
-                <span className="event-number">
-                  {String(e.sequence).padStart(3, "0")}
-                </span>
-                <div>
-                  <p>{e.description}</p>
-                  {e.dice.length > 0 && (
-                    <div className="dice-row">
-                      {e.dice.map((d, i) => (
-                        <span key={i}>{d}</span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-          {!campaign.events.length && (
-            <p className="muted">
-              Events will appear here as your campaign progresses.
-            </p>
-          )}
-        </div>
-      </div>
       {campaign.finished_battles.length > 0 && (
         <div className="panel">
           <h3>Completed encounters</h3>

@@ -762,8 +762,7 @@ main {
   font-size: clamp(1.15rem, 2.2vw, 1.55rem);
   overflow-wrap: anywhere;
 }
-.battle-next-status p,
-.battle-next-event p {
+.battle-next-status p {
   margin: 0;
 }
 .battle-next-controls {
@@ -773,28 +772,13 @@ main {
   gap: 8px 12px;
   margin-top: 14px;
 }
-.battle-next-controls a,
-.battle-next-event a {
+.battle-next-controls a {
   color: var(--accent-text);
   text-underline-offset: 3px;
 }
 .battle-next-error {
   color: var(--danger);
   margin: 10px 0 0;
-}
-.battle-next-event {
-  border-top: 1px solid var(--line);
-  padding-top: 10px;
-  margin-top: 14px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-}
-.battle-next-event p {
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 .battle-management summary,
 .battle-damage-modifiers summary {
@@ -807,8 +791,7 @@ main {
 #battle-abilities,
 #battle-special-moves,
 #battle-turn-controls,
-#battle-declare-move,
-#battle-event-log {
+#battle-declare-move {
   scroll-margin-top: 16px;
 }
 .error {
@@ -2083,7 +2066,7 @@ main.compendium-main {
   gap: 4px 20px;
   margin-bottom: 8px;
 }
-.battle-page-head > div {
+.battle-page-head > .battle-page-title {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -2097,6 +2080,88 @@ main.compendium-main {
 .battle-page-head h1 {
   margin: 2px 0;
   font-size: 24px;
+}
+.battle-menus {
+  margin-block-end: 10px;
+}
+.battle-menus .page-head {
+  flex-wrap: wrap;
+}
+.battle-menu-buttons,
+.battle-menu-heading,
+.battle-log-pages,
+.initiative-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+}
+.battle-menu-buttons {
+  align-items: center;
+}
+.battle-menu-buttons button,
+.battle-menu-heading button,
+.battle-log-pages button {
+  padding: 5px 9px;
+  font-size: 12px;
+}
+.battle-menu-buttons button[aria-expanded="true"] {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.battle-menu-panels:not([hidden]) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 8px;
+  margin-top: 8px;
+}
+.battle-menu-panel {
+  flex: 1 1 300px;
+  min-width: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.battle-menu-heading {
+  justify-content: space-between;
+}
+.battle-menu-heading h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.battle-menu-panel > p {
+  margin: 6px 0 0;
+}
+.battle-menu-list {
+  max-block-size: min(250px, 35vh);
+  overflow: auto;
+  margin: 6px 0 0;
+}
+.battle-menu-panel .event-log {
+  padding: 0;
+}
+.battle-menu-panel .event {
+  padding-block: 7px;
+}
+.battle-menu-panel .event p {
+  margin: 0 0 4px;
+}
+.battle-log-pages {
+  margin-top: 8px;
+}
+.initiative-list {
+  padding-inline-start: 24px;
+}
+.initiative-list li {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.initiative-row b {
+  color: var(--accent-text);
 }
 .journal-field,
 .journal-workspace .battle-next-action {
@@ -2240,7 +2305,6 @@ button.field-card:disabled {
   color: var(--warning);
 }
 .field-empty,
-.field-order,
 .field-reserves {
   color: var(--text-secondary);
   font-size: 11px;
@@ -2253,7 +2317,6 @@ button.field-card:disabled {
   border-style: dashed;
   background: transparent;
 }
-.field-order,
 .field-reserves {
   margin: 0;
   overflow-wrap: anywhere;
@@ -2330,31 +2393,6 @@ button.field-card:disabled {
 .journal-workspace .battle-next-controls {
   margin-block: 8px 0;
   justify-content: flex-start;
-}
-.journal-workspace .battle-next-event {
-  margin-top: 6px;
-  padding-top: 6px;
-}
-.battle-next-event-compact {
-  flex-wrap: nowrap;
-  align-items: baseline;
-}
-.battle-next-event-compact details {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  color: var(--text-secondary);
-}
-.battle-next-event-compact details:not([open]) summary {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.battle-next-event-compact summary {
-  overflow-wrap: anywhere;
-}
-.battle-next-event-compact a {
-  flex-shrink: 0;
 }
 @media (max-height: 720px) {
   main:has(> .journal-workspace) {

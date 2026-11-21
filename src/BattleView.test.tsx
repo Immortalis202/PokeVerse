@@ -1522,6 +1522,15 @@ describe("structured core battle controls", () => {
         }));
       }
     }
+    c.events = [
+      {
+        sequence: 1,
+        command_id: "initiative-command",
+        actor_id: "gm",
+        description: "Example campaign event with dice",
+        dice: [5, 6],
+      },
+    ];
     return renderToStaticMarkup(
       <BattleView
         campaign={c}
@@ -1551,6 +1560,20 @@ describe("structured core battle controls", () => {
       "Waiting for Player trainer",
     );
     expect(overview(core("host", true))).not.toContain("Pass reaction");
+  });
+  it("keeps campaign events and initiative order behind separate closed controls", () => {
+    for (const html of [core("player"), core("player", true)]) {
+      expect(html).toMatch(
+        /<button[^>]*aria-expanded="false"[^>]*><svg.*?<\/svg> Battle log<\/button>/,
+      );
+      expect(html).toMatch(
+        /<button[^>]*aria-expanded="false"[^>]*><svg.*?<\/svg> Initiative<\/button>/,
+      );
+      expect(html).not.toContain("Example campaign event with dice");
+      expect(html).not.toContain("Turn order");
+      expect(html).not.toContain("Latest");
+    }
+    expect(core("player")).toContain("active’s turn");
   });
   it("shows occupied slots and offers only the acting Pokémon’s eligible moves", () => {
     const view = (player: string) =>

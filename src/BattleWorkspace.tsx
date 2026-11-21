@@ -7,7 +7,7 @@ import type { ActionPreview } from "./bindings/ActionPreview";
 import type { Campaign } from "./bindings/Campaign";
 import BattleNextAction from "./BattleNextAction";
 import type { Combatant } from "./bindings/Combatant";
-import { battleSheet } from "./sheets";
+import { battleAppearance, battleSheet } from "./sheets";
 import MoveCards from "./MoveCards";
 
 function declaration(actor: string, target: string, move: string): Action {
@@ -82,8 +82,7 @@ export default function BattleWorkspace(props: Props) {
     };
   }, [campaign, canDeclare, activeId, target, move]);
   function appearance(p: Combatant) {
-    const disguise = flow.forms?.choices[`illusion:${p.id}`];
-    return battle.combatants.find((other) => other.id === disguise) ?? p;
+    return battleAppearance(battle, p);
   }
   const resolving =
     flow.window && !flow.tactics?.enabled ? flow.queue.at(-1) : flow.queue[0];
@@ -269,16 +268,6 @@ export default function BattleWorkspace(props: Props) {
       <section className="journal-field" aria-label="Battlefield positions">
         <header className="field-heading">
           <h2>Battlefield</h2>
-          {!!flow.order.length && (
-            <p className="field-order">
-              <b>Turn order</b>{" "}
-              {flow.order
-                .map((id) => battle.combatants.find((p) => p.id === id))
-                .filter((p): p is Combatant => !!p)
-                .map((p) => appearance(p).name)
-                .join(" → ")}
-            </p>
-          )}
         </header>
         {sides.map((side) => {
           const team = deployed.filter((p) => p.side === side);

@@ -1,4 +1,6 @@
 import type { Campaign } from "./bindings/Campaign";
+import type { Battle } from "./bindings/Battle";
+import type { Combatant } from "./bindings/Combatant";
 import type { Sheet } from "./bindings/Sheet";
 import type { Species } from "./catalog";
 import { attributes } from "./catalog";
@@ -121,6 +123,11 @@ export function cloneTrainer(sheets: Sheet[], trainer: Sheet): Sheet[] {
           : null,
       })),
   ];
+}
+
+export function battleAppearance(battle: Battle, combatant: Combatant) {
+  const disguise = battle.flow?.forms?.choices[`illusion:${combatant.id}`];
+  return battle.combatants.find((p) => p.id === disguise) ?? combatant;
 }
 
 export function battleSheet(
