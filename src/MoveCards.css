@@ -1,0 +1,154 @@
+.move-picker {
+  position: relative;
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+
+.move-picker legend {
+  padding: 0;
+  margin-bottom: 7px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.move-picker:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.move-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 8px;
+}
+
+.move-card-grid + .move-card-grid {
+  margin-top: 7px;
+}
+
+.move-hand-controls {
+  position: absolute;
+  inset-block-start: -23px;
+  inset-inline-end: 2px;
+  display: flex;
+  gap: 4px;
+}
+
+.move-hand-controls button {
+  min-inline-size: 28px;
+  min-block-size: 24px;
+  padding: 2px 4px;
+}
+
+.move-hand-controls button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.move-picker-clear {
+  margin-bottom: 7px;
+}
+
+.move-card {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: start;
+  gap: 6px;
+  padding: 9px 10px;
+  border-color: var(--line);
+  background: var(--surface-inset);
+  color: var(--text-secondary);
+  font-weight: 400;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.move-card[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.move-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  color: var(--text);
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.move-card-heading svg {
+  flex: none;
+  color: var(--accent-text);
+}
+
+.move-card-body,
+.move-card-stats {
+  display: grid;
+  gap: 5px;
+}
+
+.move-card-body {
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.move-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.move-card-tags span {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 1px 5px;
+  color: var(--accent-text);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.move-card-stats {
+  gap: 2px;
+}
+
+.move-card-stats b,
+.move-card-effect b {
+  margin-inline-end: 3px;
+  color: var(--text);
+}
+
+.move-card-description,
+.move-card-flavor {
+  color: var(--muted);
+}
+
+.move-card-flavor {
+  border-top: 1px solid var(--line);
+  margin-top: 2px;
+  padding-top: 6px;
+  font-style: italic;
+}
+
+.move-catalog {
+  margin-top: 8px;
+}
+
+.move-catalog label {
+  margin-block: 8px;
+}
+
+.move-catalog-pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}

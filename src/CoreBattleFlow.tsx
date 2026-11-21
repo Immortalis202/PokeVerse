@@ -5,6 +5,7 @@ import type { Campaign } from "./bindings/Campaign";
 import type { Action } from "./bindings/Action";
 import { useState } from "react";
 import { api, errorOf } from "./api";
+import MoveCards from "./MoveCards";
 export default function CoreBattleFlow({
   campaign,
   playerId,
@@ -21,7 +22,10 @@ export default function CoreBattleFlow({
   const [poolModifier, setPoolModifier] = useState(0),
     [successModifier, setSuccessModifier] = useState(0),
     [damageModifier, setDamageModifier] = useState(0);
-  const [reactionMove, setReactionMove] = useState("");
+  const [reactionSelection, setReactionSelection] = useState<{
+    key: string;
+    move: string;
+  }>();
   const [correctedWill, setCorrectedWill] = useState(0);
   const [fieldDuration, setFieldDuration] = useState(0);
   const [severeDamage, setSevereDamage] = useState(0),
@@ -55,6 +59,28 @@ export default function CoreBattleFlow({
     catalog.moves.find((m) => m.Name === pending.move_name)?.Category !==
       "Support";
   const defender = b.combatants.find((p) => p.id === incoming?.target_id);
+  const reactionKey = JSON.stringify([
+    b.id,
+    f.turn,
+    incoming?.sequence,
+    defender?.id,
+  ]);
+  const excludedReactionMove =
+    f.house_rules &&
+    catalog.moves.find((move) => move.Name === incoming?.move_name)
+      ?.Category !== "Special"
+      ? "Mirror Coat"
+      : undefined;
+  const reactionMoves =
+    f.window && defender && owned(defender.id)
+      ? (battleSheet(campaign, defender.id)?.moves ?? [])
+      : [];
+  const reactionMove =
+    reactionSelection?.key === reactionKey &&
+    reactionSelection.move !== excludedReactionMove &&
+    reactionMoves.includes(reactionSelection.move)
+      ? reactionSelection.move
+      : "";
   async function send(a: Action, preview = false) {
     setNotice("");
     try {
@@ -245,27 +271,18 @@ export default function CoreBattleFlow({
           </p>
           {owned(defender.id) && (
             <>
-              <label>
-                Reaction / Clash move
-                <select
-                  value={reactionMove}
-                  onChange={(e) => setReactionMove(e.target.value)}
-                >
-                  <option value="">Choose a move</option>
-                  {battleSheet(campaign, defender.id)
-                    ?.moves.filter(
-                      (m) =>
-                        !f.house_rules ||
-                        m !== "Mirror Coat" ||
-                        catalog.moves.find(
-                          (v) => v.Name === incoming?.move_name,
-                        )?.Category === "Special",
-                    )
-                    .map((m) => (
-                      <option key={m}>{m}</option>
-                    ))}
-                </select>
-              </label>
+              <MoveCards
+                label="Reaction / Clash move"
+                catalog={catalog}
+                knownMoves={reactionMoves}
+                value={reactionMove}
+                onChange={(move) =>
+                  setReactionSelection({ key: reactionKey, move })
+                }
+                disabled={disabled}
+                exclude={excludedReactionMove}
+                clearLabel="Clear move selection"
+              />
               {f.house_rules && reactionMove === "Mirror Coat" && (
                 <p>
                   Mirror Coat uses your Evasion/reaction slot. Late Reaction 5:

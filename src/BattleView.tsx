@@ -4,7 +4,7 @@ import { Dice5, Flag, Heart, Play, SkipForward, Shield } from "lucide-react";
 import type { Campaign } from "./bindings/Campaign";
 import type { Action } from "./bindings/Action";
 import type { Combatant } from "./bindings/Combatant";
-import type { Catalog, Move } from "./catalog";
+import type { Catalog } from "./catalog";
 import type { AppError } from "./bindings/AppError";
 import { api, errorOf } from "./api";
 import { sheetValues, battleSheet } from "./sheets";
@@ -20,6 +20,7 @@ import AdvancedTargeting from "./AdvancedTargeting";
 import CoreBattleFlow from "./CoreBattleFlow";
 import BattleTools from "./BattleTools";
 import BattleWorkspace from "./BattleWorkspace";
+import MoveCards, { useBattleMoveDetail } from "./MoveCards";
 
 function BattleSection({
   title,
@@ -71,7 +72,7 @@ export default function BattleView({
   const [sides, setSides] = useState<Record<string, string>>({});
   const [actor, setActor] = useState("");
   const [target, setTarget] = useState("");
-  const [move, setMove] = useState("");
+  const [selectedMove, setMove] = useState("");
   const [dice, setDice] = useState(0);
   const [delta, setDelta] = useState(0);
   const [condition, setCondition] = useState("");
@@ -96,7 +97,28 @@ export default function BattleView({
     setSwitchReason("");
     setSwitchOverride(false);
   }, [campaign?.battle?.id]);
-  const [moveDetail, setMoveDetail] = useState<Move | null>(null);
+  const gm = campaign?.gm_id === playerId;
+  const battle = campaign?.battle;
+  const actingCombatant = battle?.combatants.find(
+    (p) =>
+      p.id === actor &&
+      p.deployed &&
+      p.available_round <= battle.round &&
+      (gm || p.owner_id === playerId),
+  );
+  const actorSheet =
+    campaign && actingCombatant && battleSheet(campaign, actor);
+  const knownMoves = actorSheet?.moves ?? [];
+  const excludedMove = battle?.flow?.house_rules ? "Mirror Coat" : undefined;
+  const allowCatalog = gm && !!actingCombatant && !battle?.automatic_validation;
+  const move =
+    selectedMove !== excludedMove &&
+    (knownMoves.includes(selectedMove) ||
+      (allowCatalog &&
+        catalog.moves.some((entry) => entry.Name === selectedMove)))
+      ? selectedMove
+      : "";
+  const chosenMove = useBattleMoveDetail(catalog, move);
   useEffect(() => {
     const b = campaign?.battle;
     if (
@@ -109,25 +131,6 @@ export default function BattleView({
     if (target && !b?.combatants.some((p) => p.id === target && p.deployed))
       setTarget("");
   }, [campaign?.battle, actor, target]);
-  const [catalogError, setCatalogError] = useState("");
-  useEffect(() => {
-    let cancelled = false;
-    setMoveDetail(null);
-    setCatalogError("");
-    const entry = catalog.moves.find((m) => m.Name === move);
-    if (entry)
-      api
-        .catalogEntry<Move>("moves", entry.AppId)
-        .then((value) => {
-          if (!cancelled) setMoveDetail(value);
-        })
-        .catch((e) => {
-          if (!cancelled) setCatalogError(errorOf(e).message);
-        });
-    return () => {
-      cancelled = true;
-    };
-  }, [move, catalog]);
   if (!campaign)
     return (
       <div className="empty large">
@@ -136,7 +139,6 @@ export default function BattleView({
         <p>Host or join a room, then synchronize your trainer and squad.</p>
       </div>
     );
-  const gm = campaign.gm_id === playerId;
   const core = [
     "0.2.0-core",
     "0.3.0-core",
@@ -232,13 +234,6 @@ export default function BattleView({
     "0.13.0-core",
     "0.12.0-core",
   ].includes(campaign.engine);
-  const battle = campaign.battle;
-  const actorSheet =
-    battle?.flow?.forms?.current[actor]?.sheet ??
-    campaign.sheets[
-      battle?.combatants.find((c) => c.id === actor)?.sheet_id ?? ""
-    ];
-  const chosenMove = moveDetail?.Name === move ? moveDetail : null;
   const pending = battle?.combatants.find(
     (p) => p.id === actor,
   )?.pending_damage;
@@ -249,12 +244,7 @@ export default function BattleView({
     );
   return (
     <>
-      {catalogError && (
-        <p role="alert" className="notice">
-          {catalogError}
-        </p>
-      )}
-      <div className="page-head">
+      <div className={battle?.active ? "page-head battle-page-head" : "page-head"}>
         <div>
           <span className="eyebrow">
             {campaign.name} · {gm ? "GAME MASTER" : "PLAYER"}
@@ -1131,26 +1121,23 @@ export default function BattleView({
                     </label>
                   </>
                 }
-                <label>
-                  Move
-                  <select
-                    id="battle-declare-move"
-                    value={move}
-                    onChange={(e) => setMove(e.target.value)}
-                  >
-                    <option value="">Other / manual action</option>
-                    {(gm && !battle.automatic_validation
-                      ? catalog.moves.map((m) => m.Name)
-                      : (actorSheet?.moves ?? [])
-                    )
-                      .filter(
-                        (m) => !battle.flow?.house_rules || m !== "Mirror Coat",
-                      )
-                      .map((m) => (
-                        <option key={m}>{m}</option>
-                      ))}
-                  </select>
-                </label>
+                <MoveCards
+                  key={actor}
+                  id="battle-declare-move"
+                  catalog={catalog}
+                  knownMoves={knownMoves}
+                  value={move}
+                  onChange={setMove}
+                  disabled={busy || !actingCombatant}
+                  allowCatalog={allowCatalog}
+                  exclude={excludedMove}
+                  clearLabel="Other / manual action"
+                  emptyLabel={
+                    actingCombatant
+                      ? "No moves available."
+                      : "Choose an acting combatant."
+                  }
+                />
                 {core && gm && (
                   <>
                     <label>
@@ -1210,20 +1197,6 @@ export default function BattleView({
                   </>
                 )}
               </div>
-              {chosenMove && (
-                <div className="move-reference">
-                  <strong>{chosenMove.Name}</strong>
-                  <p>{chosenMove.Effect}</p>
-                  <small>
-                    Accuracy sources:{" "}
-                    {[chosenMove.Accuracy1, chosenMove.Accuracy2]
-                      .filter(Boolean)
-                      .join(" + ")}{" "}
-                    · Damage source: {chosenMove.Damage1 || "—"} · Power:{" "}
-                    {chosenMove.Power}
-                  </small>
-                </div>
-              )}
               {pending && (
                 <div className="notice">
                   <strong>

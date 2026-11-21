@@ -1,9 +1,10 @@
 import { battleSheet } from "./sheets";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Action } from "./bindings/Action";
 import type { Campaign } from "./bindings/Campaign";
-import type { Catalog, Move } from "./catalog";
+import type { Catalog } from "./catalog";
 import { api, errorOf } from "./api";
+import MoveCards, { useBattleMoveDetail } from "./MoveCards";
 
 export const supportsAdvancedTargeting = (engine: string) =>
   [
@@ -119,31 +120,16 @@ export default function AdvancedTargeting({
     [reason, setReason] = useState("");
   const [notice, setNotice] = useState("");
   const [asReaction, setAsReaction] = useState(false);
-  const [m, setMoveDetail] = useState<Move | null>(null);
-  useEffect(() => {
-    let stale = false;
-    setMoveDetail(null);
-    const entry = catalog.moves.find((v) => v.Name === move);
-    if (entry)
-      api
-        .catalogEntry<Move>("moves", entry.AppId)
-        .then((v) => {
-          if (!stale) setMoveDetail(v);
-        })
-        .catch((e) => {
-          if (!stale) setNotice(errorOf(e).message);
-        });
-    return () => {
-      stale = true;
-    };
-  }, [move, catalog]);
+  const m = useBattleMoveDetail(catalog, move);
   const b = campaign.battle;
   if (!supportsAdvancedTargeting(campaign.engine) || !b?.active) return null;
   const gm = campaign.gm_id === playerId;
   const active = b.combatants.filter(
     (p) => p.deployed && p.hp > 0 && p.available_round <= b.round,
   );
-  const p = active.find((p) => p.id === actor);
+  const p = active.find(
+    (p) => p.id === actor && (gm || p.owner_id === playerId),
+  );
   const sheet = p && battleSheet(campaign, p.id);
   const coaching =
     move === "Coaching" && !!b.flow?.completion.blocks.includes("MOVE-A08");
@@ -245,22 +231,6 @@ export default function AdvancedTargeting({
           </select>
         </label>
         <label>
-          Move
-          <select
-            value={move}
-            onChange={(e) => {
-              setMove(e.target.value);
-              setTargets([]);
-              setNotice("");
-            }}
-          >
-            <option value="">Choose a move</option>
-            {sheet?.moves.map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
-        </label>
-        <label>
           Decision reason
           <input
             value={reason}
@@ -269,6 +239,19 @@ export default function AdvancedTargeting({
           />
         </label>
       </div>
+      <MoveCards
+        catalog={catalog}
+        knownMoves={sheet?.moves ?? []}
+        value={move}
+        disabled={disabled || !p}
+        clearLabel="Clear move selection"
+        emptyLabel={p ? "No moves available." : "Choose an acting Pokémon."}
+        onChange={(name) => {
+          setMove(name);
+          setTargets([]);
+          setNotice("");
+        }}
+      />
       {m && (
         <p>
           Target pattern: {targetPattern}.{" "}
@@ -318,15 +301,19 @@ export default function AdvancedTargeting({
         </p>
       )}
       <div className="toolbar">
-        <button disabled={disabled || !actor || !m} onClick={preview}>
+        <button
+          disabled={disabled || !p || !m || !sheet?.moves.includes(move)}
+          onClick={preview}
+        >
           Preview target legality and accuracy
         </button>
         <button
           className="primary"
           disabled={
             disabled ||
-            !actor ||
+            !p ||
             !m ||
+            !sheet?.moves.includes(move) ||
             (asReaction ? !b.flow?.window : !!b.flow?.queue.length)
           }
           onClick={() => execute(action)}

@@ -387,12 +387,22 @@ export default function BattleNextAction({
           {error.message}
         </p>
       )}
+      {moveComposer && latest && (
+        <div className="battle-next-event battle-next-event-compact">
+          <details>
+            <summary>
+              <strong>Latest</strong> {latest.description}
+            </summary>
+          </details>
+          <a href="#battle-event-log">View log</a>
+        </div>
+      )}
       {moveComposer}
       {targets}
       {controls && (
         <div className="toolbar battle-next-controls">{controls}</div>
       )}
-      {latest && (
+      {!moveComposer && latest && (
         <div className="battle-next-event">
           <p>
             <strong>Latest:</strong> {latest.description}

@@ -202,7 +202,8 @@ describe("structured core battle controls", () => {
       | "effects"
       | "round-complete"
       | "multi-damage"
-      | "judgment-ruling",
+      | "judgment-ruling"
+      | "slotted-move-picker",
   ) {
     const combatants = ["active", "opponent"].map(fighter);
     if (provenance) combatants[0].selected_ability = "Sheer Force";
@@ -1489,7 +1490,17 @@ describe("structured core battle controls", () => {
     if (stage) {
       const flow = c.battle!.flow!;
       flow.window = false;
-      if (stage === "round-complete") {
+      if (stage === "slotted-move-picker") {
+        c.battle!.slots_per_side = 3;
+        c.battle!.automatic_validation = false;
+        combatants[0].field_slot = 1;
+        combatants[1].field_slot = 2;
+        c.sheets = {
+          ...c.sheets,
+          active: { ...c.sheets.active!, moves: ["Megahorn", "Mirror Coat"] },
+          opponent: { ...c.sheets.opponent!, moves: ["Flamethrower"] },
+        };
+      } else if (stage === "round-complete") {
         flow.order = [];
       } else if (stage === "effects" || stage === "judgment-ruling") {
         flow.queue[0].damage_done = true;
@@ -1540,6 +1551,37 @@ describe("structured core battle controls", () => {
       "Waiting for Player trainer",
     );
     expect(overview(core("host", true))).not.toContain("Pass reaction");
+  });
+  it("shows occupied slots and offers only the acting Pokémon’s eligible moves", () => {
+    const view = (player: string) =>
+      core(
+        player,
+        false,
+        undefined,
+        false,
+        false,
+        false,
+        false,
+        false,
+        "",
+        false,
+        true,
+        "slotted-move-picker",
+      );
+    const owner = view("player");
+    expect(owner.match(/class="field-empty"/g)).toHaveLength(4);
+    expect(owner).toContain('aria-label="Target active, Players, slot 2"');
+    expect(owner).toContain('aria-label="Target opponent, Opponents, slot 3"');
+    expect(owner).toContain('aria-label="Megahorn" aria-pressed="false"');
+    expect(owner).not.toContain('aria-label="Mirror Coat"');
+    expect(owner).not.toContain('aria-label="Flamethrower"');
+    expect(owner).not.toContain("Search catalog for GM override");
+
+    const waiting = view("host");
+    expect(waiting).toContain("Waiting for Player trainer");
+    expect(waiting).not.toContain('class="move-card"');
+    expect(waiting).not.toContain('aria-label="Target active');
+    expect(view("gm")).toContain("Search catalog for GM override");
   });
   it("shows damage, effects and round advancement to the person who can act", () => {
     const stage = (player: string, stage: Parameters<typeof core>[11]) =>
