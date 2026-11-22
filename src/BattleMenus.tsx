@@ -1,5 +1,12 @@
-import { useId, useRef, useState, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ListOrdered, ScrollText } from "lucide-react";
+import { battleMenuPosition } from "./battleMenuPosition";
 import type { Campaign } from "./bindings/Campaign";
 import { battleAppearance } from "./sheets";
 
@@ -18,9 +25,11 @@ export default function BattleMenus({
   const initiativeId = useId();
   const logButton = useRef<HTMLButtonElement>(null);
   const initiativeButton = useRef<HTMLButtonElement>(null);
-  const [logOpen, setLogOpen] = useState(false);
+  const logPanel = useRef<HTMLElement>(null);
+  const initiativePanel = useRef<HTMLElement>(null);
+  const [openMenu, setOpenMenu] = useState<"log" | "initiative" | null>(null);
   const [olderPage, setOlderPage] = useState(0);
-  const [initiativeOpen, setInitiativeOpen] = useState(false);
+  const logOpen = openMenu === "log";
   const totalEvents = campaign.events.length;
   const lastPage = Math.max(0, Math.ceil(totalEvents / eventsPerPage) - 1);
   const page = Math.min(olderPage, lastPage);
@@ -33,7 +42,7 @@ export default function BattleMenus({
   const battle = campaign.battle?.active ? campaign.battle : null;
   const flow = battle?.flow;
   const order = flow?.started && flow.order.length ? flow.order : null;
-  const showingInitiative = !!battle && initiativeOpen;
+  const showingInitiative = !!battle && openMenu === "initiative";
   const participants =
     battle && showingInitiative
       ? order
@@ -50,6 +59,84 @@ export default function BattleMenus({
   const active = flow?.started ? flow.order[flow.cursor] : undefined;
   const InitiativeList = order ? "ol" : "ul";
 
+  useLayoutEffect(() => {
+    if (!openMenu) return;
+    const trigger =
+      openMenu === "log" ? logButton.current : initiativeButton.current;
+    const panel =
+      openMenu === "log" ? logPanel.current : initiativePanel.current;
+    if (!trigger || !panel) return;
+
+    const dismissOutside = (event: Event) => {
+      if (
+        event.target instanceof Node &&
+        !trigger.contains(event.target) &&
+        !panel.contains(event.target)
+      ) {
+        setOpenMenu(null);
+      }
+    };
+
+    const dismissOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        event.preventDefault();
+        setOpenMenu(null);
+        trigger.focus({ preventScroll: true });
+      }
+    };
+
+    const positionPanel = () => {
+      const viewport = {
+        width: document.documentElement.clientWidth,
+        height: document.documentElement.clientHeight,
+      };
+      const anchor = trigger.getBoundingClientRect();
+      const list = panel.querySelector(".battle-menu-list");
+      const bounds = panel.getBoundingClientRect();
+      const listOverflow = list ? list.scrollHeight - list.clientHeight : 0;
+      const { left, top, bottom, maxHeight } = battleMenuPosition(
+        anchor,
+        { width: bounds.width, height: bounds.height + listOverflow },
+        viewport,
+      );
+
+      panel.style.left = `${left}px`;
+      panel.style.top = top === undefined ? "auto" : `${top}px`;
+      panel.style.bottom = bottom === undefined ? "auto" : `${bottom}px`;
+      panel.style.maxHeight = `${maxHeight}px`;
+    };
+
+    const onScroll = (event: Event) => {
+      if (event.target instanceof Node && panel.contains(event.target)) return;
+      positionPanel();
+    };
+
+    positionPanel();
+    panel.querySelector("button")?.focus({ preventScroll: true });
+    const observer = new ResizeObserver(positionPanel);
+    observer.observe(panel);
+    observer.observe(trigger);
+    if (trigger.parentElement) observer.observe(trigger.parentElement);
+    const visibility = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) setOpenMenu(null);
+    });
+    visibility.observe(trigger);
+    document.addEventListener("pointerdown", dismissOutside, true);
+    document.addEventListener("focusin", dismissOutside);
+    document.addEventListener("keydown", dismissOnEscape);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", positionPanel);
+    return () => {
+      observer.disconnect();
+      visibility.disconnect();
+      document.removeEventListener("pointerdown", dismissOutside, true);
+      document.removeEventListener("focusin", dismissOutside);
+      document.removeEventListener("keydown", dismissOnEscape);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", positionPanel);
+    };
+  }, [openMenu]);
+
   return (
     <div className="battle-menus">
       <header className={battle ? "page-head battle-page-head" : "page-head"}>
@@ -60,165 +147,172 @@ export default function BattleMenus({
             type="button"
             aria-controls={logId}
             aria-expanded={logOpen}
-            onClick={() => setLogOpen((open) => !open)}
+            onClick={() =>
+              setOpenMenu((open) => (open === "log" ? null : "log"))
+            }
           >
             <ScrollText size={15} aria-hidden="true" /> Battle log
           </button>
-          {battle && (
-            <button
-              ref={initiativeButton}
-              type="button"
-              aria-controls={initiativeId}
-              aria-expanded={showingInitiative}
-              onClick={() => setInitiativeOpen((open) => !open)}
-            >
-              <ListOrdered size={15} aria-hidden="true" /> Initiative
-            </button>
-          )}
-          {management}
-        </div>
-      </header>
-      <div
-        className="battle-menu-panels"
-        hidden={!logOpen && !showingInitiative}
-      >
-        <section
-          className="battle-menu-panel"
-          id={logId}
-          aria-label="Battle and campaign log"
-          hidden={!logOpen}
-        >
-          {logOpen && (
-            <>
-              <header className="battle-menu-heading">
-                <h2>Battle &amp; campaign log</h2>
-                <button
-                  type="button"
-                  aria-label="Close battle log"
-                  onClick={() => {
-                    setLogOpen(false);
-                    logButton.current?.focus();
-                  }}
-                >
-                  Close
-                </button>
-              </header>
-              {events.length > 0 ? (
-                <ol
-                  key={page}
-                  className="event-log battle-menu-list"
-                  tabIndex={0}
-                >
-                  {events.map((event) => (
-                    <li className="event" key={event.sequence}>
-                      <span className="event-number">
-                        {String(event.sequence).padStart(3, "0")}
-                      </span>
-                      <div>
-                        <p>{event.description}</p>
-                        {event.dice.length > 0 && (
-                          <div className="dice-row">
-                            {event.dice.map((die, index) => (
-                              <span key={index}>{die}</span>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <p className="muted">
-                  Events will appear as the campaign progresses.
-                </p>
-              )}
-              {lastPage > 0 && (
-                <div className="battle-log-pages">
-                  <button
-                    type="button"
-                    disabled={page === 0}
-                    onClick={() => setOlderPage(page - 1)}
-                  >
-                    Newer events
-                  </button>
-                  <span>
-                    Page {page + 1} of {lastPage + 1}
-                  </span>
-                  <button
-                    type="button"
-                    disabled={page === lastPage}
-                    onClick={() => setOlderPage(page + 1)}
-                  >
-                    Older events
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </section>
-        {battle && (
           <section
-            className="battle-menu-panel"
-            id={initiativeId}
-            aria-label="Initiative order"
-            hidden={!showingInitiative}
+            ref={logPanel}
+            className="battle-menu-panel battle-log-panel"
+            id={logId}
+            aria-label="Battle and campaign log"
+            hidden={!logOpen}
           >
-            {showingInitiative && (
+            {logOpen && (
               <>
-                <header className="battle-menu-heading">
-                  <h2>{order ? "Turn order" : "Initiative scores"}</h2>
+                <div className="battle-menu-heading">
+                  <h2>Battle &amp; campaign log</h2>
                   <button
                     type="button"
-                    aria-label="Close initiative"
+                    aria-label="Close battle log"
                     onClick={() => {
-                      setInitiativeOpen(false);
-                      initiativeButton.current?.focus();
+                      setOpenMenu(null);
+                      logButton.current?.focus({ preventScroll: true });
                     }}
                   >
                     Close
                   </button>
-                </header>
-                {flow?.started && !order && (
-                  <p className="muted">No turns are scheduled.</p>
-                )}
-                {flow && !flow.started && (
-                  <p className="muted">
-                    The GM confirms the turn order after all rolls.
-                  </p>
-                )}
-                {participants.length > 0 ? (
-                  <InitiativeList
-                    className="battle-menu-list initiative-list"
+                </div>
+                {events.length > 0 ? (
+                  <ol
+                    key={page}
+                    className="event-log battle-menu-list"
                     tabIndex={0}
                   >
-                    {participants.map((p) => (
-                      <li
-                        key={p.id}
-                        aria-current={p.id === active ? "step" : undefined}
-                      >
-                        <div className="initiative-row">
-                          <strong>{battleAppearance(battle, p).name}</strong>
-                          <span>
-                            {!flow || p.initiative_rolled
-                              ? `Score ${p.initiative}`
-                              : "Awaiting roll"}
-                          </span>
-                          {p.id === active && <b>Current turn</b>}
-                          {flow?.held.includes(p.id) && <span>Held</span>}
+                    {events.map((event) => (
+                      <li className="event" key={event.sequence}>
+                        <span className="event-number">
+                          {String(event.sequence).padStart(3, "0")}
+                        </span>
+                        <div>
+                          <p>{event.description}</p>
+                          {event.dice.length > 0 && (
+                            <div className="dice-row">
+                              {event.dice.map((die, index) => (
+                                <span key={index}>{die}</span>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       </li>
                     ))}
-                  </InitiativeList>
+                  </ol>
                 ) : (
                   <p className="muted">
-                    No combatants with initiative this round.
+                    Events will appear as the campaign progresses.
                   </p>
+                )}
+                {lastPage > 0 && (
+                  <div className="battle-log-pages">
+                    <button
+                      type="button"
+                      disabled={page === 0}
+                      onClick={() => setOlderPage(page - 1)}
+                    >
+                      Newer events
+                    </button>
+                    <span>
+                      Page {page + 1} of {lastPage + 1}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={page === lastPage}
+                      onClick={() => setOlderPage(page + 1)}
+                    >
+                      Older events
+                    </button>
+                  </div>
                 )}
               </>
             )}
           </section>
-        )}
-      </div>
+          {battle && (
+            <>
+              <button
+                ref={initiativeButton}
+                type="button"
+                aria-controls={initiativeId}
+                aria-expanded={showingInitiative}
+                onClick={() =>
+                  setOpenMenu((open) =>
+                    open === "initiative" ? null : "initiative",
+                  )
+                }
+              >
+                <ListOrdered size={15} aria-hidden="true" /> Initiative
+              </button>
+              <section
+                ref={initiativePanel}
+                className="battle-menu-panel"
+                id={initiativeId}
+                aria-label="Initiative order"
+                hidden={!showingInitiative}
+              >
+                {showingInitiative && (
+                  <>
+                    <div className="battle-menu-heading">
+                      <h2>{order ? "Turn order" : "Initiative scores"}</h2>
+                      <button
+                        type="button"
+                        aria-label="Close initiative"
+                        onClick={() => {
+                          setOpenMenu(null);
+                          initiativeButton.current?.focus({
+                            preventScroll: true,
+                          });
+                        }}
+                      >
+                        Close
+                      </button>
+                    </div>
+                    {flow?.started && !order && (
+                      <p className="muted">No turns are scheduled.</p>
+                    )}
+                    {flow && !flow.started && (
+                      <p className="muted">
+                        The GM confirms the turn order after all rolls.
+                      </p>
+                    )}
+                    {participants.length > 0 ? (
+                      <InitiativeList
+                        className="battle-menu-list initiative-list"
+                        tabIndex={0}
+                      >
+                        {participants.map((p) => (
+                          <li
+                            key={p.id}
+                            aria-current={p.id === active ? "step" : undefined}
+                          >
+                            <div className="initiative-row">
+                              <strong>
+                                {battleAppearance(battle, p).name}
+                              </strong>
+                              <span>
+                                {!flow || p.initiative_rolled
+                                  ? `Score ${p.initiative}`
+                                  : "Awaiting roll"}
+                              </span>
+                              {p.id === active && <b>Current turn</b>}
+                              {flow?.held.includes(p.id) && <span>Held</span>}
+                            </div>
+                          </li>
+                        ))}
+                      </InitiativeList>
+                    ) : (
+                      <p className="muted">
+                        No combatants with initiative this round.
+                      </p>
+                    )}
+                  </>
+                )}
+              </section>
+            </>
+          )}
+          {management}
+        </div>
+      </header>
     </div>
   );
 }

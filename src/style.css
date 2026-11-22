@@ -2099,7 +2099,7 @@ main.compendium-main {
 .battle-menu-buttons {
   align-items: center;
 }
-.battle-menu-buttons button,
+.battle-menu-buttons > button,
 .battle-menu-heading button,
 .battle-log-pages button {
   padding: 5px 9px;
@@ -2109,25 +2109,33 @@ main.compendium-main {
   border-color: var(--accent);
   color: var(--accent-text);
 }
-.battle-menu-panels:not([hidden]) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: start;
-  gap: 8px;
-  margin-top: 8px;
-}
 .battle-menu-panel {
-  flex: 1 1 300px;
-  min-width: 0;
+  position: fixed;
+  z-index: 15;
+  inset: auto;
+  width: max-content;
+  max-width: min(25rem, calc(100% - 20px));
   padding: 8px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: 8px;
   background: var(--surface);
+  box-shadow: 0 8px 25px var(--shadow);
   font-size: 12px;
   overflow-wrap: anywhere;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.battle-menu-panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+.battle-log-panel {
+  max-width: min(40rem, calc(100% - 20px));
 }
 .battle-menu-heading {
   justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
 }
 .battle-menu-heading h2 {
   margin: 0;
@@ -2137,11 +2145,12 @@ main.compendium-main {
   margin: 6px 0 0;
 }
 .battle-menu-list {
-  max-block-size: min(250px, 35vh);
   overflow: auto;
+  overscroll-behavior: contain;
   margin: 6px 0 0;
 }
 .battle-menu-panel .event-log {
+  max-height: none;
   padding: 0;
 }
 .battle-menu-panel .event {
@@ -2150,7 +2159,11 @@ main.compendium-main {
 .battle-menu-panel .event p {
   margin: 0 0 4px;
 }
+.battle-menu-panel .event > div {
+  min-width: 0;
+}
 .battle-log-pages {
+  flex-shrink: 0;
   margin-top: 8px;
 }
 .initiative-list {
