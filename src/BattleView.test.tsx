@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import BattleTargetFormation from "./BattleTargetFormation";
+import { battleTargetIds, getBattleTargeting } from "./battleTargeting";
 import BattleView from "./BattleView";
 import { newSheet } from "./sheets";
 import type { Campaign } from "./bindings/Campaign";
@@ -136,6 +138,127 @@ function select(html: string, label: string) {
     html.match(new RegExp(`${label}<select[^>]*>(.*?)</select>`))?.[1] ?? ""
   );
 }
+
+describe("battlefield target formation", () => {
+  const actor = fighter("active");
+  const foe = { ...fighter("opponent"), field_slot: 2, hp: 6 };
+  const ally = { ...fighter("waiting"), field_slot: 1, available_round: 1 };
+  const reserve = { ...fighter("reserve"), hp: 0 };
+  const encounter = {
+    ...campaign,
+    engine: "0.77.0-core",
+    sheets: {
+      ...sheets,
+      active: { ...sheets.active, rank: "Rookie" },
+      opponent: { ...sheets.opponent, species_id: "foe-species" },
+    },
+    battle: {
+      flow: null,
+      id: "battle",
+      active: true,
+      round: 1,
+      phase: "",
+      slots_per_side: 3,
+      trainer_switches: {},
+      trainer_actions: {},
+      automatic_validation: true,
+      combatants: [actor, foe, ally, reserve],
+    },
+  };
+  const foeCatalog: Catalog = {
+    ...catalog,
+    species: [
+      {
+        AppId: "foe-species",
+        DexID: "25",
+        Name: "Test species",
+        Type1: "Electric",
+        Type2: "",
+        Image: "foe.png",
+        Ability1: "Static",
+        Ability2: "",
+      },
+    ],
+  };
+  function formation(
+    targeting: ReturnType<typeof getBattleTargeting>,
+    ids: string[] = [],
+    requiresGm = false,
+  ) {
+    return renderToStaticMarkup(
+      <BattleTargetFormation
+        campaign={encounter}
+        catalog={foeCatalog}
+        playerId="player"
+        targeting={targeting}
+        selectedIds={battleTargetIds(actor.id, targeting, ids) ?? []}
+        groupName="target-option"
+        requiresGm={requiresGm}
+        disabled={false}
+        onToggle={() => {}}
+      />,
+    );
+  }
+
+  it("keeps saved slots, empty positions and ineligible Pokémon visible alongside sprite choices", () => {
+    const html = formation(
+      {
+        mode: "single",
+        options: [foe, reserve],
+      },
+      [foe.id],
+    );
+    expect(html.match(/class="field-empty"/g)).toHaveLength(3);
+    expect(html.match(/type="radio"/g)).toHaveLength(2);
+    expect(html.match(/battle-target-unavailable/g)).toHaveLength(2);
+    expect(html).toContain(
+      'class="field-card battle-target-option battle-target-selected"',
+    );
+    expect(html).toContain('aria-label="opponent, Opponents, Slot 3"');
+    expect(html).toContain('aria-label="reserve, Players, Reserve"');
+    expect(html).toContain('src="/sprites/foe.png"');
+    expect(html).toContain("HP 6/10");
+    expect(html).toContain("Fainted");
+  });
+
+  it("keeps required and capped choices disabled and leaves automatic, self and GM-gated scopes read-only", () => {
+    const allAllies = getBattleTargeting(encounter, actor, "Allies", {
+      Target: "All Allies",
+    });
+    const html = formation({ ...allAllies, maxTargets: 1 });
+    expect(html).toMatch(
+      /<input[^>]*type="checkbox"[^>]*disabled=""[^>]*Players, Slot 1, Required[^>]*checked=""/,
+    );
+    expect(html).toMatch(
+      /<input[^>]*type="checkbox"[^>]*disabled=""[^>]*Players, Slot 2, Target limit reached/,
+    );
+
+    const self = formation(
+      getBattleTargeting(encounter, actor, "Self", {
+        Target: "Self",
+      }),
+    );
+    expect(self).toContain('class="field-card battle-target-selected"');
+    expect(self).not.toContain("<input");
+    for (const view of [
+      formation(
+        getBattleTargeting(encounter, actor, "Area", { Target: "Area" }),
+      ),
+      formation(
+        getBattleTargeting(encounter, actor, "Random", {
+          Target: "Random Foe",
+        }),
+        [],
+        true,
+      ),
+    ]) {
+      expect(view).toContain("battlefield-formation");
+      expect(view).not.toContain("<input");
+      expect(view).not.toContain("battle-target-selected");
+    }
+  });
+});
+
 describe("registered battle teams", () => {
   it("offers starting conditions only to the GM before a current multiplayer battle", () => {
     expect(render("gm", false, "0.25.0-core")).toContain(

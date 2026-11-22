@@ -2345,7 +2345,7 @@ main.compendium-main {
   scrollbar-color: var(--line-strong) var(--surface-inset);
 }
 .battle-target-dialog {
-  width: min(440px, calc(100% - 32px));
+  width: min(840px, calc(100% - 32px));
   max-height: calc(100% - 32px);
   padding: 18px;
   overflow: hidden;
@@ -2355,6 +2355,7 @@ main.compendium-main {
   border-radius: 12px;
   box-shadow: 0 16px 48px var(--shadow);
   overflow-wrap: anywhere;
+  container: battlefield / inline-size;
 }
 .battle-target-dialog::backdrop {
   background: rgb(0 0 0 / 55%);
@@ -2384,40 +2385,69 @@ main.compendium-main {
   margin-bottom: 6px;
   padding: 0;
 }
-.battle-target-option {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 4px;
-  padding: 7px 9px;
-  cursor: pointer;
+.battle-target-dialog .battlefield-formation {
+  --field-slot-min: 95px;
+  padding: 7px 10px 10px;
+  background: var(--stage);
   border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface-inset);
+  border-radius: 8px;
 }
-.battle-target-option:has(input:checked) {
+.battle-target-dialog .field-formation {
+  overflow-x: auto;
+}
+.battle-target-dialog .field-formation:has(> :nth-child(5)) > .field-card {
+  grid-template-columns: 1fr;
+  align-content: start;
+  gap: 3px;
+}
+.battle-target-option {
+  position: relative;
+  padding-inline-end: 28px;
+}
+.battle-target-option > label {
+  display: block;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.battle-target-option > label:has(input:disabled) {
+  cursor: default;
+}
+.battle-target-option:has(input:enabled):hover,
+.battle-target-selected {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
-.battle-target-option:has(input:disabled:not(:checked)) {
+.battle-target-option:has(input:focus-visible) {
+  outline: 2px solid var(--accent-hover);
+  outline-offset: -2px;
+}
+.battle-target-unavailable {
+  background: var(--surface-inset);
+}
+.battle-target-unavailable .field-sprite {
   opacity: 0.65;
-  cursor: default;
 }
 .battle-target-option input {
-  flex: none;
-  width: auto;
+  position: absolute;
+  inset-block-start: 7px;
+  inset-inline-end: 7px;
+  width: 15px;
+  height: 15px;
   margin: 0;
   accent-color: var(--accent);
 }
-.battle-target-option span {
-  display: grid;
-  gap: 1px;
-  color: var(--text);
-  text-align: start;
+.battle-target-option input:focus-visible {
+  outline: none;
 }
-.battle-target-option small {
+.battle-target-state {
+  color: var(--accent-text);
+  background: var(--accent-soft);
+}
+.battle-target-unavailable .battle-target-state {
   color: var(--text-secondary);
+  background: var(--surface);
 }
 .battle-target-preview {
   color: var(--accent-text);

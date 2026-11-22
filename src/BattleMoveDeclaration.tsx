@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Dices } from "lucide-react";
 import { api, errorOf } from "./api";
+import BattleTargetFormation from "./BattleTargetFormation";
 import {
   battleTargetIds,
   buildBattleDeclaration,
@@ -92,9 +93,8 @@ function TargetDialog({
     () => getBattleTargeting(campaign, actor, moveName, move),
     [campaign, actor, moveName, move],
   );
-  const { mode, label, options, requiredTargetId, maxTargets } = targeting;
-  const manual = mode === "single" || mode === "multiple";
-  const requiresGm = targeting.requiresGm && playerId !== campaign.gm_id;
+  const { mode, label } = targeting;
+  const requiresGm = !!targeting.requiresGm && playerId !== campaign.gm_id;
   const selectedIds = battleTargetIds(actor.id, targeting, targets) ?? [];
   const action = useMemo(
     () =>
@@ -190,61 +190,38 @@ function TargetDialog({
       <div className="battle-target-body">
         {loading ? (
           <p role="status">Loading move details…</p>
-        ) : requiresGm ? (
-          <p>Only the GM can record the randomly selected foe.</p>
-        ) : manual ? (
-          <fieldset
-            className="battle-target-options"
-            disabled={disabled || submitting}
-          >
-            <legend>
-              {label ||
-                (mode === "single" ? "Choose a target" : "Choose targets")}
-            </legend>
-            {options.length === 0 && <p>No eligible Pokémon.</p>}
-            {options.map((target) => (
-              <label className="battle-target-option" key={target.id}>
-                <input
-                  type={mode === "single" ? "radio" : "checkbox"}
-                  name={titleId}
-                  checked={selectedIds.includes(target.id)}
-                  disabled={
-                    target.id === requiredTargetId ||
-                    (maxTargets !== undefined &&
-                      selectedIds.length >= maxTargets &&
-                      !selectedIds.includes(target.id))
-                  }
-                  onChange={() => {
-                    setRejected("");
-                    setTargets((selected) =>
-                      mode === "single"
-                        ? [target.id]
-                        : selected.includes(target.id)
-                          ? selected.filter((id) => id !== target.id)
-                          : [...selected, target.id],
-                    );
-                  }}
-                />
-                <span>
-                  <strong>{battleAppearance(battle, target).name}</strong>
-                  <small>
-                    {target.side}
-                    {!target.deployed
-                      ? " · Reserve"
-                      : target.field_slot !== null
-                        ? ` · Slot ${target.field_slot + 1}`
-                        : ""}
-                  </small>
-                </span>
-              </label>
-            ))}
-          </fieldset>
         ) : (
-          <p>
-            {mode === "self"
-              ? `Targets ${battleAppearance(battle, actor).name}.`
-              : label || "The host determines the affected targets."}
-          </p>
+          <>
+            {requiresGm ? (
+              <p>Only the GM can record the randomly selected foe.</p>
+            ) : mode === "self" || mode === "automatic" ? (
+              <p>
+                {mode === "self"
+                  ? `Targets ${battleAppearance(battle, actor).name}.`
+                  : label || "The host determines the affected targets."}
+              </p>
+            ) : null}
+            <BattleTargetFormation
+              campaign={campaign}
+              catalog={catalog}
+              playerId={playerId}
+              targeting={targeting}
+              selectedIds={selectedIds}
+              groupName={titleId}
+              disabled={disabled || submitting}
+              requiresGm={requiresGm}
+              onToggle={(id) => {
+                setRejected("");
+                setTargets((selected) =>
+                  mode === "single"
+                    ? [id]
+                    : selected.includes(id)
+                      ? selected.filter((targetId) => targetId !== id)
+                      : [...selected, id],
+                );
+              }}
+            />
+          </>
         )}
         {action && (
           <p className="battle-target-preview" role="status">
