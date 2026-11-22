@@ -57,18 +57,26 @@ export function useBattleMoveDetail(catalog: Catalog, name: string) {
   return useMoveDetailById(catalog, findMove(catalog, name)?.AppId)?.move;
 }
 
+export function useBattleMoveTarget(catalog: Catalog, name: string) {
+  const id = findMove(catalog, name)?.AppId;
+  const result = useMoveDetailById(catalog, id);
+  return { loading: !!id && !result, move: result?.move };
+}
+
 function MoveCard({
   catalog,
   name,
   entry,
   selected,
   onSelect,
+  opensDialog,
 }: {
   catalog: Catalog;
   name: string;
   entry?: MoveSummary;
   selected: boolean;
-  onSelect: (name: string) => void;
+  onSelect: (name: string, opener: HTMLButtonElement) => void;
+  opensDialog: boolean;
 }) {
   const descriptionId = useId();
   const result = useMoveDetailById(catalog, entry?.AppId);
@@ -84,9 +92,10 @@ function MoveCard({
       type="button"
       className="move-card"
       aria-label={name}
-      aria-pressed={selected}
+      aria-pressed={opensDialog ? undefined : selected}
+      aria-haspopup={opensDialog ? "dialog" : undefined}
       aria-describedby={descriptionId}
-      onClick={() => onSelect(name)}
+      onClick={(event) => onSelect(name, event.currentTarget)}
     >
       <span className="move-card-heading">
         <strong>{name}</strong>
@@ -137,7 +146,7 @@ type MoveCardsProps = {
   catalog: Catalog;
   knownMoves: readonly string[];
   value: string;
-  onChange: (name: string) => void;
+  onChange: (name: string, opener: HTMLButtonElement) => void;
   disabled?: boolean;
   allowCatalog?: boolean;
   exclude?: string;
@@ -146,6 +155,7 @@ type MoveCardsProps = {
   label?: string;
   id?: string;
   scrollHand?: boolean;
+  opensDialog?: boolean;
 };
 
 function MoveCardHand({ children }: { children: ReactNode[] }) {
@@ -226,6 +236,7 @@ export default function MoveCards({
   label = "Choose a move",
   id,
   scrollHand = false,
+  opensDialog = false,
 }: MoveCardsProps) {
   const [catalogOpen, setCatalogOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -266,6 +277,7 @@ export default function MoveCards({
         entry={entry}
         selected={value === name}
         onSelect={onChange}
+        opensDialog={opensDialog}
       />
     );
   }
@@ -282,7 +294,7 @@ export default function MoveCards({
         <button
           type="button"
           className="move-picker-clear"
-          onClick={() => onChange("")}
+          onClick={(event) => onChange("", event.currentTarget)}
         >
           {clearLabel}
         </button>

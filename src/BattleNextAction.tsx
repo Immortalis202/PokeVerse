@@ -1,13 +1,13 @@
-import { supportsAdvancedTargeting } from "./AdvancedTargeting";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
+import { supportsAdvancedTargeting } from "./battleTargeting";
 import type { Action } from "./bindings/Action";
 import type { AppError } from "./bindings/AppError";
 import type { Campaign } from "./bindings/Campaign";
 import type { Combatant } from "./bindings/Combatant";
 import type { QueuedAction } from "./bindings/QueuedAction";
 import type { Catalog } from "./catalog";
-import { battleSheet } from "./sheets";
+import { battleAppearance, battleSheet } from "./sheets";
 import { abilityDecisionNeedsGm } from "./AbilityControls";
 
 type Reaction = { label: string; action: Action };
@@ -41,7 +41,6 @@ export default function BattleNextAction({
   disabled,
   error,
   execute,
-  chooseMove,
   composer,
 }: {
   campaign: Campaign;
@@ -50,7 +49,6 @@ export default function BattleNextAction({
   disabled: boolean;
   error: AppError | null;
   execute: (action: Action) => Promise<boolean>;
-  chooseMove: (combatantId: string) => void;
   composer?: ReactNode;
 }) {
   const battle = campaign.battle;
@@ -146,9 +144,8 @@ export default function BattleNextAction({
       {label}
     </button>
   );
-  let stage: string;
-  let headline: string;
-  let detail: string;
+  let headline: string | undefined;
+  let detail: string | undefined;
   let controls;
   let moveComposer;
   let targets: ReactNode;
@@ -168,7 +165,6 @@ export default function BattleNextAction({
       : abilityEvent
         ? "#battle-abilities"
         : "#battlefield-controls";
-    stage = "Resolve a trigger";
     headline = privateDecision
       ? "A private decision is pending"
       : abilityEvent
@@ -183,7 +179,6 @@ export default function BattleNextAction({
       <a href={anchor}>Go to trigger controls</a>
     );
   } else if (incoming && defender) {
-    stage = "Reaction";
     headline = `${pokemon(incoming.actor_id)?.name ?? "A Pokémon"} used ${incoming.move_name} on ${defender.name}`;
     detail = who(defender);
     if (canRespond) {
@@ -214,6 +209,10 @@ export default function BattleNextAction({
             <span className="muted">No reactions confirmed.</span>
           )}
           <a href="#battle-turn-controls">More reaction options</a>
+          {flow.tactics?.enabled &&
+            supportsAdvancedTargeting(campaign.engine) && (
+              <a href="#battle-targeting">Targeted reactions</a>
+            )}
         </>
       );
     }
@@ -237,7 +236,6 @@ export default function BattleNextAction({
     const modifiers = pending.damage_modifiers ?? [0, 0, 0];
     const requiresGm =
       specialRuling || (damage && modifiers.some((value) => value !== 0));
-    stage = damage ? "Damage" : "Move effects";
     headline = specialRuling
       ? "Judgment needs a GM ruling"
       : pending.damage_done && target
@@ -306,7 +304,6 @@ export default function BattleNextAction({
     );
     const waiting = ready.filter((p) => !p.initiative_rolled);
     const mine = waiting.filter((p) => gm || p.owner_id === playerId);
-    stage = "Initiative";
     headline = waiting.length ? "Roll initiative" : "Confirm the turn order";
     detail = waiting.length
       ? `Still waiting: ${waiting.map((p) => p.name).join(", ")}.`
@@ -322,30 +319,18 @@ export default function BattleNextAction({
         ))
       : gm && button("Start turns", { type: "start_turns" });
   } else if (turn) {
-    stage = "Declare a move";
-    headline = `${turn.name}’s turn`;
-    detail = who(turn);
     if (gm || turn.owner_id === playerId) {
       moveComposer = composer;
       controls = (
         <>
-          {!composer && (
-            <button
-              className="primary"
-              disabled={disabled}
-              onClick={() => chooseMove(turn.id)}
-            >
-              Choose a move
-            </button>
-          )}
-          {supportsAdvancedTargeting(campaign.engine) && (
-            <a href="#battle-targeting">Multi-target moves</a>
-          )}
           {gm &&
             flow.completion?.blocks.includes("MOVE-A47") &&
             battleSheet(campaign, turn.id)?.moves.includes("Judgment") &&
             flow.completion.judgment_prepared?.[turn.id]?.turn !==
               flow.turn && <a href="#battle-judgment">Prepare Judgment</a>}
+          {gm && supportsAdvancedTargeting(campaign.engine) && (
+            <a href="#battle-targeting">Battle range</a>
+          )}
           {button(
             "Hold / skip turn",
             {
@@ -358,9 +343,10 @@ export default function BattleNextAction({
           <a href="#battle-turn-controls">Turn options</a>
         </>
       );
+    } else {
+      detail = `Waiting for ${owner(turn)} to act with ${battleAppearance(battle, turn).name}.`;
     }
   } else {
-    stage = "Round complete";
     headline = `Round ${battle.round} actions complete`;
     detail = "The GM can advance the round or resolve held turns.";
     controls = gm && (
@@ -376,11 +362,12 @@ export default function BattleNextAction({
       className="panel battle-next-action"
       aria-label="Battle next action"
     >
-      <div className="battle-next-status" role="status" aria-atomic="true">
-        <span className="eyebrow">Next up · {stage}</span>
-        <h2>{headline}</h2>
-        <p>{detail}</p>
-      </div>
+      {(headline || detail) && (
+        <div className="battle-next-status" role="status" aria-atomic="true">
+          {headline && <h2>{headline}</h2>}
+          {detail && <p>{detail}</p>}
+        </div>
+      )}
       {error && (
         <p role="alert" className="battle-next-error">
           {error.message}

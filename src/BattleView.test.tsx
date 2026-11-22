@@ -1552,6 +1552,9 @@ describe("structured core battle controls", () => {
       ready.indexOf('aria-label="Core battle turn flow"'),
     );
     expect(overview(ready)).toContain("Choose a move");
+    expect(overview(ready)).not.toContain("Next up");
+    expect(overview(ready)).not.toContain("You can act for");
+    expect(overview(ready)).not.toContain("Roll accuracy");
     expect(overview(core("player", true))).toContain("Pass reaction");
     expect(overview(core("player", true))).toContain(
       "opponent used Tackle on active",
@@ -1573,7 +1576,10 @@ describe("structured core battle controls", () => {
       expect(html).not.toContain("Turn order");
       expect(html).not.toContain("Latest");
     }
-    expect(core("player")).toContain("active’s turn");
+    expect(core("player")).not.toContain("active’s turn");
+    expect(core("host")).toContain(
+      "Waiting for Player trainer to act with active.",
+    );
   });
   it("shows occupied slots and offers only the acting Pokémon’s eligible moves", () => {
     const view = (player: string) =>
@@ -1593,9 +1599,9 @@ describe("structured core battle controls", () => {
       );
     const owner = view("player");
     expect(owner.match(/class="field-empty"/g)).toHaveLength(4);
-    expect(owner).toContain('aria-label="Target active, Players, slot 2"');
-    expect(owner).toContain('aria-label="Target opponent, Opponents, slot 3"');
-    expect(owner).toContain('aria-label="Megahorn" aria-pressed="false"');
+    expect(owner).not.toContain('<button class="field-card');
+    expect(owner).not.toContain('class="battle-target-dialog"');
+    expect(owner).toContain('aria-label="Megahorn" aria-haspopup="dialog"');
     expect(owner).not.toContain('aria-label="Mirror Coat"');
     expect(owner).not.toContain('aria-label="Flamethrower"');
     expect(owner).not.toContain("Search catalog for GM override");
@@ -1603,7 +1609,7 @@ describe("structured core battle controls", () => {
     const waiting = view("host");
     expect(waiting).toContain("Waiting for Player trainer");
     expect(waiting).not.toContain('class="move-card"');
-    expect(waiting).not.toContain('aria-label="Target active');
+    expect(waiting).not.toContain('<button class="field-card');
     expect(view("gm")).toContain("Search catalog for GM override");
   });
   it("shows damage, effects and round advancement to the person who can act", () => {
@@ -1867,13 +1873,13 @@ describe("structured core battle controls", () => {
     expect(core("player")).toContain("Hold / resolve skipped turn");
     expect(core("host")).not.toContain("Hold / resolve skipped turn");
   });
-  it("exposes advanced targeting while keeping range and field rulings GM-only", () => {
+  it("routes declarations through move cards and keeps range and field rulings GM-only", () => {
     const player = core("player", false, "0.4.0-core");
-    expect(player).toContain("Multiple targets and battlefield moves");
-    expect(player).toContain("Preview target legality and accuracy");
-    expect(player).not.toContain("Confirm selected Pokémon in range");
+    expect(player).not.toContain("Multiple targets and battlefield moves");
+    expect(player).not.toContain("Roll targeted move");
+    expect(player).not.toContain('aria-label="GM battle range"');
     expect(core("gm", false, "0.4.0-core")).toContain(
-      "Confirm selected Pokémon in range",
+      'aria-label="GM battle range"',
     );
     const gmField = core("gm", true, "0.4.0-core", true);
     expect(gmField).toContain("Record field effect and finish action");
@@ -1934,7 +1940,10 @@ describe("structured core battle controls", () => {
   });
   it("exposes targeted reactions and reserves GM timing/redirector rulings for the GM", () => {
     const gm = core("gm", false, "0.9.0-core");
-    expect(gm).toContain("Use selected targets for a reaction move");
+    expect(gm).not.toContain('aria-label="Targeted reactions"');
+    expect(core("player", true, "0.9.0-core")).toContain(
+      'aria-label="Targeted reactions"',
+    );
     expect(gm).toContain("Targeting and replacements");
     expect(gm).toContain("Record competing redirector");
     expect(gm).toContain("Record Magic Coat duration");

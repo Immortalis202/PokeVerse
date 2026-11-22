@@ -289,8 +289,11 @@ export default function BattleView({
       {battle?.active && battle.flow && (
         <BattleWorkspace
           key={JSON.stringify([
+            campaign.id,
             battle.id,
+            playerId,
             battle.round,
+            battle.flow.turn,
             battle.flow.cursor,
             battle.flow.order[battle.flow.cursor],
           ])}
@@ -300,14 +303,6 @@ export default function BattleView({
           disabled={busy}
           error={error}
           execute={execute}
-          chooseMove={(id) => {
-            if (actor !== id) {
-              setActor(id);
-              setMove("");
-              setTarget("");
-            }
-            document.getElementById("battle-declare-move")?.focus();
-          }}
         />
       )}
       <BattleSection
@@ -319,7 +314,7 @@ export default function BattleView({
             {core ? "Pokerole 3.0 core rolls." : "Legacy manual campaign."}
           </strong>{" "}
           {core
-            ? `Server checks are automatic and need no host-player approval. ${battle?.automatic_validation === false ? "Battle rule enforcement is OFF: the GM adjudicates exceptions." : "Battle rule enforcement is ON for the supported core rules."} Select a target and roll accuracy, resolve reactions, then roll automatic damage. The host calculates ordinary Pokémon damage pools, defenses, STAB, critical bonuses, pain and type effectiveness, and updates HP. Reviewed effects and turn/reaction controls are available below in the new engine. Unsupported abilities and move effects remain explicitly adjudicated.`
+            ? `Server checks are automatic and need no host-player approval. ${battle?.automatic_validation === false ? "Battle rule enforcement is OFF: the GM adjudicates exceptions." : "Battle rule enforcement is ON for the supported core rules."} Choose a move, confirm its targets and roll accuracy, then resolve reactions and damage. The host calculates ordinary Pokémon damage pools, defenses, STAB, critical bonuses, pain and type effectiveness, and updates HP. Reviewed effects and turn/reaction controls are available below in the new engine. Unsupported abilities and move effects remain explicitly adjudicated.`
             : "Upgrade between battles to enable verified core rolls. Previous records are preserved."}
           {campaign.engine !== "0.33.0-core" && gm && !battle?.active && (
             <button
@@ -1133,7 +1128,6 @@ export default function BattleView({
                 }
                 <MoveCards
                   key={actor}
-                  id="battle-declare-move"
                   catalog={catalog}
                   knownMoves={knownMoves}
                   value={move}
