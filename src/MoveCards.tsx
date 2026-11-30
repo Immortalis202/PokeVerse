@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { Check } from "lucide-react";
 import { api, errorOf } from "./api";
 import type { Catalog, Move, MoveSummary } from "./catalog";
 import "./MoveCards.css";
@@ -78,7 +78,8 @@ function MoveCard({
   onSelect: (name: string, opener: HTMLButtonElement) => void;
   opensDialog: boolean;
 }) {
-  const descriptionId = useId();
+  const mechanicsId = useId();
+  const tagsId = useId();
   const result = useMoveDetailById(catalog, entry?.AppId);
   const move = result?.move;
   const accuracy = [move?.Accuracy1, move?.Accuracy2]
@@ -94,20 +95,19 @@ function MoveCard({
       aria-label={name}
       aria-pressed={opensDialog ? undefined : selected}
       aria-haspopup={opensDialog ? "dialog" : undefined}
-      aria-describedby={descriptionId}
+      aria-describedby={entry ? `${tagsId} ${mechanicsId}` : mechanicsId}
       onClick={(event) => onSelect(name, event.currentTarget)}
     >
       <span className="move-card-heading">
         <strong>{name}</strong>
-        {selected && <Check size={15} aria-hidden="true" />}
-      </span>
-      <span className="move-card-body" id={descriptionId}>
         {entry && (
-          <span className="move-card-tags">
-            <span>{entry.Type}</span>
-            <span>{entry.Category}</span>
+          <span className="move-card-tags" id={tagsId}>
+            {[entry.Type, entry.Category].filter(Boolean).join(" · ")}
           </span>
         )}
+        {selected && <Check size={15} aria-hidden="true" />}
+      </span>
+      <span className="move-card-body" id={mechanicsId}>
         {move ? (
           <>
             <span className="move-card-stats">
@@ -126,12 +126,9 @@ function MoveCard({
                 <b>Effect</b> {move.Effect}
               </span>
             )}
-            {move.Description && (
-              <span className="move-card-flavor">{move.Description}</span>
-            )}
           </>
         ) : (
-          <span className="move-card-description">
+          <span className="move-card-status">
             {!entry || result
               ? result?.error || "Move details unavailable."
               : "Loading move details…"}
@@ -154,74 +151,8 @@ type MoveCardsProps = {
   emptyLabel?: string;
   label?: string;
   id?: string;
-  scrollHand?: boolean;
   opensDialog?: boolean;
 };
-
-function MoveCardHand({ children }: { children: ReactNode[] }) {
-  const handId = useId();
-  const hand = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ previous: false, next: false });
-  useEffect(() => {
-    const viewport = hand.current;
-    if (!viewport) return;
-    const update = () => {
-      const previous = viewport.scrollLeft > 1;
-      const next =
-        viewport.scrollLeft + viewport.clientWidth < viewport.scrollWidth - 1;
-      setEdges((current) =>
-        current.previous === previous && current.next === next
-          ? current
-          : { previous, next },
-      );
-    };
-    update();
-    viewport.addEventListener("scroll", update);
-    const observer = new ResizeObserver(update);
-    observer.observe(viewport);
-    return () => {
-      viewport.removeEventListener("scroll", update);
-      observer.disconnect();
-    };
-  }, [children.length]);
-  function scroll(direction: number) {
-    const viewport = hand.current;
-    const cardWidth =
-      viewport?.firstElementChild?.getBoundingClientRect().width;
-    if (!viewport || !cardWidth) return;
-    const gap = parseFloat(getComputedStyle(viewport).columnGap) || 0;
-    viewport.scrollBy({ left: direction * (cardWidth + gap) });
-  }
-  return (
-    <>
-      {(edges.previous || edges.next) && (
-        <div className="move-hand-controls">
-          <button
-            type="button"
-            aria-label="Previous moves"
-            aria-controls={handId}
-            aria-disabled={!edges.previous}
-            onClick={() => edges.previous && scroll(-1)}
-          >
-            <ChevronLeft size={16} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            aria-label="Next moves"
-            aria-controls={handId}
-            aria-disabled={!edges.next}
-            onClick={() => edges.next && scroll(1)}
-          >
-            <ChevronRight size={16} aria-hidden="true" />
-          </button>
-        </div>
-      )}
-      <div id={handId} ref={hand} className="move-card-grid move-card-hand">
-        {children}
-      </div>
-    </>
-  );
-}
 
 export default function MoveCards({
   catalog,
@@ -235,7 +166,6 @@ export default function MoveCards({
   emptyLabel = "No moves available.",
   label = "Choose a move",
   id,
-  scrollHand = false,
   opensDialog = false,
 }: MoveCardsProps) {
   const [catalogOpen, setCatalogOpen] = useState(false);
@@ -281,7 +211,6 @@ export default function MoveCards({
       />
     );
   }
-  const knownCards = known.map((name) => card(name));
   return (
     <fieldset
       className="move-picker"
@@ -300,11 +229,7 @@ export default function MoveCards({
         </button>
       )}
       {known.length ? (
-        scrollHand ? (
-          <MoveCardHand>{knownCards}</MoveCardHand>
-        ) : (
-          <div className="move-card-grid">{knownCards}</div>
-        )
+        <div className="move-card-grid">{known.map((name) => card(name))}</div>
       ) : (
         <small>{emptyLabel}</small>
       )}

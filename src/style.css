@@ -2334,16 +2334,6 @@ main.compendium-main {
   display: grid;
   width: 100%;
 }
-.journal-composer .move-card-hand {
-  grid-auto-flow: column;
-  grid-template-columns: none;
-  grid-auto-columns: clamp(174px, 25%, 225px);
-  max-block-size: 310px;
-  align-items: start;
-  overflow: auto;
-  padding: 4px;
-  scrollbar-color: var(--line-strong) var(--surface-inset);
-}
 .battle-target-dialog {
   width: min(840px, calc(100% - 32px));
   max-height: calc(100% - 32px);
@@ -2490,7 +2480,14 @@ main.compendium-main {
 }
 @media (max-height: 720px) {
   main:has(> .journal-workspace) {
-    padding-block-start: 16px;
+    padding-block-start: 8px;
+    padding-inline: 16px;
+  }
+  .battle-page-head {
+    margin-bottom: 4px;
+  }
+  .battle-menus {
+    margin-block-end: 4px;
   }
   .field-card,
   .field-empty {
@@ -2498,6 +2495,65 @@ main.compendium-main {
   }
   .field-sprite img {
     height: 60px;
+  }
+  .journal-workspace {
+    gap: 6px;
+    margin-block-start: 6px;
+  }
+  .journal-field,
+  .journal-workspace .battle-next-action {
+    padding-block: 7px;
+  }
+  .journal-field .field-side + .field-side {
+    margin-top: 4px;
+  }
+  .journal-field .field-side-heading {
+    padding-block: 3px;
+  }
+  .journal-field .field-heading {
+    padding-bottom: 3px;
+  }
+  .journal-field .field-card,
+  .journal-field .field-empty {
+    min-height: 56px;
+    padding-block: 3px;
+  }
+  .journal-field .field-sprite img {
+    height: 48px;
+  }
+  .journal-field .field-card-info {
+    gap: 1px;
+    font-size: 14px;
+  }
+
+  @container battlefield (min-width: 44rem) {
+    .journal-field .field-side {
+      display: grid;
+      grid-template-columns: 5rem minmax(0, 1fr);
+      align-items: center;
+      gap: 6px;
+    }
+    .journal-field .field-side:first-child {
+      margin-top: 4px;
+    }
+    .journal-field .field-card {
+      grid-template-columns: minmax(0, 48px) minmax(0, 1fr);
+    }
+    .journal-field .field-card-info {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: baseline;
+      column-gap: 4px;
+    }
+    .journal-field .field-card-info > strong {
+      grid-area: 1 / 1;
+    }
+    .journal-field .field-card-owner {
+      grid-area: 1 / 2;
+    }
+    .journal-field .field-card-vitals,
+    .journal-field .field-card-states {
+      grid-column: 1 / -1;
+    }
   }
 }
 @container battlefield (max-width: 560px) {

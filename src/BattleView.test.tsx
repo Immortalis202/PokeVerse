@@ -308,6 +308,17 @@ describe("registered battle teams", () => {
 });
 
 describe("structured core battle controls", () => {
+  const learnedMoves = [
+    "Megahorn",
+    "Tackle",
+    "Protect",
+    "Quick Attack",
+    "Body Slam",
+    "Rest",
+    "Double Team",
+    "Iron Tail",
+  ];
+
   function core(
     player: string,
     queued = false,
@@ -1620,7 +1631,10 @@ describe("structured core battle controls", () => {
         combatants[1].field_slot = 2;
         c.sheets = {
           ...c.sheets,
-          active: { ...c.sheets.active!, moves: ["Megahorn", "Mirror Coat"] },
+          active: {
+            ...c.sheets.active!,
+            moves: [...learnedMoves, "Mirror Coat"],
+          },
           opponent: { ...c.sheets.opponent!, moves: ["Flamethrower"] },
         };
       } else if (stage === "round-complete") {
@@ -1704,7 +1718,7 @@ describe("structured core battle controls", () => {
       "Waiting for Player trainer to act with active.",
     );
   });
-  it("shows occupied slots and offers only the acting Pokémon’s eligible moves", () => {
+  it("shows occupied slots and the acting Pokémon’s whole eligible hand in one grid", () => {
     const view = (player: string) =>
       core(
         player,
@@ -1724,9 +1738,15 @@ describe("structured core battle controls", () => {
     expect(owner.match(/class="field-empty"/g)).toHaveLength(4);
     expect(owner).not.toContain('<button class="field-card');
     expect(owner).not.toContain('class="battle-target-dialog"');
-    expect(owner).toContain('aria-label="Megahorn" aria-haspopup="dialog"');
-    expect(owner).not.toContain('aria-label="Mirror Coat"');
-    expect(owner).not.toContain('aria-label="Flamethrower"');
+    const hand = owner.match(
+      /<div class="journal-composer"><fieldset[^>]*><legend>Choose a move<\/legend><div class="move-card-grid">(.*?)<\/div>/,
+    )?.[1];
+    expect(
+      Array.from(
+        (hand ?? "").matchAll(/aria-label="([^"]+)" aria-haspopup="dialog"/g),
+        ([, name]) => name,
+      ),
+    ).toEqual(learnedMoves);
     expect(owner).not.toContain("Search catalog for GM override");
 
     const waiting = view("host");

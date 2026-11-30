@@ -45,7 +45,6 @@ export default function BattleMoveDeclaration(props: Props) {
           campaign.gm_id === playerId && !battle.automatic_validation
         }
         exclude={battle.flow?.house_rules ? "Mirror Coat" : undefined}
-        scrollHand
         opensDialog
       />
       {choice && (
