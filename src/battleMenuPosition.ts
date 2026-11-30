@@ -5,12 +5,14 @@ export function battleMenuPosition(
   trigger: Pick<DOMRect, "left" | "right" | "top" | "bottom">,
   menu: Pick<DOMRect, "width" | "height">,
   viewport: { width: number; height: number },
+  preferAbove = false,
 ) {
   const below = viewport.height - gutter - trigger.bottom - triggerGap;
   const above = trigger.top - triggerGap - gutter;
   const heightLimit = viewport.height * 0.6;
   const opensAbove =
-    Math.min(menu.height, heightLimit) > below && above > below;
+    preferAbove ||
+    (Math.min(menu.height, heightLimit) > below && above > below);
   const rightLimit = viewport.width - gutter - menu.width;
   const alignedLeft =
     trigger.left <= rightLimit ? trigger.left : trigger.right - menu.width;

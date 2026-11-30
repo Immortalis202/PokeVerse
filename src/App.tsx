@@ -261,6 +261,7 @@ export default function App() {
       await refresh();
       setToast("Trainer and squad copied with new identities.");
     });
+  const activeBattle = page === "Battle" && !!campaign?.battle?.active;
   if (!catalog)
     return (
       <div className="loading">
@@ -270,7 +271,7 @@ export default function App() {
       </div>
     );
   return (
-    <div className="app-shell">
+    <div className={activeBattle ? "app-shell active-battle" : "app-shell"}>
       <WorkspaceRail
         page={page}
         navigate={setPage}
@@ -278,14 +279,16 @@ export default function App() {
         desktop={desktop}
       />
       <div className="workspace">
-        <WorkspaceToolbar
-          offlinePreparation={offlinePreparation}
-          page={page}
-          campaign={campaign}
-          playerId={library.player_id}
-          connected={connected}
-          avatar={trainer?.name[0]?.toUpperCase() ?? "P"}
-        />
+        {!activeBattle && (
+          <WorkspaceToolbar
+            offlinePreparation={offlinePreparation}
+            page={page}
+            campaign={campaign}
+            playerId={library.player_id}
+            connected={connected}
+            avatar={trainer?.name[0]?.toUpperCase() ?? "P"}
+          />
+        )}
         <main
           className={page === "Compendium" ? "compendium-main" : undefined}
           ref={mainRef}
@@ -343,10 +346,12 @@ export default function App() {
               </button>
             </div>
           )}
-          {campaign && !connected && !offlinePreparation && (
-            <div className="notice">
+          {campaign && !connected && (activeBattle || !offlinePreparation) && (
+            <div className="notice" role={activeBattle ? "status" : undefined}>
               <WifiOff size={16} />
-              {connectionMessage || "Host unavailable; battle is paused."}
+              {offlinePreparation
+                ? "Preparing offline; battle is paused."
+                : connectionMessage || "Host unavailable; battle is paused."}
             </div>
           )}
           {pending && campaign && (
@@ -1385,12 +1390,14 @@ export default function App() {
             </>
           )}
         </main>
-        <footer className="app-footer">
-          <span>
-            <span className="dot online" /> Your library stays with you.
-          </span>
-          <span>POKEROLE 3.0 · v0.102.0</span>
-        </footer>
+        {!activeBattle && (
+          <footer className="app-footer">
+            <span>
+              <span className="dot online" /> Your library stays with you.
+            </span>
+            <span>POKEROLE 3.0 · v0.102.0</span>
+          </footer>
+        )}
       </div>
       {editor && (
         <SheetEditor

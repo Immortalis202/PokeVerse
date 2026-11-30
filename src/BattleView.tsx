@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
 import BattlefieldSetup, { newEncounterField } from "./BattlefieldSetup";
-import { Dice5, Flag, Heart, Play, SkipForward, Shield } from "lucide-react";
+import { Dice5, Heart, Play, Shield } from "lucide-react";
 import type { Campaign } from "./bindings/Campaign";
 import type { Action } from "./bindings/Action";
 import type { Combatant } from "./bindings/Combatant";
@@ -245,47 +245,21 @@ export default function BattleView({
     );
   return (
     <>
-      <BattleMenus
-        key={JSON.stringify([campaign.id, battle?.id, battle?.active])}
-        campaign={campaign}
-        heading={
-          <div className="battle-page-title">
-            <span className="eyebrow">
-              {campaign.name} · {gm ? "GAME MASTER" : "PLAYER"}
-            </span>
-            <h1>
-              {battle?.active ? `Round ${battle.round}` : "Battle control"}
-            </h1>
-            <p>
-              {battle?.active
-                ? battle.phase
-                : "Choose the participants and bring your encounter to life."}
-            </p>
-          </div>
-        }
-        management={
-          battle?.active &&
-          gm && (
-            <details className="battle-management">
-              <summary>Manage battle</summary>
-              <div className="inline">
-                <button
-                  disabled={busy}
-                  onClick={() => execute({ type: "next_round" })}
-                >
-                  <SkipForward size={16} /> Next round
-                </button>
-                <button
-                  disabled={busy}
-                  onClick={() => execute({ type: "end_battle" })}
-                >
-                  <Flag size={16} /> End battle
-                </button>
-              </div>
-            </details>
-          )
-        }
-      />
+      {!battle?.active && (
+        <BattleMenus
+          key={campaign.id}
+          campaign={campaign}
+          heading={
+            <div>
+              <span className="eyebrow">
+                {campaign.name} · {gm ? "GAME MASTER" : "PLAYER"}
+              </span>
+              <h1>Battle control</h1>
+              <p>Choose the participants and bring your encounter to life.</p>
+            </div>
+          }
+        />
+      )}
       {battle?.active && battle.flow && (
         <BattleWorkspace
           key={JSON.stringify([
@@ -1795,6 +1769,13 @@ export default function BattleView({
             </details>
           ))}
         </div>
+      )}
+      {battle?.active && (
+        <BattleMenus
+          key={JSON.stringify([campaign.id, battle.id, playerId, gm])}
+          campaign={campaign}
+          management={gm ? { disabled: busy, execute } : undefined}
+        />
       )}
       {override && (
         <div className="overlay">

@@ -209,12 +209,13 @@ input[type="checkbox"] {
   background: var(--success);
 }
 .app-shell {
+  --rail-width: 56px;
   display: flex;
   height: 100dvh;
   overflow: hidden;
 }
 .sidebar {
-  width: 56px;
+  width: var(--rail-width);
   flex: none;
   padding: 12px 0;
   display: flex;
@@ -2058,38 +2059,24 @@ main.compendium-main {
   gap: 10px;
   margin-block: 10px 18px;
 }
-.battle-page-head {
-  flex-direction: row;
-  align-items: center;
+.active-battle {
+  --battle-island-area: 56px;
+}
+.active-battle main {
+  margin-block-end: var(--battle-island-area);
+}
+.active-battle .toast {
+  bottom: calc(var(--battle-island-area) + 8px);
+}
+.battle-setup-head {
   flex-wrap: wrap;
-  gap: 4px 20px;
-  margin-bottom: 8px;
-}
-.battle-page-head > .battle-page-title {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 2px 12px;
-  min-width: 0;
-}
-.battle-page-head .eyebrow,
-.battle-page-head .battle-management {
-  margin: 0;
-}
-.battle-page-head h1 {
-  margin: 2px 0;
-  font-size: 24px;
-}
-.battle-menus {
-  margin-block-end: 10px;
-}
-.battle-menus .page-head {
-  flex-wrap: wrap;
+  margin-block-end: 34px;
 }
 .battle-menu-buttons,
 .battle-menu-heading,
 .battle-log-pages,
-.initiative-row {
+.initiative-row,
+.battle-management-actions {
   display: flex;
   align-items: baseline;
   flex-wrap: wrap;
@@ -2098,9 +2085,45 @@ main.compendium-main {
 .battle-menu-buttons {
   align-items: center;
 }
+.battle-island {
+  position: fixed;
+  z-index: 15;
+  inset-inline: var(--rail-width) 0;
+  bottom: 8px;
+  display: flex;
+  justify-content: center;
+  padding-inline: 8px;
+  pointer-events: none;
+}
+.battle-island .battle-menu-buttons {
+  justify-content: center;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line-strong);
+  border-radius: 24px;
+  background: var(--surface-inset);
+  box-shadow: 0 5px 20px var(--shadow);
+  pointer-events: auto;
+}
+.battle-round {
+  padding: 0 9px;
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.battle-island .battle-menu-buttons > button {
+  min-height: 32px;
+  border-color: transparent;
+  border-radius: 18px;
+}
+.battle-island .battle-menu-buttons > button[aria-expanded="true"] {
+  border-color: var(--accent);
+}
 .battle-menu-buttons > button,
 .battle-menu-heading button,
-.battle-log-pages button {
+.battle-log-pages button,
+.battle-management-actions button {
   padding: 5px 9px;
   font-size: 12px;
 }
@@ -2164,6 +2187,17 @@ main.compendium-main {
 .battle-log-pages {
   flex-shrink: 0;
   margin-top: 8px;
+}
+.battle-management-actions {
+  margin-top: 8px;
+}
+@media (max-width: 460px) {
+  .active-battle {
+    --battle-island-area: 92px;
+  }
+  .battle-island .battle-menu-buttons > button > svg {
+    display: none;
+  }
 }
 .initiative-list {
   padding-inline-start: 24px;
@@ -2483,11 +2517,8 @@ main.compendium-main {
     padding-block-start: 8px;
     padding-inline: 16px;
   }
-  .battle-page-head {
-    margin-bottom: 4px;
-  }
-  .battle-menus {
-    margin-block-end: 4px;
+  .battle-setup-head {
+    margin-block-end: 28px;
   }
   .field-card,
   .field-empty {
