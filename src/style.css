@@ -2732,3 +2732,40 @@ main.compendium-main {
   padding-inline-start: 20px;
   color: var(--text-secondary);
 }
+
+/* Structured encounters anchor their Round island to the action panel's rim.
+   The slot reserves the island's full height, including wrapped button rows. */
+.active-battle main:has(> .journal-workspace) {
+  padding-block-end: 16px;
+  scroll-padding-block-end: 16px;
+}
+.active-battle:has(.journal-workspace) .toast {
+  bottom: 8px;
+}
+.journal-workspace .battle-next-action:has(.battle-controls-slot) {
+  --action-panel-padding: 10px;
+  margin-block-start: 26px;
+}
+.battle-controls-slot {
+  display: grid;
+  margin-block-start: calc(-1 * var(--action-panel-padding));
+  margin-block-end: -11px;
+}
+.battle-controls-slot .battle-island {
+  position: relative;
+  inset: auto;
+  justify-self: center;
+  max-width: 100%;
+  padding: 0;
+  top: -21px;
+}
+@media (max-height: 720px) {
+  .journal-workspace .battle-next-action:has(.battle-controls-slot) {
+    --action-panel-padding: 7px;
+  }
+}
+@media (min-width: 1440px) and (min-height: 800px) {
+  .journal-workspace .battle-next-action:has(.battle-controls-slot) {
+    --action-panel-padding: 18px;
+  }
+}

@@ -15,6 +15,7 @@ import {
   Users,
   SkipForward,
 } from "lucide-react";
+import { createPortal } from "react-dom";
 import { battleMenuPosition } from "./battleMenuPosition";
 import type { Action } from "./bindings/Action";
 import type { Campaign } from "./bindings/Campaign";
@@ -30,8 +31,10 @@ export default function BattleMenus({
   combatants,
   initiativeControls,
   management,
+  controlsTarget,
 }: {
   campaign: Campaign;
+  controlsTarget?: HTMLElement | null;
   heading?: ReactNode;
   tools?: ReactNode;
   combatants?: ReactNode;
@@ -236,7 +239,7 @@ export default function BattleMenus({
       window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("resize", positionPanel);
     };
-  }, [openMenu, opensAbove]);
+  }, [openMenu, opensAbove, controlsTarget]);
 
   const closeManagement = () => {
     setOpenMenu(null);
@@ -572,10 +575,18 @@ export default function BattleMenus({
     </div>
   );
 
-  return battle ? (
+  const island = (
     <div className="battle-island" role="group" aria-label="Battle controls">
       {controls}
     </div>
+  );
+
+  return battle ? (
+    controlsTarget ? (
+      createPortal(island, controlsTarget)
+    ) : (
+      island
+    )
   ) : (
     <header className="page-head battle-setup-head">
       {heading}

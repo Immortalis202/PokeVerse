@@ -42,6 +42,7 @@ export default function BattleNextAction({
   error,
   execute,
   composer,
+  controlsSlot,
 }: {
   campaign: Campaign;
   catalog: Catalog;
@@ -50,6 +51,7 @@ export default function BattleNextAction({
   error: AppError | null;
   execute: (action: Action) => Promise<boolean>;
   composer?: ReactNode;
+  controlsSlot?: (node: HTMLDivElement | null) => void;
 }) {
   const battle = campaign.battle;
   const flow = battle?.active ? battle.flow : null;
@@ -362,6 +364,9 @@ export default function BattleNextAction({
       className="panel battle-next-action"
       aria-label="Battle next action"
     >
+      {controlsSlot && (
+        <div className="battle-controls-slot" ref={controlsSlot} />
+      )}
       {(headline || detail) && (
         <div className="battle-next-status" role="status" aria-atomic="true">
           {headline && <h2>{headline}</h2>}
