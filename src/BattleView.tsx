@@ -57,7 +57,6 @@ export default function BattleView({
   disabled: boolean;
   error: AppError | null;
 }) {
-  const [controlsSlot, setControlsSlot] = useState<HTMLDivElement | null>(null);
   const [environment, setEnvironment] = useState(newEncounterField);
   useEffect(
     () => setEnvironment(newEncounterField()),
@@ -1307,7 +1306,6 @@ export default function BattleView({
       )}
       {battle?.active && battle.flow && (
         <BattleWorkspace
-          controlsSlot={setControlsSlot}
           key={JSON.stringify([
             campaign.id,
             battle.id,
@@ -1719,7 +1717,6 @@ export default function BattleView({
         <BattleMenus
           key={JSON.stringify([campaign.id, battle.id, playerId, gm])}
           campaign={campaign}
-          controlsTarget={battle.flow ? controlsSlot : null}
           tools={battleTools}
           combatants={combatantTools}
           initiativeControls={(p) =>
