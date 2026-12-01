@@ -1324,7 +1324,7 @@ export default function BattleView({
         />
       )}
       {!battle?.active && battleTools}
-      {battle && gm && (
+      {battle && gm && !(battle.active && battle.flow) && (
         <details className="panel battle-management">
           <summary>GM configuration and recovery</summary>
           <BattleTools campaign={campaign} disabled={busy} execute={execute} />

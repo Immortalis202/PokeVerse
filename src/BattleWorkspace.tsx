@@ -1,4 +1,6 @@
-import type { ComponentProps } from "react";
+import { useId, useRef, type ComponentProps } from "react";
+import { Settings, X } from "lucide-react";
+import BattleTools from "./BattleTools";
 import BattleMoveDeclaration from "./BattleMoveDeclaration";
 import BattleNextAction from "./BattleNextAction";
 import BattlefieldFormation from "./BattlefieldFormation";
@@ -6,6 +8,8 @@ import BattlefieldFormation from "./BattlefieldFormation";
 type Props = ComponentProps<typeof BattleNextAction>;
 
 export default function BattleWorkspace(props: Props) {
+  const configuration = useRef<HTMLDialogElement>(null);
+  const configurationTitle = useId();
   const { campaign, playerId, catalog } = props;
   const battle = campaign.battle!;
   const flow = battle.flow!;
@@ -48,6 +52,54 @@ export default function BattleWorkspace(props: Props) {
       <section className="journal-field" aria-label="Battlefield positions">
         <header className="field-heading">
           <h2>Battlefield</h2>
+          {campaign.gm_id === playerId && (
+            <>
+              <button
+                type="button"
+                className="icon battle-configuration-trigger"
+                aria-label="GM configuration and recovery"
+                aria-haspopup="dialog"
+                title="GM configuration and recovery"
+                onClick={() => configuration.current?.showModal()}
+              >
+                <Settings size={17} aria-hidden="true" />
+              </button>
+              <dialog
+                ref={configuration}
+                className="battle-configuration-dialog"
+                aria-labelledby={configurationTitle}
+                onClick={(event) => {
+                  if (event.target === event.currentTarget) {
+                    const bounds = event.currentTarget.getBoundingClientRect();
+                    if (
+                      event.clientX < bounds.left ||
+                      event.clientX > bounds.right ||
+                      event.clientY < bounds.top ||
+                      event.clientY > bounds.bottom
+                    )
+                      configuration.current?.close();
+                  }
+                }}
+              >
+                <div className="battle-menu-heading">
+                  <h2 id={configurationTitle}>GM configuration and recovery</h2>
+                  <button
+                    type="button"
+                    className="icon"
+                    aria-label="Close GM configuration"
+                    onClick={() => configuration.current?.close()}
+                  >
+                    <X size={17} aria-hidden="true" />
+                  </button>
+                </div>
+                <BattleTools
+                  campaign={campaign}
+                  disabled={props.disabled}
+                  execute={props.execute}
+                />
+              </dialog>
+            </>
+          )}
         </header>
         <BattlefieldFormation
           campaign={campaign}
