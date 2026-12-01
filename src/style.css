@@ -2063,7 +2063,10 @@ main.compendium-main {
   --battle-island-area: 56px;
 }
 .active-battle main {
-  margin-block-end: var(--battle-island-area);
+  /* The island overlays the full workspace; this tail lets its last controls
+     scroll clear of the overlay without shortening the viewport. */
+  padding-block-end: calc(var(--battle-island-area) + 16px);
+  scroll-padding-block-end: calc(var(--battle-island-area) + 16px);
 }
 .active-battle .toast {
   bottom: calc(var(--battle-island-area) + 8px);
