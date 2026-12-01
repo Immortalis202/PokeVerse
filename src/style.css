@@ -2151,6 +2151,13 @@ main.compendium-main {
   display: flex;
   flex-direction: column;
 }
+.battle-tools-panel {
+  width: min(52rem, calc(100vw - 24px));
+  max-width: min(52rem, calc(100% - 24px));
+}
+.battle-tools-panel .journal-tools {
+  flex-shrink: 0;
+}
 .battle-log-panel {
   max-width: min(40rem, calc(100% - 20px));
 }
@@ -2615,8 +2622,8 @@ main.compendium-main {
   }
   .journal-field .battlefield-formation {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 24px;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
   }
   .journal-field .field-side + .field-side {
     margin-top: 0;
@@ -2634,14 +2641,14 @@ main.compendium-main {
   }
   .journal-field .field-card,
   .journal-field .field-empty {
-    min-height: 228px;
-    padding: 12px 16px;
+    min-height: 142px;
+    padding: 10px 16px;
     border-radius: 12px;
   }
   .journal-field .field-card {
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    gap: 8px;
+    grid-template-columns: minmax(0, 116px) minmax(0, 1fr);
+    align-content: center;
+    gap: 16px;
   }
   .journal-field .field-sprite img {
     height: 116px;

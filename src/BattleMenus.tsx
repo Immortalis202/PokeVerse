@@ -1,5 +1,6 @@
 import {
   useId,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -10,6 +11,7 @@ import {
   ListOrdered,
   ScrollText,
   Settings,
+  Shield,
   SkipForward,
 } from "lucide-react";
 import { battleMenuPosition } from "./battleMenuPosition";
@@ -22,15 +24,23 @@ const eventsPerPage = 100;
 export default function BattleMenus({
   campaign,
   heading,
+  tools,
   management,
 }: {
   campaign: Campaign;
   heading?: ReactNode;
+  tools?: ReactNode;
   management?: {
     disabled: boolean;
     execute: (action: Action) => Promise<boolean>;
   };
 }) {
+  const toolsId = useId();
+  const toolsButton = useRef<HTMLButtonElement>(null);
+  const toolsPanel = useRef<HTMLElement>(null);
+  const toolsPinned = useRef(false);
+  const returningFocus = useRef(false);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const logId = useId();
   const initiativeId = useId();
   const managementId = useId();
@@ -41,7 +51,7 @@ export default function BattleMenus({
   const initiativePanel = useRef<HTMLElement>(null);
   const managementPanel = useRef<HTMLElement>(null);
   const [openMenu, setOpenMenu] = useState<
-    "log" | "initiative" | "management" | null
+    "log" | "initiative" | "management" | "tools" | null
   >(null);
   const [olderPage, setOlderPage] = useState(0);
   const logOpen = openMenu === "log";
@@ -76,9 +86,59 @@ export default function BattleMenus({
   const active = flow?.started ? flow.order[flow.cursor] : undefined;
   const InitiativeList = order ? "ol" : "ul";
 
+  const toolsOpen = openMenu === "tools";
+  const cancelHoverClose = () => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    hoverTimer.current = null;
+  };
+  const scheduleHoverClose = () => {
+    cancelHoverClose();
+    hoverTimer.current = setTimeout(() => {
+      if (
+        !toolsPinned.current &&
+        !toolsPanel.current?.contains(document.activeElement) &&
+        document.activeElement !== toolsButton.current
+      ) {
+        setOpenMenu((open) => (open === "tools" ? null : open));
+      }
+    }, 180);
+  };
+  useEffect(() => () => cancelHoverClose(), []);
+  useEffect(() => {
+    if (!toolsOpen) toolsPinned.current = false;
+  }, [toolsOpen]);
+  useEffect(() => {
+    const revealLinkedControl = (event: MouseEvent) => {
+      const link =
+        event.target instanceof Element
+          ? event.target.closest<HTMLAnchorElement>('a[href^="#"]')
+          : null;
+      if (!link || !link.hash) return;
+      const target = document.getElementById(link.hash.slice(1));
+      if (!target || !toolsPanel.current?.contains(target)) return;
+      event.preventDefault();
+      toolsPinned.current = true;
+      setOpenMenu("tools");
+      let parent = target.parentElement;
+      while (parent && parent !== toolsPanel.current) {
+        if (parent instanceof HTMLDetailsElement) parent.open = true;
+        parent = parent.parentElement;
+      }
+      requestAnimationFrame(() => {
+        target.scrollIntoView({ block: "nearest" });
+        target
+          .querySelector<HTMLElement>("button, input, select, textarea")
+          ?.focus({ preventScroll: true });
+      });
+    };
+    document.addEventListener("click", revealLinkedControl);
+    return () => document.removeEventListener("click", revealLinkedControl);
+  }, []);
+
   useLayoutEffect(() => {
     if (!openMenu) return;
     const [trigger, panel] = {
+      tools: [toolsButton.current, toolsPanel.current],
       log: [logButton.current, logPanel.current],
       initiative: [initiativeButton.current, initiativePanel.current],
       management: [managementButton.current, managementPanel.current],
@@ -86,6 +146,9 @@ export default function BattleMenus({
     if (!trigger || !panel) return;
 
     const dismissOutside = (event: Event) => {
+      // Focusing the tools trigger opens its panel, including from another menu.
+      if (event.type === "focusin" && event.target === toolsButton.current)
+        return;
       if (
         event.target instanceof Node &&
         !trigger.contains(event.target) &&
@@ -99,7 +162,9 @@ export default function BattleMenus({
       if (event.key === "Escape" && !event.defaultPrevented) {
         event.preventDefault();
         setOpenMenu(null);
+        returningFocus.current = true;
         trigger.focus({ preventScroll: true });
+        returningFocus.current = false;
       }
     };
 
@@ -131,7 +196,8 @@ export default function BattleMenus({
     };
 
     positionPanel();
-    panel.querySelector("button")?.focus({ preventScroll: true });
+    if (openMenu !== "tools")
+      panel.querySelector("button")?.focus({ preventScroll: true });
     const observer = new ResizeObserver(positionPanel);
     observer.observe(panel);
     observer.observe(trigger);
@@ -324,6 +390,65 @@ export default function BattleMenus({
                 )}
               </>
             )}
+          </section>
+        </>
+      )}
+      {battle && tools && (
+        <>
+          <button
+            ref={toolsButton}
+            type="button"
+            aria-controls={toolsId}
+            aria-expanded={toolsOpen}
+            onPointerEnter={(event) => {
+              cancelHoverClose();
+              if (event.pointerType === "mouse") {
+                setOpenMenu((open) => (open === null ? "tools" : open));
+              }
+            }}
+            onPointerLeave={scheduleHoverClose}
+            onFocus={() => {
+              cancelHoverClose();
+              if (!returningFocus.current) setOpenMenu("tools");
+            }}
+            onClick={() => {
+              cancelHoverClose();
+              if (toolsPinned.current && toolsOpen) {
+                toolsPinned.current = false;
+                setOpenMenu(null);
+              } else {
+                toolsPinned.current = true;
+                setOpenMenu("tools");
+              }
+            }}
+          >
+            <Shield size={15} aria-hidden="true" /> Rules &amp; targeting
+          </button>
+          <section
+            ref={toolsPanel}
+            className="battle-menu-panel battle-tools-panel"
+            id={toolsId}
+            aria-label="Battle rules and targeting"
+            hidden={!toolsOpen}
+            onPointerEnter={cancelHoverClose}
+            onPointerLeave={scheduleHoverClose}
+          >
+            <div className="battle-menu-heading">
+              <h2>Battle rules &amp; targeting</h2>
+              <button
+                type="button"
+                aria-label="Close battle rules and targeting"
+                onClick={() => {
+                  setOpenMenu(null);
+                  returningFocus.current = true;
+                  toolsButton.current?.focus({ preventScroll: true });
+                  returningFocus.current = false;
+                }}
+              >
+                Close
+              </button>
+            </div>
+            {tools}
           </section>
         </>
       )}

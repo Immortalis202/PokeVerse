@@ -243,42 +243,8 @@ export default function BattleView({
     setSelected((s) =>
       s.includes(id) ? s.filter((x) => x !== id) : [...s, id],
     );
-  return (
+  const battleTools = (
     <>
-      {!battle?.active && (
-        <BattleMenus
-          key={campaign.id}
-          campaign={campaign}
-          heading={
-            <div>
-              <span className="eyebrow">
-                {campaign.name} · {gm ? "GAME MASTER" : "PLAYER"}
-              </span>
-              <h1>Battle control</h1>
-              <p>Choose the participants and bring your encounter to life.</p>
-            </div>
-          }
-        />
-      )}
-      {battle?.active && battle.flow && (
-        <BattleWorkspace
-          key={JSON.stringify([
-            campaign.id,
-            battle.id,
-            playerId,
-            battle.round,
-            battle.flow.turn,
-            battle.flow.cursor,
-            battle.flow.order[battle.flow.cursor],
-          ])}
-          campaign={campaign}
-          catalog={catalog}
-          playerId={playerId}
-          disabled={busy}
-          error={error}
-          execute={execute}
-        />
-      )}
       <BattleSection
         title="Battle rules, abilities and items"
         compact={!!(battle?.active && battle.flow)}
@@ -384,6 +350,45 @@ export default function BattleView({
           disabled={busy}
         />
       </BattleSection>
+    </>
+  );
+  return (
+    <>
+      {!battle?.active && (
+        <BattleMenus
+          key={campaign.id}
+          campaign={campaign}
+          heading={
+            <div>
+              <span className="eyebrow">
+                {campaign.name} · {gm ? "GAME MASTER" : "PLAYER"}
+              </span>
+              <h1>Battle control</h1>
+              <p>Choose the participants and bring your encounter to life.</p>
+            </div>
+          }
+        />
+      )}
+      {battle?.active && battle.flow && (
+        <BattleWorkspace
+          key={JSON.stringify([
+            campaign.id,
+            battle.id,
+            playerId,
+            battle.round,
+            battle.flow.turn,
+            battle.flow.cursor,
+            battle.flow.order[battle.flow.cursor],
+          ])}
+          campaign={campaign}
+          catalog={catalog}
+          playerId={playerId}
+          disabled={busy}
+          error={error}
+          execute={execute}
+        />
+      )}
+      {!battle?.active && battleTools}
       {battle && gm && (
         <details className="panel battle-management">
           <summary>GM configuration and recovery</summary>
@@ -1774,6 +1779,7 @@ export default function BattleView({
         <BattleMenus
           key={JSON.stringify([campaign.id, battle.id, playerId, gm])}
           campaign={campaign}
+          tools={battleTools}
           management={gm ? { disabled: busy, execute } : undefined}
         />
       )}

@@ -1718,6 +1718,25 @@ describe("structured core battle controls", () => {
       "Waiting for Player trainer to act with active.",
     );
   });
+  it("keeps rules and targeting controls inside the closed island panel", () => {
+    const html = core("player");
+    const panelStart = html.indexOf(
+      'aria-label="Battle rules and targeting" hidden=""',
+    );
+    expect(panelStart).toBeGreaterThan(html.indexOf('class="battle-island"'));
+    expect(html.indexOf("Battle rules, abilities and items")).toBeGreaterThan(
+      panelStart,
+    );
+    expect(html.indexOf("Targeting, turns and reactions")).toBeGreaterThan(
+      panelStart,
+    );
+    expect(html.indexOf('aria-label="Core battle turn flow"')).toBeGreaterThan(
+      panelStart,
+    );
+    expect(html).toMatch(
+      /<button[^>]*aria-expanded="false"[^>]*><svg.*?<\/svg> Rules &amp; targeting<\/button>/,
+    );
+  });
   it("shows occupied slots and the acting Pokémon’s whole eligible hand in one grid", () => {
     const view = (player: string) =>
       core(
