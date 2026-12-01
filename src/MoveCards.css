@@ -115,6 +115,30 @@
   margin-top: 8px;
 }
 
+@media (max-height: 720px) {
+  .journal-composer .move-picker legend {
+    margin-bottom: 3px;
+  }
+
+  .journal-composer .move-card-grid {
+    gap: 4px;
+  }
+
+  .journal-composer .move-card {
+    padding-block: 4px;
+    gap: 1px;
+  }
+
+  .journal-composer .move-card-body {
+    gap: 0;
+    line-height: 1.2;
+  }
+
+  .journal-composer .move-card-stats {
+    row-gap: 0;
+  }
+}
+
 @media (min-width: 1440px) and (min-height: 800px) {
   .journal-composer .move-picker legend {
     margin-bottom: 12px;
