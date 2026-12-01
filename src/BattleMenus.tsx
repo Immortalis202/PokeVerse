@@ -12,6 +12,7 @@ import {
   ScrollText,
   Settings,
   Shield,
+  Users,
   SkipForward,
 } from "lucide-react";
 import { battleMenuPosition } from "./battleMenuPosition";
@@ -25,17 +26,22 @@ export default function BattleMenus({
   campaign,
   heading,
   tools,
+  combatants,
   management,
 }: {
   campaign: Campaign;
   heading?: ReactNode;
   tools?: ReactNode;
+  combatants?: ReactNode;
   management?: {
     disabled: boolean;
     execute: (action: Action) => Promise<boolean>;
   };
 }) {
   const toolsId = useId();
+  const combatantsId = useId();
+  const combatantsButton = useRef<HTMLButtonElement>(null);
+  const combatantsPanel = useRef<HTMLElement>(null);
   const toolsButton = useRef<HTMLButtonElement>(null);
   const toolsPanel = useRef<HTMLElement>(null);
   const toolsPinned = useRef(false);
@@ -51,7 +57,7 @@ export default function BattleMenus({
   const initiativePanel = useRef<HTMLElement>(null);
   const managementPanel = useRef<HTMLElement>(null);
   const [openMenu, setOpenMenu] = useState<
-    "log" | "initiative" | "management" | "tools" | null
+    "log" | "initiative" | "management" | "tools" | "combatants" | null
   >(null);
   const [olderPage, setOlderPage] = useState(0);
   const logOpen = openMenu === "log";
@@ -115,10 +121,16 @@ export default function BattleMenus({
           : null;
       if (!link || !link.hash) return;
       const target = document.getElementById(link.hash.slice(1));
-      if (!target || !toolsPanel.current?.contains(target)) return;
+      if (!target) return;
+      const menu = toolsPanel.current?.contains(target)
+        ? "tools"
+        : combatantsPanel.current?.contains(target)
+          ? "combatants"
+          : null;
+      if (!menu) return;
       event.preventDefault();
-      toolsPinned.current = true;
-      setOpenMenu("tools");
+      toolsPinned.current = menu === "tools";
+      setOpenMenu(menu);
       let parent = target.parentElement;
       while (parent && parent !== toolsPanel.current) {
         if (parent instanceof HTMLDetailsElement) parent.open = true;
@@ -139,6 +151,7 @@ export default function BattleMenus({
     if (!openMenu) return;
     const [trigger, panel] = {
       tools: [toolsButton.current, toolsPanel.current],
+      combatants: [combatantsButton.current, combatantsPanel.current],
       log: [logButton.current, logPanel.current],
       initiative: [initiativeButton.current, initiativePanel.current],
       management: [managementButton.current, managementPanel.current],
@@ -449,6 +462,45 @@ export default function BattleMenus({
               </button>
             </div>
             {tools}
+          </section>
+        </>
+      )}
+      {battle && combatants && (
+        <>
+          <button
+            ref={combatantsButton}
+            type="button"
+            aria-controls={combatantsId}
+            aria-expanded={openMenu === "combatants"}
+            onClick={() =>
+              setOpenMenu((open) =>
+                open === "combatants" ? null : "combatants",
+              )
+            }
+          >
+            <Users size={15} aria-hidden="true" /> Combatants
+          </button>
+          <section
+            ref={combatantsPanel}
+            className="battle-menu-panel battle-tools-panel"
+            id={combatantsId}
+            aria-label="Combatant sheets, reserves and detailed rolls"
+            hidden={openMenu !== "combatants"}
+          >
+            <div className="battle-menu-heading">
+              <h2>Combatants</h2>
+              <button
+                type="button"
+                aria-label="Close combatants"
+                onClick={() => {
+                  setOpenMenu(null);
+                  combatantsButton.current?.focus({ preventScroll: true });
+                }}
+              >
+                Close
+              </button>
+            </div>
+            {combatants}
           </section>
         </>
       )}
