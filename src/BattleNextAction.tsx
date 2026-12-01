@@ -42,6 +42,7 @@ export default function BattleNextAction({
   error,
   execute,
   composer,
+  battleControls,
 }: {
   campaign: Campaign;
   catalog: Catalog;
@@ -50,6 +51,7 @@ export default function BattleNextAction({
   error: AppError | null;
   execute: (action: Action) => Promise<boolean>;
   composer?: ReactNode;
+  battleControls?: ReactNode;
 }) {
   const battle = campaign.battle;
   const flow = battle?.active ? battle.flow : null;
@@ -375,9 +377,12 @@ export default function BattleNextAction({
       )}
       {moveComposer}
       {targets}
-      {controls && (
-        <div className="toolbar battle-next-controls">{controls}</div>
-      )}
+      <div className="battle-action-footer">
+        {controls && (
+          <div className="toolbar battle-next-controls">{controls}</div>
+        )}
+        {battleControls}
+      </div>
     </section>
   );
 }

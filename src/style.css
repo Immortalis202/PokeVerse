@@ -2062,12 +2062,6 @@ main.compendium-main {
 .active-battle {
   --battle-island-area: 56px;
 }
-.active-battle main {
-  /* The island overlays the full workspace; this tail lets its last controls
-     scroll clear of the overlay without shortening the viewport. */
-  padding-block-end: calc(var(--battle-island-area) + 16px);
-  scroll-padding-block-end: calc(var(--battle-island-area) + 16px);
-}
 .active-battle .toast {
   bottom: calc(var(--battle-island-area) + 8px);
 }
@@ -2089,14 +2083,42 @@ main.compendium-main {
   align-items: center;
 }
 .battle-island {
-  position: fixed;
+  position: relative;
   z-index: 15;
-  inset-inline: var(--rail-width) 0;
-  bottom: 8px;
   display: flex;
   justify-content: center;
-  padding-inline: 8px;
+  min-width: 0;
+  max-width: 100%;
   pointer-events: none;
+}
+/* The footer belongs to the action panel, so its lower sticky limit is the
+   panel's own padding edge. It can follow the viewport while moves scroll. */
+.battle-action-footer {
+  position: sticky;
+  bottom: 8px;
+  z-index: 14;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  margin-top: 8px;
+}
+.battle-action-footer > .battle-next-controls {
+  grid-column: 1;
+  margin: 0;
+}
+.battle-action-footer > .battle-island {
+  grid-column: 2;
+}
+@media (max-width: 1200px) {
+  .battle-action-footer {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .battle-action-footer > .battle-island {
+    margin-inline: auto;
+  }
 }
 .battle-island .battle-menu-buttons {
   justify-content: center;

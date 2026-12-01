@@ -1718,6 +1718,18 @@ describe("structured core battle controls", () => {
       "Waiting for Player trainer to act with active.",
     );
   });
+  it("places battle menus in the action panel footer beside the turn controls", () => {
+    const html = core("player");
+    const footer = html.indexOf('class="battle-action-footer"');
+    const island = html.indexOf('class="battle-island"');
+    expect(footer).toBeGreaterThan(
+      html.indexOf('aria-label="Battle next action"'),
+    );
+    expect(island).toBeGreaterThan(footer);
+    expect(html.slice(footer, island)).toContain("Hold / skip turn");
+    expect(html.slice(footer, island)).toContain("Turn options");
+    expect(html.match(/class="battle-island"/g)).toHaveLength(1);
+  });
   it("keeps rules and targeting controls inside the closed island panel", () => {
     const html = core("player");
     const panelStart = html.indexOf(

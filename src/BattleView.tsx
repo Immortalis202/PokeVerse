@@ -1287,6 +1287,34 @@ export default function BattleView({
       </div>
     </>
   ) : null;
+  const activeBattleMenus = battle?.active && (
+    <BattleMenus
+      key={JSON.stringify([campaign.id, battle.id, playerId, gm])}
+      campaign={campaign}
+      tools={battleTools}
+      combatants={combatantTools}
+      initiativeControls={(p) =>
+        core && (gm || p.owner_id === playerId) ? (
+          <button
+            type="button"
+            disabled={
+              busy ||
+              p.available_round > battle.round ||
+              (p.initiative_rolled && !gm)
+            }
+            onClick={() => execute({ type: "initiative", combatant_id: p.id })}
+          >
+            {p.initiative_rolled
+              ? gm
+                ? "GM initiative tie reroll"
+                : "Initiative rolled"
+              : "Roll initiative"}
+          </button>
+        ) : null
+      }
+      management={gm ? { disabled: busy, execute } : undefined}
+    />
+  );
   return (
     <>
       {!battle?.active && (
@@ -1321,6 +1349,7 @@ export default function BattleView({
           disabled={busy}
           error={error}
           execute={execute}
+          battleControls={activeBattleMenus}
         />
       )}
       {!battle?.active && battleTools}
@@ -1713,36 +1742,8 @@ export default function BattleView({
           ))}
         </div>
       )}
-      {battle?.active && (
-        <BattleMenus
-          key={JSON.stringify([campaign.id, battle.id, playerId, gm])}
-          campaign={campaign}
-          tools={battleTools}
-          combatants={combatantTools}
-          initiativeControls={(p) =>
-            core && (gm || p.owner_id === playerId) ? (
-              <button
-                type="button"
-                disabled={
-                  busy ||
-                  p.available_round > battle.round ||
-                  (p.initiative_rolled && !gm)
-                }
-                onClick={() =>
-                  execute({ type: "initiative", combatant_id: p.id })
-                }
-              >
-                {p.initiative_rolled
-                  ? gm
-                    ? "GM initiative tie reroll"
-                    : "Initiative rolled"
-                  : "Roll initiative"}
-              </button>
-            ) : null
-          }
-          management={gm ? { disabled: busy, execute } : undefined}
-        />
-      )}
+
+      {battle?.active && !battle.flow && activeBattleMenus}
       {override && (
         <div className="overlay">
           <div className="modal">
