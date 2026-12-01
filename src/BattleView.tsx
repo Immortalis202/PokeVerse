@@ -372,18 +372,8 @@ export default function BattleView({
       )}
       <div className="combat-grid">
         {[...battle.combatants]
-          .filter((p) => p.deployed)
-          .sort((a, b) => {
-            const base = (p: Combatant) => {
-              const s = battleSheet(campaign, p.id);
-              return (
-                (p.stat_overrides.Dexterity ?? s?.stats.Dexterity ?? 0) +
-                (p.skill_overrides.Alert ?? s?.skills.Alert ?? 0) +
-                (["Master", "Champion"].includes(s?.rank ?? "") ? 3 : 0)
-              );
-            };
-            return b.initiative - a.initiative || base(b) - base(a);
-          })
+          .filter((p) => p.deployed && p.owner_id === playerId)
+          .sort((a, b) => a.name.localeCompare(b.name))
           .map((p) => {
             const s = battleSheet(campaign, p.id);
             const illusion = battle.flow?.forms?.choices[`illusion:${p.id}`];
@@ -405,7 +395,6 @@ export default function BattleView({
                     {p.side}
                     {p.field_slot !== null ? ` · Slot ${p.field_slot + 1}` : ""}
                   </span>
-                  <span className="muted">Initiative {p.initiative}</span>
                 </div>
                 <div className="combat-title">
                   {species && <img src={`/sprites/${species.Image}`} alt="" />}
@@ -461,22 +450,6 @@ export default function BattleView({
                     targeted now.
                   </p>
                 )}
-                {core && (gm || p.owner_id === playerId) && (
-                  <button
-                    disabled={
-                      busy ||
-                      p.available_round > battle.round ||
-                      (p.initiative_rolled && !gm)
-                    }
-                    onClick={() =>
-                      execute({ type: "initiative", combatant_id: p.id })
-                    }
-                  >
-                    {p.initiative_rolled
-                      ? "GM initiative tie reroll"
-                      : "Roll initiative"}
-                  </button>
-                )}
                 <div className="type-row">
                   <span className="type">
                     {p.selected_ability || "No ability"}
@@ -514,7 +487,7 @@ export default function BattleView({
           </p>
           <div className="combat-grid">
             {battle.combatants
-              .filter((p) => !p.deployed)
+              .filter((p) => !p.deployed && p.owner_id === playerId)
               .map((p) => (
                 <div className="list-row" key={p.id}>
                   <span>
@@ -1746,6 +1719,27 @@ export default function BattleView({
           campaign={campaign}
           tools={battleTools}
           combatants={combatantTools}
+          initiativeControls={(p) =>
+            core && (gm || p.owner_id === playerId) ? (
+              <button
+                type="button"
+                disabled={
+                  busy ||
+                  p.available_round > battle.round ||
+                  (p.initiative_rolled && !gm)
+                }
+                onClick={() =>
+                  execute({ type: "initiative", combatant_id: p.id })
+                }
+              >
+                {p.initiative_rolled
+                  ? gm
+                    ? "GM initiative tie reroll"
+                    : "Initiative rolled"
+                  : "Roll initiative"}
+              </button>
+            ) : null
+          }
           management={gm ? { disabled: busy, execute } : undefined}
         />
       )}

@@ -18,6 +18,7 @@ import {
 import { battleMenuPosition } from "./battleMenuPosition";
 import type { Action } from "./bindings/Action";
 import type { Campaign } from "./bindings/Campaign";
+import type { Combatant } from "./bindings/Combatant";
 import { battleAppearance } from "./sheets";
 
 const eventsPerPage = 100;
@@ -27,12 +28,14 @@ export default function BattleMenus({
   heading,
   tools,
   combatants,
+  initiativeControls,
   management,
 }: {
   campaign: Campaign;
   heading?: ReactNode;
   tools?: ReactNode;
   combatants?: ReactNode;
+  initiativeControls?: (combatant: Combatant) => ReactNode;
   management?: {
     disabled: boolean;
     execute: (action: Action) => Promise<boolean>;
@@ -392,6 +395,7 @@ export default function BattleMenus({
                           </span>
                           {p.id === active && <b>Current turn</b>}
                           {flow?.held.includes(p.id) && <span>Held</span>}
+                          {initiativeControls?.(p)}
                         </div>
                       </li>
                     ))}
