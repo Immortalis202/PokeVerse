@@ -1,4 +1,5 @@
-import type { InputHTMLAttributes } from "react";
+import type { InputHTMLAttributes, SyntheticEvent } from "react";
+import { Droplet, Flame, Leaf, Zap } from "lucide-react";
 import type { Campaign } from "./bindings/Campaign";
 import type { Combatant } from "./bindings/Combatant";
 import type { Catalog } from "./catalog";
@@ -16,6 +17,44 @@ type Props = {
   selectableReserves?: ReadonlySet<string>;
   targetChoice?: (combatant: Combatant) => TargetChoice | undefined;
 };
+
+// Catalog sprites share a transparent canvas but have very different footprints.
+// Center and fit the visible pixels without changing their intrinsic proportions.
+function fitFieldSprite(event: SyntheticEvent<HTMLImageElement>) {
+  const image = event.currentTarget;
+  const canvas = document.createElement("canvas");
+  canvas.width = image.naturalWidth;
+  canvas.height = image.naturalHeight;
+  const context = canvas.getContext("2d");
+  if (!context || !canvas.width || !canvas.height) return;
+  context.drawImage(image, 0, 0);
+  const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+  let left = canvas.width,
+    right = -1,
+    top = canvas.height,
+    bottom = -1;
+  for (let y = 0; y < canvas.height; y++) {
+    for (let x = 0; x < canvas.width; x++) {
+      if (pixels[(y * canvas.width + x) * 4 + 3] < 16) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+  }
+  if (right < left) return;
+  const size = Math.max(right - left + 1, bottom - top + 1);
+  image.style.setProperty("--sprite-width", String(canvas.width / size));
+  image.style.setProperty("--sprite-height", String(canvas.height / size));
+  image.style.setProperty(
+    "--sprite-center-x",
+    `${(-(left + right + 1) / 2 / canvas.width) * 100}%`,
+  );
+  image.style.setProperty(
+    "--sprite-center-y",
+    `${(-(top + bottom + 1) / 2 / canvas.height) * 100}%`,
+  );
+}
 
 export default function BattlefieldFormation({
   campaign,
@@ -83,9 +122,47 @@ export default function BattlefieldFormation({
       .join(" ");
 
     return (
-      <div key={p.id} className={className}>
+      <div
+        key={p.id}
+        className={className}
+        data-pokemon-type={species?.Type1?.toLowerCase()}
+      >
+        <span className="field-type-watermark" aria-hidden="true">
+          {p.side === "Opponents" ? (
+            <span className="neon-pokeball" />
+          ) : species?.Type1 === "Electric" ? (
+            <Zap fill="currentColor" />
+          ) : species?.Type1 === "Grass" ? (
+            <Leaf fill="currentColor" />
+          ) : species?.Type1 === "Water" ? (
+            <Droplet fill="currentColor" />
+          ) : species?.Type1 === "Fire" ? (
+            <Flame fill="currentColor" />
+          ) : (
+            <span className="neon-pokeball" />
+          )}
+        </span>
+        {acting && (
+          <Zap
+            className="field-acting-watermark"
+            fill="currentColor"
+            aria-hidden="true"
+          />
+        )}
+        {acting && (
+          <span className="field-active-badge">
+            <Zap size={15} fill="currentColor" aria-hidden="true" />
+            Active
+          </span>
+        )}
         <span className="field-sprite" aria-hidden="true">
-          {species?.Image && <img src={`/sprites/${species.Image}`} alt="" />}
+          {species?.Image && (
+            <img
+              src={`/sprites/${species.Image}`}
+              alt=""
+              onLoad={fitFieldSprite}
+            />
+          )}
         </span>
         <span className="field-card-info">
           <small className="field-card-owner">
@@ -156,9 +233,20 @@ export default function BattlefieldFormation({
         );
         const unplaced = deployed.filter((p) => !slots.includes(p));
         return (
-          <section className="field-side" key={side} aria-label={side}>
+          <section
+            className="field-side"
+            key={side}
+            aria-label={side}
+            data-side={side.toLowerCase()}
+          >
             <header className="field-side-heading">
-              <h3>{side}</h3>
+              <h3>
+                <span className="neon-pokeball" aria-hidden="true" />
+                {side}
+                <span className="field-title-slashes" aria-hidden="true">
+                  //
+                </span>
+              </h3>
               {!!otherReserves.length && (
                 <p className="field-reserves">
                   <b>Reserves</b>{" "}

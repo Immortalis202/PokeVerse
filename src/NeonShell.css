@@ -1,0 +1,295 @@
+/* Battle's visual shell is intentionally isolated from every other workspace.
+   This stylesheet follows the shared themes so the supplied neon palette wins. */
+.battle-rail-home {
+  display: none;
+}
+.active-battle:has(.journal-workspace) .battle-rail-home {
+  display: inline-flex;
+}
+.app-shell.active-battle:has(.journal-workspace) {
+  font-family: "Segoe UI", Arial, sans-serif;
+  --rail-width: 86px;
+  --bg: #0c0f1c;
+  --stage: #0d101e;
+  --surface: #181b2d;
+  --surface-inset: #111524;
+  --surface-hover: #292640;
+  --text: #f5f4ff;
+  --text-secondary: #dddfee;
+  --muted: #a4accb;
+  --line: #37334f;
+  --line-strong: #777895;
+  --accent: #ad72ff;
+  --accent-hover: #c9a6ff;
+  --accent-text: #e0c8ff;
+  --accent-soft: #332752;
+  --shadow: #060713;
+  color: var(--text);
+  background: var(--bg);
+}
+.active-battle:has(.journal-workspace) > .sidebar {
+  padding-block: 18px 26px;
+  gap: 9px;
+  background: linear-gradient(110deg, #121623, #101222 70%, #1b172b);
+  border-right: 1px solid #443853;
+}
+.active-battle:has(.journal-workspace) .sidebar nav {
+  gap: 7px;
+}
+.active-battle:has(.journal-workspace) .rail-button {
+  width: 62px;
+  height: 49px;
+  color: #a6b0d1;
+  border-radius: 12px;
+}
+.active-battle:has(.journal-workspace) .rail-button > svg {
+  width: 27px;
+  height: 27px;
+}
+.active-battle:has(.journal-workspace) .rail-button.selected {
+  color: #eee2ff;
+  background: linear-gradient(100deg, #553181, #30254c);
+  box-shadow:
+    inset 2px 0 #c78cff,
+    -3px 0 14px #9b53ff66;
+}
+.active-battle:has(.journal-workspace) .brand-mark {
+  width: 45px;
+  height: 45px;
+  border: 1px solid #a87bff;
+  border-radius: 11px;
+  color: #b881ff;
+  font-size: 30px;
+  background: linear-gradient(135deg, #222139, #191c2c);
+}
+.active-battle:has(.journal-workspace) .rail-local {
+  display: none;
+}
+.active-battle:has(.journal-workspace) > .workspace {
+  background:
+    radial-gradient(ellipse at 60% -30%, #282b56, transparent 66%), #0c101c;
+}
+.active-battle main:has(> .journal-workspace) {
+  padding: 0 18px 18px;
+  overflow: auto;
+}
+.active-battle main > .journal-workspace {
+  flex: 1 0 auto;
+  min-height: calc(100dvh - 18px);
+  grid-template-rows: 42.5dvh minmax(0, 1fr);
+  gap: 16px;
+}
+.journal-workspace > .battle-next-action {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.journal-workspace > .battle-next-action > .journal-composer {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+}
+.journal-workspace > .battle-next-action > .battle-next-status {
+  flex: 1;
+  align-content: center;
+  padding: 24px;
+  border: 1px solid #48405f;
+  border-radius: 16px;
+  background: linear-gradient(125deg, #202337, #101421);
+}
+.journal-workspace .battle-next-error {
+  margin: 0;
+}
+.journal-workspace .battle-action-footer {
+  position: relative;
+  inset: auto;
+  flex: none;
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 78px;
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid #2e2b48;
+  border-radius: 18px;
+  background: linear-gradient(120deg, #191627, #101422 68%, #151725);
+  box-shadow: 0 5px 18px #06081366;
+}
+.journal-workspace .battle-action-footer > .battle-next-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0;
+}
+.journal-workspace .battle-action-footer > .battle-island {
+  margin: 0 0 0 auto;
+}
+.journal-workspace .battle-island .battle-menu-buttons {
+  justify-content: flex-end;
+  flex-wrap: nowrap;
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.journal-workspace .battle-island .battle-round {
+  display: none;
+}
+.journal-workspace .battle-island .battle-menu-buttons > button,
+.journal-workspace .battle-next-controls > button,
+.journal-workspace .battle-next-controls > a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 9px 22px;
+  border: 1px solid #8084ab;
+  border-radius: 16px;
+  color: #f6f5ff;
+  background: linear-gradient(#24293b, #121622);
+  box-shadow:
+    inset 0 1px #b3b0d533,
+    0 3px 8px #05070c88;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.journal-workspace .battle-island .battle-menu-buttons > button > svg {
+  width: 22px;
+  height: 22px;
+}
+.journal-workspace .battle-next-controls > button:first-of-type {
+  border-color: #b681ff;
+  background: linear-gradient(110deg, #9045d6, #34318a);
+  box-shadow:
+    inset 0 1px #d5b9ff66,
+    0 0 14px #984dff55;
+}
+.journal-workspace .battle-island .battle-menu-buttons > button:first-of-type,
+.journal-workspace
+  .battle-island
+  .battle-menu-buttons
+  > button[aria-expanded="true"] {
+  border-color: #bd8eff;
+  background: linear-gradient(120deg, #542d8a, #27264d);
+  box-shadow:
+    inset 0 0 6px #b98aff55,
+    0 0 12px #a95bff66;
+}
+.journal-workspace .battle-island .battle-menu-panel {
+  color: var(--text);
+  background: #171b2d;
+  border-color: #62527e;
+}
+@media (min-width: 1501px) and (min-height: 721px) {
+  .journal-workspace .battle-action-footer::after {
+    content: "";
+    position: absolute;
+    left: 34.5%;
+    top: 18px;
+    bottom: 18px;
+    width: 1px;
+    background: #6a6b8c;
+    pointer-events: none;
+  }
+  .journal-workspace .battle-next-controls > button:first-of-type {
+    min-width: 210px;
+  }
+  .journal-workspace .battle-next-controls > a[href="#battle-turn-controls"] {
+    min-width: 196px;
+  }
+}
+@media (max-width: 1500px) {
+  .journal-workspace .battle-island .battle-menu-buttons {
+    gap: 8px;
+  }
+  .journal-workspace .battle-island .battle-menu-buttons > button,
+  .journal-workspace .battle-next-controls > button,
+  .journal-workspace .battle-next-controls > a {
+    padding-inline: 12px;
+    font-size: 12px;
+    gap: 7px;
+  }
+  .journal-workspace .battle-next-controls > a[href="#battle-targeting"] {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 1100px), (max-height: 720px) {
+  .app-shell.active-battle:has(.journal-workspace) {
+    --rail-width: 64px;
+  }
+  .active-battle:has(.journal-workspace) .rail-button {
+    width: 46px;
+    height: 40px;
+  }
+  .active-battle:has(.journal-workspace) > .sidebar {
+    padding-top: 12px;
+    gap: 12px;
+  }
+  .active-battle main:has(> .journal-workspace) {
+    padding: 0 12px 10px;
+  }
+  .active-battle main > .journal-workspace {
+    min-height: calc(100dvh - 10px);
+    grid-template-rows: min(37dvh, 240px) minmax(0, 1fr);
+    gap: 10px;
+  }
+  .journal-workspace > .battle-next-action {
+    gap: 10px;
+  }
+  .journal-workspace .battle-action-footer {
+    min-height: 58px;
+    padding: 8px;
+    gap: 8px;
+    border-radius: 12px;
+  }
+  .journal-workspace .battle-action-footer > .battle-next-controls {
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  .journal-workspace .battle-island .battle-menu-buttons {
+    gap: 6px;
+  }
+  .journal-workspace .battle-island .battle-menu-buttons > button,
+  .journal-workspace .battle-next-controls > button,
+  .journal-workspace .battle-next-controls > a {
+    min-height: 38px;
+    padding: 6px 8px;
+    font-size: 10px;
+    gap: 5px;
+    border-radius: 11px;
+  }
+  .journal-workspace .battle-island .battle-menu-buttons > button > svg,
+  .journal-workspace .battle-next-controls svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+@media (max-width: 800px) {
+  .active-battle main > .journal-workspace {
+    grid-template-rows: auto auto;
+  }
+  .journal-workspace .battle-action-footer {
+    flex-wrap: wrap;
+  }
+  .journal-workspace .battle-action-footer > .battle-island {
+    margin-left: 0;
+  }
+  .journal-workspace .battle-island .battle-menu-buttons {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}

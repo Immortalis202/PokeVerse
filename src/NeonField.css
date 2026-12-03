@@ -1,0 +1,533 @@
+/* Primary field only: the target picker keeps its existing compact controls. */
+.battle-target-dialog .field-type-watermark,
+.battle-target-dialog .field-acting-watermark,
+.battle-target-dialog .field-active-badge,
+.battle-target-dialog .field-title-slashes,
+.battle-target-dialog .neon-pokeball {
+  display: none;
+}
+.journal-workspace > .journal-field {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  container: battlefield / inline-size;
+}
+.journal-workspace > .journal-field .field-heading {
+  position: relative;
+  display: flex;
+  flex: 0 0 56px;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 12px;
+  padding: 0 6px 12px;
+  border: 0;
+  isolation: isolate;
+}
+.journal-workspace > .journal-field .field-heading::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -18px -24px 0;
+  background:
+    linear-gradient(
+      90deg,
+      #0d101d 0%,
+      transparent 28%,
+      transparent 80%,
+      #0d101d 100%
+    ),
+    url("/neon/battlefield-header.png") calc(50% + 76px) center / auto 100%
+      no-repeat;
+  opacity: 0.8;
+}
+.journal-workspace > .journal-field .field-heading h2 {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  margin: 0;
+  color: #fbfbff;
+  font-size: clamp(26px, 2.3vw, 40px);
+  font-weight: 750;
+  font-style: italic;
+  letter-spacing: -0.8px;
+  text-shadow: 0 3px 4px #0009;
+}
+.journal-field .neon-pokeball {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: linear-gradient(#ff5663 0 43%, #111525 43% 56%, #f5f6ff 56%);
+}
+.journal-field .neon-pokeball::after {
+  content: "";
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border: 4px solid #131727;
+  border-radius: 50%;
+  background: #f5f6ff;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.journal-workspace > .journal-field .field-title-slashes {
+  color: #515c8c;
+  font-size: 1.15em;
+  letter-spacing: -5px;
+  margin-left: 8px;
+}
+.journal-workspace > .journal-field .field-round {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin-left: auto;
+  padding: 8px 26px;
+  border: 1px solid #61678d;
+  border-radius: 30px;
+  background: linear-gradient(#222737, #111522);
+  color: #fbfbff;
+  box-shadow: inset 0 1px 2px #ffffff12;
+  white-space: nowrap;
+  font-size: 18px;
+  font-weight: 700;
+}
+.journal-workspace > .journal-field .battle-configuration-trigger {
+  margin: 0;
+  width: 28px;
+  min-width: 28px;
+  padding: 4px;
+  background: transparent;
+  border: 0;
+  color: #9da5cb;
+}
+.journal-workspace > .journal-field .battlefield-formation {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 5px;
+}
+.journal-workspace > .journal-field .field-side {
+  --team-color: #b93049;
+  --team-rgb: 185 48 73;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+  padding: 0 18px 14px;
+  border: 1px solid #66516d;
+  border-radius: 19px;
+  background: linear-gradient(
+    115deg,
+    rgb(var(--team-rgb) / 0.12),
+    #10132070 45%
+  );
+  overflow: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.journal-workspace > .journal-field .field-side[data-side="players"] {
+  --team-color: #2867e9;
+  --team-rgb: 40 103 233;
+  border-color: #304777;
+}
+.journal-workspace > .journal-field .field-side-heading {
+  min-height: 40px;
+  padding: 0 8px;
+  align-items: center;
+  position: relative;
+}
+.journal-workspace > .journal-field .field-side-heading::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -18px;
+  width: 310px;
+  background: linear-gradient(110deg, rgb(var(--team-rgb) / 0.85), transparent);
+  z-index: 0;
+}
+.journal-workspace > .journal-field .field-side h3 {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  color: #fff;
+  font-size: 22px;
+  font-style: italic;
+  line-height: 1.2;
+}
+.journal-workspace > .journal-field .field-side h3 .neon-pokeball {
+  height: 22px;
+  width: 22px;
+  background: linear-gradient(#fff 43%, transparent 43% 56%, #fff 56%);
+}
+.journal-workspace > .journal-field .field-side h3 .neon-pokeball::after {
+  width: 6px;
+  height: 6px;
+  border-width: 2px;
+  border-color: var(--team-color);
+}
+.journal-workspace > .journal-field .field-side h3 .field-title-slashes {
+  color: var(--team-color);
+  margin-left: 0;
+}
+.journal-workspace > .journal-field .field-reserves {
+  position: relative;
+  margin: 0;
+  color: #b8bdd4;
+  font-size: 12px;
+}
+.journal-workspace > .journal-field .field-slots {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  gap: 8px;
+}
+.journal-workspace > .journal-field .field-formation {
+  flex: 1;
+  gap: 20px;
+}
+.journal-workspace > .journal-field .field-card,
+.journal-workspace > .journal-field .field-empty {
+  position: relative;
+  min-height: 100px;
+  padding: 6px 30px 8px 10px;
+  border: 1px solid #746c8d;
+  border-radius: 15px;
+  background: linear-gradient(
+    125deg,
+    rgb(var(--team-rgb) / 0.11),
+    #171b2a 45%,
+    #222030
+  );
+  box-shadow: inset 0 1px 0 #ffffff0c;
+}
+.journal-workspace > .journal-field .field-card {
+  grid-template-columns: minmax(76px, 29%) minmax(0, 1fr);
+  gap: 13px;
+  align-content: center;
+  overflow: hidden;
+}
+.journal-workspace > .journal-field .field-card[data-pokemon-type="grass"] {
+  background: linear-gradient(115deg, #1d3836, #18212b 65%);
+  border-color: #48716f;
+}
+.journal-workspace > .journal-field .field-card[data-pokemon-type="water"] {
+  background: linear-gradient(115deg, #1a2c46, #172132 65%);
+  border-color: #4a6e9a;
+}
+.journal-workspace > .journal-field .field-card.acting {
+  border: 2px solid #ffd44c;
+  padding: 5px 29px 7px 9px;
+  box-shadow:
+    0 0 9px #ffd53caa,
+    inset 0 0 20px #fbc83b35;
+  background: linear-gradient(115deg, #63552f99, #191d2b 43%);
+}
+.journal-workspace > .journal-field .field-acting-watermark {
+  position: absolute;
+  top: -16px;
+  left: 1px;
+  color: #f4bd3350;
+  height: 130px;
+  width: 85px;
+  stroke-width: 0;
+}
+.journal-workspace > .journal-field .field-sprite {
+  position: relative;
+  height: 92px;
+  background: radial-gradient(ellipse 42% 10% at 50% 90%, #0009, transparent);
+}
+.journal-workspace > .journal-field .field-sprite img {
+  --field-sprite-size: 72px;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--field-sprite-size) * var(--sprite-width, 1));
+  max-width: none;
+  height: calc(var(--field-sprite-size) * var(--sprite-height, 1));
+  transform: translate(
+    var(--sprite-center-x, -50%),
+    var(--sprite-center-y, -50%)
+  );
+  image-rendering: pixelated;
+  filter: drop-shadow(0 3px 2px #0008);
+}
+.journal-workspace > .journal-field .field-card-info {
+  position: relative;
+  z-index: 1;
+  gap: 4px;
+}
+.journal-workspace > .journal-field .field-card-info > strong {
+  color: #fff;
+  font-size: clamp(17px, 1.4vw, 24px);
+  line-height: 1.2;
+  letter-spacing: -0.35px;
+}
+.journal-workspace > .journal-field .field-card-owner {
+  justify-self: start;
+  max-width: 100%;
+  padding: 2px 12px;
+  border-radius: 18px;
+  background: #4c5274a0;
+  box-shadow: inset 0 1px 1px #ffffff24;
+  color: #f5f5ff;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.journal-workspace > .journal-field .field-card-vitals {
+  flex-wrap: nowrap;
+  gap: 16px;
+  margin-top: 5px;
+  color: #f8f8ff;
+  font-weight: 750;
+  font-size: 18px;
+}
+.journal-workspace > .journal-field .field-card meter {
+  flex: 1;
+  height: 12px;
+  min-width: 20px;
+  border: 1px solid #9298b2;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #282d3c;
+}
+.journal-workspace > .journal-field .field-card meter::-webkit-meter-bar {
+  height: 10px;
+  background: #282d3c;
+  border: 0;
+  box-shadow: none;
+}
+.journal-workspace
+  > .journal-field
+  .field-card
+  meter::-webkit-meter-optimum-value {
+  background: #53f263;
+  border-radius: 9px;
+  box-shadow: inset 0 1px 3px #d2ffc899;
+}
+.journal-workspace > .journal-field .field-card meter::-moz-meter-bar {
+  background: #53f263;
+  border-radius: 9px;
+}
+.journal-workspace > .journal-field .field-type-watermark {
+  position: absolute;
+  top: 6px;
+  right: 3px;
+  color: rgb(var(--team-rgb) / 0.24);
+  width: 65px;
+  height: 65px;
+  transform: rotate(12deg);
+}
+.journal-workspace > .journal-field .field-type-watermark > svg {
+  width: 100%;
+  height: 100%;
+  stroke-width: 1;
+}
+.journal-workspace > .journal-field .field-type-watermark .neon-pokeball {
+  width: 65px;
+  height: 65px;
+  background: linear-gradient(
+    currentColor 43%,
+    transparent 43% 56%,
+    currentColor 56%
+  );
+}
+.journal-workspace
+  > .journal-field
+  .field-type-watermark
+  .neon-pokeball::after {
+  width: 17px;
+  height: 17px;
+  background: #222030;
+  border-color: currentColor;
+}
+.journal-workspace
+  > .journal-field
+  [data-pokemon-type="grass"]
+  .field-type-watermark {
+  color: #27a76840;
+}
+.journal-workspace
+  > .journal-field
+  [data-pokemon-type="water"]
+  .field-type-watermark {
+  color: #2471bd45;
+}
+.journal-workspace
+  > .journal-field
+  [data-pokemon-type="electric"]
+  .field-type-watermark {
+  color: #d3b12b40;
+}
+.journal-workspace
+  > .journal-field
+  .field-side[data-side="opponents"]
+  .field-type-watermark {
+  color: #b9304940;
+}
+.journal-workspace > .journal-field .field-active-badge {
+  position: absolute;
+  top: 10px;
+  right: 16px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 20px;
+  padding: 3px 10px;
+  background: #ffd238;
+  color: #15151d;
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 0 0 15px #ffd23845;
+}
+.journal-workspace > .journal-field .field-card.acting .field-card-info {
+  padding-top: 0;
+}
+.journal-workspace > .journal-field .field-acting-label {
+  display: none;
+}
+.journal-workspace > .journal-field .field-card-states:empty {
+  display: none;
+}
+.journal-workspace > .journal-field .field-card-states {
+  gap: 3px;
+}
+.journal-workspace > .journal-field .field-card-states small {
+  font-size: 10px;
+}
+@media (min-width: 1750px) and (min-height: 950px) {
+  .journal-workspace > .journal-field .field-heading {
+    flex-basis: 68px;
+  }
+  .journal-workspace > .journal-field .field-sprite {
+    height: 120px;
+  }
+  .journal-workspace > .journal-field .field-sprite img {
+    --field-sprite-size: 90px;
+  }
+  .journal-workspace > .journal-field .field-side-heading {
+    min-height: 44px;
+  }
+}
+@media (max-width: 1100px), (max-height: 750px) {
+  .journal-workspace > .journal-field .field-heading {
+    flex-basis: 36px;
+    padding-bottom: 6px;
+    gap: 8px;
+  }
+  .journal-workspace > .journal-field .field-heading h2 {
+    font-size: 26px;
+    gap: 10px;
+  }
+  .journal-workspace > .journal-field .field-heading h2 > .neon-pokeball {
+    width: 28px;
+    height: 28px;
+  }
+  .journal-workspace > .journal-field .field-round {
+    font-size: 13px;
+    padding: 5px 15px;
+    gap: 9px;
+  }
+  .journal-workspace > .journal-field .field-side {
+    padding: 0 10px 8px;
+    border-radius: 13px;
+  }
+  .journal-workspace > .journal-field .field-side-heading {
+    min-height: 24px;
+    padding: 0 4px;
+  }
+  .journal-workspace > .journal-field .field-side h3 {
+    font-size: 16px;
+    gap: 9px;
+  }
+  .journal-workspace > .journal-field .field-side h3 .neon-pokeball {
+    width: 17px;
+    height: 17px;
+  }
+  .journal-workspace > .journal-field .field-formation {
+    gap: 10px;
+  }
+  .journal-workspace > .journal-field .field-card,
+  .journal-workspace > .journal-field .field-empty {
+    min-height: 66px;
+    padding: 5px 10px 5px 5px;
+    border-radius: 11px;
+  }
+  .journal-workspace > .journal-field .field-card {
+    grid-template-columns: minmax(55px, 28%) minmax(0, 1fr);
+    gap: 5px;
+  }
+  .journal-workspace > .journal-field .field-card.acting {
+    padding: 4px 9px 4px 4px;
+  }
+  .journal-workspace > .journal-field .field-sprite {
+    height: 56px;
+  }
+  .journal-workspace > .journal-field .field-sprite img {
+    --field-sprite-size: 50px;
+  }
+  .journal-workspace > .journal-field .field-card-info {
+    gap: 3px;
+  }
+  .journal-workspace > .journal-field .field-card-info > strong {
+    font-size: 15px;
+  }
+  .journal-workspace > .journal-field .field-card-owner {
+    font-size: 9px;
+    padding: 2px 6px;
+  }
+  .journal-workspace > .journal-field .field-card-vitals {
+    font-size: 12px;
+    gap: 7px;
+    margin-top: 2px;
+  }
+  .journal-workspace > .journal-field .field-card meter {
+    height: 9px;
+  }
+  .journal-workspace > .journal-field .field-type-watermark {
+    width: 42px;
+    height: 42px;
+  }
+  .journal-workspace > .journal-field .field-type-watermark .neon-pokeball {
+    width: 42px;
+    height: 42px;
+  }
+  .journal-workspace > .journal-field .field-active-badge {
+    top: 5px;
+    right: 5px;
+    padding: 2px 5px;
+    font-size: 9px;
+    gap: 2px;
+  }
+  .journal-workspace > .journal-field .field-active-badge svg {
+    width: 10px;
+    height: 10px;
+  }
+}
+@media (max-width: 650px) {
+  .journal-workspace > .journal-field .field-formation {
+    overflow-x: auto;
+  }
+  .journal-workspace > .journal-field .field-card {
+    min-width: 170px;
+  }
+  .journal-workspace > .journal-field .field-title-slashes {
+    display: none;
+  }
+  .journal-workspace > .journal-field .field-heading h2 {
+    font-size: 21px;
+  }
+  .journal-workspace > .journal-field .field-round {
+    padding-inline: 9px;
+  }
+}

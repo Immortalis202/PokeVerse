@@ -34,7 +34,7 @@ export default function BattleMoveDeclaration(props: Props) {
     opener: HTMLButtonElement;
   }>();
   return (
-    <div className="journal-composer">
+    <div className="journal-composer battle-move-declaration">
       <MoveCards
         catalog={catalog}
         knownMoves={battleSheet(campaign, actor.id)?.moves ?? []}
@@ -46,6 +46,7 @@ export default function BattleMoveDeclaration(props: Props) {
         }
         exclude={battle.flow?.house_rules ? "Mirror Coat" : undefined}
         opensDialog
+        activePokemon={battleAppearance(battle, actor).name}
       />
       {choice && (
         <TargetDialog

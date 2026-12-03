@@ -1,5 +1,75 @@
 import { useEffect, useId, useState } from "react";
-import { Check } from "lucide-react";
+import type { CSSProperties } from "react";
+import {
+  Check,
+  ChevronRight,
+  Circle,
+  Crosshair,
+  Flame,
+  Droplets,
+  Leaf,
+  Zap,
+  Snowflake,
+  Mountain,
+  Wind,
+  Bug,
+  Skull,
+  Ghost,
+  Moon,
+  Heart,
+  Shield,
+  Sparkles,
+  Swords,
+  Users,
+} from "lucide-react";
+
+function NormalTypeIcon() {
+  return (
+    <svg viewBox="0 0 32 32" className="move-type-normal">
+      <path
+        d="M16 1 19 11 27 5 22 14 32 16 22 19 27 28 18 22 16 32 13 22 4 28 10 19 0 16 10 13 5 4 13 10Z"
+        fill="currentColor"
+        stroke="none"
+      />
+    </svg>
+  );
+}
+function PsychicTypeIcon() {
+  return (
+    <svg
+      viewBox="0 0 32 32"
+      className="move-type-psychic"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="3"
+    >
+      <circle cx="16" cy="16" r="12" />
+      <circle cx="16" cy="16" r="6" />
+      <circle cx="16" cy="16" r="1" fill="currentColor" />
+    </svg>
+  );
+}
+
+const moveTypes = {
+  electric: { icon: Zap, color: "#ffd139" },
+  normal: { icon: NormalTypeIcon, color: "#d8dbe8" },
+  psychic: { icon: PsychicTypeIcon, color: "#da76f3" },
+  fire: { icon: Flame, color: "#fa9060" },
+  water: { icon: Droplets, color: "#73bbff" },
+  grass: { icon: Leaf, color: "#77d59b" },
+  ice: { icon: Snowflake, color: "#8de1e8" },
+  fighting: { icon: Swords, color: "#ef987c" },
+  poison: { icon: Skull, color: "#c990e9" },
+  ground: { icon: Mountain, color: "#d4b481" },
+  flying: { icon: Wind, color: "#b3c5fa" },
+  bug: { icon: Bug, color: "#b4d576" },
+  rock: { icon: Mountain, color: "#c8bd90" },
+  ghost: { icon: Ghost, color: "#b69bea" },
+  dragon: { icon: Flame, color: "#a69bff" },
+  dark: { icon: Moon, color: "#b0a4ca" },
+  steel: { icon: Shield, color: "#b1cad4" },
+  fairy: { icon: Heart, color: "#f5a8d7" },
+};
 import { api, errorOf } from "./api";
 import type { Catalog, Move, MoveSummary } from "./catalog";
 import "./MoveCards.css";
@@ -70,6 +140,7 @@ function MoveCard({
   selected,
   onSelect,
   opensDialog,
+  initialHighlight,
 }: {
   catalog: Catalog;
   name: string;
@@ -77,7 +148,10 @@ function MoveCard({
   selected: boolean;
   onSelect: (name: string, opener: HTMLButtonElement) => void;
   opensDialog: boolean;
+  initialHighlight: boolean;
 }) {
+  const type = moveTypes[entry?.Type.toLowerCase() as keyof typeof moveTypes];
+  const TypeIcon = type?.icon ?? Circle;
   const mechanicsId = useId();
   const tagsId = useId();
   const result = useMoveDetailById(catalog, entry?.AppId);
@@ -92,6 +166,9 @@ function MoveCard({
     <button
       type="button"
       className="move-card"
+      data-initial-highlight={initialHighlight || undefined}
+      data-selected={selected || undefined}
+      style={{ "--move-type-color": type?.color ?? "#d8dbe8" } as CSSProperties}
       aria-label={name}
       aria-pressed={opensDialog ? undefined : selected}
       aria-haspopup={opensDialog ? "dialog" : undefined}
@@ -99,6 +176,9 @@ function MoveCard({
       onClick={(event) => onSelect(name, event.currentTarget)}
     >
       <span className="move-card-heading">
+        <span className="move-card-medallion" aria-hidden="true">
+          <TypeIcon />
+        </span>
         <strong>{name}</strong>
         {entry && (
           <span className="move-card-tags" id={tagsId}>
@@ -111,21 +191,27 @@ function MoveCard({
         {move ? (
           <>
             <span className="move-card-stats">
-              <span>
-                <b>Accuracy</b> {accuracy || "—"}
+              <span className="move-card-stat">
+                <Crosshair aria-hidden="true" />
+                <b>Accuracy</b>
+                <span>{accuracy || "\u2014"}</span>
               </span>
-              <span>
-                <b>Damage</b> {damage || "—"}
+              <span className="move-card-stat">
+                <Swords aria-hidden="true" />
+                <b>Damage</b>
+                <span>{damage || "\u2014"}</span>
               </span>
-              <span>
-                <b>Target</b> {move.Target || "—"}
+              <span className="move-card-stat">
+                <Users aria-hidden="true" />
+                <b>Target</b>
+                <span>{move.Target || "\u2014"}</span>
+              </span>
+              <span className="move-card-stat move-card-effect">
+                <Sparkles aria-hidden="true" />
+                <b>Effect</b>
+                <span>{move.Effect || "\u2014"}</span>
               </span>
             </span>
-            {move.Effect && (
-              <span className="move-card-effect">
-                <b>Effect</b> {move.Effect}
-              </span>
-            )}
           </>
         ) : (
           <span className="move-card-status">
@@ -150,6 +236,7 @@ type MoveCardsProps = {
   clearLabel?: string;
   emptyLabel?: string;
   label?: string;
+  activePokemon?: string;
   id?: string;
   opensDialog?: boolean;
 };
@@ -165,6 +252,7 @@ export default function MoveCards({
   clearLabel,
   emptyLabel = "No moves available.",
   label = "Choose a move",
+  activePokemon,
   id,
   opensDialog = false,
 }: MoveCardsProps) {
@@ -208,6 +296,7 @@ export default function MoveCards({
         selected={value === name}
         onSelect={onChange}
         opensDialog={opensDialog}
+        initialHighlight={!!activePokemon && !value && name === known[0]}
       />
     );
   }
@@ -218,7 +307,20 @@ export default function MoveCards({
       id={id}
       tabIndex={id ? -1 : undefined}
     >
-      <legend>{label}</legend>
+      <legend>
+        {activePokemon ? (
+          <span className="move-picker-heading">
+            <Zap aria-hidden="true" />
+            <strong>{label}</strong>
+            <ChevronRight aria-hidden="true" />
+            <span className="move-picker-actor">
+              {activePokemon} <span>(Active)</span>
+            </span>
+          </span>
+        ) : (
+          label
+        )}
+      </legend>
       {clearLabel && value && (
         <button
           type="button"

@@ -7,6 +7,8 @@ import {
   Settings,
   Leaf,
   Shield,
+  House,
+  Dice5,
 } from "lucide-react";
 import type { Campaign } from "./bindings/Campaign";
 
@@ -40,7 +42,11 @@ export function WorkspaceRail({
       aria-current={page === name ? "page" : undefined}
       onClick={() => navigate(name)}
     >
-      <Icon size={20} aria-hidden="true" />
+      {name === "Training encounters" && page === "Battle" ? (
+        <Dice5 size={20} aria-hidden="true" />
+      ) : (
+        <Icon size={20} aria-hidden="true" />
+      )}
       {name === "Room" && connected && (
         <span className="dot online" aria-hidden="true" />
       )}
@@ -63,6 +69,17 @@ export function WorkspaceRail({
         </span>
       </button>
       <nav aria-label="Workspace">
+        <button
+          type="button"
+          className="rail-button battle-rail-home"
+          aria-label="Home — Library"
+          onClick={() => navigate("Library")}
+        >
+          <House size={20} aria-hidden="true" />
+          <span className="rail-tooltip" aria-hidden="true">
+            Home · Library
+          </span>
+        </button>
         {pages.filter((p) => p.name !== "Settings").map(item)}
       </nav>
       <div className="sidebar-bottom">

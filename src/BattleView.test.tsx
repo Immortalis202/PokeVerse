@@ -1770,7 +1770,7 @@ describe("structured core battle controls", () => {
     expect(owner).not.toContain('<button class="field-card');
     expect(owner).not.toContain('class="battle-target-dialog"');
     const hand = owner.match(
-      /<div class="journal-composer"><fieldset[^>]*><legend>Choose a move<\/legend><div class="move-card-grid">(.*?)<\/div>/,
+      /<div class="journal-composer battle-move-declaration"><fieldset[^>]*><legend>.*?Choose a move.*?Active.*?<\/legend><div class="move-card-grid">(.*?)<\/div>/,
     )?.[1];
     expect(
       Array.from(

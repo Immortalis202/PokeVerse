@@ -1,5 +1,5 @@
 import { useId, useRef, type ComponentProps } from "react";
-import { Settings, X } from "lucide-react";
+import { Layers, Settings, X } from "lucide-react";
 import BattleTools from "./BattleTools";
 import BattleMoveDeclaration from "./BattleMoveDeclaration";
 import BattleNextAction from "./BattleNextAction";
@@ -51,7 +51,17 @@ export default function BattleWorkspace(props: Props) {
     >
       <section className="journal-field" aria-label="Battlefield positions">
         <header className="field-heading">
-          <h2>Battlefield</h2>
+          <h2>
+            <span className="neon-pokeball" aria-hidden="true" />
+            Battlefield{" "}
+            <span className="field-title-slashes" aria-hidden="true">
+              //
+            </span>
+          </h2>
+          <span className="field-round">
+            <Layers size={21} aria-hidden="true" />
+            Round {battle.round}
+          </span>
           {campaign.gm_id === playerId && (
             <>
               <button

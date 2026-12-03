@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { Play, SlidersHorizontal } from "lucide-react";
 import { api } from "./api";
 import { supportsAdvancedTargeting } from "./battleTargeting";
 import type { Action } from "./bindings/Action";
@@ -143,6 +144,7 @@ export default function BattleNextAction({
       disabled={disabled}
       onClick={() => void execute(action)}
     >
+      {action.type === "pass_turn" && <Play size={19} aria-hidden="true" />}
       {label}
     </button>
   );
@@ -330,7 +332,7 @@ export default function BattleNextAction({
             battleSheet(campaign, turn.id)?.moves.includes("Judgment") &&
             flow.completion.judgment_prepared?.[turn.id]?.turn !==
               flow.turn && <a href="#battle-judgment">Prepare Judgment</a>}
-          {gm && supportsAdvancedTargeting(campaign.engine) && (
+          {gm && !composer && supportsAdvancedTargeting(campaign.engine) && (
             <a href="#battle-targeting">Battle range</a>
           )}
           {button(
@@ -342,7 +344,9 @@ export default function BattleNextAction({
             },
             false,
           )}
-          <a href="#battle-turn-controls">Turn options</a>
+          <a href="#battle-turn-controls">
+            <SlidersHorizontal size={19} aria-hidden="true" /> Turn options
+          </a>
         </>
       );
     } else {
