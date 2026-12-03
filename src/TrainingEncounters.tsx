@@ -1,3 +1,4 @@
+import "./TrainingEncounters.css";
 import { useEffect, useState } from "react";
 import { api, errorOf } from "./api";
 import { ranks, type Catalog, type Species } from "./catalog";
@@ -351,13 +352,19 @@ export default function TrainingEncounters({
     errors = selected.flatMap((v) => v.preview.errors);
   const history = c.training_encounters.filter((e) => e.status !== "published");
   return (
-    <>
-      <div className="page-head">
+    <div className="training-workspace">
+      <div className="page-head training-heading">
         <div>
           <span className="eyebrow">
             {c.name} · {gm ? "GAME MASTER" : "PLAYER"}
           </span>
-          <h1>Training encounters</h1>
+          <h1>
+            <span className="training-ball" aria-hidden="true" />
+            Training encounters{" "}
+            <span className="training-slashes" aria-hidden="true">
+              //
+            </span>
+          </h1>
           {encounter && (
             <strong className="training-stage">
               {encounter.status === "draft"
@@ -396,7 +403,7 @@ export default function TrainingEncounters({
       )}
       {gm && (
         <details
-          className="panel"
+          className="panel training-preparation"
           key={encounter?.id ?? "prepare"}
           open={!encounter}
         >
@@ -510,7 +517,7 @@ export default function TrainingEncounters({
         </details>
       )}
       {published.length > 0 && (
-        <div className="panel">
+        <div className="panel training-published">
           <h3>Published encounters</h3>
           {published.map((e) => (
             <button
@@ -528,8 +535,22 @@ export default function TrainingEncounters({
           ))}
         </div>
       )}
+      {!encounter && (
+        <div className="panel training-roster empty">
+          <h2>
+            {gm
+              ? "Prepare your next encounter"
+              : "Waiting for a revealed horde"}
+          </h2>
+          <p>
+            {gm
+              ? "Choose a trainer and habitat in Prepare privately to generate a roster."
+              : "The GM will reveal the encounter here when it is ready."}
+          </p>
+        </div>
+      )}
       {encounter && (
-        <div className="panel">
+        <div className="panel training-roster">
           <h2>
             {encounter.status === "draft"
               ? "Private preparation"
@@ -588,33 +609,36 @@ export default function TrainingEncounters({
             </div>
           )}
           {gm && (
-            <div className="inline">
-              <input
-                aria-label="Search habitat species"
-                placeholder="Search replacements within this habitat…"
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setOffset(0);
-                }}
-              />
-              <button
-                disabled={!offset}
-                onClick={() => setOffset(Math.max(0, offset - 150))}
-              >
-                Previous species
-              </button>
-              <span>
-                {offset + 1}–{Math.min(offset + 150, pool.total)} of{" "}
-                {pool.total}
-              </span>
-              <button
-                disabled={offset + 150 >= pool.total}
-                onClick={() => setOffset(offset + 150)}
-              >
-                Next species
-              </button>
-            </div>
+            <details className="training-pool">
+              <summary>Habitat replacement pool</summary>
+              <div className="inline">
+                <input
+                  aria-label="Search habitat species"
+                  placeholder="Search replacements within this habitat…"
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setOffset(0);
+                  }}
+                />
+                <button
+                  disabled={!offset}
+                  onClick={() => setOffset(Math.max(0, offset - 150))}
+                >
+                  Previous species
+                </button>
+                <span>
+                  {offset + 1}–{Math.min(offset + 150, pool.total)} of{" "}
+                  {pool.total}
+                </span>
+                <button
+                  disabled={offset + 150 >= pool.total}
+                  onClick={() => setOffset(offset + 150)}
+                >
+                  Next species
+                </button>
+              </div>
+            </details>
           )}
           <div className="training-grid">
             {encounter.individuals.map((p, i) => {
@@ -634,23 +658,26 @@ export default function TrainingEncounters({
                 : [];
               const capture = captures[p.id];
               return (
-                <div className="panel" key={p.id}>
-                  <div className="inline">
+                <article className="panel training-card" key={p.id}>
+                  <div className="training-card-heading">
                     <img
                       className="training-sprite"
                       src={`/sprites/${sp?.Image}`}
                       alt=""
                     />
-                    <h3>
-                      {i + 1}. {sp?.Name ?? p.species_id}
-                    </h3>
+                    <div>
+                      <span className="eyebrow">
+                        Individual {String(i + 1).padStart(2, "0")}
+                      </span>
+                      <h3>{sp?.Name ?? p.species_id}</h3>
+                      <p>
+                        {p.rank}
+                        {gm
+                          ? ` · ${p.ability || "Ability requires catalog adjudication"}`
+                          : ""}
+                      </p>
+                    </div>
                   </div>
-                  <p>
-                    {p.rank}
-                    {gm
-                      ? ` · ${p.ability || "Ability requires catalog adjudication"}`
-                      : ""}
-                  </p>
                   {gm &&
                     (details[p.species_id]?.Creation?.unresolved_fields
                       ?.length ?? 0) > 0 && (
@@ -664,75 +691,80 @@ export default function TrainingEncounters({
                   )}
                   {gm && (
                     <>
-                      <div className="form-grid">
-                        <label>
-                          Rank
-                          <select
-                            value={p.rank}
-                            onChange={(e) =>
-                              editIndividual(p.id, { rank: e.target.value })
+                      <details className="training-edit">
+                        <summary>Edit individual {i + 1}</summary>
+                        <div className="form-grid">
+                          <label>
+                            Rank
+                            <select
+                              value={p.rank}
+                              onChange={(e) =>
+                                editIndividual(p.id, { rank: e.target.value })
+                              }
+                            >
+                              {ranks.map((r) => (
+                                <option key={r}>{r}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <label>
+                            Ordinary ability
+                            <select
+                              value={p.ability}
+                              onChange={(e) =>
+                                editIndividual(p.id, {
+                                  ability: e.target.value,
+                                })
+                              }
+                            >
+                              <option value="">Unresolved</option>
+                              {ordinary.map((a) => (
+                                <option key={a}>{a}</option>
+                              ))}
+                            </select>
+                          </label>
+                          <label>
+                            Replace species
+                            <select
+                              value=""
+                              onChange={(e) =>
+                                run(() => replace(p.id, e.target.value))
+                              }
+                            >
+                              <option value="">Choose from pool…</option>
+                              {pool.entries.map((s) => (
+                                <option key={s.AppId} value={s.AppId}>
+                                  {s.Name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                        </div>
+                        <div className="inline">
+                          <button
+                            disabled={pending}
+                            onClick={() => run(() => replace(p.id))}
+                          >
+                            Reroll individual
+                          </button>
+                          <button
+                            disabled={
+                              pending || encounter.individuals.length === 1
+                            }
+                            onClick={() =>
+                              change({
+                                ...encounter,
+                                status: "draft",
+                                individuals: encounter.individuals.filter(
+                                  (x) => x.id !== p.id,
+                                ),
+                              })
                             }
                           >
-                            {ranks.map((r) => (
-                              <option key={r}>{r}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <label>
-                          Ordinary ability
-                          <select
-                            value={p.ability}
-                            onChange={(e) =>
-                              editIndividual(p.id, { ability: e.target.value })
-                            }
-                          >
-                            <option value="">Unresolved</option>
-                            {ordinary.map((a) => (
-                              <option key={a}>{a}</option>
-                            ))}
-                          </select>
-                        </label>
-                        <label>
-                          Replace species
-                          <select
-                            value=""
-                            onChange={(e) =>
-                              run(() => replace(p.id, e.target.value))
-                            }
-                          >
-                            <option value="">Choose from pool…</option>
-                            {pool.entries.map((s) => (
-                              <option key={s.AppId} value={s.AppId}>
-                                {s.Name}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      </div>
-                      <div className="inline">
-                        <button
-                          disabled={pending}
-                          onClick={() => run(() => replace(p.id))}
-                        >
-                          Reroll individual
-                        </button>
-                        <button
-                          disabled={
-                            pending || encounter.individuals.length === 1
-                          }
-                          onClick={() =>
-                            change({
-                              ...encounter,
-                              status: "draft",
-                              individuals: encounter.individuals.filter(
-                                (x) => x.id !== p.id,
-                              ),
-                            })
-                          }
-                        >
-                          Remove
-                        </button>
-                      </div>
+                            Remove
+                          </button>
+                        </div>
+                      </details>
                       {canResolve && (
                         <>
                           <label>
@@ -815,12 +847,15 @@ export default function TrainingEncounters({
                       )}
                     </>
                   )}
-                </div>
+                </article>
               );
             })}
           </div>
           {gm && canResolve && (
-            <>
+            <section
+              className="training-resolution"
+              aria-label="Encounter outcome"
+            >
               <h3>Training Point rewards</h3>
               <p>
                 Award participating trainers’ Training Point pools. Owners can
@@ -894,7 +929,7 @@ export default function TrainingEncounters({
                 </details>
               </div>
               {review && (
-                <div className="notice">
+                <div className="notice training-review">
                   <h3>Confirm assumed victory</h3>
                   <p>
                     {selected.length} captures ·{" "}
@@ -944,12 +979,12 @@ export default function TrainingEncounters({
                   </button>
                 </div>
               )}
-            </>
+            </section>
           )}
         </div>
       )}
-      <div className="panel">
-        <h2>Completed training encounters</h2>
+      <details className="panel training-history">
+        <summary>Completed training encounters � {history.length}</summary>
         {!history.length && <p>No completed encounters yet.</p>}
         {history
           .slice()
@@ -1002,7 +1037,7 @@ export default function TrainingEncounters({
               </div>
             );
           })}
-      </div>
+      </details>
       {editor && encounter && captures[editor] && (
         <SheetEditor
           key={editor}
@@ -1038,6 +1073,6 @@ export default function TrainingEncounters({
           }}
         />
       )}
-    </>
+    </div>
   );
 }
