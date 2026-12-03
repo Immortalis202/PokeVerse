@@ -4,6 +4,7 @@ import type { Campaign } from "./bindings/Campaign";
 import type { Combatant } from "./bindings/Combatant";
 import type { Catalog } from "./catalog";
 import { battleAppearance, battleSheet } from "./sheets";
+import { canViewBattleHp } from "./battleHpVisibility";
 import { pokemonTypeVisual } from "./pokemonTypeVisuals";
 
 type TargetChoice = {
@@ -159,17 +160,19 @@ export default function BattlefieldFormation({
             {owner}
           </small>
           <strong>{shown.name}</strong>
-          <span className="field-card-vitals">
-            <span>
-              HP {p.hp}/{p.max_hp}
+          {canViewBattleHp(campaign, playerId, p) && (
+            <span className="field-card-vitals">
+              <span>
+                HP {p.hp}/{p.max_hp}
+              </span>
+              <meter
+                min={0}
+                max={Math.max(1, p.max_hp)}
+                value={p.hp}
+                aria-label={`${shown.name} HP`}
+              />
             </span>
-            <meter
-              min={0}
-              max={Math.max(1, p.max_hp)}
-              value={p.hp}
-              aria-label={`${shown.name} HP`}
-            />
-          </span>
+          )}
           {hasStates && (
             <span className="field-card-states">
               {acting && <small className="field-acting-label">Acting</small>}

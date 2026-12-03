@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
+import { canViewBattleHp } from "./battleHpVisibility";
 import BattlefieldSetup, { newEncounterField } from "./BattlefieldSetup";
 import { Dice5, Heart, Play, Shield } from "lucide-react";
 import type { Campaign } from "./bindings/Campaign";
@@ -408,16 +409,20 @@ export default function BattleView({
                     </small>
                   </div>
                 </div>
-                <div className="hp-label">
-                  <Heart size={15} />
-                  <strong>
-                    {p.hp} / {p.max_hp}
-                  </strong>
-                  {p.hp === 0 && <span>At 0 HP</span>}
-                </div>
-                <div className="hp-bar">
-                  <span style={{ width: `${(100 * p.hp) / p.max_hp}%` }} />
-                </div>
+                {canViewBattleHp(campaign, playerId, p) && (
+                  <>
+                    <div className="hp-label">
+                      <Heart size={15} />
+                      <strong>
+                        {p.hp} / {p.max_hp}
+                      </strong>
+                      {p.hp === 0 && <span>At 0 HP</span>}
+                    </div>
+                    <div className="hp-bar">
+                      <span style={{ width: `${(100 * p.hp) / p.max_hp}%` }} />
+                    </div>
+                  </>
+                )}
                 <div className="counter-row">
                   <span>
                     Actions{" "}
@@ -432,7 +437,8 @@ export default function BattleView({
                 </div>
                 {(Object.keys(p.stat_overrides).length > 0 ||
                   Object.keys(p.skill_overrides).length > 0 ||
-                  p.max_hp !== s?.max_hp) && (
+                  (canViewBattleHp(campaign, playerId, p) &&
+                    p.max_hp !== s?.max_hp)) && (
                   <small>
                     Battle-only corrections active:{" "}
                     {[
@@ -441,7 +447,10 @@ export default function BattleView({
                     ]
                       .map(([key, value]) => `${key} ${value}`)
                       .join(" · ")}
-                    {p.max_hp !== s?.max_hp ? ` · Max HP ${p.max_hp}` : ""}
+                    {canViewBattleHp(campaign, playerId, p) &&
+                    p.max_hp !== s?.max_hp
+                      ? ` · Max HP ${p.max_hp}`
+                      : ""}
                   </small>
                 )}
                 {p.available_round > battle.round && (
@@ -553,7 +562,10 @@ export default function BattleView({
                   })
                   .map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} · HP {p.hp}/{p.max_hp}
+                      {p.name}
+                      {canViewBattleHp(campaign, playerId, p)
+                        ? ` · HP ${p.hp}/${p.max_hp}`
+                        : ""}
                     </option>
                   ))}
               </select>
@@ -1291,6 +1303,7 @@ export default function BattleView({
     <BattleMenus
       key={JSON.stringify([campaign.id, battle.id, playerId, gm])}
       campaign={campaign}
+      playerId={playerId}
       tools={battleTools}
       combatants={combatantTools}
       initiativeControls={(p) =>
@@ -1321,6 +1334,7 @@ export default function BattleView({
         <BattleMenus
           key={campaign.id}
           campaign={campaign}
+          playerId={playerId}
           heading={
             <div>
               <span className="eyebrow">
@@ -1486,7 +1500,10 @@ export default function BattleView({
                     />
                     {s.name}
                     <span className="muted">
-                      {s.kind} · HP {s.hp}/{s.max_hp}
+                      {s.kind}
+                      {canViewBattleHp(campaign, playerId, s)
+                        ? ` · HP ${s.hp}/${s.max_hp}`
+                        : ""}
                     </span>
                   </label>
                   {teams && (
@@ -1733,7 +1750,9 @@ export default function BattleView({
                 <div className="list-row" key={c.id}>
                   <strong>{c.name}</strong>
                   <span>
-                    Final HP {c.hp}/{c.max_hp} ·{" "}
+                    {canViewBattleHp(campaign, playerId, c)
+                      ? `Final HP ${c.hp}/${c.max_hp} · `
+                      : ""}
                     {c.conditions.join(", ") || "No conditions"}
                   </span>
                 </div>

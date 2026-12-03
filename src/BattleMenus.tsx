@@ -15,6 +15,7 @@ import {
   Users,
   SkipForward,
 } from "lucide-react";
+import { battleEventDescription } from "./battleHpVisibility";
 import { battleMenuPosition } from "./battleMenuPosition";
 import type { Action } from "./bindings/Action";
 import type { Campaign } from "./bindings/Campaign";
@@ -25,6 +26,7 @@ const eventsPerPage = 100;
 
 export default function BattleMenus({
   campaign,
+  playerId,
   heading,
   tools,
   combatants,
@@ -32,6 +34,7 @@ export default function BattleMenus({
   management,
 }: {
   campaign: Campaign;
+  playerId: string;
   heading?: ReactNode;
   tools?: ReactNode;
   combatants?: ReactNode;
@@ -288,7 +291,12 @@ export default function BattleMenus({
                       {String(event.sequence).padStart(3, "0")}
                     </span>
                     <div>
-                      <p>{event.description}</p>
+                      <p>
+                        {battleEventDescription(
+                          event.description,
+                          campaign.gm_id === playerId,
+                        )}
+                      </p>
                       {event.dice.length > 0 && (
                         <div className="dice-row">
                           {event.dice.map((die, index) => (

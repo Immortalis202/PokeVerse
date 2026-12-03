@@ -1,3 +1,4 @@
+import { canViewBattleHp } from "./battleHpVisibility";
 import TrainingPointPool from "./TrainingPointPool";
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
@@ -890,7 +891,10 @@ export default function App() {
                           </small>
                         </div>
                         <span>
-                          HP {s.hp}/{s.max_hp} · TP{" "}
+                          {canViewBattleHp(campaign, library.player_id, s)
+                            ? `HP ${s.hp}/${s.max_hp} · `
+                            : ""}
+                          TP{" "}
                           {s.workflow?.training_points ??
                             (s.kind === "trainer" ? 0 : s.xp)}
                         </span>

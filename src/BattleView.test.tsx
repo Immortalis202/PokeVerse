@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import BattlefieldFormation from "./BattlefieldFormation";
 import BattleTargetFormation from "./BattleTargetFormation";
 import { battleTargetIds, getBattleTargeting } from "./battleTargeting";
 import BattleView from "./BattleView";
@@ -217,7 +218,8 @@ describe("battlefield target formation", () => {
     expect(html).toContain('aria-label="opponent, Opponents, Slot 3"');
     expect(html).toContain('aria-label="reserve, Players, Reserve"');
     expect(html).toContain('src="/sprites/foe.png"');
-    expect(html).toContain("HP 6/10");
+    expect(html).not.toContain("HP 6/10");
+    expect(html).not.toContain('aria-label="opponent HP"');
     expect(html).toContain("Fainted");
   });
 
@@ -2216,5 +2218,140 @@ describe("structured core battle controls", () => {
     expect(core("player", false, "0.29.0-core")).not.toContain(
       "Record severe status outcome",
     );
+  });
+});
+
+describe("battle HP ownership", () => {
+  const owner = { ...fighter("active"), hp: 7, max_hp: 17 };
+  const teammate = {
+    ...fighter("waiting"),
+    owner_id: "other-player",
+    hp: 4,
+    max_hp: 13,
+    field_slot: 1,
+  };
+  const foe = { ...fighter("opponent"), hp: 6, max_hp: 19 };
+  const reserve = {
+    ...fighter("reserve"),
+    owner_id: "other-player",
+    hp: 3,
+    max_hp: 23,
+  };
+  const combatants = [owner, teammate, foe, reserve];
+  const encounter: Campaign = {
+    ...campaign,
+    battle: {
+      id: "hp-battle",
+      active: true,
+      flow: null,
+      round: 1,
+      phase: "",
+      slots_per_side: 3,
+      trainer_switches: {},
+      trainer_actions: {},
+      automatic_validation: true,
+      combatants,
+    },
+    finished_battles: [
+      {
+        id: "hp-finished",
+        active: false,
+        flow: null,
+        round: 1,
+        phase: "",
+        slots_per_side: 3,
+        trainer_switches: {},
+        trainer_actions: {},
+        automatic_validation: true,
+        combatants,
+      },
+    ],
+  };
+  function view(playerId: string) {
+    return renderToStaticMarkup(
+      <BattleView
+        campaign={encounter}
+        playerId={playerId}
+        catalog={catalog}
+        execute={async () => true}
+        disabled={false}
+        error={null}
+      />,
+    );
+  }
+  it("hides other trainers' current and maximum HP in combatant details and finished encounters", () => {
+    const html = view("player");
+    expect(html).toContain("7 / 17");
+    expect(html).toContain("Final HP 7/17");
+    for (const [hp, max] of [
+      [4, 13],
+      [6, 19],
+      [3, 23],
+    ]) {
+      expect(html).not.toContain(`${hp} / ${max}`);
+      expect(html).not.toContain(`${hp}/${max}`);
+      expect(html).not.toContain(`Max HP ${max}`);
+    }
+  });
+  it("shows battlefield vitals only for the viewer's Pokemon, irrespective of side", () => {
+    const renderField = (playerId: string) =>
+      renderToStaticMarkup(
+        <BattlefieldFormation
+          campaign={encounter}
+          catalog={catalog}
+          playerId={playerId}
+        />,
+      );
+    const player = renderField("player");
+    expect(player.match(/<meter /g)).toHaveLength(1);
+    expect(player).toContain('aria-label="active HP"');
+    expect(player).not.toContain('aria-label="waiting HP"');
+    expect(player).not.toContain('aria-label="opponent HP"');
+    const otherPlayer = renderField("other-player");
+    expect(otherPlayer.match(/<meter /g)).toHaveLength(1);
+    expect(otherPlayer).toContain('aria-label="waiting HP"');
+    expect(otherPlayer).not.toContain('aria-label="active HP"');
+    expect(otherPlayer).not.toContain('aria-label="opponent HP"');
+    expect(renderField("gm").match(/<meter /g)).toHaveLength(3);
+  });
+  it("shows all combatant and completed encounter HP to the GM", () => {
+    const html = view("gm");
+    for (const [hp, max] of [
+      [7, 17],
+      [4, 13],
+      [6, 19],
+    ]) {
+      expect(html).toContain(`Final HP ${hp}/${max}`);
+    }
+  });
+  it("applies ownership in the target picker, including same-side other trainers and reserves", () => {
+    const renderTargets = (playerId: string) =>
+      renderToStaticMarkup(
+        <BattleTargetFormation
+          campaign={encounter}
+          catalog={catalog}
+          playerId={playerId}
+          targeting={{ mode: "multiple", options: combatants }}
+          selectedIds={[]}
+          groupName="hp-targets"
+          disabled={false}
+          requiresGm={false}
+          onToggle={() => {}}
+        />,
+      );
+    const player = renderTargets("player");
+    expect(player).toContain("HP 7/17");
+    expect(player).toContain('aria-label="active HP"');
+    for (const p of [teammate, foe, reserve]) {
+      expect(player).not.toContain(`HP ${p.hp}/${p.max_hp}`);
+      expect(player).not.toContain(`aria-label="${p.name} HP"`);
+      expect(player).not.toContain(`max="${p.max_hp}"`);
+    }
+    const gm = renderTargets("gm");
+    for (const p of combatants) expect(gm).toContain(`HP ${p.hp}/${p.max_hp}`);
+    const teammateView = renderTargets("other-player");
+    expect(teammateView).toContain("HP 4/13");
+    expect(teammateView).toContain("HP 3/23");
+    expect(teammateView).not.toContain("HP 7/17");
   });
 });

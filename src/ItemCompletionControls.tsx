@@ -1,3 +1,4 @@
+import { canViewBattleHp } from "./battleHpVisibility";
 import { useState } from "react";
 import type { Campaign } from "./bindings/Campaign";
 import type { Action } from "./bindings/Action";
@@ -235,7 +236,11 @@ export default function ItemCompletionControls({
           <option value="">Choose</option>
           {targets.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.name} · {p.hp}/{p.max_hp} HP{!p.deployed ? " · reserve" : ""}
+              {p.name}
+              {canViewBattleHp(campaign, playerId, p)
+                ? ` · ${p.hp}/${p.max_hp} HP`
+                : ""}
+              {!p.deployed ? " · reserve" : ""}
             </option>
           ))}
         </select>
