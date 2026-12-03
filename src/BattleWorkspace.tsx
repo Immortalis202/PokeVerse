@@ -104,6 +104,7 @@ export default function BattleWorkspace(props: Props) {
                 </div>
                 <BattleTools
                   campaign={campaign}
+                  playerId={playerId}
                   disabled={props.disabled}
                   execute={props.execute}
                 />

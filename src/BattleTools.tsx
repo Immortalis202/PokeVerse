@@ -1,3 +1,4 @@
+import { battleEventDescription, battleHpDraft } from "./battleHpVisibility";
 import { useEffect, useState } from "react";
 import type { Campaign } from "./bindings/Campaign";
 import type { Action } from "./bindings/Action";
@@ -5,10 +6,12 @@ import { attributes } from "./catalog";
 
 export default function BattleTools({
   campaign,
+  playerId,
   disabled,
   execute,
 }: {
   campaign: Campaign;
+  playerId: string;
   disabled: boolean;
   execute: (action: Action) => Promise<boolean>;
 }) {
@@ -16,7 +19,7 @@ export default function BattleTools({
   const [selected, setSelected] = useState("");
   const [stats, setStats] = useState<Record<string, number>>({});
   const [skills, setSkills] = useState<Record<string, number>>({});
-  const [maxHp, setMaxHp] = useState(1);
+  const [maxHp, setMaxHp] = useState<number | "">("");
   const [statReason, setStatReason] = useState("");
   useEffect(() => {
     setSelected("");
@@ -99,9 +102,10 @@ export default function BattleTools({
       </div>
       {undo && (
         <p className="muted">
-          Next rollback: #{undo.event_sequence} · {undo.description}. Logs and
-          dice are retained. End battle can be undone until another campaign
-          operation clears recovery history.
+          Next rollback: #{undo.event_sequence} ·{" "}
+          {battleEventDescription(undo.description)}. Logs and dice are
+          retained. End battle can be undone until another campaign operation
+          clears recovery history.
         </p>
       )}
       {b.active && (
@@ -135,7 +139,11 @@ export default function BattleTools({
                     ),
                   ),
                 );
-                setMaxHp(combatant?.max_hp ?? 1);
+                setMaxHp(
+                  combatant
+                    ? battleHpDraft(campaign, playerId, combatant, "max_hp")
+                    : "",
+                );
                 setStatReason("");
               }}
             >
@@ -180,7 +188,12 @@ export default function BattleTools({
                     max={999}
                     value={maxHp}
                     disabled={disabled}
-                    onChange={(e) => setMaxHp(Number(e.target.value))}
+                    placeholder="Unchanged"
+                    onChange={(e) =>
+                      setMaxHp(
+                        e.target.value === "" ? "" : Number(e.target.value),
+                      )
+                    }
                   />
                 </label>
                 {skillNames.map((key) => (
@@ -213,7 +226,11 @@ export default function BattleTools({
                   onClick={() => {
                     setStats({});
                     setSkills({});
-                    setMaxHp(sheet.max_hp);
+                    setMaxHp(
+                      canViewBattleHp(campaign, playerId, p)
+                        ? sheet.max_hp
+                        : "",
+                    );
                   }}
                 >
                   Reset draft to character sheet
@@ -227,7 +244,7 @@ export default function BattleTools({
                         combatant_id: p.id,
                         stats,
                         skills,
-                        max_hp: maxHp,
+                        max_hp: maxHp === "" ? p.max_hp : maxHp,
                         reason: statReason,
                       })
                     ) {

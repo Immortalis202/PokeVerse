@@ -2312,16 +2312,17 @@ describe("battle HP ownership", () => {
     expect(otherPlayer).toContain('aria-label="waiting HP"');
     expect(otherPlayer).not.toContain('aria-label="active HP"');
     expect(otherPlayer).not.toContain('aria-label="opponent HP"');
-    expect(renderField("gm").match(/<meter /g)).toHaveLength(3);
+    expect(renderField("gm").match(/<meter /g)).toHaveLength(1);
   });
-  it("shows all combatant and completed encounter HP to the GM", () => {
+  it("shows only GM-owned HP to the GM in completed encounters", () => {
     const html = view("gm");
     for (const [hp, max] of [
       [7, 17],
       [4, 13],
       [6, 19],
     ]) {
-      expect(html).toContain(`Final HP ${hp}/${max}`);
+      if (hp === 6) expect(html).toContain(`Final HP ${hp}/${max}`);
+      else expect(html).not.toContain(`Final HP ${hp}/${max}`);
     }
   });
   it("applies ownership in the target picker, including same-side other trainers and reserves", () => {
@@ -2348,7 +2349,9 @@ describe("battle HP ownership", () => {
       expect(player).not.toContain(`max="${p.max_hp}"`);
     }
     const gm = renderTargets("gm");
-    for (const p of combatants) expect(gm).toContain(`HP ${p.hp}/${p.max_hp}`);
+    expect(gm).toContain("HP 6/19");
+    for (const p of [owner, teammate, reserve])
+      expect(gm).not.toContain(`HP ${p.hp}/${p.max_hp}`);
     const teammateView = renderTargets("other-player");
     expect(teammateView).toContain("HP 4/13");
     expect(teammateView).toContain("HP 3/23");

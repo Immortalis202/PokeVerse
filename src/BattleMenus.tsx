@@ -26,7 +26,6 @@ const eventsPerPage = 100;
 
 export default function BattleMenus({
   campaign,
-  playerId,
   heading,
   tools,
   combatants,
@@ -34,7 +33,6 @@ export default function BattleMenus({
   management,
 }: {
   campaign: Campaign;
-  playerId: string;
   heading?: ReactNode;
   tools?: ReactNode;
   combatants?: ReactNode;
@@ -291,12 +289,7 @@ export default function BattleMenus({
                       {String(event.sequence).padStart(3, "0")}
                     </span>
                     <div>
-                      <p>
-                        {battleEventDescription(
-                          event.description,
-                          campaign.gm_id === playerId,
-                        )}
-                      </p>
+                      <p>{battleEventDescription(event.description)}</p>
                       {event.dice.length > 0 && (
                         <div className="dice-row">
                           {event.dice.map((die, index) => (

@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { canViewBattleHp } from "./battleHpVisibility";
+import { battleHpDraft, canViewBattleHp } from "./battleHpVisibility";
 import BattlefieldSetup, { newEncounterField } from "./BattlefieldSetup";
 import { Dice5, Heart, Play, Shield } from "lucide-react";
 import type { Campaign } from "./bindings/Campaign";
@@ -81,6 +81,7 @@ export default function BattleView({
   const [reason, setReason] = useState("");
   const [useAction, setUseAction] = useState(true);
   const [override, setOverride] = useState<Combatant | null>(null);
+  const [overrideHp, setOverrideHp] = useState<number | "">("");
   const [overrideReason, setOverrideReason] = useState("");
   const [phase, setPhase] = useState("");
   const [poolModifier, setPoolModifier] = useState(0);
@@ -474,6 +475,7 @@ export default function BattleView({
                     disabled={busy}
                     onClick={() => {
                       setOverride(structuredClone(p));
+                      setOverrideHp(battleHpDraft(campaign, playerId, p, "hp"));
                       setOverrideReason("");
                     }}
                   >
@@ -1303,7 +1305,6 @@ export default function BattleView({
     <BattleMenus
       key={JSON.stringify([campaign.id, battle.id, playerId, gm])}
       campaign={campaign}
-      playerId={playerId}
       tools={battleTools}
       combatants={combatantTools}
       initiativeControls={(p) =>
@@ -1334,7 +1335,6 @@ export default function BattleView({
         <BattleMenus
           key={campaign.id}
           campaign={campaign}
-          playerId={playerId}
           heading={
             <div>
               <span className="eyebrow">
@@ -1370,7 +1370,12 @@ export default function BattleView({
       {battle && gm && !(battle.active && battle.flow) && (
         <details className="panel battle-management">
           <summary>GM configuration and recovery</summary>
-          <BattleTools campaign={campaign} disabled={busy} execute={execute} />
+          <BattleTools
+            campaign={campaign}
+            playerId={playerId}
+            disabled={busy}
+            execute={execute}
+          />
         </details>
       )}
       {!battle?.active && (
@@ -1783,15 +1788,28 @@ export default function BattleView({
                       {k}
                       <input
                         type="number"
-                        value={override[k]}
+                        value={k === "hp" ? overrideHp : override[k]}
                         min={k === "initiative" ? undefined : 0}
-                        max={k === "hp" ? override.max_hp : undefined}
-                        onChange={(e) =>
-                          setOverride({
-                            ...override,
-                            [k]: Number(e.target.value),
-                          })
+                        max={
+                          k === "hp" &&
+                          canViewBattleHp(campaign, playerId, override)
+                            ? override.max_hp
+                            : undefined
                         }
+                        placeholder={k === "hp" ? "Unchanged" : undefined}
+                        onChange={(e) => {
+                          if (k === "hp")
+                            setOverrideHp(
+                              e.target.value === ""
+                                ? ""
+                                : Number(e.target.value),
+                            );
+                          else
+                            setOverride({
+                              ...override,
+                              [k]: Number(e.target.value),
+                            });
+                        }}
                       />
                     </label>
                   ),
@@ -1829,7 +1847,7 @@ export default function BattleView({
                   const accepted = await execute({
                     type: "override",
                     combatant_id: override.id,
-                    hp: override.hp,
+                    hp: overrideHp === "" ? override.hp : overrideHp,
                     conditions: override.conditions,
                     actions: override.actions,
                     reactions: override.reactions,
