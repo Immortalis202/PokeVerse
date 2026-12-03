@@ -5,71 +5,13 @@ import {
   ChevronRight,
   Circle,
   Crosshair,
-  Flame,
-  Droplets,
-  Leaf,
   Zap,
-  Snowflake,
-  Mountain,
-  Wind,
-  Bug,
-  Skull,
-  Ghost,
-  Moon,
-  Heart,
-  Shield,
   Sparkles,
   Swords,
   Users,
 } from "lucide-react";
 
-function NormalTypeIcon() {
-  return (
-    <svg viewBox="0 0 32 32" className="move-type-normal">
-      <path
-        d="M16 1 19 11 27 5 22 14 32 16 22 19 27 28 18 22 16 32 13 22 4 28 10 19 0 16 10 13 5 4 13 10Z"
-        fill="currentColor"
-        stroke="none"
-      />
-    </svg>
-  );
-}
-function PsychicTypeIcon() {
-  return (
-    <svg
-      viewBox="0 0 32 32"
-      className="move-type-psychic"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="3"
-    >
-      <circle cx="16" cy="16" r="12" />
-      <circle cx="16" cy="16" r="6" />
-      <circle cx="16" cy="16" r="1" fill="currentColor" />
-    </svg>
-  );
-}
-
-const moveTypes = {
-  electric: { icon: Zap, color: "#ffd139" },
-  normal: { icon: NormalTypeIcon, color: "#d8dbe8" },
-  psychic: { icon: PsychicTypeIcon, color: "#da76f3" },
-  fire: { icon: Flame, color: "#fa9060" },
-  water: { icon: Droplets, color: "#73bbff" },
-  grass: { icon: Leaf, color: "#77d59b" },
-  ice: { icon: Snowflake, color: "#8de1e8" },
-  fighting: { icon: Swords, color: "#ef987c" },
-  poison: { icon: Skull, color: "#c990e9" },
-  ground: { icon: Mountain, color: "#d4b481" },
-  flying: { icon: Wind, color: "#b3c5fa" },
-  bug: { icon: Bug, color: "#b4d576" },
-  rock: { icon: Mountain, color: "#c8bd90" },
-  ghost: { icon: Ghost, color: "#b69bea" },
-  dragon: { icon: Flame, color: "#a69bff" },
-  dark: { icon: Moon, color: "#b0a4ca" },
-  steel: { icon: Shield, color: "#b1cad4" },
-  fairy: { icon: Heart, color: "#f5a8d7" },
-};
+import { pokemonTypeVisual } from "./pokemonTypeVisuals";
 import { api, errorOf } from "./api";
 import type { Catalog, Move, MoveSummary } from "./catalog";
 import "./MoveCards.css";
@@ -150,7 +92,7 @@ function MoveCard({
   opensDialog: boolean;
   initialHighlight: boolean;
 }) {
-  const type = moveTypes[entry?.Type.toLowerCase() as keyof typeof moveTypes];
+  const type = pokemonTypeVisual(entry?.Type);
   const TypeIcon = type?.icon ?? Circle;
   const mechanicsId = useId();
   const tagsId = useId();

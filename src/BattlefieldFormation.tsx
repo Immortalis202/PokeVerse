@@ -1,9 +1,10 @@
 import type { InputHTMLAttributes, SyntheticEvent } from "react";
-import { Droplet, Flame, Leaf, Zap } from "lucide-react";
+import { Zap } from "lucide-react";
 import type { Campaign } from "./bindings/Campaign";
 import type { Combatant } from "./bindings/Combatant";
 import type { Catalog } from "./catalog";
 import { battleAppearance, battleSheet } from "./sheets";
+import { pokemonTypeVisual } from "./pokemonTypeVisuals";
 
 type TargetChoice = {
   control?: InputHTMLAttributes<HTMLInputElement>;
@@ -83,6 +84,8 @@ export default function BattlefieldFormation({
     const species = catalog.species.find(
       (entry) => entry.AppId === sheet?.species_id,
     );
+    const typeVisual = pokemonTypeVisual(species?.Type1);
+    const TypeIcon = typeVisual?.icon;
     const conditions = [
       ...new Set([
         ...p.conditions,
@@ -127,28 +130,6 @@ export default function BattlefieldFormation({
         className={className}
         data-pokemon-type={species?.Type1?.toLowerCase()}
       >
-        <span className="field-type-watermark" aria-hidden="true">
-          {p.side === "Opponents" ? (
-            <span className="neon-pokeball" />
-          ) : species?.Type1 === "Electric" ? (
-            <Zap fill="currentColor" />
-          ) : species?.Type1 === "Grass" ? (
-            <Leaf fill="currentColor" />
-          ) : species?.Type1 === "Water" ? (
-            <Droplet fill="currentColor" />
-          ) : species?.Type1 === "Fire" ? (
-            <Flame fill="currentColor" />
-          ) : (
-            <span className="neon-pokeball" />
-          )}
-        </span>
-        {acting && (
-          <Zap
-            className="field-acting-watermark"
-            fill="currentColor"
-            aria-hidden="true"
-          />
-        )}
         {acting && (
           <span className="field-active-badge">
             <Zap size={15} fill="currentColor" aria-hidden="true" />
@@ -156,6 +137,14 @@ export default function BattlefieldFormation({
           </span>
         )}
         <span className="field-sprite" aria-hidden="true">
+          {TypeIcon && (
+            <span
+              className="field-type-watermark"
+              style={{ color: typeVisual.color }}
+            >
+              <TypeIcon />
+            </span>
+          )}
           {species?.Image && (
             <img
               src={`/sprites/${species.Image}`}

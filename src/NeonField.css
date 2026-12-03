@@ -1,6 +1,5 @@
 /* Primary field only: the target picker keeps its existing compact controls. */
 .battle-target-dialog .field-type-watermark,
-.battle-target-dialog .field-acting-watermark,
 .battle-target-dialog .field-active-badge,
 .battle-target-dialog .field-title-slashes,
 .battle-target-dialog .neon-pokeball {
@@ -232,15 +231,6 @@
     inset 0 0 20px #fbc83b35;
   background: linear-gradient(115deg, #63552f99, #191d2b 43%);
 }
-.journal-workspace > .journal-field .field-acting-watermark {
-  position: absolute;
-  top: -16px;
-  left: 1px;
-  color: #f4bd3350;
-  height: 130px;
-  width: 85px;
-  stroke-width: 0;
-}
 .journal-workspace > .journal-field .field-sprite {
   position: relative;
   height: 92px;
@@ -320,59 +310,17 @@
 }
 .journal-workspace > .journal-field .field-type-watermark {
   position: absolute;
-  top: 6px;
-  right: 3px;
-  color: rgb(var(--team-rgb) / 0.24);
-  width: 65px;
-  height: 65px;
-  transform: rotate(12deg);
+  inset: -5%;
+  display: grid;
+  place-items: center;
+  opacity: 0.28;
+  transform: rotate(-12deg);
+  pointer-events: none;
 }
 .journal-workspace > .journal-field .field-type-watermark > svg {
   width: 100%;
   height: 100%;
-  stroke-width: 1;
-}
-.journal-workspace > .journal-field .field-type-watermark .neon-pokeball {
-  width: 65px;
-  height: 65px;
-  background: linear-gradient(
-    currentColor 43%,
-    transparent 43% 56%,
-    currentColor 56%
-  );
-}
-.journal-workspace
-  > .journal-field
-  .field-type-watermark
-  .neon-pokeball::after {
-  width: 17px;
-  height: 17px;
-  background: #222030;
-  border-color: currentColor;
-}
-.journal-workspace
-  > .journal-field
-  [data-pokemon-type="grass"]
-  .field-type-watermark {
-  color: #27a76840;
-}
-.journal-workspace
-  > .journal-field
-  [data-pokemon-type="water"]
-  .field-type-watermark {
-  color: #2471bd45;
-}
-.journal-workspace
-  > .journal-field
-  [data-pokemon-type="electric"]
-  .field-type-watermark {
-  color: #d3b12b40;
-}
-.journal-workspace
-  > .journal-field
-  .field-side[data-side="opponents"]
-  .field-type-watermark {
-  color: #b9304940;
+  stroke-width: 1.5;
 }
 .journal-workspace > .journal-field .field-active-badge {
   position: absolute;
@@ -493,14 +441,6 @@
   }
   .journal-workspace > .journal-field .field-card meter {
     height: 9px;
-  }
-  .journal-workspace > .journal-field .field-type-watermark {
-    width: 42px;
-    height: 42px;
-  }
-  .journal-workspace > .journal-field .field-type-watermark .neon-pokeball {
-    width: 42px;
-    height: 42px;
   }
   .journal-workspace > .journal-field .field-active-badge {
     top: 5px;
