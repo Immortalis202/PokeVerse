@@ -13,6 +13,82 @@ fn setup() -> (Campaign, Sheet, TrainingEncounter) {
     (c, t, e)
 }
 #[test]
+fn encounter_rewards_credit_active_trainer_pools_and_preserve_pokemon_balances() {
+    let (mut c, t, e) = setup();
+    let cat = catalog();
+    let p = pokemon(&t, "Pikachu");
+    let mut archived = t.clone();
+    archived.id = id();
+    archived.archived = true;
+    c.sheets.insert(p.id.clone(), p.clone());
+    c.sheets.insert(archived.id.clone(), archived.clone());
+    let (c, _) = transition(
+        &c,
+        &c.gm_id,
+        &Action::PublishTraining { encounter: e },
+        &cat,
+    )
+    .unwrap();
+    let e = &c.training_encounters[0];
+    let mut award = super::request(&t, "award", None);
+    award.amount = 8;
+    let resolution = EncounterResolution {
+        encounter_id: e.id.clone(),
+        encounter_revision: e.revision,
+        captures: vec![],
+        rewards: vec![award.clone()],
+        reason: "Eight points for the participating trainer pool".into(),
+    };
+    for recipient in [&p, &archived] {
+        let mut invalid = resolution.clone();
+        let mut reward = super::request(recipient, "award", Some(&t));
+        reward.amount = 8;
+        invalid.rewards = vec![reward];
+        assert!(transition(
+            &c,
+            &c.gm_id,
+            &Action::ResolveTraining {
+                resolution: invalid
+            },
+            &cat
+        )
+        .is_err());
+    }
+    let mut duplicate = resolution.clone();
+    duplicate.rewards.push(award);
+    assert!(transition(
+        &c,
+        &c.gm_id,
+        &Action::ResolveTraining {
+            resolution: duplicate
+        },
+        &cat
+    )
+    .is_err());
+    let (done, _) =
+        transition(&c, &c.gm_id, &Action::ResolveTraining { resolution }, &cat).unwrap();
+    assert_eq!(
+        done.sheets[&t.id]
+            .workflow
+            .as_ref()
+            .unwrap()
+            .training_points,
+        8
+    );
+    assert_eq!(
+        serde_json::to_value(&done.sheets[&p.id]).unwrap(),
+        serde_json::to_value(&p).unwrap()
+    );
+    assert_eq!(
+        done.training_encounters[0].rewards,
+        BTreeMap::from([(t.id.clone(), 8)])
+    );
+    assert_eq!(
+        c.sheets[&t.id].workflow.as_ref().unwrap().training_points,
+        0
+    );
+}
+#[test]
 fn generation_is_repeatable_bounded_and_uses_accepted_pools() {
     let (_, t, e) = setup();
     let cat = catalog();

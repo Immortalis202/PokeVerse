@@ -582,7 +582,7 @@ pub fn transition(
                 {
                     return Err(AppError::new(
                         "validation",
-                        "Choose existing participating Pokémon and nonnegative rewards, once each",
+                        "Choose active participating trainers and positive Training Point pool rewards, once each",
                     ));
                 }
                 let old = c

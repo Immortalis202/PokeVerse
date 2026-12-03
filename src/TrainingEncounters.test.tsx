@@ -89,6 +89,29 @@ function render(playerId: string, c: Campaign | null = campaign) {
   );
 }
 describe("training encounter visibility", () => {
+  it("offers active trainer pools without offering Pokémon or archived trainers for rewards", () => {
+    const pokemon = {
+      ...newSheet("player", "pokemon", trainer.id),
+      id: "partner",
+      name: "Sparky",
+    };
+    const archived = {
+      ...trainer,
+      id: "archived",
+      name: "Retired",
+      archived: true,
+    };
+    const html = render("gm", {
+      ...campaign,
+      sheets: { trainer, pokemon, archived },
+    });
+    expect(html).toContain("Training Point pool");
+    expect(html).toContain("distribute them to their Pokémon in Library");
+    expect(html).toContain('aria-label="Training Points for Maya"');
+    expect(html).not.toContain('aria-label="Training Points for Sparky"');
+    expect(html).not.toContain('aria-label="Training Points for Retired"');
+    expect(html).not.toContain("Choose existing participating Pokémon");
+  });
   it("players see revealed species and conditions without preparation or capture controls", () => {
     const html = render("player");
     expect(html).toContain("Pikachu");

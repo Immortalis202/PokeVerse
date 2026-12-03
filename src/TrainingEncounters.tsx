@@ -823,14 +823,16 @@ export default function TrainingEncounters({
             <>
               <h3>Training Point rewards</h3>
               <p>
-                Choose existing participating Pokémon. Awards are manual and
-                recorded against this encounter.
+                Award participating trainers’ Training Point pools. Owners can
+                import the points and distribute them to their Pokémon in
+                Library. Awards are manual and recorded against this encounter.
+                Leave zero for no award.
               </p>
               {sheetValues(c.sheets)
                 .filter((s) => s.kind === "trainer" && !s.archived)
                 .map((s) => (
                   <label className="list-row" key={s.id}>
-                    {s.name} · {c.sheets[s.trainer_id ?? ""]?.name}
+                    {s.name} · Training Point pool
                     <input
                       aria-label={`Training Points for ${s.name}`}
                       type="number"
