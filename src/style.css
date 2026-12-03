@@ -2716,12 +2716,21 @@ main.compendium-main {
     border-radius: 12px;
   }
   .journal-field .field-card {
-    grid-template-columns: minmax(0, 116px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 156px) minmax(0, 1fr);
     align-content: center;
     gap: 16px;
   }
-  .journal-field .field-sprite img {
+  .journal-field .field-sprite {
+    position: relative;
     height: 116px;
+  }
+  .journal-field .field-sprite img {
+    position: absolute;
+    top: 50%;
+    width: 156px;
+    max-width: none;
+    height: 156px;
+    transform: translateY(-50%);
   }
   .journal-field .field-card-info {
     gap: 6px;
