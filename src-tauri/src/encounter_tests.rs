@@ -856,3 +856,79 @@ fn capture_generation_catalog_bounds_audit() {
         failures.join("\n")
     );
 }
+
+#[test]
+fn multi_biome_union_is_unique_canonical_and_legacy_compatible() {
+    let cat = catalog();
+    let habitats: Vec<String> = cat
+        .habitats()
+        .unwrap()
+        .iter()
+        .take(2)
+        .map(|h| h["habitat_id"].as_str().unwrap().to_owned())
+        .collect();
+    let mut reversed = habitats.clone();
+    reversed.reverse();
+    reversed.push(habitats[0].clone());
+    let a = generate_multi(
+        "c",
+        "t",
+        &habitats[0],
+        Some(&habitats),
+        "Rookie",
+        50,
+        "multi",
+        &cat,
+    )
+    .unwrap();
+    let b = generate_multi(
+        "c",
+        "t",
+        &habitats[1],
+        Some(&reversed),
+        "Rookie",
+        50,
+        "multi",
+        &cat,
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&a).unwrap(),
+        serde_json::to_value(&b).unwrap()
+    );
+    assert_eq!(a.generator_version, 3);
+    validate(&a, &cat).unwrap();
+    let mut union = std::collections::BTreeSet::new();
+    for h in &habitats {
+        union.extend(cat.habitat_members(h).unwrap());
+    }
+    let pool = cat.habitat_pool_multi(&habitats, "", 0).unwrap();
+    assert_eq!(pool["total"].as_u64().unwrap() as usize, union.len());
+    assert!(a.individuals.iter().all(|p| union.contains(&p.species_id)));
+    let legacy = generate("c", "t", &habitats[0], "Rookie", 50, "multi", &cat).unwrap();
+    let singleton = generate_multi(
+        "c",
+        "t",
+        &habitats[0],
+        Some(&habitats[..1]),
+        "Rookie",
+        50,
+        "multi",
+        &cat,
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&legacy).unwrap(),
+        serde_json::to_value(&singleton).unwrap()
+    );
+    let mut json = serde_json::to_value(&legacy).unwrap();
+    json.as_object_mut().unwrap().remove("habitat_ids");
+    validate(&serde_json::from_value(json).unwrap(), &cat).unwrap();
+    assert!(generate_multi("c", "t", &habitats[0], Some(&[]), "Rookie", 1, "s", &cat).is_err());
+    let mut invalid = a.clone();
+    invalid.generator_version = 2;
+    assert!(validate(&invalid, &cat).is_err());
+    invalid = a;
+    invalid.habitat_ids = Some(vec!["missing".into()]);
+    assert!(validate(&invalid, &cat).is_err());
+}

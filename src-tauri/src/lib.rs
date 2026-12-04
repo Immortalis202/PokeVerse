@@ -36,8 +36,10 @@ fn encounter_pool(
     habitat: String,
     query: String,
     offset: u32,
+    habitat_ids: Option<Vec<String>>,
 ) -> Result<serde_json::Value> {
-    state.catalog.habitat_pool(&habitat, &query, offset)
+    let habitats = encounter::selected_habitats(&habitat, habitat_ids.as_deref(), &state.catalog)?;
+    state.catalog.habitat_pool_multi(&habitats, &query, offset)
 }
 #[tauri::command]
 fn generate_encounter(
@@ -48,11 +50,13 @@ fn generate_encounter(
     rank: String,
     size: u32,
     seed: String,
+    habitat_ids: Option<Vec<String>>,
 ) -> Result<encounter::TrainingEncounter> {
-    encounter::generate(
+    encounter::generate_multi(
         &campaign_id,
         &trainer_id,
         &habitat,
+        habitat_ids.as_deref(),
         &rank,
         size,
         &seed,

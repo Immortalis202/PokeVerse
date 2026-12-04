@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
 
-pub const GENERATOR: u32 = 2;
+pub const GENERATOR: u32 = 3;
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../src/bindings/")]
 pub struct WildIndividual {
@@ -23,6 +23,9 @@ pub struct TrainingEncounter {
     pub campaign_id: String,
     pub trainer_id: String,
     pub habitat_id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub habitat_ids: Option<Vec<String>>,
     pub catalog_hash: String,
     pub generator_version: u32,
     pub seed: String,
@@ -75,6 +78,30 @@ pub fn abilities(sp: &serde_json::Value, cat: &Catalog) -> Vec<String> {
     }
     out
 }
+/// Canonical selection, with a fallback for records written before multi-biome support.
+pub fn selected_habitats(
+    primary: &str,
+    selected: Option<&[String]>,
+    cat: &Catalog,
+) -> Result<Vec<String>> {
+    let mut ids = selected.map_or_else(|| vec![primary.to_owned()], |ids| ids.to_vec());
+    ids.sort();
+    ids.dedup();
+    let known = cat.habitats()?;
+    if ids.is_empty()
+        || ids.iter().any(|id| {
+            !known
+                .iter()
+                .any(|h| h["habitat_id"].as_str() == Some(id.as_str()))
+        })
+    {
+        return Err(AppError::new("validation", "Choose valid encounter biomes"));
+    }
+    Ok(ids)
+}
+fn conditions(cat: &Catalog, habitats: &[String], species: &str) -> Result<String> {
+    cat.habitat_conditions_multi(habitats, species)
+}
 pub fn generate(
     campaign_id: &str,
     trainer_id: &str,
@@ -84,6 +111,30 @@ pub fn generate(
     seed: &str,
     cat: &Catalog,
 ) -> Result<TrainingEncounter> {
+    generate_multi(
+        campaign_id,
+        trainer_id,
+        habitat_id,
+        None,
+        rank,
+        size,
+        seed,
+        cat,
+    )
+}
+pub fn generate_multi(
+    campaign_id: &str,
+    trainer_id: &str,
+    habitat_id: &str,
+    habitat_ids: Option<&[String]>,
+    rank: &str,
+    size: u32,
+    seed: &str,
+    cat: &Catalog,
+) -> Result<TrainingEncounter> {
+    let habitats = selected_habitats(habitat_id, habitat_ids, cat)?;
+    let generator_version = if habitats.len() == 1 { 2 } else { GENERATOR };
+    let habitat_key = habitats.join(",");
     let target_rank = creation::rank(rank)
         .ok_or_else(|| AppError::new("validation", "Choose a valid encounter rank"))?;
     if !(1..=50).contains(&size)
@@ -99,7 +150,11 @@ pub fn generate(
     }
     let mut total_weight = 0;
     let mut members = Vec::new();
-    for (species_id, recommended) in cat.habitat_species_ranks(habitat_id)? {
+    let mut species = BTreeMap::new();
+    for habitat in &habitats {
+        species.extend(cat.habitat_species_ranks(habitat)?);
+    }
+    for (species_id, recommended) in species {
         // Each rank of distance halves this species' chance relative to an exact match.
         let weight = recommended
             .as_deref()
@@ -117,7 +172,7 @@ pub fn generate(
         ));
     }
     let key = hash(&format!(
-        "{campaign_id}:{trainer_id}:{habitat_id}:{seed}:{rank}:{size}:{GENERATOR}"
+        "{campaign_id}:{trainer_id}:{habitat_key}:{seed}:{rank}:{size}:{generator_version}"
     ));
     let mut individuals = vec![];
     for i in 0..size {
@@ -134,7 +189,7 @@ pub fn generate(
         };
         individuals.push(WildIndividual {
             id: format!("wild-{}", &hash(&format!("{key}:{i}"))[..32]),
-            conditions: cat.habitat_conditions(habitat_id, &species_id)?,
+            conditions: conditions(cat, &habitats, &species_id)?,
             species_id,
             rank: rank.into(),
             ability,
@@ -145,9 +200,14 @@ pub fn generate(
         id: format!("training-{}", &key[..32]),
         campaign_id: campaign_id.into(),
         trainer_id: trainer_id.into(),
-        habitat_id: habitat_id.into(),
+        habitat_id: habitats[0].clone(),
+        habitat_ids: if habitats.len() > 1 {
+            Some(habitats)
+        } else {
+            None
+        },
         catalog_hash: cat.hash.clone(),
-        generator_version: GENERATOR,
+        generator_version,
         seed: seed.into(),
         individuals,
         status: "draft".into(),
@@ -176,7 +236,17 @@ pub fn validate(e: &TrainingEncounter, cat: &Catalog) -> Result<()> {
             "Invalid encounter size or fields",
         ));
     }
-    let members: BTreeSet<_> = cat.habitat_members(&e.habitat_id)?.into_iter().collect();
+    let habitats = selected_habitats(&e.habitat_id, e.habitat_ids.as_deref(), cat)?;
+    if !habitats.contains(&e.habitat_id) || (habitats.len() > 1 && e.generator_version < 3) {
+        return Err(AppError::new(
+            "version",
+            "Invalid multi-biome encounter version or primary biome",
+        ));
+    }
+    let mut members = BTreeSet::new();
+    for habitat in &habitats {
+        members.extend(cat.habitat_members(habitat)?);
+    }
     let mut seen = BTreeSet::new();
     for p in &e.individuals {
         if p.id.is_empty()
@@ -300,7 +370,8 @@ pub fn capture_preview(
         stored_items: None,
         notes: format!(
             "Training encounter {} in {}. Capture confirmed by GM; victory assumed.",
-            e.id, e.habitat_id
+            e.id,
+            selected_habitats(&e.habitat_id, e.habitat_ids.as_deref(), cat)?.join(", ")
         ),
         archived: false,
         squad_order: 0,
@@ -489,8 +560,9 @@ pub fn transition(
             next.captured.clear();
             next.rewards.clear();
             next.reason.clear();
+            let habitats = selected_habitats(&next.habitat_id, next.habitat_ids.as_deref(), cat)?;
             for p in &mut next.individuals {
-                p.conditions = cat.habitat_conditions(&next.habitat_id, &p.species_id)?;
+                p.conditions = conditions(cat, &habitats, &p.species_id)?;
             }
             if let Some(index) = c.training_encounters.iter().position(|x| x.id == e.id) {
                 let old = &c.training_encounters[index];

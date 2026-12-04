@@ -53,22 +53,40 @@ impl Catalog {
             .collect()
     }
     pub fn habitat_pool(&self, habitat: &str, query: &str, offset: u32) -> Result<Value> {
+        self.habitat_pool_multi(&[habitat.to_owned()], query, offset)
+    }
+    pub fn habitat_pool_multi(
+        &self,
+        habitats: &[String],
+        query: &str,
+        offset: u32,
+    ) -> Result<Value> {
+        let habitat = serde_json::to_string(habitats)?;
         if query.len() > 200 {
             return Err(AppError::new("validation", "Search is too long"));
         }
         let db = self.lock()?;
-        let condition = "h.habitat_id=?1 AND json_extract(h.provenance,'$.included_in_pool')=1 AND instr(lower(e.name),lower(?2))>0";
-        let total: u32 = db.connection.query_row(&format!("SELECT count(*) FROM species_habitats h JOIN entries e ON e.id=h.species_id AND e.kind='species' WHERE {condition}"), params![habitat,query], |r| r.get(0))?;
-        let mut stmt = db.connection.prepare(&format!("SELECT e.summary,h.provenance FROM species_habitats h JOIN entries e ON e.id=h.species_id AND e.kind='species' WHERE {condition} ORDER BY e.position LIMIT 150 OFFSET ?3"))?;
+        let condition = "h.habitat_id IN (SELECT value FROM json_each(?1)) AND json_extract(h.provenance,'$.included_in_pool')=1 AND instr(lower(e.name),lower(?2))>0";
+        let total: u32 = db.connection.query_row(&format!("SELECT count(DISTINCT e.id) FROM species_habitats h JOIN entries e ON e.id=h.species_id AND e.kind='species' WHERE {condition}"), params![habitat,query], |r| r.get(0))?;
+        let mut stmt = db.connection.prepare(&format!("SELECT e.summary,min(h.provenance),json_group_array(DISTINCT coalesce(json_extract(h.provenance,'$.conditions'),'')) FROM species_habitats h JOIN entries e ON e.id=h.species_id AND e.kind='species' WHERE {condition} GROUP BY e.id ORDER BY e.position LIMIT 150 OFFSET ?3"))?;
         let rows = stmt
             .query_map(params![habitat, query, offset], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                ))
             })?
             .collect::<std::result::Result<Vec<_>, _>>()?;
         let mut entries = vec![];
-        for (summary, provenance) in rows {
+        for (summary, provenance, conditions) in rows {
             let mut v: Value = serde_json::from_str(&summary)?;
             v["habitat_provenance"] = serde_json::from_str(&provenance)?;
+            let mut notes: Vec<String> = serde_json::from_str(&conditions)?;
+            notes.retain(|note| !note.is_empty());
+            notes.sort();
+            notes.dedup();
+            v["habitat_provenance"]["conditions"] = notes.join("; ").into();
             entries.push(v);
         }
         Ok(json!({"entries":entries,"total":total}))
@@ -91,6 +109,22 @@ impl Catalog {
         )?;
         let rows = stmt.query_map([habitat], |row| Ok((row.get(0)?, row.get(1)?)))?;
         Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    }
+    pub fn habitat_conditions_multi(&self, habitats: &[String], species: &str) -> Result<String> {
+        let db = self.lock()?;
+        let mut stmt = db.connection.prepare("SELECT coalesce(json_extract(provenance,'$.conditions'),'') FROM species_habitats WHERE habitat_id IN (SELECT value FROM json_each(?1)) AND species_id=?2 AND json_extract(provenance,'$.included_in_pool')=1 ORDER BY habitat_id")?;
+        let rows = stmt.query_map(params![serde_json::to_string(habitats)?, species], |r| {
+            r.get::<_, String>(0)
+        })?;
+        let mut notes = Vec::new();
+        for note in rows {
+            let note = note?;
+            if !note.is_empty() && !notes.contains(&note) {
+                notes.push(note);
+            }
+        }
+        notes.sort();
+        Ok(notes.join("; "))
     }
     pub fn habitat_conditions(&self, habitat: &str, species: &str) -> Result<String> {
         let db = self.lock()?;

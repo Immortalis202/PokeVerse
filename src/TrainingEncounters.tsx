@@ -1,5 +1,10 @@
 import "./TrainingEncounters.css";
 import {
+  canonicalHabitatIds,
+  encounterHabitatIds,
+  toggleHabitatId,
+} from "./trainingHabitats";
+import {
   Trees,
   Settings,
   Search,
@@ -30,6 +35,7 @@ export function validEncounterSettings(
   settings: {
     trainerId: string;
     habitatId: string;
+    habitatIds?: string[];
     rank: string;
     size: number;
     seed: string;
@@ -37,9 +43,11 @@ export function validEncounterSettings(
   trainers: readonly { id: string }[],
   habitats: readonly { habitat_id: string }[],
 ) {
+  const selectedIds = settings.habitatIds ?? [settings.habitatId];
   return (
     trainers.some((t) => t.id === settings.trainerId) &&
-    habitats.some((h) => h.habitat_id === settings.habitatId) &&
+    selectedIds.length > 0 &&
+    selectedIds.every((id) => habitats.some((h) => h.habitat_id === id)) &&
     ranks.includes(settings.rank) &&
     Number.isInteger(settings.size) &&
     settings.size >= 1 &&
@@ -67,7 +75,8 @@ export default function TrainingEncounters({
   pull: (ids: string[]) => Promise<void>;
 }) {
   const [habitats, setHabitats] = useState<Habitat[]>([]),
-    [habitat, setHabitat] = useState("temperate_forest");
+    [habitatIds, setHabitatIds] = useState<string[]>(["temperate_forest"]);
+  const habitat = habitatIds[0] ?? "";
   const [habitatQuery, setHabitatQuery] = useState("");
   const [habitatsLoading, setHabitatsLoading] = useState(true);
   const [trainer, setTrainer] = useState(""),
@@ -116,6 +125,10 @@ export default function TrainingEncounters({
   const encounter =
     selectedEncounter ?? published[published.length - 1] ?? null;
   const pending = busy || working;
+  const poolHabitatIds = encounter
+    ? encounterHabitatIds(encounter)
+    : habitatIds;
+  const poolHabitatKey = JSON.stringify(poolHabitatIds);
   async function run(f: () => Promise<void>) {
     setWorking(true);
     setError("");
@@ -197,19 +210,20 @@ export default function TrainingEncounters({
   }, [campaign?.id, trainers[0]?.id]);
   useEffect(() => {
     let cancelled = false;
-    if (gm)
+    if (gm && poolHabitatIds.length)
       api
-        .encounterPool(encounter?.habitat_id ?? habitat, query, offset)
+        .encounterPool(poolHabitatIds[0], query, offset, poolHabitatIds)
         .then((v) => {
           if (!cancelled) setPool(v);
         })
         .catch((e) => {
           if (!cancelled) setError(errorOf(e).message);
         });
+    else if (gm) setPool({ entries: [], total: 0 });
     return () => {
       cancelled = true;
     };
-  }, [habitat, encounter?.habitat_id, query, offset, gm]);
+  }, [poolHabitatKey, query, offset, gm]);
   useEffect(() => {
     let cancelled = false;
     const ids = [
@@ -256,6 +270,11 @@ export default function TrainingEncounters({
       encounter.status === "published";
   const adoption = c.catalog_hash !== catalog.hash;
   const selectedHabitat = habitats.find((h) => h.habitat_id === habitat);
+  function habitatLabel(e: TrainingEncounter) {
+    return encounterHabitatIds(e)
+      .map((id) => habitats.find((h) => h.habitat_id === id)?.habitat ?? id)
+      .join(" + ");
+  }
   const search = habitatQuery.trim().toLocaleLowerCase();
   const matchesHabitat = (h: Habitat) =>
     `${h.habitat} ${h.description}`.toLocaleLowerCase().includes(search);
@@ -264,7 +283,14 @@ export default function TrainingEncounters({
     !pending &&
     !habitatsLoading &&
     validEncounterSettings(
-      { trainerId: activeTrainer, habitatId: habitat, rank, size, seed },
+      {
+        trainerId: activeTrainer,
+        habitatId: habitat,
+        habitatIds,
+        rank,
+        size,
+        seed,
+      },
       trainers,
       habitats,
     );
@@ -288,6 +314,7 @@ export default function TrainingEncounters({
       rank,
       size,
       newSeed,
+      canonicalHabitatIds(habitatIds),
     );
     change(e);
     setReward({});
@@ -298,7 +325,7 @@ export default function TrainingEncounters({
   }
   function openEncounter(e: TrainingEncounter) {
     change(structuredClone(e));
-    setHabitat(e.habitat_id);
+    setHabitatIds(encounterHabitatIds(e));
     setTrainer(e.trainer_id);
     setRank(e.individuals[0]?.rank ?? "Rookie");
     setSize(e.individuals.length);
@@ -337,6 +364,7 @@ export default function TrainingEncounters({
       old.rank,
       1,
       crypto.randomUUID(),
+      encounterHabitatIds(encounter),
     );
     const p = fresh.individuals[0];
     if (speciesId) {
@@ -541,9 +569,9 @@ export default function TrainingEncounters({
                 <Trees aria-hidden="true" />
                 <div>
                   <h2 id="training-setup-title" ref={viewHeading} tabIndex={-1}>
-                    Choose a habitat
+                    Choose habitats
                   </h2>
-                  <p>Select the environment for this encounter.</p>
+                  <p>Select one or more environments for this encounter.</p>
                 </div>
               </div>
               <div className="training-habitat-search">
@@ -566,6 +594,30 @@ export default function TrainingEncounters({
                   </button>
                 )}
               </div>
+              <div
+                className="training-selected-habitats"
+                aria-label="Selected habitats"
+              >
+                {habitatIds.map((id) => (
+                  <button
+                    key={id}
+                    disabled={pending}
+                    aria-label={`Remove ${habitats.find((h) => h.habitat_id === id)?.habitat ?? id}`}
+                    onClick={() => {
+                      setHabitatIds((ids) => toggleHabitatId(ids, id));
+                      setOffset(0);
+                    }}
+                  >
+                    {habitats.find((h) => h.habitat_id === id)?.habitat ?? id}
+                    <span aria-hidden="true"> ×</span>
+                  </button>
+                ))}
+                <span role="status">
+                  {habitatIds.length
+                    ? `${habitatIds.length} selected`
+                    : "Select at least one habitat to generate a roster."}
+                </span>
+              </div>
               {selectedHabitat && (
                 <div className="training-habitat-hero">
                   <img
@@ -586,7 +638,7 @@ export default function TrainingEncounters({
                 className="training-habitat-options"
                 disabled={pending || habitatsLoading}
               >
-                <legend className="sr-only">Encounter habitat</legend>
+                <legend className="sr-only">Encounter habitats</legend>
                 <div
                   className="training-habitat-gallery"
                   aria-busy={habitatsLoading}
@@ -598,12 +650,14 @@ export default function TrainingEncounters({
                       hidden={!matchesHabitat(h)}
                     >
                       <input
-                        type="radio"
-                        name="encounter-habitat"
+                        type="checkbox"
+                        name="encounter-habitats"
                         value={h.habitat_id}
-                        checked={habitat === h.habitat_id}
+                        checked={habitatIds.includes(h.habitat_id)}
                         onChange={() => {
-                          setHabitat(h.habitat_id);
+                          setHabitatIds((ids) =>
+                            toggleHabitatId(ids, h.habitat_id),
+                          );
                           setOffset(0);
                         }}
                       />
@@ -779,10 +833,8 @@ export default function TrainingEncounters({
               .map((e) => (
                 <div className="list-row" key={e.id}>
                   <span>
-                    Private draft ·{" "}
-                    {habitats.find((h) => h.habitat_id === e.habitat_id)
-                      ?.habitat ?? e.habitat_id}{" "}
-                    · {e.individuals.length} Pokémon
+                    Private draft · {habitatLabel(e)} · {e.individuals.length}{" "}
+                    Pokémon
                   </span>
                   <button
                     onClick={() => {
@@ -816,9 +868,7 @@ export default function TrainingEncounters({
                 openEncounter(e);
               }}
             >
-              {habitats.find((h) => h.habitat_id === e.habitat_id)?.habitat ??
-                e.habitat_id}{" "}
-              · {e.individuals.length} Pokémon
+              {habitatLabel(e)} · {e.individuals.length} Pokémon
             </button>
           ))}
         </div>
@@ -846,9 +896,8 @@ export default function TrainingEncounters({
               : "Revealed horde"}
           </h2>
           <p>
-            {habitats.find((h) => h.habitat_id === encounter.habitat_id)
-              ?.habitat ?? encounter.habitat_id}{" "}
-            · {encounter.individuals.length} individuals
+            {habitatLabel(encounter)} · {encounter.individuals.length}{" "}
+            individuals
           </p>
           {gm && (
             <div className="inline">
@@ -892,6 +941,7 @@ export default function TrainingEncounters({
                       rank,
                       1,
                       crypto.randomUUID(),
+                      encounterHabitatIds(encounter),
                     );
                     change({
                       ...encounter,
@@ -911,7 +961,7 @@ export default function TrainingEncounters({
               <div className="inline">
                 <input
                   aria-label="Search habitat species"
-                  placeholder="Search replacements within this habitat…"
+                  placeholder="Search the selected habitats…"
                   value={query}
                   onChange={(e) => {
                     setQuery(e.target.value);
@@ -1294,9 +1344,7 @@ export default function TrainingEncounters({
               <div className="list-row" key={e.id}>
                 <div>
                   <strong>
-                    {habitats.find((h) => h.habitat_id === e.habitat_id)
-                      ?.habitat ?? e.habitat_id}{" "}
-                    · {e.status}
+                    {habitatLabel(e)} · {e.status}
                   </strong>
                   <p>
                     Victory{" "}

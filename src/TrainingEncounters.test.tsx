@@ -145,6 +145,20 @@ describe("training encounter visibility", () => {
     expect(html).toContain("Revealed to room");
     expect(html).not.toContain('class="panel training-preparation"');
   });
+  it("shows every selected biome to players while retaining old single-biome encounters", () => {
+    const html = render("player", {
+      ...campaign,
+      training_encounters: [
+        {
+          ...campaign.training_encounters[0],
+          habitat_ids: ["forest", "coast"],
+        },
+      ],
+    });
+    expect(html).toContain("coast + forest");
+    expect(html).not.toContain("Capture for");
+    expect(render("player")).toContain("forest");
+  });
   it("never exposes a private campaign draft to players", () => {
     const html = render("player", {
       ...campaign,
@@ -176,7 +190,14 @@ describe("training encounter visibility", () => {
 });
 
 describe("encounter generation settings", () => {
-  const settings = {
+  const settings: {
+    trainerId: string;
+    habitatId: string;
+    habitatIds?: string[];
+    rank: string;
+    size: number;
+    seed: string;
+  } = {
     trainerId: "trainer",
     habitatId: "forest",
     rank: "Rookie",
@@ -190,6 +211,18 @@ describe("encounter generation settings", () => {
     expect(valid()).toBe(true);
     expect(valid({ size: 1 })).toBe(true);
     expect(valid({ size: 50, seed: "x".repeat(100) })).toBe(true);
+  });
+  it("validates every selected biome and rejects an explicitly empty selection", () => {
+    expect(valid({ habitatIds: [] })).toBe(false);
+    expect(valid({ habitatIds: ["forest", "removed"] })).toBe(false);
+    expect(valid({ habitatIds: ["forest"] })).toBe(true);
+    expect(
+      validEncounterSettings(
+        { ...settings, habitatIds: ["coast", "forest"] },
+        [trainer],
+        [...habitats, { habitat_id: "coast" }],
+      ),
+    ).toBe(true);
   });
   it("rejects unknown trainer, habitat and rank", () => {
     expect(valid({ trainerId: "removed" })).toBe(false);

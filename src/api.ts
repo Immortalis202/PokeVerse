@@ -57,13 +57,23 @@ export const api = {
         pokemon_count: number;
       }[]
     >("encounter_habitats"),
-  encounterPool: (habitat: string, query = "", offset = 0) =>
+  encounterPool: (
+    habitat: string,
+    query = "",
+    offset = 0,
+    habitatIds?: string[],
+  ) =>
     call<{
       entries: (Catalog["species"][number] & {
         habitat_provenance: { conditions: string };
       })[];
       total: number;
-    }>("encounter_pool", { habitat, query, offset }),
+    }>("encounter_pool", {
+      habitat,
+      query,
+      offset,
+      ...(habitatIds ? { habitatIds } : {}),
+    }),
   generateEncounter: (
     campaignId: string,
     trainerId: string,
@@ -71,6 +81,7 @@ export const api = {
     rank: string,
     size: number,
     seed: string,
+    habitatIds?: string[],
   ) =>
     call<TrainingEncounter>("generate_encounter", {
       campaignId,
@@ -79,6 +90,7 @@ export const api = {
       rank,
       size,
       seed,
+      ...(habitatIds ? { habitatIds } : {}),
     }),
   encounterDrafts: () => call<TrainingEncounter[]>("encounter_drafts"),
   saveEncounterDraft: (campaign: Campaign, encounter: TrainingEncounter) =>
