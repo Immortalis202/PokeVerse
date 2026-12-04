@@ -231,6 +231,9 @@ export default function TrainingEncounters({
       newSeed,
     );
     change(e);
+    setReward({});
+    setReason("");
+    setAwards([]);
     setSeed(newSeed);
     setView("roster");
   }
