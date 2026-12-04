@@ -765,3 +765,94 @@ async fn separate_host_and_gm_capture_reward_reconnect_and_offline_import() {
         let _ = stop.send(());
     }
 }
+
+#[test]
+#[ignore = "Full installed habitat catalog audit; run explicitly"]
+fn capture_generation_catalog_bounds_audit() {
+    let local = tempfile::tempdir().unwrap();
+    let path = local.path().join("catalog.db");
+    std::fs::copy(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/catalog.db"),
+        &path,
+    )
+    .unwrap();
+    let cat = crate::catalog::Catalog::open(&path).unwrap();
+    let (c, t, template) = setup();
+    let mut habitats = BTreeMap::new();
+    for habitat in cat.habitats().unwrap() {
+        let id = habitat["habitat_id"].as_str().unwrap();
+        for species in cat.habitat_members(id).unwrap() {
+            habitats.entry(species).or_insert_with(|| id.to_string());
+        }
+    }
+    let mut checked = 0;
+    let mut adjudications = 0;
+    let mut exceptions = 0;
+    let mut failures = Vec::new();
+    for (index, (species, habitat)) in habitats.iter().enumerate() {
+        if index % 50 == 0 {
+            println!(
+                "Audited {index}/{} species, {checked} sheets",
+                habitats.len()
+            );
+        }
+        let sp = cat.lookup("species", "AppId", species).unwrap().unwrap();
+        let ordinary = abilities(&sp, &cat);
+        if ordinary.is_empty() {
+            failures.push(format!("{species}: no reviewed ordinary ability"));
+            continue;
+        }
+        for rank in rules::RANKS {
+            for ability in &ordinary {
+                let mut e = template.clone();
+                e.habitat_id = habitat.clone();
+                e.individuals.truncate(1);
+                e.individuals[0].species_id = species.clone();
+                e.individuals[0].rank = rank.into();
+                e.individuals[0].ability = ability.clone();
+                e.individuals[0].conditions = cat.habitat_conditions(habitat, species).unwrap();
+                let v = capture_preview(&e, &e.individuals[0], &t, &c, &cat, None)
+                    .unwrap()
+                    .preview;
+                checked += 1;
+                if !v.errors.is_empty() {
+                    failures.push(format!("{species} {rank} {ability}: {:?}", v.errors));
+                }
+                if !v.approvals.is_empty() {
+                    adjudications += 1;
+                }
+                for attr in rules::ATTRS {
+                    let base = sp[attr].as_i64().unwrap() as i32;
+                    let max = sp[format!("Max{attr}")].as_i64().unwrap() as i32;
+                    let trained = base
+                        + v.sheet
+                            .workflow
+                            .as_ref()
+                            .unwrap()
+                            .allocations
+                            .get(attr)
+                            .copied()
+                            .unwrap_or(0);
+                    assert!(
+                        trained >= base && trained <= max + if rank == "Champion" { 2 } else { 0 },
+                        "{species} {rank} {ability} {attr}: {trained}"
+                    );
+                    assert_eq!(v.sheet.stats[attr], trained + v.modifiers[attr]);
+                    if v.sheet.stats[attr] > max {
+                        exceptions += 1;
+                    }
+                }
+                assert!(v.remaining.values().all(|n| *n >= 0), "{species} {rank}");
+                assert!(v.sheet.moves.len() <= v.derived["MoveCapacity"] as usize);
+                assert_eq!(v.sheet.hp, v.sheet.max_hp);
+            }
+        }
+    }
+    println!("Species: {}; generated sheets: {checked}; sheets requiring GM approval: {adjudications}; effective stats above raw JSON maximum under existing rules: {exceptions}", habitats.len());
+    assert!(
+        failures.is_empty(),
+        "{} failures:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
