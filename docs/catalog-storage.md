@@ -8,7 +8,7 @@ The `get_catalog` command returns version metadata, reference warnings and picke
 
 The build retains the legacy source hash and fingerprints the corrected rules plus reviewed habitat data. Character IDs, campaign membership and progression receipts are preserved. Version 0.8.0 retains protocol 9 and user database schema 4 so rooms require matching builds and catalogs. Existing campaigns explicitly adopt a changed catalog through the GM training encounter flow.
 
-`habitats` and `species_habitats` import the current manually reviewed CSV at build time. Accepted `habitat_ids` are authoritative. Provenance retains conditions, pending/excluded decisions and review notes; only included relations enter random pools. Habitat queries return pages of 150 summaries. Seeded training encounter generation uses the complete accepted pool without rarity weights. See [training encounters](training-encounters.md).
+`habitats` and `species_habitats` import the current manually reviewed CSV at build time. Accepted `habitat_ids` are authoritative. Provenance retains conditions, pending/excluded decisions and review notes; only included relations enter random pools. Habitat queries return pages of 150 summaries. Seeded training encounter generation uses the complete accepted pool weighted by distance from the selected rank to each species' recommended rank. See [training encounters](training-encounters.md).
 
 Browser development previews query the same database through local Vite middleware. Production catalog access uses Tauri. There is no production JSON fallback.
 

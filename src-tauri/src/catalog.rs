@@ -81,6 +81,17 @@ impl Catalog {
             .collect::<std::result::Result<Vec<_>, _>>()?;
         Ok(rows)
     }
+    pub fn habitat_species_ranks(&self, habitat: &str) -> Result<Vec<(String, Option<String>)>> {
+        let db = self.lock()?;
+        let mut stmt = db.connection.prepare(
+            "SELECT h.species_id, json_extract(e.data, '$.RecommendedRank')
+             FROM species_habitats h JOIN entries e ON e.kind='species' AND e.id=h.species_id
+             WHERE h.habitat_id=?1 AND json_extract(h.provenance,'$.included_in_pool')=1
+             ORDER BY h.species_id",
+        )?;
+        let rows = stmt.query_map([habitat], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    }
     pub fn habitat_conditions(&self, habitat: &str, species: &str) -> Result<String> {
         let db = self.lock()?;
         Ok(db.connection.query_row("SELECT coalesce(json_extract(provenance,'$.conditions'),'') FROM species_habitats WHERE habitat_id=?1 AND species_id=?2 AND json_extract(provenance,'$.included_in_pool')=1",params![habitat,species],|r|r.get(0))?)

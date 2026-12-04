@@ -5,7 +5,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
 
-pub const GENERATOR: u32 = 1;
+pub const GENERATOR: u32 = 2;
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../src/bindings/")]
 pub struct WildIndividual {
@@ -84,8 +84,9 @@ pub fn generate(
     seed: &str,
     cat: &Catalog,
 ) -> Result<TrainingEncounter> {
+    let target_rank = creation::rank(rank)
+        .ok_or_else(|| AppError::new("validation", "Choose a valid encounter rank"))?;
     if !(1..=50).contains(&size)
-        || creation::rank(rank).is_none()
         || seed.is_empty()
         || seed.len() > 100
         || campaign_id.len() > 100
@@ -96,7 +97,19 @@ pub fn generate(
             "Choose 1–50 Pokémon, a valid rank and a seed of 1–100 characters",
         ));
     }
-    let members = cat.habitat_members(habitat_id)?;
+    let mut total_weight = 0;
+    let mut members = Vec::new();
+    for (species_id, recommended) in cat.habitat_species_ranks(habitat_id)? {
+        // Each rank of distance halves this species' chance relative to an exact match.
+        let weight = recommended
+            .as_deref()
+            .and_then(creation::rank)
+            .map_or(1, |native| {
+                1usize << (creation::RANKS.len() - 1 - target_rank.abs_diff(native))
+            });
+        total_weight += weight;
+        members.push((total_weight, species_id));
+    }
     if members.is_empty() {
         return Err(AppError::new(
             "empty_pool",
@@ -109,7 +122,9 @@ pub fn generate(
     let mut individuals = vec![];
     for i in 0..size {
         let individual_seed = format!("{seed}:{i}");
-        let species_id = members[draw(&individual_seed, members.len())].clone();
+        let ticket = draw(&individual_seed, total_weight);
+        let index = members.partition_point(|(end, _)| *end <= ticket);
+        let species_id = members[index].1.clone();
         let sp = cat.lookup("species", "AppId", &species_id)?.unwrap();
         let ordinary = abilities(&sp, cat);
         let ability = if ordinary.is_empty() {
@@ -143,7 +158,7 @@ pub fn generate(
     })
 }
 pub fn validate(e: &TrainingEncounter, cat: &Catalog) -> Result<()> {
-    if e.generator_version != GENERATOR || e.catalog_hash != cat.hash {
+    if !(1..=GENERATOR).contains(&e.generator_version) || e.catalog_hash != cat.hash {
         return Err(AppError::new(
             "version",
             "Encounter catalog/generator changed; regenerate the draft",

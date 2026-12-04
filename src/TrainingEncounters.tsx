@@ -442,7 +442,8 @@ export default function TrainingEncounters({
           </h2>
           <p>
             Choose the encounter settings, then generate a private roster.
-            Nothing is revealed until you choose Reveal to room.
+            Species closer to the selected rank are more common. Nothing is
+            revealed until you choose Reveal to room.
           </p>
           {encounter && (
             <button disabled={pending} onClick={() => setView("roster")}>

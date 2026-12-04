@@ -2,7 +2,7 @@
 
 Use **Room** to connect to a campaign, then open **Training encounters**. Hosting and the GM role are independent: the appointed GM prepares and resolves encounters; the host validates and persists commands automatically.
 
-1. Choose a campaign trainer, habitat, rank and size (1–50; default five at the trainer's rank). Generate a mixed horde. Each draw is equally weighted, and repeated species are separate individuals.
+1. Choose a campaign trainer, habitat, rank and size (1–50; default five at the trainer's rank). Generate a mixed horde. Each species uses its catalog RecommendedRank. Each rank step away from the encounter rank halves its draw weight. All accepted habitat species remain eligible, and repeated species are separate individuals.
 2. Change individual ranks or ordinary abilities, replace species from the habitat pool, reroll, add or remove individuals. **Save privately** preserves the roster on this installation. It does not publish anything.
 3. **Reveal to room** publishes the roster. Edits afterward remain private until **Publish roster update**. Players see species, sprites, ranks and habitat conditions; capture previews remain on the GM client.
 4. Choose a recipient trainer for each captured individual. Rust generates a balanced sheet and eligible initial moves. **Adjust captured sheet** opens the creation editor for allocations, socials, skills and moves. Species, rank and ability remain tied to the roster; change those in the roster and publish an update first.
@@ -19,7 +19,7 @@ Published preparation is stored on the host and available to a replacement GM. C
 
 ## Catalog and storage
 
-The build reads `../outputs/habitat-review/habitat-list.csv` and `pokemon-habitats-review.csv`. Only accepted `habitat_ids` enter pools. Review decisions, conditional notes, pending assignments and exclusions remain in SQLite provenance. Contradictory accepted rows fail the build. No historical type suggestions or rarity weights are applied, and source CSVs are not rewritten.
+The build reads `../outputs/habitat-review/habitat-list.csv` and `pokemon-habitats-review.csv`. Only accepted `habitat_ids` enter pools. Review decisions, conditional notes, pending assignments and exclusions remain in SQLite provenance. Contradictory accepted rows fail the build. No historical type suggestions or additional rarity weights are applied, and source CSVs are not rewritten.
 
 Catalog compatibility includes habitat data. Existing campaigns may open a room with a changed installed catalog, but shared changes require the appointed GM's **Adopt installed habitat catalog** step. Finish old battles, cancel incompatible published preparations and reject stale proposals first. Prior records remain unchanged. All clients require application 0.7.0, protocol 9 and the same catalog.
 

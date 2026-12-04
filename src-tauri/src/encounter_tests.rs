@@ -128,6 +128,38 @@ fn generation_is_repeatable_bounded_and_uses_accepted_pools() {
     assert!(validate(&outside, &cat).is_err());
 }
 #[test]
+fn encounter_rank_changes_the_distribution_of_native_species_ranks() {
+    let cat = catalog();
+    let ranks: BTreeMap<_, _> = cat
+        .habitat_species_ranks("grassland")
+        .unwrap()
+        .into_iter()
+        .map(|(id, rank)| (id, rules::rank(&rank.unwrap()).unwrap()))
+        .collect();
+    let native_rank_sum = |rank| {
+        let e = generate(
+            "campaign",
+            "trainer",
+            "grassland",
+            rank,
+            50,
+            "rank-distribution",
+            &cat,
+        )
+        .unwrap();
+        assert!(e.individuals.iter().all(|p| p.rank == rank));
+        e.individuals
+            .iter()
+            .map(|p| ranks[&p.species_id])
+            .sum::<usize>()
+    };
+    assert!(native_rank_sum("Champion") > native_rank_sum("Starter") + 50);
+    let (_, _, mut legacy) = setup();
+    legacy.generator_version = 1;
+    validate(&legacy, &cat).unwrap();
+}
+
+#[test]
 fn balanced_capture_generation_all_ranks_is_legal_and_does_not_mutate_bases() {
     let (c, t, mut e) = setup();
     let cat = catalog();
