@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import TrainingEncounters from "./TrainingEncounters";
+import TrainingEncounters, {
+  validEncounterSettings,
+} from "./TrainingEncounters";
 import { newSheet } from "./sheets";
 import type { Campaign } from "./bindings/Campaign";
 import type { Catalog } from "./catalog";
@@ -118,21 +120,21 @@ describe("training encounter visibility", () => {
     expect(html).toContain("/sprites/pikachu.png");
     expect(html).toContain("Rookie");
     expect(html).toContain("near streams");
-    expect(html).not.toContain("Generate horde");
+    expect(html).not.toContain("Generate private roster");
     expect(html).not.toContain("Capture for");
     expect(html).not.toContain("Training Point rewards</h3>");
     expect(html).not.toContain("Static");
   });
   it("the appointed GM has offline preparation and manual resolution, while the host has player visibility", () => {
     const setup = render("gm", { ...campaign, training_encounters: [] });
-    expect(setup).toContain("Generate horde");
+    expect(setup).toContain("Generate private roster");
     expect(setup).not.toContain('class="panel training-roster"');
     expect(setup).not.toContain("Reveal to room</button>");
-    expect(render("gm")).not.toContain("Generate horde");
+    expect(render("gm")).not.toContain("Generate private roster");
     expect(render("gm")).toContain("Back to setup");
     expect(render("gm")).toContain("Capture for");
     expect(render("gm")).toContain("Review outcome");
-    expect(render("host")).not.toContain("Generate horde");
+    expect(render("host")).not.toContain("Generate private roster");
     expect(render("gm", null)).toContain("Select a campaign");
   });
   it("keeps individual rerolls outside editing disclosures and reveal explicit", () => {
@@ -153,6 +155,51 @@ describe("training encounter visibility", () => {
     expect(html).toContain("Waiting for a revealed horde");
     expect(html).not.toContain("Pikachu");
     expect(html).not.toContain("Prepare privately");
-    expect(html).not.toContain("Generate horde");
+    expect(html).not.toContain("Generate private roster");
+  });
+  it("offers one generation action and keeps seed controls under Advanced", () => {
+    const html = render("gm", { ...campaign, training_encounters: [] });
+    expect(html.match(/Generate private roster/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Search habitats"');
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain("Loading habitats");
+    expect(html).toContain('aria-label="Decrease group size"');
+    expect(html).toContain('aria-label="Increase group size"');
+    expect(html).toContain('for="training-size">Group size</label>');
+    expect(html).toMatch(
+      /<details class="training-advanced">.*Generation seed.*New seed<\/button><\/details>/,
+    );
+    expect(html).toContain('class="primary training-generate" disabled=""');
+    expect(html).toContain('aria-current="step"><span>1</span>Setup');
+    expect(html).not.toContain(">Reveal</button>");
+  });
+});
+
+describe("encounter generation settings", () => {
+  const settings = {
+    trainerId: "trainer",
+    habitatId: "forest",
+    rank: "Rookie",
+    size: 5,
+    seed: "fixed-seed",
+  };
+  const habitats = [{ habitat_id: "forest" }];
+  const valid = (patch: Partial<typeof settings> = {}) =>
+    validEncounterSettings({ ...settings, ...patch }, [trainer], habitats);
+  it("accepts native limits and a reproducible seed", () => {
+    expect(valid()).toBe(true);
+    expect(valid({ size: 1 })).toBe(true);
+    expect(valid({ size: 50, seed: "x".repeat(100) })).toBe(true);
+  });
+  it("rejects unknown trainer, habitat and rank", () => {
+    expect(valid({ trainerId: "removed" })).toBe(false);
+    expect(valid({ habitatId: "removed" })).toBe(false);
+    expect(valid({ rank: "invented" })).toBe(false);
+  });
+  it("rejects fractional, empty and out of range size and invalid seed", () => {
+    for (const size of [0, 51, 2.5, NaN, Infinity])
+      expect(valid({ size })).toBe(false);
+    for (const seed of ["", "  ", "x".repeat(101)])
+      expect(valid({ seed })).toBe(false);
   });
 });

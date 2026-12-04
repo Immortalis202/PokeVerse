@@ -1,4 +1,14 @@
 import "./TrainingEncounters.css";
+import {
+  Trees,
+  Settings,
+  Search,
+  Minus,
+  Plus,
+  LockKeyhole,
+  Check,
+  Dices,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api, errorOf } from "./api";
 import { ranks, type Catalog, type Species } from "./catalog";
@@ -16,6 +26,29 @@ type Habitat = {
   description: string;
   pokemon_count: number;
 };
+export function validEncounterSettings(
+  settings: {
+    trainerId: string;
+    habitatId: string;
+    rank: string;
+    size: number;
+    seed: string;
+  },
+  trainers: readonly { id: string }[],
+  habitats: readonly { habitat_id: string }[],
+) {
+  return (
+    trainers.some((t) => t.id === settings.trainerId) &&
+    habitats.some((h) => h.habitat_id === settings.habitatId) &&
+    ranks.includes(settings.rank) &&
+    Number.isInteger(settings.size) &&
+    settings.size >= 1 &&
+    settings.size <= 50 &&
+    !!settings.seed.trim() &&
+    settings.seed.length <= 100
+  );
+}
+
 export default function TrainingEncounters({
   campaign,
   playerId,
@@ -35,6 +68,8 @@ export default function TrainingEncounters({
 }) {
   const [habitats, setHabitats] = useState<Habitat[]>([]),
     [habitat, setHabitat] = useState("temperate_forest");
+  const [habitatQuery, setHabitatQuery] = useState("");
+  const [habitatsLoading, setHabitatsLoading] = useState(true);
   const [trainer, setTrainer] = useState(""),
     [rank, setRank] = useState("Rookie"),
     [size, setSize] = useState(5),
@@ -94,6 +129,7 @@ export default function TrainingEncounters({
   }
   useEffect(() => {
     let cancelled = false;
+    setHabitatsLoading(true);
     api
       .encounterHabitats()
       .then((v) => {
@@ -101,6 +137,9 @@ export default function TrainingEncounters({
       })
       .catch((e) => {
         if (!cancelled) setError(errorOf(e).message);
+      })
+      .finally(() => {
+        if (!cancelled) setHabitatsLoading(false);
       });
     return () => {
       cancelled = true;
@@ -216,12 +255,32 @@ export default function TrainingEncounters({
       ) &&
       encounter.status === "published";
   const adoption = c.catalog_hash !== catalog.hash;
+  const selectedHabitat = habitats.find((h) => h.habitat_id === habitat);
+  const search = habitatQuery.trim().toLocaleLowerCase();
+  const matchesHabitat = (h: Habitat) =>
+    `${h.habitat} ${h.description}`.toLocaleLowerCase().includes(search);
+  const habitatResults = habitats.filter(matchesHabitat).length;
+  const canGenerate =
+    !pending &&
+    !habitatsLoading &&
+    validEncounterSettings(
+      { trainerId: activeTrainer, habitatId: habitat, rank, size, seed },
+      trainers,
+      habitats,
+    );
+  const setupVisible = gm && (view === "setup" || !encounter);
+  const progressStep = setupVisible
+    ? 0
+    : encounter?.status === "published"
+      ? 2
+      : 1;
   function change(e: TrainingEncounter) {
     setDraft(e);
     setCaptures({});
     setReview(false);
   }
   async function generate(newSeed = seed) {
+    if (!canGenerate) return;
     const e = await api.generateEncounter(
       c.id,
       activeTrainer,
@@ -391,7 +450,7 @@ export default function TrainingEncounters({
           </span>
           <h1>
             <span className="training-ball" aria-hidden="true" />
-            Training encounters{" "}
+            {gm ? "Encounter generator" : "Training encounters"}{" "}
             <span className="training-slashes" aria-hidden="true">
               //
             </span>
@@ -406,10 +465,46 @@ export default function TrainingEncounters({
             </strong>
           )}
           <p>
-            Victory is assumed. The GM confirms captures and Training Point
-            rewards.
+            {gm
+              ? "Create a private Pokémon roster, then reveal it to your players when ready."
+              : "Victory is assumed. The GM confirms captures and Training Point rewards."}
           </p>
         </div>
+        {gm && (
+          <nav className="training-progress" aria-label="Encounter progress">
+            <ol>
+              <li
+                data-current={progressStep === 0}
+                data-complete={progressStep > 0}
+              >
+                <button
+                  disabled={pending}
+                  aria-current={progressStep === 0 ? "step" : undefined}
+                  onClick={() => setView("setup")}
+                >
+                  <span>1</span>Setup
+                </button>
+              </li>
+              <li
+                data-current={progressStep === 1}
+                data-complete={progressStep > 1}
+              >
+                <button
+                  disabled={pending || !encounter}
+                  aria-current={progressStep === 1 ? "step" : undefined}
+                  onClick={() => setView("roster")}
+                >
+                  <span>2</span>Private roster
+                </button>
+              </li>
+              <li data-current={progressStep === 2}>
+                <span aria-current={progressStep === 2 ? "step" : undefined}>
+                  <span>3</span>Reveal
+                </span>
+              </li>
+            </ol>
+          </nav>
+        )}
       </div>
       {error && (
         <div className="error" role="alert">
@@ -432,128 +527,283 @@ export default function TrainingEncounters({
           </button>
         </div>
       )}
-      {gm && (view === "setup" || !encounter) && (
+      {setupVisible && (
         <section
-          className="panel training-preparation"
+          className="training-preparation"
           aria-labelledby="training-setup-title"
         >
-          <h2 id="training-setup-title" ref={viewHeading} tabIndex={-1}>
-            Prepare privately
-          </h2>
-          <p>
-            Choose the encounter settings, then generate a private roster.
-            Species closer to the selected rank are more common. Nothing is
-            revealed until you choose Reveal to room.
-          </p>
-          {encounter && (
-            <button disabled={pending} onClick={() => setView("roster")}>
-              Return to current roster
-            </button>
-          )}
-          <div className="form-grid">
-            <label>
-              Primary trainer
-              <select
-                value={activeTrainer}
-                onChange={(e) => {
-                  setTrainer(e.target.value);
-                  setRank(c.sheets[e.target.value]?.rank ?? "Rookie");
-                }}
-              >
-                {trainers.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} · {t.rank}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Habitat
-              <select
-                value={habitat}
-                onChange={(e) => {
-                  setHabitat(e.target.value);
-                  setOffset(0);
-                }}
-              >
-                {habitats.map((h) => (
-                  <option key={h.habitat_id} value={h.habitat_id}>
-                    {h.habitat} ({h.pokemon_count})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Rank
-              <select value={rank} onChange={(e) => setRank(e.target.value)}>
-                {ranks.map((r) => (
-                  <option key={r}>{r}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Horde size
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={size}
-                onChange={(e) => setSize(Number(e.target.value))}
-              />
-            </label>
-            <label>
-              Generation seed
-              <input
-                maxLength={100}
-                value={seed}
-                onChange={(e) => setSeed(e.target.value)}
-              />
-            </label>
-          </div>
-          <p>{habitats.find((h) => h.habitat_id === habitat)?.description}</p>
-          <div className="inline">
-            <button
-              disabled={pending || !activeTrainer}
-              onClick={() => run(() => generate())}
+          <div className="training-setup-layout">
+            <section
+              className="panel training-habitat-picker"
+              aria-labelledby="training-setup-title"
             >
-              Generate horde
-            </button>
-            <button
-              disabled={pending || !activeTrainer}
-              onClick={() => run(() => generate(crypto.randomUUID()))}
+              <div className="training-section-heading">
+                <Trees aria-hidden="true" />
+                <div>
+                  <h2 id="training-setup-title" ref={viewHeading} tabIndex={-1}>
+                    Choose a habitat
+                  </h2>
+                  <p>Select the environment for this encounter.</p>
+                </div>
+              </div>
+              <div className="training-habitat-search">
+                <Search size={18} aria-hidden="true" />
+                <input
+                  type="search"
+                  aria-label="Search habitats"
+                  placeholder="Search habitats…"
+                  disabled={habitatsLoading || pending}
+                  value={habitatQuery}
+                  onChange={(e) => setHabitatQuery(e.target.value)}
+                />
+                {habitatQuery && (
+                  <button
+                    className="icon"
+                    disabled={pending}
+                    onClick={() => setHabitatQuery("")}
+                  >
+                    Clear search
+                  </button>
+                )}
+              </div>
+              {selectedHabitat && (
+                <div className="training-habitat-hero">
+                  <img
+                    src={`/habitats/${selectedHabitat.habitat_id}.png`}
+                    alt=""
+                  />
+                  <span className="training-habitat-check">
+                    <Check size={20} aria-hidden="true" />
+                    <span className="sr-only">Selected habitat</span>
+                  </span>
+                  <div>
+                    <h3>{selectedHabitat.habitat}</h3>
+                    <p>{selectedHabitat.description}</p>
+                  </div>
+                </div>
+              )}
+              <fieldset
+                className="training-habitat-options"
+                disabled={pending || habitatsLoading}
+              >
+                <legend className="sr-only">Encounter habitat</legend>
+                <div
+                  className="training-habitat-gallery"
+                  aria-busy={habitatsLoading}
+                >
+                  {habitats.map((h) => (
+                    <label
+                      className="training-habitat-option"
+                      key={h.habitat_id}
+                      hidden={!matchesHabitat(h)}
+                    >
+                      <input
+                        type="radio"
+                        name="encounter-habitat"
+                        value={h.habitat_id}
+                        checked={habitat === h.habitat_id}
+                        onChange={() => {
+                          setHabitat(h.habitat_id);
+                          setOffset(0);
+                        }}
+                      />
+                      <img
+                        src={`/habitats/${h.habitat_id}.png`}
+                        alt=""
+                        loading="lazy"
+                      />
+                      <span>
+                        <strong>{h.habitat}</strong>
+                        <small>{h.description}</small>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <p className="training-habitat-results" role="status">
+                {habitatsLoading
+                  ? "Loading habitats…"
+                  : habitats.length === 0
+                    ? "No habitats available."
+                    : habitatResults === 0
+                      ? "No habitats match your search. Clear the search to see all habitats."
+                      : `${habitatResults} of ${habitats.length} habitats`}
+              </p>
+            </section>
+            <section
+              className="panel training-settings"
+              aria-labelledby="training-settings-title"
             >
-              Generate with new seed
-            </button>
-          </div>
-          {saved
-            .filter((e) => e.campaign_id === c.id)
-            .map((e) => (
-              <div className="list-row" key={e.id}>
-                <span>
-                  Private draft ·{" "}
-                  {habitats.find((h) => h.habitat_id === e.habitat_id)
-                    ?.habitat ?? e.habitat_id}{" "}
-                  · {e.individuals.length} Pokémon
-                </span>
-                <button
-                  onClick={() => {
-                    openEncounter(e);
+              <div className="training-section-heading">
+                <Settings aria-hidden="true" />
+                <div>
+                  <h2 id="training-settings-title">Encounter settings</h2>
+                  <p>Configure the trainer, rank and group size.</p>
+                </div>
+              </div>
+              <label>
+                Primary trainer
+                <select
+                  disabled={pending}
+                  value={activeTrainer}
+                  onChange={(e) => {
+                    setTrainer(e.target.value);
+                    setRank(c.sheets[e.target.value]?.rank ?? "Rookie");
                   }}
                 >
-                  Open
-                </button>
-                <button
-                  onClick={() =>
-                    run(async () => {
-                      await api.deleteEncounterDraft(e.id);
-                      setSaved((v) => v.filter((x) => x.id !== e.id));
-                    })
-                  }
+                  {!trainers.some((t) => t.id === activeTrainer) && (
+                    <option value={activeTrainer}>
+                      Choose an active trainer
+                    </option>
+                  )}
+                  {trainers.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name} · {t.rank}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Encounter rank
+                <select
+                  disabled={pending}
+                  value={rank}
+                  aria-describedby="training-rank-help"
+                  onChange={(e) => setRank(e.target.value)}
                 >
-                  Delete draft
-                </button>
+                  {ranks.map((r) => (
+                    <option key={r}>{r}</option>
+                  ))}
+                </select>
+              </label>
+              <p className="training-field-help" id="training-rank-help">
+                Species whose native rank is closer to the encounter rank appear
+                more often.
+              </p>
+              <div className="training-group-size">
+                <label htmlFor="training-size">Group size</label>
+                <div>
+                  <div className="training-size-control">
+                    <button
+                      type="button"
+                      aria-label="Decrease group size"
+                      disabled={pending || size <= 1}
+                      onClick={() =>
+                        setSize((v) =>
+                          Math.max(1, Math.min(50, Math.trunc(v || 1) - 1)),
+                        )
+                      }
+                    >
+                      <Minus size={19} aria-hidden="true" />
+                    </button>
+                    <input
+                      id="training-size"
+                      type="number"
+                      min={1}
+                      max={50}
+                      step={1}
+                      disabled={pending}
+                      value={Number.isNaN(size) ? "" : size}
+                      aria-describedby="training-size-help"
+                      onChange={(e) =>
+                        setSize(
+                          e.target.value === "" ? NaN : Number(e.target.value),
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      aria-label="Increase group size"
+                      disabled={pending || size >= 50}
+                      onClick={() =>
+                        setSize((v) =>
+                          Math.min(50, Math.max(1, Math.trunc(v || 0) + 1)),
+                        )
+                      }
+                    >
+                      <Plus size={19} aria-hidden="true" />
+                    </button>
+                  </div>
+                  <span id="training-size-help">1–50 Pokémon</span>
+                </div>
               </div>
-            ))}
+              <details className="training-advanced">
+                <summary>Advanced · generation seed</summary>
+                <label>
+                  Generation seed
+                  <input
+                    maxLength={100}
+                    disabled={pending}
+                    value={seed}
+                    onChange={(e) => setSeed(e.target.value)}
+                  />
+                </label>
+                <button
+                  disabled={pending}
+                  onClick={() => setSeed(crypto.randomUUID())}
+                >
+                  <Dices size={16} aria-hidden="true" />
+                  New seed
+                </button>
+              </details>
+              <button
+                className="primary training-generate"
+                disabled={!canGenerate}
+                onClick={() => run(() => generate())}
+              >
+                <span className="training-ball" aria-hidden="true" />
+                Generate private roster
+              </button>
+              <p className="training-private-note">
+                <LockKeyhole size={16} aria-hidden="true" />
+                Only the GM sees the roster until reveal.
+              </p>
+              {encounter && (
+                <button
+                  className="training-return"
+                  disabled={pending}
+                  onClick={() => setView("roster")}
+                >
+                  Return to current roster
+                </button>
+              )}
+            </section>
+          </div>
+          <details className="panel training-saved">
+            <summary>
+              Saved encounters ·{" "}
+              {saved.filter((e) => e.campaign_id === c.id).length}
+            </summary>
+            {saved
+              .filter((e) => e.campaign_id === c.id)
+              .map((e) => (
+                <div className="list-row" key={e.id}>
+                  <span>
+                    Private draft ·{" "}
+                    {habitats.find((h) => h.habitat_id === e.habitat_id)
+                      ?.habitat ?? e.habitat_id}{" "}
+                    · {e.individuals.length} Pokémon
+                  </span>
+                  <button
+                    onClick={() => {
+                      openEncounter(e);
+                    }}
+                  >
+                    Open
+                  </button>
+                  <button
+                    onClick={() =>
+                      run(async () => {
+                        await api.deleteEncounterDraft(e.id);
+                        setSaved((v) => v.filter((x) => x.id !== e.id));
+                      })
+                    }
+                  >
+                    Delete draft
+                  </button>
+                </div>
+              ))}
+          </details>
         </section>
       )}
       {published.length > 0 && (!gm || view === "setup" || !encounter) && (
@@ -1031,7 +1281,7 @@ export default function TrainingEncounters({
         </div>
       )}
       <details className="panel training-history">
-        <summary>Completed training encounters � {history.length}</summary>
+        <summary>Completed training encounters · {history.length}</summary>
         {!history.length && <p>No completed encounters yet.</p>}
         {history
           .slice()

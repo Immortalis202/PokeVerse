@@ -248,3 +248,511 @@
 .training-preparation > .inline {
   flex-wrap: wrap;
 }
+.training-workspace {
+  container: training / inline-size;
+}
+.training-workspace .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.training-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+.training-heading > div {
+  min-width: 0;
+}
+.training-heading p {
+  max-width: 700px;
+  margin-bottom: 0;
+}
+.training-heading h1 {
+  font-size: clamp(26px, 2.4vw, 38px);
+}
+.training-progress {
+  flex: 0 0 min(38%, 430px);
+}
+.training-progress ol {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 0;
+  padding: 0;
+}
+.training-progress li {
+  position: relative;
+  min-width: 0;
+  text-align: center;
+}
+.training-progress li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 17px;
+  left: calc(50% + 18px);
+  width: calc(100% - 36px);
+  height: 1px;
+  background: var(--line-strong);
+}
+.training-progress button,
+.training-progress li > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  width: 100%;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+.training-progress button > span,
+.training-progress li > span > span {
+  display: grid;
+  place-items: center;
+  width: 35px;
+  height: 35px;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  background: var(--surface-inset);
+  color: var(--text-secondary);
+  font-size: 16px;
+}
+.training-progress [data-current="true"] > :is(button, span) {
+  color: var(--accent-text);
+  font-weight: 700;
+}
+.training-progress [data-current="true"] > :is(button, span) > span {
+  border: 2px solid var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+.training-progress [data-complete="true"] > button > span {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+.training-preparation {
+  min-width: 0;
+}
+.training-setup-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 18px;
+}
+.training-setup-layout > .panel,
+.training-saved {
+  margin: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background:
+    linear-gradient(130deg, var(--accent-soft), transparent 65%),
+    var(--surface-inset);
+  padding: 22px;
+  min-width: 0;
+}
+.training-section-heading {
+  display: flex;
+  align-items: start;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+.training-section-heading > svg {
+  width: 30px;
+  height: 30px;
+  color: var(--accent);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.training-section-heading h2 {
+  margin: 0 0 5px;
+  font-size: 23px;
+  letter-spacing: -0.4px;
+}
+.training-section-heading p {
+  color: var(--text-secondary);
+  font-size: 13px;
+  margin: 0;
+}
+.training-habitat-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 12px;
+  margin-bottom: 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--stage);
+  color: var(--muted);
+}
+.training-habitat-search input {
+  flex: 1;
+  width: 0;
+  border: 0;
+  background: transparent;
+  padding-left: 0;
+}
+.training-habitat-search:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.training-habitat-search input:focus-visible {
+  outline: 0;
+}
+.training-habitat-hero {
+  position: relative;
+  height: clamp(180px, 21vw, 250px);
+  isolation: isolate;
+  overflow: hidden;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px var(--accent-soft);
+  background: var(--stage);
+}
+.training-habitat-hero > img,
+.training-habitat-option > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: -2;
+}
+.training-habitat-hero::before,
+.training-habitat-option::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(0deg, #090e19ed, #090e1980 55%, #090e1908);
+}
+.training-habitat-hero > div {
+  position: absolute;
+  inset: auto 22px 18px;
+  color: #fff;
+  max-width: 78%;
+  text-shadow: 0 2px 6px #000b;
+}
+.training-habitat-hero h3 {
+  margin: 0 0 7px;
+  color: #fff;
+  font-size: clamp(22px, 2.2vw, 30px);
+  font-style: italic;
+}
+.training-habitat-hero p {
+  margin: 0;
+  color: #fff;
+  line-height: 1.45;
+  font-size: 13px;
+}
+.training-habitat-check {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  right: 12px;
+  top: 12px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.training-habitat-options {
+  padding: 0;
+  margin: 14px 0 0;
+  border: 0;
+  min-width: 0;
+}
+.training-habitat-gallery {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  max-height: 290px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 3px;
+  margin: -3px;
+}
+.training-habitat-option {
+  display: block;
+  position: relative;
+  isolation: isolate;
+  min-height: 145px;
+  overflow: hidden;
+  cursor: pointer;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--stage);
+}
+.training-habitat-option[hidden] {
+  display: none;
+}
+.training-habitat-option input {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.training-habitat-option:has(input:checked) {
+  border: 2px solid var(--accent);
+}
+.training-habitat-option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.training-habitat-option > span {
+  display: grid;
+  gap: 6px;
+  position: absolute;
+  inset: auto 12px 12px;
+  color: #fff;
+  text-shadow: 0 2px 5px #000d;
+}
+.training-habitat-option strong {
+  font-size: 17px;
+  color: #fff;
+}
+.training-habitat-option small {
+  font-size: 11px;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.training-habitat-results {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 10px 0 0;
+}
+.training-settings {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.training-settings > label,
+.training-advanced label {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 18px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.training-settings select,
+.training-advanced input {
+  width: 100%;
+  min-width: 0;
+  background: var(--stage);
+  border-color: var(--line-strong);
+}
+.training-settings label:has([aria-describedby="training-rank-help"]) {
+  margin-bottom: 0;
+}
+.training-field-help {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  font-style: italic;
+  margin: 8px 0 22px;
+}
+.training-group-size > label {
+  display: block;
+  font-size: 13px;
+  font-weight: 650;
+  margin-bottom: 8px;
+}
+.training-group-size > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+.training-group-size span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.training-size-control {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.training-size-control input {
+  width: 72px;
+  border: 0;
+  border-radius: 0;
+  padding: 8px 0;
+  font-size: 21px;
+  font-weight: 750;
+  text-align: center;
+  appearance: textfield;
+  background: var(--stage);
+}
+.training-size-control input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.training-size-control button {
+  border: 0;
+  border-radius: 0;
+  width: 43px;
+  padding: 8px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.training-advanced {
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  padding: 10px 14px;
+  margin: 24px 0;
+}
+.training-advanced summary {
+  font-size: 13px;
+}
+.training-settings .training-generate {
+  width: 100%;
+  min-height: 51px;
+  margin-top: auto;
+  font-size: 16px;
+  border: 1px solid var(--accent-hover);
+  background: linear-gradient(135deg, var(--accent-hover), var(--accent));
+  box-shadow:
+    inset 0 1px 1px var(--accent-soft),
+    0 3px 14px var(--shadow);
+}
+.training-generate .training-ball {
+  width: 23px;
+  height: 23px;
+  border-color: currentColor;
+}
+.training-private-note {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  font-style: italic;
+}
+.training-private-note svg {
+  flex-shrink: 0;
+}
+.training-return {
+  margin-top: 12px;
+}
+.training-saved {
+  margin-top: 18px;
+  padding: 12px 20px;
+}
+@container training (max-width: 850px) {
+  .training-setup-layout {
+    gap: 12px;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+  .training-setup-layout > .panel {
+    padding: 16px;
+  }
+  .training-section-heading {
+    gap: 10px;
+  }
+  .training-section-heading h2 {
+    font-size: 20px;
+  }
+  .training-section-heading > svg {
+    width: 24px;
+    height: 24px;
+  }
+  .training-habitat-hero {
+    height: 180px;
+  }
+  .training-habitat-hero > div {
+    inset: auto 14px 14px;
+    max-width: 88%;
+  }
+  .training-habitat-hero p {
+    font-size: 12px;
+  }
+  .training-habitat-gallery {
+    max-height: 210px;
+  }
+  .training-habitat-option {
+    min-height: 122px;
+  }
+  .training-habitat-option strong {
+    font-size: 14px;
+  }
+  .training-habitat-option small {
+    font-size: 10px;
+  }
+  .training-heading {
+    gap: 12px;
+  }
+  .training-heading h1 {
+    font-size: 27px;
+  }
+  .training-heading > div > p {
+    font-size: 12px;
+  }
+  .training-progress {
+    flex-basis: 35%;
+  }
+  .training-progress button,
+  .training-progress li > span {
+    font-size: 11px;
+  }
+  .training-settings .training-generate {
+    font-size: 14px;
+  }
+}
+@container training (max-width: 620px) {
+  .training-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .training-progress {
+    width: min(100%, 400px);
+    flex-basis: auto;
+  }
+  .training-setup-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .training-habitat-gallery {
+    max-height: 240px;
+  }
+}
+@media (max-height: 750px) and (min-width: 900px) {
+  .training-habitat-hero {
+    height: 165px;
+  }
+  .training-habitat-gallery {
+    max-height: 200px;
+  }
+  .training-habitat-option {
+    min-height: 115px;
+  }
+  .training-heading {
+    padding-top: 0;
+    padding-bottom: 12px;
+  }
+}
+.training-workspace h2[tabindex="-1"]:focus:not(:focus-visible) {
+  outline: none;
+}
+.training-workspace h2[tabindex="-1"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+  border-radius: 3px;
+}
