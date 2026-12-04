@@ -124,10 +124,35 @@ describe("training encounter visibility", () => {
     expect(html).not.toContain("Static");
   });
   it("the appointed GM has offline preparation and manual resolution, while the host has player visibility", () => {
-    expect(render("gm")).toContain("Generate horde");
+    const setup = render("gm", { ...campaign, training_encounters: [] });
+    expect(setup).toContain("Generate horde");
+    expect(setup).not.toContain('class="panel training-roster"');
+    expect(setup).not.toContain("Reveal to room</button>");
+    expect(render("gm")).not.toContain("Generate horde");
+    expect(render("gm")).toContain("Back to setup");
     expect(render("gm")).toContain("Capture for");
     expect(render("gm")).toContain("Review outcome");
     expect(render("host")).not.toContain("Generate horde");
     expect(render("gm", null)).toContain("Select a campaign");
+  });
+  it("keeps individual rerolls outside editing disclosures and reveal explicit", () => {
+    const html = render("gm");
+    expect(html).toMatch(
+      /Reroll individual<\/button><details class="training-edit">/,
+    );
+    expect(html).toContain("Revealed to room");
+    expect(html).not.toContain('class="panel training-preparation"');
+  });
+  it("never exposes a private campaign draft to players", () => {
+    const html = render("player", {
+      ...campaign,
+      training_encounters: [
+        { ...campaign.training_encounters[0], status: "draft" },
+      ],
+    });
+    expect(html).toContain("Waiting for a revealed horde");
+    expect(html).not.toContain("Pikachu");
+    expect(html).not.toContain("Prepare privately");
+    expect(html).not.toContain("Generate horde");
   });
 });

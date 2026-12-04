@@ -1,5 +1,5 @@
 import "./TrainingEncounters.css";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorOf } from "./api";
 import { ranks, type Catalog, type Species } from "./catalog";
 import { sheetValues } from "./sheets";
@@ -57,6 +57,15 @@ export default function TrainingEncounters({
   const [awards, setAwards] = useState<
     { request: WorkflowRequest; preview: WorkflowPreview }[]
   >([]);
+  const [view, setView] = useState<"setup" | "roster">(
+    campaign?.training_encounters.some((e) => e.status === "published")
+      ? "roster"
+      : "setup",
+  );
+  const viewHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    viewHeading.current?.focus();
+  }, [view]);
   const [details, setDetails] = useState<Record<string, Species>>({});
   const gm = campaign?.gm_id === playerId,
     trainers = campaign
@@ -138,6 +147,11 @@ export default function TrainingEncounters({
     setReward({});
     setReview(false);
     setTrainer("");
+    setView(
+      campaign?.training_encounters.some((e) => e.status === "published")
+        ? "roster"
+        : "setup",
+    );
   }, [campaign?.id, gm]);
   useEffect(() => {
     if (trainers[0]) setRank(trainers[0].rank);
@@ -218,6 +232,20 @@ export default function TrainingEncounters({
     );
     change(e);
     setSeed(newSeed);
+    setView("roster");
+  }
+  function openEncounter(e: TrainingEncounter) {
+    change(structuredClone(e));
+    setHabitat(e.habitat_id);
+    setTrainer(e.trainer_id);
+    setRank(e.individuals[0]?.rank ?? "Rookie");
+    setSize(e.individuals.length);
+    setSeed(e.seed);
+    setReward({});
+    setReason("");
+    setOffset(0);
+    setQuery("");
+    setView("roster");
   }
   async function save() {
     if (!encounter) return;
@@ -365,7 +393,7 @@ export default function TrainingEncounters({
               //
             </span>
           </h1>
-          {encounter && (
+          {encounter && (!gm || view === "roster") && (
             <strong className="training-stage">
               {encounter.status === "draft"
                 ? "Private draft · Ready to review and reveal"
@@ -401,13 +429,23 @@ export default function TrainingEncounters({
           </button>
         </div>
       )}
-      {gm && (
-        <details
+      {gm && (view === "setup" || !encounter) && (
+        <section
           className="panel training-preparation"
-          key={encounter?.id ?? "prepare"}
-          open={!encounter}
+          aria-labelledby="training-setup-title"
         >
-          <summary>Prepare privately</summary>
+          <h2 id="training-setup-title" ref={viewHeading} tabIndex={-1}>
+            Prepare privately
+          </h2>
+          <p>
+            Choose the encounter settings, then generate a private roster.
+            Nothing is revealed until you choose Reveal to room.
+          </p>
+          {encounter && (
+            <button disabled={pending} onClick={() => setView("roster")}>
+              Return to current roster
+            </button>
+          )}
           <div className="form-grid">
             <label>
               Primary trainer
@@ -495,9 +533,7 @@ export default function TrainingEncounters({
                 </span>
                 <button
                   onClick={() => {
-                    change(structuredClone(e));
-                    setHabitat(e.habitat_id);
-                    setTrainer(e.trainer_id);
+                    openEncounter(e);
                   }}
                 >
                   Open
@@ -514,18 +550,16 @@ export default function TrainingEncounters({
                 </button>
               </div>
             ))}
-        </details>
+        </section>
       )}
-      {published.length > 0 && (
+      {published.length > 0 && (!gm || view === "setup" || !encounter) && (
         <div className="panel training-published">
           <h3>Published encounters</h3>
           {published.map((e) => (
             <button
               key={e.id}
               onClick={() => {
-                setDraft(structuredClone(e));
-                setCaptures({});
-                setReview(false);
+                openEncounter(e);
               }}
             >
               {habitats.find((h) => h.habitat_id === e.habitat_id)?.habitat ??
@@ -535,23 +569,24 @@ export default function TrainingEncounters({
           ))}
         </div>
       )}
-      {!encounter && (
+      {!encounter && !gm && (
         <div className="panel training-roster empty">
-          <h2>
-            {gm
-              ? "Prepare your next encounter"
-              : "Waiting for a revealed horde"}
-          </h2>
-          <p>
-            {gm
-              ? "Choose a trainer and habitat in Prepare privately to generate a roster."
-              : "The GM will reveal the encounter here when it is ready."}
-          </p>
+          <h2>Waiting for a revealed horde</h2>
+          <p>The GM will reveal the encounter here when it is ready.</p>
         </div>
       )}
-      {encounter && (
+      {encounter && (!gm || view === "roster") && (
         <div className="panel training-roster">
-          <h2>
+          {gm && (
+            <button
+              className="training-back"
+              disabled={pending}
+              onClick={() => setView("setup")}
+            >
+              Back to setup
+            </button>
+          )}
+          <h2 ref={viewHeading} tabIndex={-1}>
             {encounter.status === "draft"
               ? "Private preparation"
               : "Revealed horde"}
@@ -567,7 +602,13 @@ export default function TrainingEncounters({
                 Save privately
               </button>
               <button
-                disabled={pending || !connected || adoption}
+                className="primary"
+                disabled={
+                  pending ||
+                  !connected ||
+                  adoption ||
+                  encounter.status !== "draft"
+                }
                 onClick={() =>
                   run(async () => {
                     if (
@@ -580,9 +621,11 @@ export default function TrainingEncounters({
                   })
                 }
               >
-                {encounter.revision
-                  ? "Publish roster update"
-                  : "Reveal to room"}
+                {encounter.status === "published"
+                  ? "Revealed to room"
+                  : encounter.revision
+                    ? "Publish roster update"
+                    : "Reveal to room"}
               </button>
               <button
                 disabled={pending || encounter.individuals.length >= 50}
@@ -691,6 +734,12 @@ export default function TrainingEncounters({
                   )}
                   {gm && (
                     <>
+                      <button
+                        disabled={pending}
+                        onClick={() => run(() => replace(p.id))}
+                      >
+                        Reroll individual
+                      </button>
                       <details className="training-edit">
                         <summary>Edit individual {i + 1}</summary>
                         <div className="form-grid">
@@ -741,12 +790,6 @@ export default function TrainingEncounters({
                           </label>
                         </div>
                         <div className="inline">
-                          <button
-                            disabled={pending}
-                            onClick={() => run(() => replace(p.id))}
-                          >
-                            Reroll individual
-                          </button>
                           <button
                             disabled={
                               pending || encounter.individuals.length === 1

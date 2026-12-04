@@ -232,3 +232,19 @@
     flex-direction: column;
   }
 }
+
+.training-preparation > h2 {
+  margin-top: 0;
+}
+.training-preparation > button {
+  margin-bottom: 18px;
+}
+.training-back {
+  margin-bottom: 16px;
+}
+.training-card > button {
+  margin-block: 10px 0;
+}
+.training-preparation > .inline {
+  flex-wrap: wrap;
+}
