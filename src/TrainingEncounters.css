@@ -634,6 +634,15 @@
     inset 0 1px 1px var(--accent-soft),
     0 3px 14px var(--shadow);
 }
+@media (hover: hover) {
+  .training-settings .training-generate {
+    transition: filter 120ms ease-out;
+  }
+  .training-settings .training-generate:enabled:hover {
+    filter: brightness(1.07);
+    transition-delay: 180ms;
+  }
+}
 .training-private-note {
   display: flex;
   align-items: center;
