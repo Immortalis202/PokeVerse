@@ -62,6 +62,7 @@ export const api = {
     query = "",
     offset = 0,
     habitatIds?: string[],
+    limit?: number,
   ) =>
     call<{
       entries: (Catalog["species"][number] & {
@@ -73,6 +74,7 @@ export const api = {
       query,
       offset,
       ...(habitatIds ? { habitatIds } : {}),
+      ...(limit === undefined ? {} : { limit }),
     }),
   generateEncounter: (
     campaignId: string,

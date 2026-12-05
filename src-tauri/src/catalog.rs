@@ -53,14 +53,21 @@ impl Catalog {
             .collect()
     }
     pub fn habitat_pool(&self, habitat: &str, query: &str, offset: u32) -> Result<Value> {
-        self.habitat_pool_multi(&[habitat.to_owned()], query, offset)
+        self.habitat_pool_multi(&[habitat.to_owned()], query, offset, 150)
     }
     pub fn habitat_pool_multi(
         &self,
         habitats: &[String],
         query: &str,
         offset: u32,
+        limit: u32,
     ) -> Result<Value> {
+        if !(1..=150).contains(&limit) {
+            return Err(AppError::new(
+                "validation",
+                "Choose a page size from 1 to 150",
+            ));
+        }
         let habitat = serde_json::to_string(habitats)?;
         if query.len() > 200 {
             return Err(AppError::new("validation", "Search is too long"));
@@ -68,9 +75,9 @@ impl Catalog {
         let db = self.lock()?;
         let condition = "h.habitat_id IN (SELECT value FROM json_each(?1)) AND json_extract(h.provenance,'$.included_in_pool')=1 AND instr(lower(e.name),lower(?2))>0";
         let total: u32 = db.connection.query_row(&format!("SELECT count(DISTINCT e.id) FROM species_habitats h JOIN entries e ON e.id=h.species_id AND e.kind='species' WHERE {condition}"), params![habitat,query], |r| r.get(0))?;
-        let mut stmt = db.connection.prepare(&format!("SELECT e.summary,min(h.provenance),json_group_array(DISTINCT coalesce(json_extract(h.provenance,'$.conditions'),'')) FROM species_habitats h JOIN entries e ON e.id=h.species_id AND e.kind='species' WHERE {condition} GROUP BY e.id ORDER BY e.position LIMIT 150 OFFSET ?3"))?;
+        let mut stmt = db.connection.prepare(&format!("SELECT e.summary,min(h.provenance),json_group_array(DISTINCT coalesce(json_extract(h.provenance,'$.conditions'),'')) FROM species_habitats h JOIN entries e ON e.id=h.species_id AND e.kind='species' WHERE {condition} GROUP BY e.id ORDER BY e.position LIMIT ?4 OFFSET ?3"))?;
         let rows = stmt
-            .query_map(params![habitat, query, offset], |r| {
+            .query_map(params![habitat, query, offset, limit], |r| {
                 Ok((
                     r.get::<_, String>(0)?,
                     r.get::<_, String>(1)?,

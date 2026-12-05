@@ -1,4 +1,5 @@
 import "./TrainingEncounters.css";
+import HabitatPokemonBrowser from "./HabitatPokemonBrowser";
 import {
   canonicalHabitatIds,
   encounterHabitatIds,
@@ -77,6 +78,7 @@ export default function TrainingEncounters({
   const [habitats, setHabitats] = useState<Habitat[]>([]),
     [habitatIds, setHabitatIds] = useState<string[]>(["temperate_forest"]);
   const habitat = habitatIds[0] ?? "";
+  const [browseHabitat, setBrowseHabitat] = useState<Habitat | null>(null);
   const [habitatQuery, setHabitatQuery] = useState("");
   const [habitatsLoading, setHabitatsLoading] = useState(true);
   const [trainer, setTrainer] = useState(""),
@@ -210,7 +212,7 @@ export default function TrainingEncounters({
   }, [campaign?.id, trainers[0]?.id]);
   useEffect(() => {
     let cancelled = false;
-    if (gm && poolHabitatIds.length)
+    if (gm && view === "roster" && poolHabitatIds.length)
       api
         .encounterPool(poolHabitatIds[0], query, offset, poolHabitatIds)
         .then((v) => {
@@ -223,7 +225,7 @@ export default function TrainingEncounters({
     return () => {
       cancelled = true;
     };
-  }, [poolHabitatKey, query, offset, gm]);
+  }, [poolHabitatKey, query, offset, gm, view]);
   useEffect(() => {
     let cancelled = false;
     const ids = [
@@ -644,33 +646,45 @@ export default function TrainingEncounters({
                   aria-busy={habitatsLoading}
                 >
                   {habitats.map((h) => (
-                    <label
+                    <div
                       className="training-habitat-option"
                       key={h.habitat_id}
                       hidden={!matchesHabitat(h)}
                     >
-                      <input
-                        type="checkbox"
-                        name="encounter-habitats"
-                        value={h.habitat_id}
-                        checked={habitatIds.includes(h.habitat_id)}
-                        onChange={() => {
-                          setHabitatIds((ids) =>
-                            toggleHabitatId(ids, h.habitat_id),
-                          );
-                          setOffset(0);
-                        }}
-                      />
-                      <img
-                        src={`/habitats/${h.habitat_id}.png`}
-                        alt=""
-                        loading="lazy"
-                      />
-                      <span>
-                        <strong>{h.habitat}</strong>
-                        <small>{h.description}</small>
-                      </span>
-                    </label>
+                      <label className="training-habitat-select">
+                        <input
+                          type="checkbox"
+                          name="encounter-habitats"
+                          value={h.habitat_id}
+                          checked={habitatIds.includes(h.habitat_id)}
+                          onChange={() => {
+                            setHabitatIds((ids) =>
+                              toggleHabitatId(ids, h.habitat_id),
+                            );
+                            setOffset(0);
+                          }}
+                        />
+                        <img
+                          src={`/habitats/${h.habitat_id}.png`}
+                          alt=""
+                          loading="lazy"
+                        />
+                        <span>
+                          <strong>{h.habitat}</strong>
+                          <small>{h.description}</small>
+                        </span>
+                      </label>
+                      <button
+                        className="training-habitat-browse"
+                        disabled={pending}
+                        aria-label={`Browse ${h.habitat} Pokémon`}
+                        title={`Browse ${h.habitat} Pokémon (${h.pokemon_count})`}
+                        aria-haspopup="dialog"
+                        onClick={() => setBrowseHabitat(h)}
+                      >
+                        <Trees size={18} aria-hidden="true" />
+                      </button>
+                    </div>
                   ))}
                 </div>
               </fieldset>
@@ -1383,6 +1397,14 @@ export default function TrainingEncounters({
             );
           })}
       </details>
+      {browseHabitat && (
+        <HabitatPokemonBrowser
+          key={`${catalog.hash}:${browseHabitat.habitat_id}`}
+          habitat={browseHabitat}
+          catalogHash={catalog.hash}
+          close={() => setBrowseHabitat(null)}
+        />
+      )}
       {editor && encounter && captures[editor] && (
         <SheetEditor
           key={editor}

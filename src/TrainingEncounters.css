@@ -418,7 +418,7 @@
   background: var(--stage);
 }
 .training-habitat-hero > img,
-.training-habitat-option > img {
+.training-habitat-select > img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -512,7 +512,7 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-.training-habitat-option > span {
+.training-habitat-select > span {
   display: grid;
   gap: 6px;
   position: absolute;
@@ -780,4 +780,134 @@
 .training-selected-habitats > span {
   font-size: 12px;
   color: var(--muted);
+}
+
+.training-habitat-select {
+  position: absolute;
+  inset: 0;
+  cursor: pointer;
+}
+.training-habitat-select > span {
+  bottom: 12px;
+}
+.training-habitat-option .training-habitat-browse {
+  position: absolute;
+  z-index: 1;
+  top: 8px;
+  left: 8px;
+  width: 31px;
+  height: 31px;
+  padding: 5px;
+  border: 1px solid #ffffff80;
+  border-radius: 8px;
+  background: #101523df;
+  color: #fff;
+}
+.training-habitat-browse:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.habitat-pokemon-dialog {
+  width: min(940px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 22px;
+  color: var(--text);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--surface-inset);
+  box-shadow: 0 16px 70px var(--shadow);
+}
+.habitat-pokemon-dialog::backdrop {
+  background: var(--scrim);
+}
+.habitat-pokemon-dialog > header {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.habitat-pokemon-dialog h2 {
+  margin: 0 0 6px;
+  font-size: 22px;
+}
+.habitat-pokemon-dialog header p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.habitat-pokemon-dialog header button {
+  flex-shrink: 0;
+}
+.habitat-pokemon-count {
+  font-size: 12px;
+  color: var(--accent-text);
+  margin: 14px 0;
+}
+.habitat-pokemon-viewport {
+  height: min(60dvh, 570px);
+  min-height: 180px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--stage);
+}
+.habitat-pokemon-viewport:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.habitat-pokemon-window {
+  list-style: none;
+  position: relative;
+  margin: 0;
+  padding: 0;
+}
+.habitat-pokemon-window > li {
+  position: absolute;
+  padding: 5px;
+}
+.habitat-pokemon-window > li > div {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 6px;
+}
+.habitat-pokemon-window img {
+  width: 88px;
+  height: 88px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.habitat-pokemon-window strong {
+  width: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 11px;
+  line-height: 1.2;
+}
+.habitat-pokemon-placeholder {
+  color: var(--muted);
+  font-size: 12px;
+}
+.habitat-pokemon-dialog > .error {
+  margin-bottom: 12px;
+}
+@media (max-width: 600px) {
+  .habitat-pokemon-dialog {
+    padding: 14px;
+    width: calc(100vw - 20px);
+    max-height: calc(100dvh - 20px);
+  }
+  .habitat-pokemon-dialog h2 {
+    font-size: 19px;
+  }
+  .habitat-pokemon-viewport {
+    height: 57dvh;
+  }
 }

@@ -902,7 +902,14 @@ fn multi_biome_union_is_unique_canonical_and_legacy_compatible() {
     for h in &habitats {
         union.extend(cat.habitat_members(h).unwrap());
     }
-    let pool = cat.habitat_pool_multi(&habitats, "", 0).unwrap();
+    let pool = cat.habitat_pool_multi(&habitats, "", 0, 150).unwrap();
+    let first = cat.habitat_pool_multi(&habitats, "", 0, 12).unwrap();
+    let next = cat.habitat_pool_multi(&habitats, "", 12, 12).unwrap();
+    assert_eq!(first["total"], pool["total"]);
+    let entries = pool["entries"].as_array().unwrap();
+    assert_eq!(first["entries"].as_array().unwrap(), &entries[..12]);
+    assert_eq!(next["entries"].as_array().unwrap(), &entries[12..24]);
+    assert!(cat.habitat_pool_multi(&habitats, "", 0, 151).is_err());
     assert_eq!(pool["total"].as_u64().unwrap() as usize, union.len());
     assert!(a.individuals.iter().all(|p| union.contains(&p.species_id)));
     let legacy = generate("c", "t", &habitats[0], "Rookie", 50, "multi", &cat).unwrap();
