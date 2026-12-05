@@ -92,8 +92,8 @@ fn encounter_rewards_credit_active_trainer_pools_and_preserve_pokemon_balances()
 fn generation_is_repeatable_bounded_and_uses_accepted_pools() {
     let (_, t, e) = setup();
     let cat = catalog();
-    let a = generate("campaign", &t.id, "grassland", "Rookie", 50, "same", &cat).unwrap();
-    let b = generate("campaign", &t.id, "grassland", "Rookie", 50, "same", &cat).unwrap();
+    let a = generate("campaign", &t.id, "grassland", "Rookie", 200, "same", &cat).unwrap();
+    let b = generate("campaign", &t.id, "grassland", "Rookie", 200, "same", &cat).unwrap();
     assert_eq!(
         serde_json::to_value(&a).unwrap(),
         serde_json::to_value(b).unwrap()
@@ -106,10 +106,10 @@ fn generation_is_repeatable_bounded_and_uses_accepted_pools() {
             .map(|p| &p.id)
             .collect::<std::collections::HashSet<_>>()
             .len(),
-        50
+        200
     );
     assert!(generate("c", &t.id, "unknown", "Rookie", 5, "seed", &cat).is_err());
-    for n in [0, 51] {
+    for n in [0, 201] {
         assert!(generate("c", &t.id, "grassland", "Rookie", n, "seed", &cat).is_err());
     }
     let changed = generate(
@@ -117,12 +117,16 @@ fn generation_is_repeatable_bounded_and_uses_accepted_pools() {
         &t.id,
         "grassland",
         "Rookie",
-        50,
+        200,
         "changed",
         &cat,
     )
     .unwrap();
     assert_ne!(a.id, changed.id);
+    validate(&a, &cat).unwrap();
+    let mut oversized = a.clone();
+    oversized.individuals.push(a.individuals[0].clone());
+    assert!(validate(&oversized, &cat).is_err());
     let mut outside = e;
     outside.individuals[0].species_id = "invalid".into();
     assert!(validate(&outside, &cat).is_err());

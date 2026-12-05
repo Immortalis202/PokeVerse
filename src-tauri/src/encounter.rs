@@ -5,6 +5,8 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
 
+const MAX_ENCOUNTER_SIZE: usize = 200;
+
 pub const GENERATOR: u32 = 3;
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../src/bindings/")]
@@ -137,7 +139,7 @@ pub fn generate_multi(
     let habitat_key = habitats.join(",");
     let target_rank = creation::rank(rank)
         .ok_or_else(|| AppError::new("validation", "Choose a valid encounter rank"))?;
-    if !(1..=50).contains(&size)
+    if !(1..=MAX_ENCOUNTER_SIZE).contains(&(size as usize))
         || seed.is_empty()
         || seed.len() > 100
         || campaign_id.len() > 100
@@ -145,7 +147,7 @@ pub fn generate_multi(
     {
         return Err(AppError::new(
             "validation",
-            "Choose 1–50 Pokémon, a valid rank and a seed of 1–100 characters",
+            format!("Choose 1–{MAX_ENCOUNTER_SIZE} Pokémon, a valid rank and a seed of 1–100 characters"),
         ));
     }
     let mut total_weight = 0;
@@ -228,7 +230,7 @@ pub fn validate(e: &TrainingEncounter, cat: &Catalog) -> Result<()> {
         || e.id.is_empty()
         || e.seed.len() > 100
         || e.individuals.is_empty()
-        || e.individuals.len() > 50
+        || e.individuals.len() > MAX_ENCOUNTER_SIZE
         || e.reason.len() > 1000
     {
         return Err(AppError::new(
@@ -614,7 +616,7 @@ pub fn transition(
             validate(&e, cat)?;
             if e.revision != r.encounter_revision
                 || c.catalog_hash != cat.hash
-                || r.captures.len() > 50
+                || r.captures.len() > e.individuals.len()
                 || r.rewards.len() > 100
             {
                 return Err(AppError::new(

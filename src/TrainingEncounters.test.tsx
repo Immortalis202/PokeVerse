@@ -210,7 +210,7 @@ describe("encounter generation settings", () => {
   it("accepts native limits and a reproducible seed", () => {
     expect(valid()).toBe(true);
     expect(valid({ size: 1 })).toBe(true);
-    expect(valid({ size: 50, seed: "x".repeat(100) })).toBe(true);
+    expect(valid({ size: 200, seed: "x".repeat(100) })).toBe(true);
   });
   it("validates every selected biome and rejects an explicitly empty selection", () => {
     expect(valid({ habitatIds: [] })).toBe(false);
@@ -230,7 +230,7 @@ describe("encounter generation settings", () => {
     expect(valid({ rank: "invented" })).toBe(false);
   });
   it("rejects fractional, empty and out of range size and invalid seed", () => {
-    for (const size of [0, 51, 2.5, NaN, Infinity])
+    for (const size of [0, 201, 2.5, NaN, Infinity])
       expect(valid({ size })).toBe(false);
     for (const seed of ["", "  ", "x".repeat(101)])
       expect(valid({ seed })).toBe(false);

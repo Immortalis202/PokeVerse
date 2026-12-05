@@ -27,6 +27,8 @@ import type { TrainingEncounter } from "./bindings/TrainingEncounter";
 import type { CapturePreview } from "./bindings/CapturePreview";
 import type { WorkflowRequest } from "./bindings/WorkflowRequest";
 import type { WorkflowPreview } from "./bindings/WorkflowPreview";
+const MAX_ENCOUNTER_SIZE = 200;
+
 type Habitat = {
   habitat_id: string;
   habitat: string;
@@ -53,7 +55,7 @@ export function validEncounterSettings(
     ranks.includes(settings.rank) &&
     Number.isInteger(settings.size) &&
     settings.size >= 1 &&
-    settings.size <= 50 &&
+    settings.size <= MAX_ENCOUNTER_SIZE &&
     !!settings.seed.trim() &&
     settings.seed.length <= 100
   );
@@ -759,7 +761,13 @@ export default function TrainingEncounters({
                       disabled={pending || size <= 1}
                       onClick={() =>
                         setSize((v) =>
-                          Math.max(1, Math.min(50, Math.trunc(v || 1) - 1)),
+                          Math.max(
+                            1,
+                            Math.min(
+                              MAX_ENCOUNTER_SIZE,
+                              Math.trunc(v || 1) - 1,
+                            ),
+                          ),
                         )
                       }
                     >
@@ -769,7 +777,7 @@ export default function TrainingEncounters({
                       id="training-size"
                       type="number"
                       min={1}
-                      max={50}
+                      max={MAX_ENCOUNTER_SIZE}
                       step={1}
                       disabled={pending}
                       value={Number.isNaN(size) ? "" : size}
@@ -783,17 +791,22 @@ export default function TrainingEncounters({
                     <button
                       type="button"
                       aria-label="Increase group size"
-                      disabled={pending || size >= 50}
+                      disabled={pending || size >= MAX_ENCOUNTER_SIZE}
                       onClick={() =>
                         setSize((v) =>
-                          Math.min(50, Math.max(1, Math.trunc(v || 0) + 1)),
+                          Math.min(
+                            MAX_ENCOUNTER_SIZE,
+                            Math.max(1, Math.trunc(v || 0) + 1),
+                          ),
                         )
                       }
                     >
                       <Plus size={19} aria-hidden="true" />
                     </button>
                   </div>
-                  <span id="training-size-help">1–50 Pokémon</span>
+                  <span id="training-size-help">
+                    1–{MAX_ENCOUNTER_SIZE} Pokémon
+                  </span>
                 </div>
               </div>
               <details className="training-advanced">
@@ -945,7 +958,9 @@ export default function TrainingEncounters({
                     : "Reveal to room"}
               </button>
               <button
-                disabled={pending || encounter.individuals.length >= 50}
+                disabled={
+                  pending || encounter.individuals.length >= MAX_ENCOUNTER_SIZE
+                }
                 onClick={() =>
                   run(async () => {
                     const e = await api.generateEncounter(
