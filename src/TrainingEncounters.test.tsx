@@ -183,7 +183,7 @@ describe("training encounter visibility", () => {
     expect(html).toMatch(
       /<details class="training-advanced">.*Generation seed.*New seed<\/button><\/details>/,
     );
-    expect(html).toContain('class="primary training-generate" disabled=""');
+    expect(html).toContain('class="training-generate" disabled=""');
     expect(html).toContain('aria-current="step"><span>1</span>Setup');
     expect(html).not.toContain(">Reveal</button>");
   });

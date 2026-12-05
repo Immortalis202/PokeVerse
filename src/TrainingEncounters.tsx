@@ -816,11 +816,10 @@ export default function TrainingEncounters({
                 </button>
               </details>
               <button
-                className="primary training-generate"
+                className="training-generate"
                 disabled={!canGenerate}
                 onClick={() => run(() => generate())}
               >
-                <span className="training-ball" aria-hidden="true" />
                 Generate private roster
               </button>
               <p className="training-private-note">

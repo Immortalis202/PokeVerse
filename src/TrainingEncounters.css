@@ -622,6 +622,8 @@
   font-size: 13px;
 }
 .training-settings .training-generate {
+  transition: none;
+  color: var(--accent-ink);
   width: 100%;
   min-height: 51px;
   margin-top: auto;
@@ -631,11 +633,6 @@
   box-shadow:
     inset 0 1px 1px var(--accent-soft),
     0 3px 14px var(--shadow);
-}
-.training-generate .training-ball {
-  width: 23px;
-  height: 23px;
-  border-color: currentColor;
 }
 .training-private-note {
   display: flex;
