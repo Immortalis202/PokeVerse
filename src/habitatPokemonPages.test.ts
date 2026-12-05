@@ -19,7 +19,11 @@ describe("habitat sprite browser pages", () => {
     await first;
     await cache.get("catalog", "forest", 0);
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch).toHaveBeenCalledWith("forest", 0, 32);
+    expect(fetch).toHaveBeenCalledWith("forest", 0, 32, "");
+    await cache.get("catalog", "forest", 0, "abra");
+    await cache.get("catalog", "forest", 0, "abra");
+    expect(fetch).toHaveBeenLastCalledWith("forest", 0, 32, "abra");
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
   it("keeps independent habitats and pages and evicts least recently used pages", async () => {
     const fetch = vi.fn(async () => page);

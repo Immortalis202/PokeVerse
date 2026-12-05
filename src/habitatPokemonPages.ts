@@ -13,6 +13,7 @@ export function createHabitatPageCache(
     habitat: string,
     offset: number,
     limit: number,
+    query: string,
   ) => Promise<HabitatPokemonPage>,
   maxPages = 48,
 ) {
@@ -24,13 +25,14 @@ export function createHabitatPageCache(
       hash: string,
       habitat: string,
       offset: number,
+      query = "",
     ): Promise<HabitatPokemonPage> {
       if (catalogHash !== hash) {
         catalogHash = hash;
         pages.clear();
         requests.clear();
       }
-      const key = `${habitat}:${offset}`;
+      const key = JSON.stringify([habitat, query, offset]);
       const cached = pages.get(key);
       if (cached) {
         pages.delete(key);
@@ -39,7 +41,7 @@ export function createHabitatPageCache(
       }
       const pending = requests.get(key);
       if (pending) return pending;
-      const request = fetchPage(habitat, offset, HABITAT_PAGE_SIZE)
+      const request = fetchPage(habitat, offset, HABITAT_PAGE_SIZE, query)
         .then((page) => {
           if (catalogHash === hash && requests.get(key) === request) {
             pages.set(key, page);

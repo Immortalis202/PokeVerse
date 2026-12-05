@@ -8,8 +8,8 @@ import {
   type HabitatPokemonPage,
 } from "./habitatPokemonPages";
 
-const cache = createHabitatPageCache((habitat, offset, limit) =>
-  api.encounterPool(habitat, "", offset, undefined, limit),
+const cache = createHabitatPageCache((habitat, offset, limit, query) =>
+  api.encounterPool(habitat, query, offset, undefined, limit),
 );
 
 export default function HabitatPokemonBrowser({
@@ -22,6 +22,79 @@ export default function HabitatPokemonBrowser({
   close: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [input, setInput] = useState("");
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setQuery(input.trim().toLowerCase()), 160);
+    return () => clearTimeout(timer);
+  }, [input]);
+  useEffect(() => {
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const modal = dialog.current;
+    if (modal && !modal.open) modal.showModal();
+    return () => {
+      modal?.close();
+      opener?.focus();
+    };
+  }, []);
+  return (
+    <dialog
+      ref={dialog}
+      className="habitat-pokemon-dialog"
+      aria-labelledby="habitat-pokemon-title"
+      aria-describedby="habitat-pokemon-help"
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+    >
+      <header>
+        <div>
+          <h2 id="habitat-pokemon-title">{habitat.habitat} Pokémon</h2>
+          <p id="habitat-pokemon-help">
+            Browse the full habitat pool. Scroll to see every species and form.
+          </p>
+        </div>
+        <button
+          className="icon"
+          aria-label="Close habitat Pokémon"
+          onClick={close}
+        >
+          <X size={20} aria-hidden="true" />
+        </button>
+      </header>
+      <input
+        type="search"
+        autoFocus
+        className="habitat-pokemon-search"
+        aria-label="Search Pokémon in this habitat"
+        placeholder="Search by Pokémon or form name…"
+        value={input}
+        maxLength={50}
+        onChange={(event) => setInput(event.target.value)}
+      />
+      <HabitatResults
+        key={query}
+        habitat={habitat}
+        catalogHash={catalogHash}
+        query={query}
+      />
+    </dialog>
+  );
+}
+
+function HabitatResults({
+  habitat,
+  catalogHash,
+  query,
+}: {
+  habitat: { habitat_id: string; habitat: string };
+  catalogHash: string;
+  query: string;
+}) {
   const viewport = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState({
     columns: 4,
@@ -44,12 +117,6 @@ export default function HabitatPokemonBrowser({
     Math.floor(Math.max(window.start, window.end - 1) / HABITAT_PAGE_SIZE) *
     HABITAT_PAGE_SIZE;
   useEffect(() => {
-    const opener =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    const modal = dialog.current;
-    if (modal && !modal.open) modal.showModal();
     const element = viewport.current;
     const measure = () => {
       if (element)
@@ -64,8 +131,6 @@ export default function HabitatPokemonBrowser({
     if (element) observer.observe(element);
     return () => {
       observer.disconnect();
-      modal?.close();
-      opener?.focus();
     };
   }, []);
   useEffect(() => {
@@ -77,7 +142,7 @@ export default function HabitatPokemonBrowser({
     ) {
       if (pages[offset] || errors[offset]) continue;
       cache
-        .get(catalogHash, habitat.habitat_id, offset)
+        .get(catalogHash, habitat.habitat_id, offset, query)
         .then((page) => {
           if (cancelled) return;
           setPages((old) => {
@@ -98,39 +163,16 @@ export default function HabitatPokemonBrowser({
     return () => {
       cancelled = true;
     };
-  }, [catalogHash, habitat.habitat_id, firstPage, lastPage, retry]);
+  }, [catalogHash, habitat.habitat_id, firstPage, lastPage, retry, query]);
   const failures = Object.values(errors);
   return (
-    <dialog
-      ref={dialog}
-      className="habitat-pokemon-dialog"
-      aria-labelledby="habitat-pokemon-title"
-      aria-describedby="habitat-pokemon-help"
-      onCancel={(event) => {
-        event.preventDefault();
-        close();
-      }}
-    >
-      <header>
-        <div>
-          <h2 id="habitat-pokemon-title">{habitat.habitat} Pokémon</h2>
-          <p id="habitat-pokemon-help">
-            Browse the full habitat pool. Scroll to see every species and form.
-          </p>
-        </div>
-        <button
-          autoFocus
-          className="icon"
-          aria-label="Close habitat Pokémon"
-          onClick={close}
-        >
-          <X size={20} aria-hidden="true" />
-        </button>
-      </header>
+    <>
       <p className="habitat-pokemon-count" role="status">
         {total === null
           ? "Loading habitat Pokémon..."
-          : `${total} Pokémon in this habitat`}
+          : query
+            ? `${total} matching Pokémon`
+            : `${total} Pokémon in this habitat`}
       </p>
       {failures.length > 0 && (
         <div className="error" role="alert">
@@ -157,7 +199,11 @@ export default function HabitatPokemonBrowser({
         }}
       >
         {total === 0 ? (
-          <p className="empty">No Pokémon are listed for this habitat.</p>
+          <p className="empty">
+            {query
+              ? "No Pokémon match your search."
+              : "No Pokémon are listed for this habitat."}
+          </p>
         ) : (
           <ul
             className="habitat-pokemon-window"
@@ -208,6 +254,6 @@ export default function HabitatPokemonBrowser({
           </ul>
         )}
       </div>
-    </dialog>
+    </>
   );
 }
