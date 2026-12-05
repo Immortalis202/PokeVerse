@@ -22,6 +22,7 @@
     "test:moves:inventory": "node scripts/move-card-completion.mjs --check && node --test scripts/move-card-completion.check.mjs"
   },
   "dependencies": {
+    "@3d-dice/dice-box-threejs": "^0.0.12",
     "@tauri-apps/api": "^2.0.0",
     "lucide-react": "^0.468.0",
     "react": "^19.0.0",

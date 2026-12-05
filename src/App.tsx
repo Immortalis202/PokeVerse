@@ -1,6 +1,10 @@
+import DiceAppearanceSettings from "./DiceAppearanceSettings";
+import { readDiceAppearance, type DiceAppearance } from "./diceAppearance";
+import DiceOverlay from "./DiceOverlay";
+import { DiceEventCursor, type DicePresentation } from "./dicePresentation";
 import { canViewBattleHp } from "./battleHpVisibility";
 import TrainingPointPool from "./TrainingPointPool";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   Users,
@@ -55,6 +59,21 @@ export default function App() {
   const [inviteHost, setInviteHost] = useState("");
   const [historySheet, setHistorySheet] = useState("");
   const [connected, setConnected] = useState(false);
+  const diceCursor = useRef(new DiceEventCursor());
+  const diceLive = useRef(false);
+  const [diceRolls, setDiceRolls] = useState<DicePresentation[]>([]);
+  const dismissDice = useCallback(
+    () => setDiceRolls((previous) => previous.slice(1)),
+    [],
+  );
+  const setRoomConnection = (live: boolean) => {
+    diceLive.current = live;
+    if (!live) {
+      diceCursor.current.reset();
+      setDiceRolls([]);
+    }
+    setConnected(live);
+  };
   const [connectionMessage, setConnectionMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
@@ -107,6 +126,9 @@ export default function App() {
       next.id !== campaignRef.current.id ||
       next.revision >= campaignRef.current.revision
     ) {
+      if (campaignRef.current?.id !== next.id) setDiceRolls([]);
+      const rolls = diceCursor.current.consume(next, diceLive.current);
+      if (rolls.length) setDiceRolls((previous) => [...previous, ...rolls]);
       campaignRef.current = next;
       setCampaign(next);
     }
@@ -166,7 +188,7 @@ export default function App() {
           listen<{ connected: boolean; message: string }>(
             "room-status",
             (event) => {
-              setConnected(event.payload.connected);
+              setRoomConnection(event.payload.connected);
               setConnectionMessage(event.payload.message);
             },
           ),
@@ -201,10 +223,11 @@ export default function App() {
       throw new Error(
         "Resolve the unacknowledged command before submitting another action.",
       );
-    const cmd: Command = {
+    const cmd: Command & { dice_appearance?: DiceAppearance | null } = {
       id: crypto.randomUUID(),
       expected_revision: c.revision,
       action,
+      dice_appearance: readDiceAppearance(library.player_id),
     };
     rememberPending(cmd, c.id);
     try {
@@ -273,6 +296,7 @@ export default function App() {
     );
   return (
     <div className={activeBattle ? "app-shell active-battle" : "app-shell"}>
+      <DiceOverlay rolls={diceRolls} dismiss={dismissDice} />
       <WorkspaceRail
         page={page}
         navigate={setPage}
@@ -702,7 +726,7 @@ export default function App() {
                         setCampaign(null);
                         campaignRef.current = null;
                         setRoomInfo(null);
-                        setConnected(false);
+                        setRoomConnection(false);
                         setPending(null);
                         await refresh();
                       })
@@ -785,7 +809,7 @@ export default function App() {
                           const c = campaigns.find((c) => c.id === campaignId)!;
                           setRoom(c);
                           setOfflinePreparation(false);
-                          setConnected(true);
+                          setRoomConnection(true);
                           loadPending(c.id);
                           setSelection([]);
                         })
@@ -823,7 +847,7 @@ export default function App() {
                           const c = await api.join(address, token);
                           setRoom(c);
                           setOfflinePreparation(false);
-                          setConnected(true);
+                          setRoomConnection(true);
                           setRoomInfo(null);
                           loadPending(c.id);
                           setSelection([]);
@@ -851,7 +875,7 @@ export default function App() {
                           if (cached) {
                             setOfflinePreparation(true);
                             setRoom(cached);
-                            setConnected(false);
+                            setRoomConnection(false);
                             setRoomInfo(null);
                             setSelection([]);
                             loadPending(cached.id);
@@ -1234,6 +1258,10 @@ export default function App() {
                 </div>
               </div>
               <ThemeSettings />
+              <DiceAppearanceSettings
+                key={library.player_id}
+                playerId={library.player_id}
+              />
               <div className="two-columns">
                 <div className="panel">
                   <h2>Personal library</h2>

@@ -1428,7 +1428,33 @@ async fn host_automatically_accepts_player_accuracy_and_rollback_keeps_receipts_
         action: core_accuracy(&key, "Thunderbolt"),
     };
     let (tx, rx) = tokio::sync::oneshot::channel();
-    remote.sender.send((roll.clone(), tx)).await.unwrap();
+    let appearance = DiceAppearance {
+        design: "classic".into(),
+        color: "#5c8cff".into(),
+    };
+    let invalid = DiceAppearance {
+        design: "classic".into(),
+        color: "red".into(),
+    };
+    assert_eq!(
+        host.host
+            .apply_with_appearance(&player, &roll, Some(&invalid))
+            .unwrap_err()
+            .code,
+        "validation"
+    );
+    assert_eq!(host.host.snapshot().unwrap().revision, 2);
+    remote
+        .sender
+        .send((
+            RoomCommand {
+                command: roll.clone(),
+                dice_appearance: Some(appearance.clone()),
+            },
+            tx,
+        ))
+        .await
+        .unwrap();
     let rolled = tokio::time::timeout(std::time::Duration::from_secs(5), rx)
         .await
         .unwrap()
@@ -1436,6 +1462,33 @@ async fn host_automatically_accepts_player_accuracy_and_rollback_keeps_receipts_
         .unwrap();
     assert_eq!(rolled.battle.as_ref().unwrap().combatants[0].actions, 1);
     assert_eq!(rolled.events.last().unwrap().dice.len(), 6);
+    let recorded = rolled.events.last().unwrap();
+    assert_eq!(
+        recorded.dice_appearance.as_ref().unwrap().color,
+        appearance.color
+    );
+    let retry_style = DiceAppearance {
+        design: "classic".into(),
+        color: "#ff8800".into(),
+    };
+    let retried = host
+        .host
+        .apply_with_appearance(&player, &roll, Some(&retry_style))
+        .unwrap();
+    assert_eq!(retried.revision, rolled.revision);
+    assert_eq!(
+        retried
+            .events
+            .last()
+            .unwrap()
+            .dice_appearance
+            .as_ref()
+            .unwrap()
+            .color,
+        appearance.color
+    );
+    assert_eq!(retried.events.last().unwrap().dice, recorded.dice);
+
     let rollback = Command {
         id: id(),
         expected_revision: 3,
@@ -1527,4 +1580,31 @@ async fn malformed_and_mismatched_handshakes_are_rejected() {
     assert!(matches!(error,ServerMessage::Error{error:AppError{code,..},..} if code=="version"));
     let _ = host.host.shutdown.send(true);
     let _ = host.stop.take().unwrap().send(());
+}
+
+#[test]
+fn dice_appearance_legacy_commands_and_events_remain_readable() {
+    use ts_rs::TS;
+    let cmd = Command {
+        id: id(),
+        expected_revision: 0,
+        action: Action::EndBattle,
+    };
+    let envelope: RoomCommand =
+        serde_json::from_value(serde_json::to_value(&cmd).unwrap()).unwrap();
+    assert!(envelope.dice_appearance.is_none());
+    let styled = RoomCommand {
+        command: cmd.clone(),
+        dice_appearance: Some(DiceAppearance {
+            design: "classic".into(),
+            color: "#123abc".into(),
+        }),
+    };
+    let value = serde_json::to_value(styled).unwrap();
+    assert_eq!(value["id"], cmd.id);
+    assert_eq!(value["dice_appearance"]["color"], "#123abc");
+    let event: Event = serde_json::from_value(serde_json::json!({"sequence":1,"command_id":"old","actor_id":"player","description":"old roll","dice":[1,6]})).unwrap();
+    assert!(event.dice_appearance.is_none());
+    Event::export().unwrap();
+    DiceAppearance::export().unwrap();
 }

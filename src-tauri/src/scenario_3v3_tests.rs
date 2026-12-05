@@ -400,6 +400,7 @@ impl Driver {
             actor_id: self.owners[role].clone(),
             description,
             dice: faces.clone(),
+            dice_appearance: None,
         });
         self.c = if let Some(net) = &self.net {
             *net.host.host.test_roll.lock().unwrap() = Some((command.id.clone(), faces));

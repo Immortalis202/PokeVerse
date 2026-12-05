@@ -442,14 +442,14 @@ async fn room_members(state: State<'_, AppState>) -> Result<Vec<String>> {
     }
 }
 #[tauri::command]
-async fn room_command(state: State<'_, AppState>, command: Command) -> Result<Campaign> {
+async fn room_command(state: State<'_, AppState>, command: RoomCommand) -> Result<Campaign> {
     let session = state.session.lock().await;
     match &*session {
         Session::Host(hosting) => {
             let player = room::lock(&state.store)?.player_id.clone();
             hosting
                 .host
-                .apply(&player, &command)
+                .apply_with_appearance(&player, &command.command, command.dice_appearance.as_ref())
                 .map(|c| privacy::for_player(&c, &player))
         }
         Session::Remote(remote) => {

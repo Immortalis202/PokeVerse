@@ -194,7 +194,7 @@ pub fn core_engine(engine: &str) -> bool {
     .contains(&engine)
 }
 pub const LEGACY_ENGINE: &str = "0.1.0-manual";
-pub const PROTOCOL: u32 = 103;
+pub const PROTOCOL: u32 = 104;
 pub fn enabled() -> bool {
     true
 }
@@ -544,6 +544,16 @@ pub struct Event {
     pub actor_id: String,
     pub description: String,
     pub dice: Vec<u8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub dice_appearance: Option<DiceAppearance>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../src/bindings/")]
+pub struct DiceAppearance {
+    pub design: String,
+    pub color: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -906,6 +916,24 @@ pub struct Command {
     pub id: String,
     pub expected_revision: u32,
     pub action: Action,
+}
+
+// Presentation metadata travels with the command without changing gameplay actions.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RoomCommand {
+    #[serde(flatten)]
+    pub command: Command,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dice_appearance: Option<DiceAppearance>,
+}
+
+impl From<Command> for RoomCommand {
+    fn from(command: Command) -> Self {
+        Self {
+            command,
+            dice_appearance: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
