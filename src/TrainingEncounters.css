@@ -922,3 +922,17 @@
   width: 100%;
   margin-top: 12px;
 }
+
+.training-list-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 12px;
+}
+.training-list-search input {
+  width: min(100%, 24rem);
+}
+.training-list-search span {
+  color: var(--muted);
+}

@@ -35,6 +35,37 @@ type Habitat = {
   description: string;
   pokemon_count: number;
 };
+function PokemonListSearch({
+  label,
+  query,
+  change,
+  count,
+  total,
+}: {
+  label: string;
+  query: string;
+  change: (value: string) => void;
+  count: number;
+  total: number;
+}) {
+  return (
+    <div className="training-list-search">
+      <input
+        type="search"
+        aria-label={label}
+        placeholder={label}
+        value={query}
+        onChange={(event) => change(event.target.value)}
+      />
+      {query.trim() && (
+        <span role="status">
+          {count ? `${count} of ${total}` : "No matching Pokémon"}
+        </span>
+      )}
+    </div>
+  );
+}
+
 export function validEncounterSettings(
   settings: {
     trainerId: string;
@@ -82,6 +113,8 @@ export default function TrainingEncounters({
     [habitatIds, setHabitatIds] = useState<string[]>(["temperate_forest"]);
   const habitat = habitatIds[0] ?? "";
   const [browseHabitat, setBrowseHabitat] = useState<Habitat | null>(null);
+  const [rosterQuery, setRosterQuery] = useState("");
+  const [captureQuery, setCaptureQuery] = useState("");
   const [habitatQuery, setHabitatQuery] = useState("");
   const [habitatsLoading, setHabitatsLoading] = useState(true);
   const [trainer, setTrainer] = useState(""),
@@ -129,6 +162,10 @@ export default function TrainingEncounters({
     : published.find((entry) => entry.id === draft?.id);
   const encounter =
     selectedEncounter ?? published[published.length - 1] ?? null;
+  useEffect(() => {
+    setRosterQuery("");
+    setCaptureQuery("");
+  }, [encounter?.id, campaign?.id, playerId]);
   const pending = busy || working;
   const poolHabitatIds = encounter
     ? encounterHabitatIds(encounter)
@@ -473,6 +510,26 @@ export default function TrainingEncounters({
   }
   const selected = Object.values(captures),
     errors = selected.flatMap((v) => v.preview.errors);
+  const rosterTerm = rosterQuery.trim().toLowerCase();
+  const captureTerm = captureQuery.trim().toLowerCase();
+  const speciesById = new Map(
+    catalog.species.map((species) => [species.AppId, species]),
+  );
+  const rosterRows =
+    encounter?.individuals
+      .map((p, i) => ({
+        p,
+        i,
+        sp: details[p.species_id] ?? speciesById.get(p.species_id),
+      }))
+      .filter(({ p, sp }) =>
+        (sp?.Name ?? p.species_id).toLowerCase().includes(rosterTerm),
+      ) ?? [];
+  const visibleCaptures = selected.filter(({ request: { sheet } }) =>
+    [sheet.name, speciesById.get(sheet.species_id ?? "")?.Name].some((name) =>
+      name?.toLowerCase().includes(captureTerm),
+    ),
+  );
   const history = c.training_encounters.filter((e) => e.status !== "published");
   return (
     <div className="training-workspace">
@@ -1016,11 +1073,15 @@ export default function TrainingEncounters({
               </div>
             </details>
           )}
+          <PokemonListSearch
+            label="Search roster by Pokémon or form"
+            query={rosterQuery}
+            change={setRosterQuery}
+            count={rosterRows.length}
+            total={encounter.individuals.length}
+          />
           <div className="training-grid">
-            {encounter.individuals.map((p, i) => {
-              const sp =
-                details[p.species_id] ??
-                catalog.species.find((s) => s.AppId === p.species_id);
+            {rosterRows.map(({ p, i, sp }) => {
               const ordinary = details[p.species_id]
                 ? [
                     details[p.species_id].Ability1,
@@ -1318,7 +1379,16 @@ export default function TrainingEncounters({
                     )}{" "}
                     Training Points
                   </p>
-                  {selected.map((v) => (
+                  {selected.length > 0 && (
+                    <PokemonListSearch
+                      label="Search captures by Pokémon or form"
+                      query={captureQuery}
+                      change={setCaptureQuery}
+                      count={visibleCaptures.length}
+                      total={selected.length}
+                    />
+                  )}
+                  {visibleCaptures.map((v) => (
                     <p key={v.request.sheet.id}>
                       {v.request.sheet.name} →{" "}
                       {c.sheets[v.request.sheet.trainer_id!]?.name} ·{" "}
