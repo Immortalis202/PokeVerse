@@ -70,25 +70,7 @@ function DiceRoll({
     return () => clearTimeout(timeout);
   }, [status, reduced, dismiss, readingFaces]);
   return (
-    <aside
-      className="dice-overlay"
-      aria-label="Host-confirmed dice roll"
-      style={{ borderColor: roll.color }}
-    >
-      <header>
-        <span
-          className="dice-player-color"
-          style={{ background: roll.color }}
-        />
-        <strong>{roll.playerName}</strong>
-        <span>{roll.dice.length} D6</span>
-        <button type="button" onClick={dismiss}>
-          {status === "rolling" && !reduced ? "Skip animation" : "Dismiss"}
-        </button>
-      </header>
-      <p className="dice-description">
-        {battleEventDescription(roll.description)}
-      </p>
+    <aside className="dice-overlay" aria-label="Host-confirmed dice roll">
       {!reduced && status !== "failed" && (
         <iframe
           ref={frame}
@@ -98,34 +80,50 @@ function DiceRoll({
           tabIndex={-1}
         />
       )}
-      <div className="dice-confirmed" role="status">
-        Host-confirmed faces:{" "}
-        {roll.dice.slice(0, MAX_ANIMATED_DICE).join(" \u00b7 ")}
-        {roll.dice.length > MAX_ANIMATED_DICE && " \u2026"}
-      </div>
-      {roll.dice.length > MAX_ANIMATED_DICE && (
-        <>
+      <div className="dice-hud">
+        <header>
+          <span
+            className="dice-player-color"
+            style={{ background: roll.color }}
+          />
+          <strong>{roll.playerName}</strong>
+          <span>{roll.dice.length} D6</span>
+          <button type="button" onClick={dismiss}>
+            {status === "rolling" && !reduced ? "Skip animation" : "Dismiss"}
+          </button>
+        </header>
+        <p className="dice-description">
+          {battleEventDescription(roll.description)}
+        </p>
+        <div className="dice-confirmed" role="status">
+          Host-confirmed faces:{" "}
+          {roll.dice.slice(0, MAX_ANIMATED_DICE).join(" \u00b7 ")}
+          {roll.dice.length > MAX_ANIMATED_DICE && " \u2026"}
+        </div>
+        {roll.dice.length > MAX_ANIMATED_DICE && (
+          <>
+            <small>
+              3D preview limited to {MAX_ANIMATED_DICE} of {roll.dice.length}{" "}
+              dice.
+            </small>
+            <details
+              onToggle={(event) => setReadingFaces(event.currentTarget.open)}
+            >
+              <summary>All {roll.dice.length} faces</summary>
+              <p>{roll.dice.join(" \u00b7 ")}</p>
+            </details>
+          </>
+        )}
+        {status === "failed" && (
+          <small>3D animation unavailable. Recorded faces are unchanged.</small>
+        )}
+        {reduced && <small>Reduced motion: showing recorded faces.</small>}
+        {queued > 0 && (
           <small>
-            3D preview limited to {MAX_ANIMATED_DICE} of {roll.dice.length}{" "}
-            dice.
+            {queued} more roll{queued === 1 ? "" : "s"} queued
           </small>
-          <details
-            onToggle={(event) => setReadingFaces(event.currentTarget.open)}
-          >
-            <summary>All {roll.dice.length} faces</summary>
-            <p>{roll.dice.join(" \u00b7 ")}</p>
-          </details>
-        </>
-      )}
-      {status === "failed" && (
-        <small>3D animation unavailable. Recorded faces are unchanged.</small>
-      )}
-      {reduced && <small>Reduced motion: showing recorded faces.</small>}
-      {queued > 0 && (
-        <small>
-          {queued} more roll{queued === 1 ? "" : "s"} queued
-        </small>
-      )}
+        )}
+      </div>
     </aside>
   );
 }

@@ -1,6 +1,7 @@
 import { diceForeground } from "./diceAppearance";
 import DiceBox from "@3d-dice/dice-box-threejs";
 import { forcedDiceNotation, rendererFacesMatch } from "./dicePresentation";
+import { diceViewportScale } from "./diceViewport";
 
 // The iframe owns the entire engine realm. Removing it disposes render loops,
 // anonymous library resize listeners, WebGL contexts and any stalled simulation.
@@ -23,7 +24,7 @@ window.addEventListener("message", async (event) => {
       shadows: true,
       theme_texture: "none",
       theme_material: "plastic",
-      baseScale: 65,
+      baseScale: diceViewportScale(window.innerWidth, window.innerHeight),
       theme_customColorset: {
         name: `player-${color}`,
         background: color,
