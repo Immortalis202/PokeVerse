@@ -1,3 +1,4 @@
+import { encounterSprite } from "./encounterSprite";
 import "./TrainingEncounters.css";
 import HabitatPokemonBrowser from "./HabitatPokemonBrowser";
 import {
@@ -1023,7 +1024,7 @@ export default function TrainingEncounters({
                   <div className="training-card-heading">
                     <img
                       className="training-sprite"
-                      src={`/sprites/${sp?.Image}`}
+                      src={encounterSprite(sp?.Image)}
                       alt=""
                     />
                     <div>

@@ -1,3 +1,4 @@
+import { encounterSprite } from "./encounterSprite";
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { api, errorOf } from "./api";
@@ -234,7 +235,7 @@ function HabitatResults({
                     {pokemon ? (
                       <div>
                         <img
-                          src={`/sprites/${pokemon.Image}`}
+                          src={encounterSprite(pokemon.Image)}
                           alt=""
                           loading="lazy"
                         />
