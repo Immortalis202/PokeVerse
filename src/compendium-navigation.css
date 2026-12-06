@@ -109,7 +109,7 @@
 }
 .compendium .compendium-species-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   align-content: start;
   gap: 8px;
   padding: 0 16px 16px;
@@ -339,7 +339,7 @@
   container-type: inline-size;
 }
 .compendium .compendium-species-grid {
-  grid-auto-rows: calc((100cqw - 56px) / 4);
+  grid-auto-rows: calc((100cqw - 48px) / 3);
 }
 .compendium .compendium-species-tile {
   height: 100%;
