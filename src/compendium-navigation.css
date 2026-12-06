@@ -61,9 +61,9 @@
 }
 .compendium .compendium-categories button,
 .compendium .compendium-detail-tabs button {
-  padding: 10px 20px;
-  font-size: 15px;
-  border-radius: 10px;
+  padding: 6px 12px;
+  font-size: 13px;
+  border-radius: 7px;
 }
 .compendium .compendium-workspace {
   grid-template-columns: minmax(290px, 0.84fr) minmax(0, 2fr);
