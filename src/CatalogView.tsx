@@ -44,6 +44,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [moveQuery, setMoveQuery] = useState("");
   const [list, setList] = useState<CatalogSummary[]>([]);
   const [total, setTotal] = useState(0);
   const [listLoading, setListLoading] = useState(true);
@@ -62,6 +63,9 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
     scroll: number;
   } | null>(null);
   const detailHeading = useRef<HTMLElement>(null);
+  useEffect(() => {
+    setMoveQuery("");
+  }, [location?.kind, location?.id]);
   useEffect(() => {
     if (!window.matchMedia("(max-width: 899px)").matches || !listReturn.current)
       return;
@@ -225,6 +229,14 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
   }
   const listSelection = history[0] ?? location;
   const entry = detail?.entry;
+  const moveGroups = learnsetGroups(detail?.references ?? [])
+    .map((group) => ({
+      ...group,
+      moves: group.moves.filter((move) =>
+        move.name.toLowerCase().includes(moveQuery.trim().toLowerCase()),
+      ),
+    }))
+    .filter((group) => group.moves.length > 0);
   const activeTab = location?.tab ?? "Stats";
   return (
     <section className="compendium">
@@ -497,7 +509,18 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                       )}
                       {activeTab === "Learnset" && (
                         <SpeciesReferencePanel entry={entry} hideProfile>
-                          {learnsetGroups(detail.references).map((group) => (
+                          <label className="learnset-search">
+                            <Search size={16} aria-hidden="true" />
+                            <input
+                              aria-label="Search learnset moves"
+                              placeholder="Search moves…"
+                              value={moveQuery}
+                              onChange={(event) =>
+                                setMoveQuery(event.target.value)
+                              }
+                            />
+                          </label>
+                          {moveGroups.map((group) => (
                             <section
                               className="learnset-group"
                               key={group.method}
@@ -533,6 +556,13 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                           {!detail.references.some(
                             (r) => r.kind === "moves",
                           ) && <p>No moves recorded.</p>}
+                          {!!moveQuery.trim() &&
+                            moveGroups.length === 0 &&
+                            detail.references.some(
+                              (ref) => ref.kind === "moves",
+                            ) && (
+                              <p role="status">No moves match this search.</p>
+                            )}
                         </SpeciesReferencePanel>
                       )}
                     </div>
