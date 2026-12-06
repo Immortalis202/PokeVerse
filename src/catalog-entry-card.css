@@ -1,0 +1,67 @@
+.catalog-entry-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.catalog-card-kind {
+  color: var(--muted);
+  margin: 0 0 12px;
+  font-size: 12px;
+}
+.catalog-card-section + .catalog-card-section {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 4px;
+}
+.catalog-card-section h3 {
+  font-size: 14px;
+  margin: 16px 0 8px;
+}
+.catalog-card-copy {
+  white-space: pre-line;
+  line-height: 1.7;
+}
+.catalog-keywords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+}
+.catalog-keywords li {
+  background: var(--stage);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 6px 10px;
+}
+.catalog-supporting-details {
+  border-top: 1px solid var(--line);
+  margin-top: 18px;
+  padding-top: 12px;
+}
+.catalog-supporting-details summary {
+  cursor: pointer;
+}
+.catalog-value-fields {
+  margin: 0;
+}
+.catalog-value-fields > div {
+  margin: 8px 0;
+}
+.catalog-value-fields dt {
+  color: var(--muted);
+}
+.catalog-value-fields dd {
+  margin: 4px 0 0 12px;
+}
+.catalog-value-list {
+  margin: 4px 0;
+  padding-left: 20px;
+}
+@media (max-width: 540px) {
+  .catalog-entry-card .compendium-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

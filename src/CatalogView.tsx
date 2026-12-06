@@ -1,4 +1,5 @@
 import SpeciesStatCard from "./SpeciesStatCard";
+import CatalogEntryCard from "./CatalogEntryCard";
 import { Sprite, Types } from "./CatalogVisuals";
 import { learnsetGroups } from "./compendium";
 import { useEffect, useRef, useState } from "react";
@@ -507,85 +508,10 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                     </div>
                   </>
                 ) : (
-                  <>
-                    <p className="compendium-description">
-                      {text(entry.Description)}
-                    </p>
-                    {detail.kind === "moves" && (
-                      <dl className="compendium-facts">
-                        {[
-                          ["Category", entry.Category],
-                          ["Power", entry.Power],
-                          [
-                            "Accuracy sources",
-                            [entry.Accuracy1, entry.Accuracy2]
-                              .filter(Boolean)
-                              .join(" + "),
-                          ],
-                          [
-                            "Damage sources",
-                            [entry.Damage1, entry.Damage2]
-                              .filter(Boolean)
-                              .join(" + "),
-                          ],
-                          ["Target", entry.Target],
-                        ].map(([label, value]) => (
-                          <div key={String(label)}>
-                            <dt>{text(label)}</dt>
-                            <dd>{text(value)}</dd>
-                          </div>
-                        ))}
-                      </dl>
-                    )}
-                    {entry.Effect !== undefined && (
-                      <>
-                        <h3>Effect</h3>
-                        <p>{text(entry.Effect)}</p>
-                      </>
-                    )}
-                    {Object.entries(entry)
-                      .filter(
-                        ([key, value]) =>
-                          ![
-                            "Name",
-                            "AppId",
-                            "_id",
-                            "Description",
-                            "Effect",
-                            "Type",
-                            "Power",
-                            "Category",
-                            "Accuracy1",
-                            "Accuracy2",
-                            "Damage1",
-                            "Damage2",
-                            "Target",
-                            "Image",
-                            "PMD",
-                            "Review",
-                          ].includes(key) &&
-                          value !== "" &&
-                          value !== null &&
-                          !(
-                            typeof value === "object" &&
-                            Object.keys(value as object).length === 0
-                          ),
-                      )
-                      .map(([key, value]) => (
-                        <div className="compendium-extra" key={key}>
-                          <h3>{key.replace(/([a-z])([A-Z])/g, "$1 $2")}</h3>
-                          <p>{text(value)}</p>
-                        </div>
-                      ))}
-                    {detail.kind === "moves" && (
-                      <p className="notice">
-                        Supported battle damage is calculated automatically.
-                        Conditional, reactive, status and other unsupported
-                        special effects require manual adjudication; consult the
-                        effect text and battle preview.
-                      </p>
-                    )}
-                  </>
+                  <CatalogEntryCard
+                    kind={detail.kind as Exclude<CatalogKind, "species">}
+                    entry={entry}
+                  />
                 )}
                 {!!detail.warnings.length && (
                   <aside
