@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { encounterSprite } from "./encounterSprite";
 export function Sprite({
   entry,
   trim = false,
@@ -16,7 +17,7 @@ export function Sprite({
   useEffect(() => {
     setFailed(false);
   }, [entry.Image]);
-  const source = `/sprites/${entry.Image}`;
+  const source = encounterSprite(typeof entry.Image === "string" ? entry.Image : undefined);
   if (!entry.Image || failed)
     return (
       <span
