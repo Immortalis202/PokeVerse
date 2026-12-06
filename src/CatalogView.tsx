@@ -16,7 +16,7 @@ import type { CompendiumDetail } from "./bindings/CompendiumDetail";
 import type { CompendiumReference } from "./bindings/CompendiumReference";
 import "./compendium-navigation.css";
 const categories: [CatalogKind, string][] = [
-  ["species", "PokÃ©mon"],
+  ["species", "Pokémon"],
   ["moves", "Moves"],
   ["abilities", "Abilities"],
   ["items", "Items"],
@@ -27,7 +27,7 @@ type Tab = (typeof tabs)[number];
 type Location = { kind: CatalogKind; id: string; tab: Tab; scroll: number };
 function text(value: unknown): string {
   return value === undefined || value === null || value === ""
-    ? "â€”"
+    ? "—"
     : typeof value === "object"
       ? Object.entries(value)
           .map(([key, item]) => `${key}: ${text(item)}`)
@@ -185,7 +185,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
           )}
           {ref.kind === "moves" && (
             <small>
-              {text(ref.summary?.Type)} Â· {text(ref.summary?.Category)}
+              {text(ref.summary?.Type)} · {text(ref.summary?.Category)}
             </small>
           )}
           {ref.kind === "abilities" && <small>{ref.role} ability</small>}
@@ -225,8 +225,8 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
             <span aria-hidden="true">//</span>
           </h1>
           <p>
-            Offline reference Â· {catalog.species.length.toLocaleString()}{" "}
-            species and forms Â· Pokerole {catalog.edition}
+            Offline reference · {catalog.species.length.toLocaleString()}{" "}
+            species and forms · Pokerole {catalog.edition}
           </p>
         </div>
       </header>
@@ -258,7 +258,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                 value={query}
                 placeholder={
                   category === "species"
-                    ? "Name or Pokï¿½dex number"
+                    ? "Name or Pokédex number"
                     : "Search by name"
                 }
                 onChange={(e) => filters(() => setQuery(e.target.value))}
@@ -273,7 +273,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                   onClick={() => setFiltersOpen((open) => !open)}
                 >
                   <SlidersHorizontal size={19} /> Filters
-                  {type ? ` ï¿½ ${type}` : ""}
+                  {type ? ` · ${type}` : ""}
                 </button>
               )}
             </div>
@@ -307,7 +307,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
             aria-busy={listLoading}
           >
             {listLoading ? (
-              <p role="status">Loading catalogâ€¦</p>
+              <p role="status">Loading catalog…</p>
             ) : listError ? (
               <p role="alert">{listError}</p>
             ) : !list.length ? (
@@ -320,7 +320,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                     key={item.AppId}
                     aria-label={
                       category === "species"
-                        ? `${item.Name}, Pokï¿½dex #${text(e.DexID)}`
+                        ? `${item.Name}, Pokédex #${text(e.DexID)}`
                         : undefined
                     }
                     title={item.Name}
@@ -368,7 +368,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
             </button>
             <span>
               {total
-                ? `${offset + 1}â€“${Math.min(offset + 150, total)} / ${total}`
+                ? `${offset + 1}–${Math.min(offset + 150, total)} / ${total}`
                 : "0 entries"}
             </span>
             <button
@@ -406,7 +406,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
             aria-busy={detailLoading}
           >
             {detailLoading ? (
-              <p role="status">Loading detailsâ€¦</p>
+              <p role="status">Loading details…</p>
             ) : detailError ? (
               <p role="alert">{detailError}</p>
             ) : !entry ? (
@@ -420,7 +420,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                       <h2>{text(entry.Name)}</h2>
                       {detail.kind === "species" && (
                         <p>
-                          #{text(entry.DexID)} Â· {text(entry.DexCategory)} Â·{" "}
+                          #{text(entry.DexID)} · {text(entry.DexCategory)} ·{" "}
                           {text(entry.RecommendedRank)}
                         </p>
                       )}
@@ -433,7 +433,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                     <div
                       className="compendium-detail-tabs"
                       role="tablist"
-                      aria-label="PokÃ©mon details"
+                      aria-label="Pokémon details"
                     >
                       {tabs.map((tab, i) => (
                         <button
