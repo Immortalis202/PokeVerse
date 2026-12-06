@@ -1,6 +1,8 @@
 import SpeciesReferencePanel, {
   SpeciesAbilities,
 } from "./SpeciesReferencePanel";
+import { MoveCard } from "./MoveCards";
+import type { MoveSummary } from "./catalog";
 import VirtualCatalogList from "./VirtualCatalogList";
 import SpeciesStatCard from "./SpeciesStatCard";
 import CatalogEntryCard from "./CatalogEntryCard";
@@ -494,7 +496,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                         </SpeciesReferencePanel>
                       )}
                       {activeTab === "Learnset" && (
-                        <SpeciesReferencePanel entry={entry}>
+                        <SpeciesReferencePanel entry={entry} hideProfile>
                           {learnsetGroups(detail.references).map((group) => (
                             <section
                               className="learnset-group"
@@ -505,7 +507,27 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                                   ? group.method
                                   : `Learning method: ${group.method}`}
                               </h3>
-                              {group.moves.map(reference)}
+                              <div className="compendium-learnset-moves">
+                                {group.moves.map((ref, index) => (
+                                  <MoveCard
+                                    key={`${ref.id ?? ref.name}-${index}`}
+                                    catalog={catalog}
+                                    name={ref.name}
+                                    entry={
+                                      ref.id
+                                        ? (catalog.moves.find(
+                                            (move) => move.AppId === ref.id,
+                                          ) as MoveSummary | undefined)
+                                        : undefined
+                                    }
+                                    selected={false}
+                                    opensDialog={false}
+                                    initialHighlight={false}
+                                    showPower
+                                    onSelect={() => ref.id && related(ref)}
+                                  />
+                                ))}
+                              </div>
                             </section>
                           ))}
                           {!detail.references.some(

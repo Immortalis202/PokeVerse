@@ -8,31 +8,38 @@ import type { CompendiumReference } from "./bindings/CompendiumReference";
 export default function SpeciesReferencePanel({
   entry,
   children,
+  hideProfile = false,
 }: {
   entry: Record<string, unknown>;
   children: ReactNode;
+  hideProfile?: boolean;
 }) {
   return (
     <article className="species-sheet-card species-reference-card">
       <SpeciesCardHeader entry={entry} />
-      <div className="species-reference-body">
-        <aside className="species-reference-profile">
-          <div
-            className="species-portrait"
-            data-habitat={
-              [entry.Type1, entry.Type2].includes("Ice") ? "snow" : "field"
-            }
-          >
-            <Sprite entry={entry} trim />
-          </div>
-          <div className="species-ecology">
-            <h3>{String(entry.DexCategory ?? "")}</h3>
-            <p>{String(entry.DexDescription ?? "")}</p>
-            <small>
-              Suggested rank · {String(entry.RecommendedRank ?? "Not recorded")}
-            </small>
-          </div>
-        </aside>
+      <div
+        className={`species-reference-body ${hideProfile ? "species-reference-full" : ""}`}
+      >
+        {!hideProfile && (
+          <aside className="species-reference-profile">
+            <div
+              className="species-portrait"
+              data-habitat={
+                [entry.Type1, entry.Type2].includes("Ice") ? "snow" : "field"
+              }
+            >
+              <Sprite entry={entry} trim />
+            </div>
+            <div className="species-ecology">
+              <h3>{String(entry.DexCategory ?? "")}</h3>
+              <p>{String(entry.DexDescription ?? "")}</p>
+              <small>
+                Suggested rank ·{" "}
+                {String(entry.RecommendedRank ?? "Not recorded")}
+              </small>
+            </div>
+          </aside>
+        )}
         <div className="species-reference-content">{children}</div>
       </div>
     </article>

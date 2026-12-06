@@ -456,3 +456,44 @@
     display: none;
   }
 }
+.compendium .species-reference-full {
+  grid-template-columns: minmax(0, 1fr);
+}
+.compendium-learnset-moves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 10px;
+}
+.compendium-learnset-moves .move-card {
+  width: 100%;
+  height: 100%;
+}
+.compendium-learnset-moves {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.compendium-learnset-moves .move-card {
+  padding: 10px 12px;
+  gap: 8px;
+}
+.compendium-learnset-moves .move-card-stats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 12px;
+}
+.compendium-learnset-moves .move-card-stat {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 6px;
+}
+.compendium-learnset-moves .move-card-effect {
+  grid-column: 1 / -1;
+}
+.compendium-learnset-moves .move-card-body {
+  line-height: 1.45;
+}
+@container species-detail (max-width: 700px) {
+  .compendium-learnset-moves {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

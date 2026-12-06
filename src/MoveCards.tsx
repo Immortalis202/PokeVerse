@@ -75,7 +75,7 @@ export function useBattleMoveTarget(catalog: Catalog, name: string) {
   return { loading: !!id && !result, move: result?.move };
 }
 
-function MoveCard({
+export function MoveCard({
   catalog,
   name,
   entry,
@@ -83,6 +83,7 @@ function MoveCard({
   onSelect,
   opensDialog,
   initialHighlight,
+  showPower = false,
 }: {
   catalog: Catalog;
   name: string;
@@ -91,6 +92,7 @@ function MoveCard({
   onSelect: (name: string, opener: HTMLButtonElement) => void;
   opensDialog: boolean;
   initialHighlight: boolean;
+  showPower?: boolean;
 }) {
   const type = pokemonTypeVisual(entry?.Type);
   const TypeIcon = type?.icon ?? Circle;
@@ -133,6 +135,13 @@ function MoveCard({
         {move ? (
           <>
             <span className="move-card-stats">
+              {showPower && (
+                <span className="move-card-stat">
+                  <Zap aria-hidden="true" />
+                  <b>Power</b>
+                  <span>{move.Power}</span>
+                </span>
+              )}
               <span className="move-card-stat">
                 <Crosshair aria-hidden="true" />
                 <b>Accuracy</b>
