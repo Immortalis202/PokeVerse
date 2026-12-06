@@ -526,6 +526,14 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                               key={group.method}
                             >
                               <h3>
+                                {ranks.includes(group.method) && (
+                                  <img
+                                    className="learnset-rank-ball"
+                                    src={`/rank-balls/${group.method.toLowerCase()}.png`}
+                                    alt=""
+                                    aria-hidden="true"
+                                  />
+                                )}
                                 {ranks.includes(group.method)
                                   ? group.method
                                   : `Learning method: ${group.method}`}
