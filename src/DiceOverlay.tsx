@@ -2,6 +2,7 @@ import { battleEventDescription } from "./battleHpVisibility";
 import { useEffect, useRef, useState } from "react";
 import { MAX_ANIMATED_DICE, type DicePresentation } from "./dicePresentation";
 import "./diceOverlay.css";
+import DiceResults from "./DiceResults";
 
 type Props = { rolls: DicePresentation[]; dismiss: () => void };
 export default function DiceOverlay({ rolls, dismiss }: Props) {
@@ -80,7 +81,18 @@ function DiceRoll({
           tabIndex={-1}
         />
       )}
-      <div className="dice-hud">
+      <div
+        className="dice-hud"
+        onPointerEnter={() => setReadingFaces(true)}
+        onPointerLeave={(event) =>
+          setReadingFaces(event.currentTarget.contains(document.activeElement))
+        }
+        onFocusCapture={() => setReadingFaces(true)}
+        onBlurCapture={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget))
+            setReadingFaces(event.currentTarget.matches(":hover"));
+        }}
+      >
         <header>
           <span
             className="dice-player-color"
@@ -95,23 +107,13 @@ function DiceRoll({
         <p className="dice-description">
           {battleEventDescription(roll.description)}
         </p>
-        <div className="dice-confirmed" role="status">
-          Host-confirmed faces:{" "}
-          {roll.dice.slice(0, MAX_ANIMATED_DICE).join(" \u00b7 ")}
-          {roll.dice.length > MAX_ANIMATED_DICE && " \u2026"}
-        </div>
+        <DiceResults dice={roll.dice} />
         {roll.dice.length > MAX_ANIMATED_DICE && (
           <>
             <small>
               3D preview limited to {MAX_ANIMATED_DICE} of {roll.dice.length}{" "}
               dice.
             </small>
-            <details
-              onToggle={(event) => setReadingFaces(event.currentTarget.open)}
-            >
-              <summary>All {roll.dice.length} faces</summary>
-              <p>{roll.dice.join(" \u00b7 ")}</p>
-            </details>
           </>
         )}
         {status === "failed" && (

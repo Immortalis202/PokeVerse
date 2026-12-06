@@ -63,27 +63,60 @@
   overflow: auto;
   overflow-wrap: anywhere;
 }
-.dice-hud .dice-confirmed {
+.dice-results {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 110px;
+  overflow: auto;
+  margin: 8px 0;
+  padding: 2px;
+  list-style: none;
+}
+.dice-results li {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid #687084;
+  border-radius: 6px;
+  background: #232938;
+  color: #d3d8e2;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.dice-results li[data-face="4"] {
+  color: #a7f3c4;
+  background: #173c2c;
+  border-color: #4cd58d;
+}
+.dice-results li[data-face="5"] {
+  color: #bcddff;
+  background: #1d3556;
+  border-color: #6aafff;
+}
+.dice-results li[data-face="6"] {
+  color: #ffe497;
+  background: #493811;
+  border: 2px solid #ffd45b;
+  box-shadow: 0 0 8px #ffd45b44;
+}
+.dice-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding-top: 6px;
+  border-top: 1px solid #566078;
   font-size: 0.8rem;
-  font-weight: 600;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+}
+.dice-total strong {
+  font-size: 1.15rem;
 }
 .dice-hud small {
   display: block;
   margin-top: 4px;
   font-size: 0.7rem;
-}
-.dice-hud details {
-  font-size: 0.75rem;
-  margin-top: 4px;
-}
-.dice-hud details p {
-  overflow-wrap: anywhere;
-  line-height: 1.7;
-}
-.dice-hud summary {
-  cursor: pointer;
 }
 @media (max-width: 600px) {
   .dice-hud {
