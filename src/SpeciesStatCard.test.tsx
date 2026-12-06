@@ -42,10 +42,10 @@ it("uses corrected baselines and limits in the reference card and keeps imperial
   expect(html).toContain("Strength: minimum 2, maximum 4");
   expect(html).toContain("0.6 m / 2 ft");
   expect(html).toContain("8 kg / 18 lb");
-  expect(html).toContain("First");
+  expect(html).not.toContain("Learning-cost stage");
 });
 
-it("separates user-resolved learning prices from a printed Unknown stage", () => {
+it("omits source and pricing metadata from the species card", () => {
   const html = renderToStaticMarkup(
     <SpeciesStatCard
       entry={{
@@ -64,29 +64,7 @@ it("separates user-resolved learning prices from a printed Unknown stage", () =>
       onSelect={() => {}}
     />,
   );
-  expect(html).toContain("Learning-cost stage");
-  expect(html).toContain("Final");
-  expect(html).toContain("Source stage");
-  expect(html).toContain("Unknown");
-  expect(html).toContain("your standalone ruling");
-});
-
-it("shows excluded temporary stages as inapplicable and unresolved source labels as unverified", () => {
-  const html = renderToStaticMarkup(
-    <SpeciesStatCard
-      entry={{
-        Name: "Venusaur (Mega Form)",
-        Creation: {
-          stage: null,
-          source_stage: { manual: null, extracted: null },
-          stage_resolution: { kind: "excluded-temporary-form" },
-        },
-      }}
-      references={[]}
-      onSelect={() => {}}
-    />,
-  );
-  expect(html).toContain("Not applicable");
-  expect(html).toContain("Unresolved (unverified)");
-  expect(html).toContain("No ordinary learning-cost stage");
+  expect(html).not.toContain("Learning-cost stage");
+  expect(html).not.toContain("Source stage");
+  expect(html).not.toContain("your standalone ruling");
 });

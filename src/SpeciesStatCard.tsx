@@ -92,55 +92,9 @@ export default function SpeciesStatCard({
     | {
         baselines?: Record<string, number>;
         limits?: Record<string, number>;
-        stage?: number | null;
-        source_stage?: {
-          manual?: number | null;
-          extracted?: number | null;
-          printed?: { label: string };
-        };
-        stage_resolution?: { kind: string };
       }
     | undefined;
   const abilities = references.filter((r) => r.kind === "abilities");
-  const evolutions = references.filter((r) => r.kind === "species");
-  const speeds = [
-    ...new Set(
-      evolutions
-        .filter((r) => r.role === "Evolution")
-        .map((r) => r.requirements.Speed)
-        .filter(Boolean),
-    ),
-  ];
-  const stage = creation?.stage;
-  const stageLabel = creation?.stage_resolution?.kind.startsWith("excluded-")
-    ? "Not applicable"
-    : stage === 1
-      ? "First"
-      : stage === 2
-        ? "Second"
-        : stage === 3
-          ? "Final"
-          : typeof stage === "number"
-            ? String(stage)
-            : "Unreviewed";
-  const sourceStage = creation?.source_stage;
-  const sourceValue = sourceStage?.manual ?? sourceStage?.extracted;
-  const sourceStageLabel =
-    sourceStage?.printed?.label ??
-    (sourceValue == null
-      ? "Unresolved"
-      : ["", "First", "Second", "Final"][sourceValue]);
-  const resolution = creation?.stage_resolution?.kind;
-  const stageNote =
-    resolution === "ordinary-evolution-graph"
-      ? "Pricing follows the evolution graph."
-      : resolution === "linked-form-inheritance"
-        ? "Pricing follows the linked form family."
-        : resolution === "user-standalone-final"
-          ? "Final-stage pricing follows your standalone ruling."
-          : resolution?.startsWith("excluded-")
-            ? "No ordinary learning-cost stage."
-            : null;
   function link(ref: CompendiumReference) {
     return ref.id ? (
       <button className="reference-link" onClick={() => onSelect(ref)}>
@@ -262,29 +216,6 @@ export default function SpeciesStatCard({
         className="species-sheet-evolution species-evolution-overview"
         aria-label="Evolution and learning details"
       >
-        <h3>Evolutions</h3>
-        <dl>
-          <div>
-            <dt>Learning-cost stage</dt>
-            <dd>{stageLabel}</dd>
-          </div>
-          {sourceStage && (
-            <div>
-              <dt>Source stage</dt>
-              <dd>
-                {sourceStageLabel}
-                {sourceStage.printed || sourceStage.manual != null
-                  ? ""
-                  : " (unverified)"}
-              </dd>
-            </div>
-          )}
-          <div>
-            <dt>Evolution time</dt>
-            <dd>{speeds.length ? speeds.join(" / ") : "—"}</dd>
-          </div>
-        </dl>
-        {stageNote && <p>{stageNote}</p>}
         <EvolutionChain
           detail={
             detail ?? { kind: "species", entry, references, warnings: [] }
