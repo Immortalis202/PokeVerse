@@ -491,10 +491,6 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                           {!detail.references.some(
                             (r) => r.kind === "abilities",
                           ) && <p>No abilities recorded.</p>}
-                          <p className="muted">
-                            Hidden and event abilities require the appropriate
-                            authorization in character workflows.
-                          </p>
                         </>
                       )}
                       {activeTab === "Evolutions" && (
