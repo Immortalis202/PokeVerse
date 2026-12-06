@@ -17,7 +17,10 @@ export function Sprite({
   useEffect(() => {
     setFailed(false);
   }, [entry.Image]);
-  const source = encounterSprite(typeof entry.Image === "string" ? entry.Image : undefined);
+  const source =
+    encounterSprite(
+      typeof entry.Image === "string" ? entry.Image : undefined,
+    ) ?? "";
   if (!entry.Image || failed)
     return (
       <span
