@@ -168,11 +168,19 @@ export default function SpeciesStatCard({
       </header>
       <div className="species-sheet-body">
         <section className="species-profile" aria-label="Species description">
-          <div className="species-portrait">
+          <div
+            className="species-portrait"
+            data-habitat={
+              [entry.Type1, entry.Type2].includes("Ice") ? "snow" : "field"
+            }
+          >
             <Sprite entry={entry} trim />
           </div>
           {assetSource && (
-            <small title={assetReview?.copyright}>
+            <small
+              className="species-art-credit"
+              title={assetReview?.copyright}
+            >
               Image:{" "}
               <a href={assetSource} target="_blank" rel="noreferrer">
                 Serebii.net
@@ -244,7 +252,8 @@ export default function SpeciesStatCard({
               <p>No abilities recorded.</p>
             )}
           </div>
-          <div className="species-sheet-evolution">
+          <details className="species-sheet-evolution">
+            <summary>Evolution and learning details</summary>
             <dl>
               <div>
                 <dt>Learning-cost stage</dt>
@@ -296,7 +305,7 @@ export default function SpeciesStatCard({
                 <small>No direct evolutions recorded.</small>
               )}
             </div>
-          </div>
+          </details>
         </section>
       </div>
     </article>

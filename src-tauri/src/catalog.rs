@@ -269,14 +269,14 @@ impl Catalog {
         }
         let db = self.lock()?;
         let condition =
-            "kind=?1 AND instr(lower(name),lower(?2))>0 AND (?3='' OR type1=?3 OR type2=?3)";
+            "kind=?1 AND (instr(lower(name),lower(?2))>0 OR (kind='species' AND instr(lower(json_extract(summary,'$.DexID')),lower(ltrim(?2,'#')))>0)) AND (?3='' OR type1=?3 OR type2=?3)";
         let total: u32 = db.connection.query_row(
             &format!("SELECT count(*) FROM entries WHERE {condition}"),
             params![kind, query, type_filter],
             |r| r.get(0),
         )?;
         let mut stmt = db.connection.prepare_cached(&format!(
-            "SELECT summary FROM entries WHERE {condition} ORDER BY position LIMIT 150 OFFSET ?4"
+            "SELECT summary FROM entries WHERE {condition} ORDER BY CASE WHEN kind='species' THEN CAST(json_extract(summary,'$.DexID') AS INTEGER) END, CASE WHEN kind='species' THEN json_extract(summary,'$.DexID') END COLLATE NOCASE, position LIMIT 150 OFFSET ?4"
         ))?;
         let rows = stmt
             .query_map(params![kind, query, type_filter, offset], |r| {
@@ -456,6 +456,17 @@ mod sqlite_tests {
         assert_eq!(first["total"], 1200);
         assert_eq!(first["entries"].as_array().unwrap().len(), 150);
         assert_ne!(first["entries"][0]["AppId"], second["entries"][0]["AppId"]);
+        let mut dex_numbers = Vec::new();
+        for offset in (0..1200).step_by(150) {
+            let page = catalog.search("species", "", "", offset).unwrap();
+            dex_numbers.extend(page["entries"].as_array().unwrap().iter().map(|entry| {
+                entry["DexID"].as_str().unwrap()[..4].parse::<u32>().unwrap()
+            }));
+        }
+        assert!(dex_numbers.windows(2).all(|pair| pair[0] <= pair[1]));
+        let dex = catalog.search("species", "#0460", "", 0).unwrap();
+        assert_eq!(dex["entries"][0]["DexID"], "0460");
+        assert!(dex["entries"].as_array().unwrap().iter().any(|e| e["DexID"] == "0460M1"));
         let found = catalog.search("species", "pikachu", "Electric", 0).unwrap();
         assert!(found["total"].as_u64().unwrap() > 0);
         assert_eq!(
