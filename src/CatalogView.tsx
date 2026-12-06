@@ -1,7 +1,6 @@
 import VirtualCatalogList from "./VirtualCatalogList";
 import SpeciesStatCard from "./SpeciesStatCard";
 import CatalogEntryCard from "./CatalogEntryCard";
-import CatalogSourceReview from "./CatalogSourceReview";
 import { Sprite, Types } from "./CatalogVisuals";
 import { learnsetGroups } from "./compendium";
 import { useEffect, useRef, useState } from "react";
@@ -538,18 +537,6 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                     kind={detail.kind as Exclude<CatalogKind, "species">}
                     entry={entry}
                   />
-                )}
-                <CatalogSourceReview entry={entry} />
-                {!!detail.warnings.length && (
-                  <aside
-                    className="notice"
-                    aria-label="Metadata review warnings"
-                  >
-                    <h3>Metadata review</h3>
-                    {detail.warnings.map((warning, i) => (
-                      <p key={i}>{warning}</p>
-                    ))}
-                  </aside>
                 )}
               </>
             )}
