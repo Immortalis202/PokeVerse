@@ -256,40 +256,42 @@ export default function SpeciesStatCard({
               <p>No abilities recorded.</p>
             )}
           </div>
-          <details className="species-sheet-evolution">
-            <summary>Evolution and learning details</summary>
-            <dl>
-              <div>
-                <dt>Learning-cost stage</dt>
-                <dd>{stageLabel}</dd>
-              </div>
-              {sourceStage && (
-                <div>
-                  <dt>Source stage</dt>
-                  <dd>
-                    {sourceStageLabel}
-                    {sourceStage.printed || sourceStage.manual != null
-                      ? ""
-                      : " (unverified)"}
-                  </dd>
-                </div>
-              )}
-              <div>
-                <dt>Evolution time</dt>
-                <dd>{speeds.length ? speeds.join(" / ") : "—"}</dd>
-              </div>
-            </dl>
-            {stageNote && <p>{stageNote}</p>}
-            <EvolutionChain
-              detail={
-                detail ?? { kind: "species", entry, references, warnings: [] }
-              }
-              onSelect={onSelect}
-              compact
-            />
-          </details>
         </section>
       </div>
+      <section
+        className="species-sheet-evolution species-evolution-overview"
+        aria-label="Evolution and learning details"
+      >
+        <h3>Evolutions</h3>
+        <dl>
+          <div>
+            <dt>Learning-cost stage</dt>
+            <dd>{stageLabel}</dd>
+          </div>
+          {sourceStage && (
+            <div>
+              <dt>Source stage</dt>
+              <dd>
+                {sourceStageLabel}
+                {sourceStage.printed || sourceStage.manual != null
+                  ? ""
+                  : " (unverified)"}
+              </dd>
+            </div>
+          )}
+          <div>
+            <dt>Evolution time</dt>
+            <dd>{speeds.length ? speeds.join(" / ") : "—"}</dd>
+          </div>
+        </dl>
+        {stageNote && <p>{stageNote}</p>}
+        <EvolutionChain
+          detail={
+            detail ?? { kind: "species", entry, references, warnings: [] }
+          }
+          onSelect={onSelect}
+        />
+      </section>
     </article>
   );
 }

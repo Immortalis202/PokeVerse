@@ -313,6 +313,27 @@
   color: var(--muted);
   font-size: 12px;
 }
+.compendium .species-evolution-overview {
+  border-top: 1px solid var(--line);
+  padding: 12px 16px;
+}
+.species-evolution-overview > h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+.species-evolution-overview > dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.species-evolution-overview > p {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+}
+.species-evolution-overview .evolution-chain {
+  margin-block: 4px;
+}
 .compendium .species-sheet-evolution[open] summary {
   margin-bottom: 12px;
 }
