@@ -318,12 +318,6 @@ export default function App() {
           className={page === "Compendium" ? "compendium-main" : undefined}
           ref={mainRef}
         >
-          {!desktop && (
-            <div className="notice">
-              Browser preview. Launch with <code>npm run desktop</code> to use
-              SQLite storage and multiplayer rooms.
-            </div>
-          )}
           {error && (
             <div className="error" role="alert">
               <div>
