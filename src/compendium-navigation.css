@@ -16,6 +16,18 @@
 .compendium {
   gap: 16px;
 }
+.compendium .compendium-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  border-bottom: 1px solid var(--line-strong);
+  padding-bottom: 14px;
+}
+.compendium .compendium-heading h1 {
+  margin-top: 0;
+}
 .compendium .compendium-heading h1 {
   display: flex;
   align-items: center;
@@ -32,6 +44,8 @@
 .compendium-heading h1 span {
   color: var(--accent);
   margin-left: 4px;
+  user-select: none;
+  -webkit-user-select: none;
 }
 .compendium .compendium-heading p {
   font-size: 16px;
@@ -39,9 +53,11 @@
   margin-top: 8px;
 }
 .compendium .compendium-categories {
+  margin-left: auto;
+  justify-content: flex-end;
   gap: 12px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--line-strong);
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 .compendium .compendium-categories button,
 .compendium .compendium-detail-tabs button {

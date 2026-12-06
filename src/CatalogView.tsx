@@ -234,25 +234,28 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
             species and forms · Pokerole {catalog.edition}
           </p>
         </div>
+        <nav
+          className="compendium-categories"
+          aria-label="Compendium categories"
+        >
+          {categories.map(([kind, label]) => (
+            <button
+              key={kind}
+              aria-pressed={category === kind}
+              className={category === kind ? "selected" : ""}
+              onClick={() =>
+                category !== kind &&
+                filters(() => {
+                  setCategory(kind);
+                  setType("");
+                })
+              }
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
       </header>
-      <nav className="compendium-categories" aria-label="Compendium categories">
-        {categories.map(([kind, label]) => (
-          <button
-            key={kind}
-            aria-pressed={category === kind}
-            className={category === kind ? "selected" : ""}
-            onClick={() =>
-              category !== kind &&
-              filters(() => {
-                setCategory(kind);
-                setType("");
-              })
-            }
-          >
-            {label}
-          </button>
-        ))}
-      </nav>
       <div className="compendium-workspace" data-show-detail={showDetail}>
         <section className="compendium-list-panel" aria-label="Catalog list">
           <div className="compendium-filters">
