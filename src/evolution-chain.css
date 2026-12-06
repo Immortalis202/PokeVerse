@@ -1,0 +1,96 @@
+.evolution-chain {
+  --evolution-line: var(--color-lavender, #b4a1dd);
+  margin-block: 1rem;
+}
+.evolution-scroll {
+  overflow-x: auto;
+  padding: 1rem 0.4rem;
+}
+.evolution-branch,
+.evolution-route {
+  display: flex;
+  align-items: center;
+  width: max-content;
+}
+.evolution-children {
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+}
+.evolution-route + .evolution-route {
+  border-top: 1px solid #b4a1dd25;
+  padding-top: 1rem;
+}
+.evolution-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  width: 112px;
+  min-height: 150px;
+  padding: 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  flex-shrink: 0;
+}
+.evolution-node:hover,
+.evolution-node.current {
+  border-color: var(--evolution-line);
+  background: #b4a1dd12;
+}
+.evolution-node .compendium-sprite,
+.evolution-node .sprite-placeholder {
+  width: 88px;
+  height: 88px;
+  object-fit: contain;
+}
+.evolution-node strong {
+  text-align: center;
+  font-size: 0.86rem;
+}
+.evolution-node small {
+  opacity: 0.65;
+}
+.evolution-connector {
+  width: 130px;
+  flex-shrink: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0.3rem;
+}
+.evolution-arrow {
+  color: var(--evolution-line);
+  font-size: 2.8rem;
+  line-height: 1;
+}
+.evolution-requirements {
+  font-size: 0.73rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+  width: 100%;
+}
+.evolution-requirements span,
+.evolution-requirements small,
+.evolution-unresolved-field {
+  display: block;
+}
+.evolution-requirements > div + div {
+  margin-top: 0.5rem;
+}
+.evolution-chain.compact .evolution-node {
+  width: 90px;
+  min-height: 128px;
+}
+.evolution-chain.compact .evolution-node .compendium-sprite {
+  width: 68px;
+  height: 68px;
+}
+.evolution-chain.compact .evolution-connector {
+  width: 112px;
+}

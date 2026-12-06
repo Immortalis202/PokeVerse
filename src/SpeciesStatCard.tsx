@@ -1,3 +1,5 @@
+import EvolutionChain from "./EvolutionChain";
+import type { CompendiumDetail } from "./bindings/CompendiumDetail";
 import { attributes } from "./catalog";
 import { Sprite, Types } from "./CatalogVisuals";
 import type { CompendiumReference } from "./bindings/CompendiumReference";
@@ -72,7 +74,9 @@ export default function SpeciesStatCard({
   entry,
   references,
   onSelect,
+  detail,
 }: {
+  detail?: CompendiumDetail;
   entry: Entry;
   references: CompendiumReference[];
   onSelect: (ref: CompendiumReference) => void;
@@ -276,35 +280,13 @@ export default function SpeciesStatCard({
               </div>
             </dl>
             {stageNote && <p>{stageNote}</p>}
-            <div className="species-evolution-strip">
-              {evolutions.length ? (
-                evolutions.map((ref, i) => (
-                  <div
-                    key={`${ref.role}-${ref.name}-${i}`}
-                    className="species-evolution-mini"
-                  >
-                    <small>{ref.role}</small>
-                    {ref.id ? (
-                      <button
-                        className="species-evolution-link"
-                        onClick={() => onSelect(ref)}
-                      >
-                        <Sprite entry={ref.summary ?? { Name: ref.name }} />
-                        <span>{ref.name}</span>
-                        <small>#{label(ref.summary?.DexID)}</small>
-                      </button>
-                    ) : (
-                      <>
-                        <Sprite entry={{ Name: ref.name }} />
-                        {link(ref)}
-                      </>
-                    )}
-                  </div>
-                ))
-              ) : (
-                <small>No direct evolutions recorded.</small>
-              )}
-            </div>
+            <EvolutionChain
+              detail={
+                detail ?? { kind: "species", entry, references, warnings: [] }
+              }
+              onSelect={onSelect}
+              compact
+            />
           </details>
         </section>
       </div>

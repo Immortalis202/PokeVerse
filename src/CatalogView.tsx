@@ -1,3 +1,4 @@
+import EvolutionChain from "./EvolutionChain";
 import VirtualCatalogList from "./VirtualCatalogList";
 import SpeciesStatCard from "./SpeciesStatCard";
 import CatalogEntryCard from "./CatalogEntryCard";
@@ -477,6 +478,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                       {activeTab === "Stats" && (
                         <SpeciesStatCard
                           entry={entry}
+                          detail={detail}
                           references={detail.references}
                           onSelect={related}
                         />
@@ -497,16 +499,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                       )}
                       {activeTab === "Evolutions" && (
                         <>
-                          {detail.references
-                            .filter((r) => r.kind === "species")
-                            .map(reference)}
-                          {!detail.references.some(
-                            (r) => r.kind === "species",
-                          ) && (
-                            <p>
-                              No direct evolutions or pre-evolutions recorded.
-                            </p>
-                          )}
+                          <EvolutionChain detail={detail} onSelect={related} />
                           <p className="muted">
                             Recorded requirements are reference data; character
                             eligibility is evaluated in progression.
