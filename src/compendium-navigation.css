@@ -173,11 +173,11 @@
   display: none;
 }
 .compendium .compendium-detail {
-  padding: 18px 16px;
+  padding: 12px 16px;
 }
 .compendium .compendium-detail-tabs {
   gap: 12px;
-  margin-bottom: 18px;
+  margin-bottom: 12px;
   padding: 0 8px;
   border: 0;
 }
@@ -188,7 +188,7 @@
   background: linear-gradient(110deg, var(--accent-soft), var(--surface));
 }
 .compendium .species-sheet-heading > div:first-child {
-  padding: 15px 18px;
+  padding: 10px 16px;
 }
 .compendium .species-sheet-heading h2,
 .compendium .species-number {
@@ -210,8 +210,8 @@
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
 }
 .compendium .species-portrait {
-  height: 250px;
-  min-height: 250px;
+  height: 190px;
+  min-height: 190px;
   background:
     radial-gradient(ellipse at 50% 20%, var(--accent-soft), transparent 65%),
     linear-gradient(
@@ -229,7 +229,7 @@
 .compendium .species-portrait .compendium-sprite {
   width: 78%;
   height: 86%;
-  max-height: 230px;
+  max-height: 170px;
   filter: drop-shadow(0 8px 5px #0005);
 }
 .compendium .species-profile {
@@ -237,7 +237,7 @@
 }
 .compendium .species-art-credit {
   position: absolute;
-  top: 230px;
+  top: 170px;
   left: 8px;
   font-size: 9px;
   background: var(--surface);
@@ -245,13 +245,16 @@
   border-radius: 3px;
 }
 .compendium .species-attributes {
-  min-height: 250px;
-  padding: 16px 20px;
+  height: 190px;
+  min-height: 190px;
+  box-sizing: border-box;
+  padding: 8px 14px;
   display: flex;
   flex-direction: column;
-  justify-content: space-around;
+  justify-content: space-between;
 }
 .compendium .species-attribute {
+  min-height: 28px;
   grid-template-columns: minmax(90px, 1fr) minmax(100px, 1.1fr) 40px;
   gap: 8px;
 }
@@ -273,19 +276,21 @@
 }
 .compendium .species-measurements,
 .compendium .species-resource-row {
-  min-height: 68px;
+  height: 60px;
+  min-height: 60px;
+  box-sizing: border-box;
 }
 .compendium .species-measurements > div,
 .compendium .species-base-hp,
 .compendium .species-rank {
-  padding: 12px 20px;
+  padding: 8px 14px;
 }
 .compendium .species-measurements dd {
   font-size: 16px;
 }
 .compendium .species-ecology,
 .compendium .species-sheet-abilities {
-  padding: 16px 20px;
+  padding: 10px 14px;
 }
 .compendium .species-ecology h3 {
   font-size: 20px;
