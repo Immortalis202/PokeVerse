@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 export function compendiumDetail(db, kind, id) {
   const row = db
     .prepare("SELECT data FROM entries WHERE kind=? AND id=?")
@@ -49,21 +51,41 @@ export function compendiumDetail(db, kind, id) {
       ])
         resolve("species", e[field], role, e);
   }
-  for (const field of ["unresolved_fields", "unresolved_moves"])
-    if (entry.Creation?.[field]?.length)
+  const agrees = (field) =>
+    Object.hasOwn(entry.JsonReview?.fields ?? {}, field) &&
+    isDeepStrictEqual(entry[field], entry.JsonReview.fields[field]);
+  const groups = {
+    baselines: ["Strength", "Dexterity", "Vitality", "Special", "Insight"],
+    limits: [
+      "MaxStrength",
+      "MaxDexterity",
+      "MaxVitality",
+      "MaxSpecial",
+      "MaxInsight",
+    ],
+    "ordinary abilities": ["Ability1", "Ability2"],
+  };
+  for (const field of ["unresolved_fields", "unresolved_moves"]) {
+    const unresolved = (entry.Creation?.[field] ?? []).filter((value) =>
+      field === "unresolved_moves"
+        ? !agrees("Moves")
+        : !(groups[value] ?? [value]).every(agrees),
+    );
+    if (unresolved.length)
       warnings.push(
-        `Metadata review required: ${field.replaceAll("_", " ")}: ${entry.Creation[field].join(", ")}`,
+        `Metadata review required: ${field.replaceAll("_", " ")}: ${unresolved.join(", ")}`,
       );
+  }
   if (entry.Review) {
     const fields = Object.entries(entry.Review.fields)
-      .filter(([, v]) => v.status !== "reviewed")
+      .filter(([key, v]) => v.status !== "reviewed" && !agrees(key))
       .map(([k]) => k);
     if (fields.length)
       warnings.push(
         `Unverified metadata: ${fields.join(", ")}. Resolved references are not proof of reviewed rules.`,
       );
     if (entry.Review.notes) warnings.push(entry.Review.notes);
-    warnings.push(`Coverage: ${entry.Review.coverage}`);
+    if (kind !== "species") warnings.push(`Coverage: ${entry.Review.coverage}`);
   }
   if (entry.Creation?.review_note) warnings.push(entry.Creation.review_note);
   return { kind, entry, references, warnings };

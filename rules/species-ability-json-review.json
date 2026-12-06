@@ -1,7 +1,7 @@
 {
   "batch": "M4-S01",
   "scope": "Exact JSON ordinary Ability1 and Ability2 only; no hidden/event slots, battle automation or printed certification.",
-  "catalog_hash": "939e236a85fd4527e37e8cfee88ec8206e94ed0814ef67768ce7fca1a71779b7",
+  "catalog_hash": "8b0793d19b4a474b22c4904715e17cfcffb91d2e823727706308d824e9bae32b",
   "species_compared": 1200,
   "slots_compared": 2400,
   "differences": [],

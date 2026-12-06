@@ -108,13 +108,18 @@ impl Catalog {
             }
         }
         let mut warnings = Vec::new();
+        let agrees = |field: &str| {
+            entry["JsonReview"]["fields"]
+                .get(field)
+                .is_some_and(|source| entry.get(field) == Some(source))
+        };
         if let Some(review) = entry.get("Review") {
             let unverified = review["fields"]
                 .as_object()
                 .map(|fields| {
                     fields
                         .iter()
-                        .filter(|(_, v)| v["status"] != "reviewed")
+                        .filter(|(k, v)| v["status"] != "reviewed" && !agrees(k))
                         .map(|(k, _)| k.as_str())
                         .collect::<Vec<_>>()
                 })
@@ -125,7 +130,7 @@ impl Catalog {
                     unverified.join(", ")
                 ));
             }
-            if let Some(coverage) = review["coverage"].as_str() {
+            if let Some(coverage) = review["coverage"].as_str().filter(|_| kind != "species") {
                 warnings.push(format!("Battle effect coverage: {coverage}"));
             }
             if let Some(note) = review["notes"].as_str() {
@@ -135,14 +140,37 @@ impl Catalog {
         if let Some(creation) = entry.get("Creation") {
             for field in ["unresolved_fields", "unresolved_moves"] {
                 if let Some(values) = creation[field].as_array().filter(|v| !v.is_empty()) {
+                    let unresolved = values
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .filter(|value| {
+                            if field == "unresolved_moves" {
+                                return !agrees("Moves");
+                            }
+                            let fields: &[&str] = match *value {
+                                "baselines" => {
+                                    &["Strength", "Dexterity", "Vitality", "Special", "Insight"]
+                                }
+                                "limits" => &[
+                                    "MaxStrength",
+                                    "MaxDexterity",
+                                    "MaxVitality",
+                                    "MaxSpecial",
+                                    "MaxInsight",
+                                ],
+                                "ordinary abilities" => &["Ability1", "Ability2"],
+                                _ => return !agrees(value),
+                            };
+                            !fields.iter().all(|key| agrees(key))
+                        })
+                        .collect::<Vec<_>>();
+                    if unresolved.is_empty() {
+                        continue;
+                    }
                     warnings.push(format!(
                         "Metadata review required: {}: {}",
                         field.replace('_', " "),
-                        values
-                            .iter()
-                            .filter_map(Value::as_str)
-                            .collect::<Vec<_>>()
-                            .join(", ")
+                        unresolved.join(", ")
                     ));
                 }
             }
@@ -166,6 +194,25 @@ mod tests {
         c.compendium_detail("species", entry["AppId"].as_str().unwrap())
             .unwrap()
             .unwrap()
+    }
+    #[test]
+    fn json_agreement_is_separate_from_manual_review_and_detects_changes() {
+        let mut c = Catalog::bundled().unwrap();
+        let detail = species(&c, "Abomasnow");
+        assert_eq!(
+            detail.entry["Review"]["fields"]["Moves"]["status"],
+            "unverified"
+        );
+        assert!(!detail.warnings.iter().any(|w| w.contains("unresolved")
+            || w.contains("Unverified")
+            || w.contains("GM adjudication")));
+        let mut changed = detail.entry;
+        changed["BaseHP"] = json!(999);
+        c.replace_for_test(changed);
+        assert!(species(&c, "Abomasnow")
+            .warnings
+            .iter()
+            .any(|w| w.contains("BaseHP")));
     }
     #[test]
     fn branches_forms_and_exact_references() {

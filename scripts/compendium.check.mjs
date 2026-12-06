@@ -37,7 +37,10 @@ test("compendium exposes direct branches, exact forms, learnset roles and metada
       detail("Mew").references.filter((r) => r.kind === "species").length,
       0,
     );
-    assert.ok(detail("Abomasnow (Mega Form)").warnings.length);
+    assert.equal(
+      detail("Abomasnow (Mega Form)").entry.Review.fields.Moves.status,
+      "unverified",
+    );
     for (const r of pika.references.filter((r) => r.kind === "moves" && r.id)) {
       const move = compendiumDetail(db, "moves", r.id);
       assert.equal(move.entry.Name, r.name);
@@ -95,5 +98,46 @@ test("missing and duplicate names never select arbitrary references; original me
     );
   } finally {
     db.close();
+  }
+});
+
+test("JSON comparison clears stale species warnings without certifying PDF review or hiding changed data", () => {
+  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+    readOnly: true,
+  });
+  let detail;
+  try {
+    const row = db
+      .prepare(
+        "SELECT id FROM entries WHERE kind='species' AND name='Abomasnow'",
+      )
+      .get();
+    detail = compendiumDetail(db, "species", row.id);
+    assert.equal(detail.entry.Review.fields.Moves.status, "unverified");
+    assert.deepEqual(detail.entry.JsonReview.fields.Moves, detail.entry.Moves);
+    assert.ok(
+      !detail.warnings.some((w) =>
+        /unresolved|Unverified|GM adjudication/.test(w),
+      ),
+    );
+  } finally {
+    db.close();
+  }
+  const fixture = new DatabaseSync(":memory:");
+  try {
+    fixture.exec(
+      "CREATE TABLE entries(kind TEXT,id TEXT,name TEXT,summary TEXT,data TEXT)",
+    );
+    detail.entry.BaseHP = 999;
+    fixture
+      .prepare("INSERT INTO entries VALUES(?,?,?,?,?)")
+      .run("species", "changed", "Changed", "{}", JSON.stringify(detail.entry));
+    assert.ok(
+      compendiumDetail(fixture, "species", "changed").warnings.some((w) =>
+        w.includes("BaseHP"),
+      ),
+    );
+  } finally {
+    fixture.close();
   }
 });

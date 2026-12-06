@@ -1,5 +1,6 @@
 import SpeciesStatCard from "./SpeciesStatCard";
 import CatalogEntryCard from "./CatalogEntryCard";
+import CatalogSourceReview from "./CatalogSourceReview";
 import { Sprite, Types } from "./CatalogVisuals";
 import { learnsetGroups } from "./compendium";
 import { useEffect, useRef, useState } from "react";
@@ -513,6 +514,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                     entry={entry}
                   />
                 )}
+                <CatalogSourceReview entry={entry} />
                 {!!detail.warnings.length && (
                   <aside
                     className="notice"

@@ -75,6 +75,7 @@ const commonFields = [
   "Effect",
   "Image",
   "Review",
+  "JsonReview",
 ];
 const fields: Record<Kind, string[]> = {
   moves: [

@@ -1,7 +1,7 @@
 {
   "batch": "M4-S01",
   "scope": "Every exact species/form Moves array: Name and Learned; JSON comparison only. No printed certification or ordinary ability review.",
-  "catalog_hash": "939e236a85fd4527e37e8cfee88ec8206e94ed0814ef67768ce7fca1a71779b7",
+  "catalog_hash": "8b0793d19b4a474b22c4904715e17cfcffb91d2e823727706308d824e9bae32b",
   "species_compared": 1200,
   "move_entries_compared": 25438,
   "matching_arrays": 1200,
