@@ -114,16 +114,7 @@ export default function SpeciesStatCard({
       className="species-sheet-card"
       aria-label={`${entry.Name} species reference`}
     >
-      <header className="species-sheet-heading">
-        <div>
-          <span className="species-number">#{label(entry.DexID)}</span>
-          <h2>{label(entry.Name)}</h2>
-        </div>
-        <div className="species-sheet-types">
-          <small>Type</small>
-          <Types entry={entry} />
-        </div>
-      </header>
+      <SpeciesCardHeader entry={entry} />
       <div className="species-sheet-body">
         <section className="species-profile" aria-label="Species description">
           <div
@@ -224,5 +215,20 @@ export default function SpeciesStatCard({
         />
       </section>
     </article>
+  );
+}
+
+export function SpeciesCardHeader({ entry }: { entry: Entry }) {
+  return (
+    <header className="species-sheet-heading">
+      <div>
+        <span className="species-number">#{label(entry.DexID)}</span>
+        <h2>{label(entry.Name)}</h2>
+      </div>
+      <div className="species-sheet-types">
+        <small>Type</small>
+        <Types entry={entry} />
+      </div>
+    </header>
   );
 }

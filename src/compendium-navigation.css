@@ -400,3 +400,59 @@
   height: 100%;
   margin: 0;
 }
+.species-reference-body {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.65fr) minmax(0, 1.35fr);
+}
+.species-reference-profile {
+  min-width: 0;
+  border-right: 1px solid var(--line);
+}
+.species-reference-content {
+  padding: 14px;
+  min-width: 0;
+}
+.species-ability-cards {
+  display: grid;
+  gap: 12px;
+}
+.species-ability-card {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--stage);
+}
+.species-ability-card header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+.species-ability-card h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.species-ability-card small {
+  color: var(--muted);
+}
+.species-ability-card p {
+  margin: 10px 0 0;
+  white-space: pre-line;
+  line-height: 1.55;
+}
+.species-ability-card h4 {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.species-reference-content .learnset-group:first-child h3 {
+  margin-top: 0;
+}
+@container species-detail (max-width: 550px) {
+  .species-reference-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .species-reference-profile {
+    display: none;
+  }
+}

@@ -1,4 +1,6 @@
-import EvolutionChain from "./EvolutionChain";
+import SpeciesReferencePanel, {
+  SpeciesAbilities,
+} from "./SpeciesReferencePanel";
 import VirtualCatalogList from "./VirtualCatalogList";
 import SpeciesStatCard from "./SpeciesStatCard";
 import CatalogEntryCard from "./CatalogEntryCard";
@@ -23,7 +25,7 @@ const categories: [CatalogKind, string][] = [
   ["items", "Items"],
   ["natures", "Natures"],
 ];
-const tabs = ["Stats", "Abilities", "Evolutions", "Learnset"] as const;
+const tabs = ["Stats", "Abilities", "Learnset"] as const;
 type Tab = (typeof tabs)[number];
 type Location = { kind: CatalogKind; id: string; tab: Tab; scroll: number };
 function text(value: unknown): string {
@@ -408,7 +410,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
               <p>Select an entry to view its details.</p>
             ) : (
               <>
-                {(detail.kind !== "species" || activeTab !== "Stats") && (
+                {detail.kind !== "species" && (
                   <header className="compendium-entry-header">
                     {detail.kind === "species" && <Sprite entry={entry} />}
                     <div>
@@ -446,13 +448,13 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                           onKeyDown={(event) => {
                             const index =
                               event.key === "ArrowRight"
-                                ? (i + 1) % 4
+                                ? (i + 1) % tabs.length
                                 : event.key === "ArrowLeft"
-                                  ? (i + 3) % 4
+                                  ? (i + tabs.length - 1) % tabs.length
                                   : event.key === "Home"
                                     ? 0
                                     : event.key === "End"
-                                      ? 3
+                                      ? tabs.length - 1
                                       : -1;
                             if (index >= 0 && location) {
                               event.preventDefault();
@@ -484,26 +486,15 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                         />
                       )}
                       {activeTab === "Abilities" && (
-                        <>
-                          {detail.references
-                            .filter((r) => r.kind === "abilities")
-                            .map(reference)}
-                          {!detail.references.some(
-                            (r) => r.kind === "abilities",
-                          ) && <p>No abilities recorded.</p>}
-                        </>
-                      )}
-                      {activeTab === "Evolutions" && (
-                        <>
-                          <EvolutionChain detail={detail} onSelect={related} />
-                          <p className="muted">
-                            Recorded requirements are reference data; character
-                            eligibility is evaluated in progression.
-                          </p>
-                        </>
+                        <SpeciesReferencePanel entry={entry}>
+                          <SpeciesAbilities
+                            references={detail.references}
+                            onSelect={related}
+                          />
+                        </SpeciesReferencePanel>
                       )}
                       {activeTab === "Learnset" && (
-                        <>
+                        <SpeciesReferencePanel entry={entry}>
                           {learnsetGroups(detail.references).map((group) => (
                             <section
                               className="learnset-group"
@@ -520,7 +511,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                           {!detail.references.some(
                             (r) => r.kind === "moves",
                           ) && <p>No moves recorded.</p>}
-                        </>
+                        </SpeciesReferencePanel>
                       )}
                     </div>
                   </>
