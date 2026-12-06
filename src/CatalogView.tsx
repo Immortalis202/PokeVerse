@@ -1,3 +1,4 @@
+import VirtualCatalogList from "./VirtualCatalogList";
 import SpeciesStatCard from "./SpeciesStatCard";
 import CatalogEntryCard from "./CatalogEntryCard";
 import CatalogSourceReview from "./CatalogSourceReview";
@@ -39,7 +40,6 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [offset, setOffset] = useState(0);
   const [list, setList] = useState<CatalogSummary[]>([]);
   const [total, setTotal] = useState(0);
   const [listLoading, setListLoading] = useState(true);
@@ -83,7 +83,6 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
     listReturn.current = null;
     setShowDetail(false);
     change();
-    setOffset(0);
     setHistory([]);
     setLocation(null);
     setDetail(null);
@@ -97,10 +96,17 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
     setHistory([]);
     const timer = setTimeout(() => {
       api
-        .searchCatalog(category, query, type, offset)
-        .then((page) => {
+        .searchCatalog(category, query, type, 0)
+        .then(async (page) => {
+          const pages = await Promise.all(
+            Array.from(
+              { length: Math.ceil(page.total / 150) - 1 },
+              (_, index) =>
+                api.searchCatalog(category, query, type, (index + 1) * 150),
+            ),
+          );
           if (cancelled) return;
-          setList(page.entries);
+          setList([...page.entries, ...pages.flatMap((part) => part.entries)]);
           setTotal(page.total);
           if (listPane.current) listPane.current.scrollTop = 0;
           if (page.entries[0]) fresh(category, page.entries[0].AppId);
@@ -116,7 +122,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [category, query, type, offset]);
+  }, [category, query, type]);
   useEffect(() => {
     let cancelled = false;
     setDetail(null);
@@ -302,7 +308,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
               )}
           </div>
           <div
-            className={`compendium-list ${category === "species" ? "compendium-species-grid" : ""}`}
+            className="compendium-list compendium-virtual-scroll"
             ref={listPane}
             aria-busy={listLoading}
           >
@@ -313,70 +319,56 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
             ) : !list.length ? (
               <p role="status">No entries match these filters.</p>
             ) : (
-              list.map((item) => {
-                const e = item as unknown as Record<string, unknown>;
-                return (
-                  <button
-                    key={item.AppId}
-                    aria-label={
-                      category === "species"
-                        ? `${item.Name}, Pokédex #${text(e.DexID)}`
-                        : undefined
-                    }
-                    title={item.Name}
-                    className={`compendium-card ${category === "species" ? "compendium-species-tile" : ""} ${listSelection?.kind === category && listSelection.id === item.AppId ? "selected" : ""}`}
-                    onClick={(event) => {
-                      listReturn.current = {
-                        button: event.currentTarget,
-                        scroll: listPane.current?.scrollTop ?? 0,
-                      };
-                      fresh(category, item.AppId);
-                      setShowDetail(true);
-                    }}
-                    aria-pressed={
-                      listSelection?.kind === category &&
-                      listSelection.id === item.AppId
-                    }
-                  >
-                    {category === "species" ? (
-                      <>
-                        <Sprite entry={e} />
-                        <span className="compendium-tile-number">
-                          #{text(e.DexID)}
+              <VirtualCatalogList
+                entries={list}
+                species={category === "species"}
+                scrollRef={listPane}
+                renderEntry={(item) => {
+                  const e = item as unknown as Record<string, unknown>;
+                  return (
+                    <button
+                      key={item.AppId}
+                      aria-label={
+                        category === "species"
+                          ? `${item.Name}, Pokédex #${text(e.DexID)}`
+                          : undefined
+                      }
+                      title={item.Name}
+                      className={`compendium-card ${category === "species" ? "compendium-species-tile" : ""} ${listSelection?.kind === category && listSelection.id === item.AppId ? "selected" : ""}`}
+                      onClick={(event) => {
+                        listReturn.current = {
+                          button: event.currentTarget,
+                          scroll: listPane.current?.scrollTop ?? 0,
+                        };
+                        fresh(category, item.AppId);
+                        setShowDetail(true);
+                      }}
+                      aria-pressed={
+                        listSelection?.kind === category &&
+                        listSelection.id === item.AppId
+                      }
+                    >
+                      {category === "species" ? (
+                        <>
+                          <Sprite entry={e} />
+                          <span className="compendium-tile-number">
+                            #{text(e.DexID)}
+                          </span>
+                        </>
+                      ) : (
+                        <span>
+                          <strong>{item.Name}</strong>
+                          <Types entry={e} />
+                          {category === "moves" && (
+                            <small>{text(e.Category)}</small>
+                          )}
                         </span>
-                      </>
-                    ) : (
-                      <span>
-                        <strong>{item.Name}</strong>
-                        <Types entry={e} />
-                        {category === "moves" && (
-                          <small>{text(e.Category)}</small>
-                        )}
-                      </span>
-                    )}
-                  </button>
-                );
-              })
+                      )}
+                    </button>
+                  );
+                }}
+              />
             )}
-          </div>
-          <div className="compendium-pagination">
-            <button
-              disabled={listLoading || offset === 0}
-              onClick={() => setOffset((o) => Math.max(0, o - 150))}
-            >
-              Previous
-            </button>
-            <span>
-              {total
-                ? `${offset + 1}–${Math.min(offset + 150, total)} / ${total}`
-                : "0 entries"}
-            </span>
-            <button
-              disabled={listLoading || offset + 150 >= total}
-              onClick={() => setOffset((o) => o + 150)}
-            >
-              Next
-            </button>
           </div>
         </section>
         <section

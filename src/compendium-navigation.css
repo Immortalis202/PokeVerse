@@ -349,3 +349,12 @@
 .compendium .compendium-species-grid > p {
   grid-column: 1 / -1;
 }
+
+.compendium .compendium-virtual-scroll {
+  padding: 0;
+  overflow-anchor: none;
+}
+.compendium .compendium-virtual-scroll .compendium-card {
+  height: 100%;
+  margin: 0;
+}
