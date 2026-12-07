@@ -2,6 +2,52 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { compendiumDetail } from "./compendium-preview.mjs";
+
+test("ability holders include exact forms and all roles once per species in dex order", () => {
+  const db = new DatabaseSync(":memory:");
+  db.exec(
+    "CREATE TABLE entries(kind TEXT,id TEXT,name TEXT,summary TEXT,data TEXT)",
+  );
+  const insert = (kind, id, data) =>
+    db
+      .prepare("INSERT INTO entries VALUES(?,?,?,?,?)")
+      .run(
+        kind,
+        id,
+        data.Name,
+        JSON.stringify({ AppId: id, Name: data.Name, DexID: data.DexID }),
+        JSON.stringify(data),
+      );
+  insert("abilities", "ability", { Name: "Adaptability" });
+  insert("species", "form", {
+    Name: "Exact Form",
+    DexID: "0200M1",
+    Ability1: "Adaptability",
+    Ability2: "Adaptability",
+    HiddenAbility: "Adaptability",
+    EventAbilities: ["Adaptability"],
+  });
+  insert("species", "hidden", {
+    Name: "Hidden holder",
+    DexID: "0002",
+    HiddenAbility: "Adaptability",
+  });
+  insert("species", "unrelated", {
+    Name: "Unrelated",
+    DexID: "0001",
+    Ability1: "Adaptability Plus",
+  });
+  const refs = compendiumDetail(db, "abilities", "ability").references;
+  assert.deepEqual(
+    refs.map((ref) => ref.id),
+    ["hidden", "form"],
+  );
+  assert.equal(refs[0].role, "Hidden");
+  assert.equal(refs[1].role, "Ordinary · Hidden · Event");
+  assert.equal(refs[1].summary.DexID, "0200M1");
+  assert.ok(refs.every((ref) => ref.kind === "species" && ref.issue === null));
+  db.close();
+});
 test("compendium exposes direct branches, exact forms, learnset roles and metadata warnings", () => {
   const db = new DatabaseSync("src-tauri/resources/catalog.db", {
     readOnly: true,

@@ -3,6 +3,7 @@ import SpeciesReferencePanel, {
 } from "./SpeciesReferencePanel";
 import { MoveCard } from "./MoveCards";
 import ItemSprite from "./ItemSprite";
+import AbilityPokemonList from "./AbilityPokemonList";
 import { pokemonTypeVisual } from "./pokemonTypeVisuals";
 import type { MoveSummary } from "./catalog";
 import VirtualCatalogList from "./VirtualCatalogList";
@@ -613,10 +614,19 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                     </div>
                   </>
                 ) : (
-                  <CatalogEntryCard
-                    kind={detail.kind as Exclude<CatalogKind, "species">}
-                    entry={entry}
-                  />
+                  <>
+                    <CatalogEntryCard
+                      kind={detail.kind as Exclude<CatalogKind, "species">}
+                      entry={entry}
+                    />
+                    {detail.kind === "abilities" && (
+                      <AbilityPokemonList
+                        key={location?.id}
+                        references={detail.references}
+                        onSelect={related}
+                      />
+                    )}
+                  </>
                 )}
               </>
             )}

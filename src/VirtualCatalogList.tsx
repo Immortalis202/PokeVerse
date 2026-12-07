@@ -11,11 +11,13 @@ export default function VirtualCatalogList({
   species,
   scrollRef,
   renderEntry,
+  compact = false,
 }: {
   entries: CatalogSummary[];
   species: boolean;
   scrollRef: RefObject<HTMLDivElement | null>;
   renderEntry: (entry: CatalogSummary) => ReactNode;
+  compact?: boolean;
 }) {
   const [viewport, setViewport] = useState({ width: 300, height: 500, top: 0 });
   useLayoutEffect(() => {
@@ -39,7 +41,11 @@ export default function VirtualCatalogList({
     };
   }, [scrollRef]);
   const columns = species ? 3 : 1;
-  const rowHeight = species ? (viewport.width - 48) / 3 + 8 : 100;
+  const rowHeight = species
+    ? (viewport.width - 48) / 3 + 8
+    : compact
+      ? 72
+      : 100;
   const rows = Math.ceil(entries.length / columns);
   const firstRow = Math.max(0, Math.floor(viewport.top / rowHeight) - 3);
   const lastRow = Math.min(

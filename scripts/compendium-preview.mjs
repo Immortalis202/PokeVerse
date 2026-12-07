@@ -51,6 +51,30 @@ export function compendiumDetail(db, kind, id) {
       ])
         resolve("species", e[field], role, e);
   }
+  if (kind === "abilities") {
+    const rows = db
+      .prepare(
+        `
+      WITH slots(field,role) AS (VALUES ('Ability1','Ordinary'),('Ability2','Ordinary'),('HiddenAbility','Hidden'),('EventAbilities','Event'))
+      SELECT e.id,e.name,e.summary,group_concat(DISTINCT slots.role) AS roles
+      FROM entries e CROSS JOIN slots JOIN json_each(e.data, '$.' || slots.field) ability
+      WHERE e.kind='species' AND ability.type='text' AND ability.value=?
+      GROUP BY e.id
+      ORDER BY CAST(json_extract(e.summary,'$.DexID') AS INTEGER),json_extract(e.summary,'$.DexID') COLLATE NOCASE,e.id
+    `,
+      )
+      .all(entry.Name);
+    for (const row of rows)
+      references.push({
+        kind: "species",
+        id: row.id,
+        name: row.name,
+        summary: JSON.parse(row.summary),
+        role: row.roles.split(",").join(" · "),
+        requirements: {},
+        issue: null,
+      });
+  }
   const agrees = (field) =>
     Object.hasOwn(entry.JsonReview?.fields ?? {}, field) &&
     isDeepStrictEqual(entry[field], entry.JsonReview.fields[field]);

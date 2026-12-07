@@ -107,6 +107,37 @@ impl Catalog {
                 }
             }
         }
+        if kind == "abilities" {
+            let mut stmt = db.connection.prepare(
+                "WITH slots(field,role) AS (VALUES ('Ability1','Ordinary'),('Ability2','Ordinary'),('HiddenAbility','Hidden'),('EventAbilities','Event'))
+                 SELECT e.id,e.name,e.summary,group_concat(DISTINCT slots.role)
+                 FROM entries e CROSS JOIN slots JOIN json_each(e.data, '$.' || slots.field) ability
+                 WHERE e.kind='species' AND ability.type='text' AND ability.value=?1
+                 GROUP BY e.id
+                 ORDER BY CAST(json_extract(e.summary,'$.DexID') AS INTEGER),json_extract(e.summary,'$.DexID') COLLATE NOCASE,e.id"
+            )?;
+            let matches = stmt
+                .query_map([entry["Name"].as_str().unwrap_or("")], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                    ))
+                })?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            for (id, name, summary, roles) in matches {
+                references.push(CompendiumReference {
+                    kind: "species".into(),
+                    id: Some(id),
+                    name,
+                    summary: Some(serde_json::from_str(&summary)?),
+                    role: roles.replace(',', " · "),
+                    requirements: json!({}),
+                    issue: None,
+                });
+            }
+        }
         let mut warnings = Vec::new();
         let agrees = |field: &str| {
             entry["JsonReview"]["fields"]
@@ -241,6 +272,36 @@ mod tests {
             .any(|r| r.name == "Pikachu" && r.role == "Pre-evolution"));
         assert!(c.compendium_detail("species", "missing").unwrap().is_none());
         assert!(c.compendium_detail("invalid", "missing").is_err());
+    }
+    #[test]
+    fn ability_holders_include_all_roles_without_duplicates() {
+        let mut c = Catalog::bundled().unwrap();
+        let mut fixture = c.lookup("species", "Name", "Mew").unwrap().unwrap();
+        let fixture_id = fixture["AppId"].as_str().unwrap().to_string();
+        fixture["Ability1"] = json!("Adaptability");
+        fixture["Ability2"] = json!("Adaptability");
+        fixture["HiddenAbility"] = json!("Adaptability");
+        fixture["EventAbilities"] = json!(["Adaptability"]);
+        c.replace_for_test(fixture);
+        let ability = c
+            .lookup("abilities", "Name", "Adaptability")
+            .unwrap()
+            .unwrap();
+        let detail = c
+            .compendium_detail("abilities", ability["AppId"].as_str().unwrap())
+            .unwrap()
+            .unwrap();
+        let holders: Vec<_> = detail
+            .references
+            .iter()
+            .filter(|r| r.id.as_deref() == Some(fixture_id.as_str()))
+            .collect();
+        assert_eq!(holders.len(), 1);
+        assert_eq!(holders[0].role, "Ordinary · Hidden · Event");
+        assert!(detail
+            .references
+            .iter()
+            .all(|r| r.kind == "species" && r.id.is_some()));
     }
     #[test]
     fn unresolved_references_preserve_names_and_special_methods() {

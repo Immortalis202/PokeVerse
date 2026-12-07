@@ -624,3 +624,69 @@
   object-fit: contain;
   flex-shrink: 0;
 }
+.ability-pokemon-section {
+  margin-top: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-inset);
+  overflow: hidden;
+}
+.ability-pokemon-section > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.ability-pokemon-section h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.ability-pokemon-section > header > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ability-pokemon-scroll {
+  height: clamp(180px, 32dvh, 360px);
+  overflow: auto;
+  padding-block: 8px;
+}
+.compendium .ability-pokemon-card {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  text-align: left;
+  background: var(--stage);
+  border: 1px solid var(--line);
+}
+.ability-pokemon-card .compendium-sprite,
+.ability-pokemon-card .sprite-placeholder {
+  width: 42px;
+  height: 42px;
+}
+.ability-pokemon-name {
+  flex: 1;
+  min-width: 0;
+}
+.ability-pokemon-name strong {
+  display: block;
+  font-size: 13px;
+}
+.ability-pokemon-name small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.ability-pokemon-card .compendium-types {
+  flex: none;
+}
+.ability-pokemon-section > p {
+  padding: 0 16px;
+}
