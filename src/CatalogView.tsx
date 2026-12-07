@@ -2,13 +2,14 @@ import SpeciesReferencePanel, {
   SpeciesAbilities,
 } from "./SpeciesReferencePanel";
 import { MoveCard } from "./MoveCards";
+import { pokemonTypeVisual } from "./pokemonTypeVisuals";
 import type { MoveSummary } from "./catalog";
 import VirtualCatalogList from "./VirtualCatalogList";
 import SpeciesStatCard from "./SpeciesStatCard";
 import CatalogEntryCard from "./CatalogEntryCard";
 import { Sprite, Types } from "./CatalogVisuals";
 import { learnsetGroups } from "./compendium";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   ArrowLeft,
   Search,
@@ -360,6 +361,15 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                           : undefined
                       }
                       title={item.Name}
+                      style={
+                        category === "moves"
+                          ? ({
+                              "--move-type-color":
+                                pokemonTypeVisual(String(e.Type ?? ""))
+                                  ?.color ?? "#d8dbe8",
+                            } as CSSProperties)
+                          : undefined
+                      }
                       className={`compendium-card ${category === "species" ? "compendium-species-tile" : category === "moves" ? "compendium-move-tile" : ""} ${listSelection?.kind === category && listSelection.id === item.AppId ? "selected" : ""}`}
                       onClick={(event) => {
                         listReturn.current = {

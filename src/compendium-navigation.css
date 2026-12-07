@@ -403,6 +403,28 @@
   gap: 8px;
   width: 100%;
 }
+.compendium .compendium-move-tile,
+.compendium .compendium-move-tile.selected {
+  border-color: color-mix(in srgb, var(--move-type-color) 55%, var(--surface));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--move-type-color) 12%, var(--surface)),
+    var(--surface-inset)
+  );
+}
+.compendium .compendium-move-tile:hover,
+.compendium .compendium-move-tile.selected {
+  border-color: var(--move-type-color);
+  box-shadow: inset 0 0 0 1px var(--move-type-color);
+}
+.compendium .compendium-move-tile .type-pill {
+  border-color: color-mix(in srgb, var(--move-type-color) 70%, transparent);
+  color: var(--move-type-color);
+  background: color-mix(in srgb, var(--move-type-color) 9%, transparent);
+}
+.compendium .compendium-move-tile .compendium-move-category svg {
+  color: var(--move-type-color);
+}
 .compendium .compendium-move-row strong {
   flex: 1;
   text-align: left;
