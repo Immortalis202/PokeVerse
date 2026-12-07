@@ -71,6 +71,7 @@ const counts = Object.fromEntries(
 assert.equal(counts.species, 1200);
 let references = 0;
 const outsideScope = [];
+const targetEntry = db.prepare("select data from entries where kind=? and id=?");
 for (const row of db
   .prepare("select id,data from entries where kind='species' order by id")
   .all()) {
@@ -94,9 +95,11 @@ for (const row of db
       );
       outsideScope.push({ id: row.id, ...ref });
     } else {
-      const target = compendiumDetail(db, ref.kind, ref.id);
+      // Validate the referenced identity without recursively expanding its
+      // relationships (ability pages now include reverse Pokémon references).
+      const target = targetEntry.get(ref.kind, ref.id);
       assert.ok(target);
-      assert.equal(target.entry.Name, ref.name);
+      assert.equal(JSON.parse(target.data).Name, ref.name);
     }
   }
 }
