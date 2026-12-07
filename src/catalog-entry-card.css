@@ -10,11 +10,11 @@
   margin: 0 0 12px;
   font-size: 12px;
 }
-.catalog-entry-card.compendium-move-detail {
+.catalog-entry-card.compendium-reference-detail {
   padding: 0;
   border: 0;
 }
-.compendium .compendium-move-detail .move-card {
+.compendium .compendium-reference-detail .move-card {
   padding: 18px;
   gap: 16px;
   border-color: color-mix(in srgb, var(--move-type-color) 55%, var(--surface));
@@ -24,44 +24,44 @@
     var(--surface-inset)
   );
 }
-.compendium-move-detail .move-card-heading h2 {
+.compendium-reference-detail .move-card-heading h2 {
   margin: 0;
   font-size: 24px;
 }
-.compendium-move-detail .move-card-tags {
+.compendium-reference-detail .move-card-tags {
   white-space: normal;
   line-height: 1.4;
 }
-.compendium-move-detail .compendium-facts {
+.compendium-reference-detail .compendium-facts {
   margin: 0;
 }
-.compendium-move-detail .compendium-facts dt {
+.compendium-reference-detail .compendium-facts dt {
   display: flex;
   gap: 6px;
   align-items: center;
 }
-.compendium-move-detail .compendium-facts svg {
+.compendium-reference-detail .compendium-facts svg {
   width: 15px;
   height: 15px;
   color: var(--move-type-color);
 }
-.compendium-move-detail .catalog-card-section {
+.compendium-reference-detail .catalog-card-section {
   border-top: 1px solid var(--line);
   margin: 0;
   padding-top: 12px;
 }
-.compendium-move-detail .catalog-card-section h3 {
+.compendium-reference-detail .catalog-card-section h3 {
   margin: 0 0 8px;
 }
-.compendium-move-detail .catalog-card-copy {
+.compendium-reference-detail .catalog-card-copy {
   margin: 0;
   white-space: pre-wrap;
 }
 @media (max-width: 600px) {
-  .compendium-move-detail .move-card-heading {
+  .compendium-reference-detail .move-card-heading {
     grid-template-columns: 39px minmax(0, 1fr);
   }
-  .compendium-move-detail .move-card-tags {
+  .compendium-reference-detail .move-card-tags {
     grid-column: 2;
     justify-self: start;
   }

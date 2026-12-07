@@ -403,8 +403,8 @@
   gap: 8px;
   width: 100%;
 }
-.compendium .compendium-move-tile,
-.compendium .compendium-move-tile.selected {
+.compendium .compendium-reference-tile,
+.compendium .compendium-reference-tile.selected {
   border-color: color-mix(in srgb, var(--move-type-color) 55%, var(--surface));
   background: linear-gradient(
     135deg,
@@ -412,17 +412,17 @@
     var(--surface-inset)
   );
 }
-.compendium .compendium-move-tile:hover,
-.compendium .compendium-move-tile.selected {
+.compendium .compendium-reference-tile:hover,
+.compendium .compendium-reference-tile.selected {
   border-color: var(--move-type-color);
   box-shadow: inset 0 0 0 1px var(--move-type-color);
 }
-.compendium .compendium-move-tile .type-pill {
+.compendium .compendium-reference-tile .type-pill {
   border-color: color-mix(in srgb, var(--move-type-color) 70%, transparent);
   color: var(--move-type-color);
   background: color-mix(in srgb, var(--move-type-color) 9%, transparent);
 }
-.compendium .compendium-move-tile .compendium-move-category svg {
+.compendium .compendium-reference-tile .compendium-move-category svg {
   color: var(--move-type-color);
 }
 .compendium .compendium-move-row strong {

@@ -186,7 +186,7 @@
   gap: 12px 14px;
 }
 
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card {
   position: relative;
   min-height: 155px;
@@ -217,7 +217,7 @@
   background: linear-gradient(140deg, #ffdb46, transparent 80%);
   clip-path: polygon(71% 0, 38% 44%, 74% 34%, 0 100%, 32% 53%, 0 68%);
 }
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card:hover {
   border-color: var(--move-type-color);
   background: linear-gradient(
@@ -228,7 +228,7 @@
 }
 .journal-composer .move-card[data-initial-highlight],
 .journal-composer .move-card[data-selected],
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card:focus-visible {
   border-color: #ffda45;
   box-shadow:
@@ -241,7 +241,7 @@
     var(--surface-inset)
   );
 }
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card:focus-visible {
   outline: 2px solid #fff0a1;
   outline-offset: 3px;
@@ -249,7 +249,7 @@
 .journal-composer .move-card:disabled {
   opacity: 0.6;
 }
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card-heading {
   position: relative;
   z-index: 1;
@@ -261,12 +261,12 @@
   font-size: 19px;
   line-height: 1.16;
 }
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card-heading
   > strong {
   letter-spacing: -0.5px;
 }
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card-medallion {
   display: grid;
   place-items: center;
@@ -281,7 +281,7 @@
   );
   color: var(--move-type-color);
 }
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card-medallion
   svg {
   width: 28px;
@@ -290,15 +290,15 @@
   color: inherit;
   stroke-width: 2.4;
 }
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card-medallion
   .lucide-zap,
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card-medallion
   .move-type-normal {
   fill: currentColor;
 }
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card-tags {
   padding: 5px 11px;
   border: 1px solid var(--move-type-color);
@@ -310,7 +310,7 @@
   font-weight: 500;
   white-space: nowrap;
 }
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card-tags
   > span:first-child {
   color: var(--move-type-color);
@@ -322,7 +322,7 @@
   width: 10px;
   height: 10px;
 }
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card-body {
   position: relative;
   z-index: 1;
@@ -330,19 +330,19 @@
   font-weight: 450;
   line-height: 1.15;
 }
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card-stats {
   display: grid;
   gap: 3px;
 }
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card-stat {
   display: grid;
   grid-template-columns: 17px 62px minmax(0, 1fr);
   align-items: start;
   gap: 9px;
 }
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card-stat
   > svg {
   display: block;
@@ -350,12 +350,12 @@
   height: 15px;
   color: var(--text);
 }
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card-stat
   > b {
   font-weight: 600;
 }
-:is(.journal-composer, .compendium-learnset-moves, .compendium-move-detail)
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
   .move-card-effect
   > span {
   overflow-wrap: break-word;

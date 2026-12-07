@@ -8,6 +8,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { pokemonTypeVisual } from "./pokemonTypeVisuals";
+import { catalogCategoryVisuals } from "./CatalogVisuals";
 import type { CatalogKind } from "./catalog";
 import "./catalog-entry-card.css";
 import "./MoveCards.css";
@@ -293,16 +294,31 @@ export default function CatalogEntryCard({
   entry: Entry;
 }) {
   const Card = cards[kind];
+  const visual = kind === "moves" ? undefined : catalogCategoryVisuals[kind];
+  const Icon = visual?.icon ?? Circle;
   return (
     <article
-      className={`catalog-entry-card${kind === "moves" ? " compendium-move-detail" : ""}`}
+      className="catalog-entry-card compendium-reference-detail"
       aria-label={`${String(entry.Name)} ${names[kind].toLowerCase()} reference`}
     >
-      {kind !== "moves" && (
-        <p className="catalog-card-kind">{names[kind]} reference</p>
+      {visual ? (
+        <div
+          className="move-card"
+          style={{ "--move-type-color": visual.color } as CSSProperties}
+        >
+          <header className="move-card-heading">
+            <span className="move-card-medallion" aria-hidden="true">
+              <Icon />
+            </span>
+            <h2>{String(entry.Name)}</h2>
+            <span className="move-card-tags">{visual.label}</span>
+          </header>
+          <Card entry={entry} />
+          <SupportingDetails kind={kind} entry={entry} />
+        </div>
+      ) : (
+        <Card entry={entry} />
       )}
-      <Card entry={entry} />
-      {kind !== "moves" && <SupportingDetails kind={kind} entry={entry} />}
     </article>
   );
 }

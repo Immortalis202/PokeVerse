@@ -7,7 +7,7 @@ import type { MoveSummary } from "./catalog";
 import VirtualCatalogList from "./VirtualCatalogList";
 import SpeciesStatCard from "./SpeciesStatCard";
 import CatalogEntryCard from "./CatalogEntryCard";
-import { Sprite, Types } from "./CatalogVisuals";
+import { Sprite, Types, catalogCategoryVisuals } from "./CatalogVisuals";
 import { learnsetGroups } from "./compendium";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
@@ -352,6 +352,11 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                 scrollRef={listPane}
                 renderEntry={(item) => {
                   const e = item as unknown as Record<string, unknown>;
+                  const visual =
+                    category !== "moves" && category !== "species"
+                      ? catalogCategoryVisuals[category]
+                      : undefined;
+                  const CategoryIcon = visual?.icon ?? CircleDot;
                   return (
                     <button
                       key={item.AppId}
@@ -362,15 +367,17 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                       }
                       title={item.Name}
                       style={
-                        category === "moves"
+                        category !== "species"
                           ? ({
                               "--move-type-color":
+                                visual?.color ??
                                 pokemonTypeVisual(String(e.Type ?? ""))
-                                  ?.color ?? "#d8dbe8",
+                                  ?.color ??
+                                "#d8dbe8",
                             } as CSSProperties)
                           : undefined
                       }
-                      className={`compendium-card ${category === "species" ? "compendium-species-tile" : category === "moves" ? "compendium-move-tile" : ""} ${listSelection?.kind === category && listSelection.id === item.AppId ? "selected" : ""}`}
+                      className={`compendium-card ${category === "species" ? "compendium-species-tile" : "compendium-reference-tile"} ${listSelection?.kind === category && listSelection.id === item.AppId ? "selected" : ""}`}
                       onClick={(event) => {
                         listReturn.current = {
                           button: event.currentTarget,
@@ -416,9 +423,12 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                           </span>
                         </span>
                       ) : (
-                        <span>
+                        <span className="compendium-move-row">
                           <strong>{item.Name}</strong>
-                          <Types entry={e} />
+                          <span className="compendium-move-category">
+                            <CategoryIcon aria-hidden="true" />
+                            {visual?.label}
+                          </span>
                         </span>
                       )}
                     </button>
@@ -462,21 +472,6 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
               <p>Select an entry to view its details.</p>
             ) : (
               <>
-                {detail.kind !== "species" && detail.kind !== "moves" && (
-                  <header className="compendium-entry-header">
-                    {detail.kind === "species" && <Sprite entry={entry} />}
-                    <div>
-                      <h2>{text(entry.Name)}</h2>
-                      {detail.kind === "species" && (
-                        <p>
-                          #{text(entry.DexID)} · {text(entry.DexCategory)} ·{" "}
-                          {text(entry.RecommendedRank)}
-                        </p>
-                      )}
-                      <Types entry={entry} />
-                    </div>
-                  </header>
-                )}
                 {detail.kind === "species" ? (
                   <>
                     <div

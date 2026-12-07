@@ -1,5 +1,11 @@
 import { useEffect, useState } from "react";
 import { encounterSprite } from "./encounterSprite";
+import { Sparkles, Backpack, Heart } from "lucide-react";
+export const catalogCategoryVisuals = {
+  abilities: { icon: Sparkles, color: "#b99af5", label: "Ability" },
+  items: { icon: Backpack, color: "#e9bd78", label: "Item" },
+  natures: { icon: Heart, color: "#83cbb5", label: "Nature" },
+};
 export function Sprite({
   entry,
   trim = false,
