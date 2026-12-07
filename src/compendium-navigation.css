@@ -221,11 +221,7 @@
     );
   position: relative;
 }
-.compendium .species-portrait[data-habitat="snow"] {
-  background-image: url("/compendium/snowfield.png");
-  background-position: center;
-  background-size: cover;
-}
+
 .compendium .species-portrait .compendium-sprite {
   width: 78%;
   height: 86%;

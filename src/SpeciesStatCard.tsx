@@ -1,7 +1,8 @@
+import SpeciesPortrait from "./SpeciesPortrait";
 import EvolutionChain from "./EvolutionChain";
 import type { CompendiumDetail } from "./bindings/CompendiumDetail";
 import { attributes } from "./catalog";
-import { Sprite, Types } from "./CatalogVisuals";
+import { Types } from "./CatalogVisuals";
 import type { CompendiumReference } from "./bindings/CompendiumReference";
 type Entry = Record<string, unknown>;
 const label = (value: unknown) =>
@@ -117,14 +118,7 @@ export default function SpeciesStatCard({
       <SpeciesCardHeader entry={entry} />
       <div className="species-sheet-body">
         <section className="species-profile" aria-label="Species description">
-          <div
-            className="species-portrait"
-            data-habitat={
-              [entry.Type1, entry.Type2].includes("Ice") ? "snow" : "field"
-            }
-          >
-            <Sprite entry={entry} trim />
-          </div>
+          <SpeciesPortrait entry={entry} />
           {assetSource && (
             <small
               className="species-art-credit"

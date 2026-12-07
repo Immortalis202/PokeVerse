@@ -1,6 +1,7 @@
+import SpeciesPortrait from "./SpeciesPortrait";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
-import { Sprite, Types } from "./CatalogVisuals";
+import { Types } from "./CatalogVisuals";
 import { SpeciesCardHeader } from "./SpeciesStatCard";
 import type { CompendiumDetail } from "./bindings/CompendiumDetail";
 import type { CompendiumReference } from "./bindings/CompendiumReference";
@@ -22,14 +23,7 @@ export default function SpeciesReferencePanel({
       >
         {!hideProfile && (
           <aside className="species-reference-profile">
-            <div
-              className="species-portrait"
-              data-habitat={
-                [entry.Type1, entry.Type2].includes("Ice") ? "snow" : "field"
-              }
-            >
-              <Sprite entry={entry} trim />
-            </div>
+            <SpeciesPortrait entry={entry} />
             <div className="species-ecology">
               <h3>{String(entry.DexCategory ?? "")}</h3>
               <p>{String(entry.DexDescription ?? "")}</p>
