@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { pokemonTypeVisual } from "./pokemonTypeVisuals";
 import { catalogCategoryVisuals } from "./CatalogVisuals";
+import ItemSprite from "./ItemSprite";
 import type { CatalogKind } from "./catalog";
 import "./catalog-entry-card.css";
 import "./MoveCards.css";
@@ -308,7 +309,11 @@ export default function CatalogEntryCard({
         >
           <header className="move-card-heading">
             <span className="move-card-medallion" aria-hidden="true">
-              <Icon />
+              {kind === "items" ? (
+                <ItemSprite name={String(entry.Name)} />
+              ) : (
+                <Icon />
+              )}
             </span>
             <h2>{String(entry.Name)}</h2>
             <span className="move-card-tags">{visual.label}</span>

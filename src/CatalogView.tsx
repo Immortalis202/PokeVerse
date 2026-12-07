@@ -2,6 +2,7 @@ import SpeciesReferencePanel, {
   SpeciesAbilities,
 } from "./SpeciesReferencePanel";
 import { MoveCard } from "./MoveCards";
+import ItemSprite from "./ItemSprite";
 import { pokemonTypeVisual } from "./pokemonTypeVisuals";
 import type { MoveSummary } from "./catalog";
 import VirtualCatalogList from "./VirtualCatalogList";
@@ -424,6 +425,9 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                         </span>
                       ) : (
                         <span className="compendium-move-row">
+                          {category === "items" && (
+                            <ItemSprite name={item.Name} />
+                          )}
                           <strong>{item.Name}</strong>
                           <span className="compendium-move-category">
                             <CategoryIcon aria-hidden="true" />

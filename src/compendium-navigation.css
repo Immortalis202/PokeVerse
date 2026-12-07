@@ -430,6 +430,18 @@
   text-align: left;
   font-size: 13px;
 }
+.compendium-item-icon {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  flex: none;
+  image-rendering: pixelated;
+  color: var(--move-type-color);
+}
+.compendium-reference-detail .move-card-medallion img.compendium-item-icon {
+  width: 39px;
+  height: 39px;
+}
 .compendium .compendium-move-row .compendium-types {
   display: inline-flex;
   flex: none;
