@@ -4,6 +4,7 @@ import DiceOverlay from "./DiceOverlay";
 import { DiceEventCursor, type DicePresentation } from "./dicePresentation";
 import { canViewBattleHp } from "./battleHpVisibility";
 import TrainingPointPool from "./TrainingPointPool";
+import TrainerProfile from "./TrainerProfile";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -560,7 +561,33 @@ export default function App() {
                 </div>
               )}
               {trainer && (
-                <>
+                <TrainerProfile
+                  key={trainer.id}
+                  trainer={trainer}
+                  pokemon={library.sheets.filter(
+                    (s) =>
+                      s.kind === "pokemon" &&
+                      s.trainer_id === trainer.id &&
+                      (showArchived || !s.archived),
+                  )}
+                  catalog={catalog}
+                  onEdit={() => setEditor(structuredClone(trainer))}
+                  onPokemon={(sheet) => setEditor(structuredClone(sheet))}
+                  training={
+                    <TrainingPointPool
+                      trainer={trainer}
+                      pokemon={library.sheets.filter(
+                        (s) =>
+                          s.kind === "pokemon" &&
+                          s.trainer_id === trainer.id &&
+                          !s.archived,
+                      )}
+                      catalogHash={catalog.hash}
+                      onChanged={refresh}
+                      disabled={busy || !desktop || trainer.archived}
+                    />
+                  }
+                >
                   <div className="section-head">
                     <div>
                       <h2>
@@ -681,20 +708,7 @@ export default function App() {
                       <span>Grow your squad</span>
                     </button>
                   </div>
-                  <TrainingPointPool
-                    key={trainer.id}
-                    trainer={trainer}
-                    pokemon={library.sheets.filter(
-                      (s) =>
-                        s.kind === "pokemon" &&
-                        s.trainer_id === trainer.id &&
-                        !s.archived,
-                    )}
-                    catalogHash={catalog.hash}
-                    onChanged={refresh}
-                    disabled={busy || !desktop}
-                  />
-                </>
+                </TrainerProfile>
               )}
             </>
           )}
