@@ -396,6 +396,52 @@
   height: 100%;
   margin: 0;
 }
+.compendium .compendium-move-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+.compendium .compendium-move-row strong {
+  flex: 1;
+  text-align: right;
+  font-size: 13px;
+}
+.compendium .compendium-move-row .compendium-types {
+  display: inline-flex;
+  flex: none;
+  margin: 0;
+}
+.compendium-move-categories {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.compendium-move-category {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.compendium-move-categories:has(.compendium-move-category:nth-child(2))
+  .compendium-move-category {
+  font-size: 9px;
+  gap: 2px;
+}
+.compendium-move-categories:has(.compendium-move-category:nth-child(2)) svg {
+  width: 11px;
+  height: 11px;
+}
+.compendium-move-category svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--accent);
+}
 .species-reference-body {
   display: grid;
   grid-template-columns: minmax(180px, 0.65fr) minmax(0, 1.35fr);

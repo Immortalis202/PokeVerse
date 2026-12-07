@@ -1416,14 +1416,6 @@ export default function App() {
             </>
           )}
         </main>
-        {!activeBattle && (
-          <footer className="app-footer">
-            <span>
-              <span className="dot online" /> Your library stays with you.
-            </span>
-            <span>POKEROLE 3.0 · v0.102.0</span>
-          </footer>
-        )}
       </div>
       {editor && (
         <SheetEditor

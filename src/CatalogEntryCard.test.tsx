@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import CatalogEntryCard from "./CatalogEntryCard";
 
 describe("catalog reference cards", () => {
-  it("keeps move pools, zero power and nested effects distinct from prose", () => {
+  it("keeps move rules visible without raw metadata sections", () => {
     const html = renderToStaticMarkup(
       <CatalogEntryCard
         kind="moves"
@@ -27,9 +27,10 @@ describe("catalog reference cards", () => {
     expect(html).toContain("Power</dt><dd>0");
     expect(html).toContain("Damage sources</dt><dd>Not recorded");
     expect(html).toContain("Move traits");
-    expect(html).toContain("Recorded effect data");
-    expect(html).toContain("Stat Changes");
-    expect(html).toContain("Def");
+    expect(html).not.toContain("Recorded effect data");
+    expect(html).not.toContain("Stat Changes");
+    expect(html).not.toContain("Additional reference details");
+    expect(html).not.toContain("Consult the battle preview");
     expect(html).not.toContain("[object Object]");
     expect(html).not.toContain("unsupported special effects");
   });

@@ -146,20 +146,9 @@ function MoveCard({ entry }: { entry: Entry }) {
       {present(entry.Attributes) && (
         <Section title="Move traits" value={entry.Attributes} />
       )}
-      {present(entry.AddedEffects) && (
-        <details className="catalog-supporting-details">
-          <summary>Recorded effect data</summary>
-          <Section title="Added effects" value={entry.AddedEffects} />
-        </details>
-      )}
       {present(entry.LegacyNames) && (
         <Section title="Also known as" value={entry.LegacyNames} />
       )}
-      <p className="notice">
-        Reference card values are shown here. Consult the battle preview for the
-        current action’s legality, calculated pools and any required choices or
-        GM rulings.
-      </p>
     </>
   );
 }
@@ -281,7 +270,7 @@ export default function CatalogEntryCard({
     >
       <p className="catalog-card-kind">{names[kind]} reference</p>
       <Card entry={entry} />
-      <SupportingDetails kind={kind} entry={entry} />
+      {kind !== "moves" && <SupportingDetails kind={kind} entry={entry} />}
     </article>
   );
 }

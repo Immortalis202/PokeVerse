@@ -9,7 +9,14 @@ import CatalogEntryCard from "./CatalogEntryCard";
 import { Sprite, Types } from "./CatalogVisuals";
 import { learnsetGroups } from "./compendium";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Search, SlidersHorizontal, CircleDot } from "lucide-react";
+import {
+  ArrowLeft,
+  Search,
+  SlidersHorizontal,
+  CircleDot,
+  Swords,
+  Sparkles,
+} from "lucide-react";
 import { api, errorOf } from "./api";
 import {
   ranks,
@@ -353,7 +360,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                           : undefined
                       }
                       title={item.Name}
-                      className={`compendium-card ${category === "species" ? "compendium-species-tile" : ""} ${listSelection?.kind === category && listSelection.id === item.AppId ? "selected" : ""}`}
+                      className={`compendium-card ${category === "species" ? "compendium-species-tile" : category === "moves" ? "compendium-move-tile" : ""} ${listSelection?.kind === category && listSelection.id === item.AppId ? "selected" : ""}`}
                       onClick={(event) => {
                         listReturn.current = {
                           button: event.currentTarget,
@@ -374,13 +381,34 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
                             #{text(e.DexID)}
                           </span>
                         </>
+                      ) : category === "moves" ? (
+                        <span className="compendium-move-row">
+                          <strong>{item.Name}</strong>
+                          <Types entry={e} />
+                          <span className="compendium-move-categories">
+                            {text(e.Category)
+                              .split("/")
+                              .map((category) => (
+                                <span
+                                  className="compendium-move-category"
+                                  key={category}
+                                >
+                                  {category === "Physical" ? (
+                                    <Swords aria-hidden="true" />
+                                  ) : category === "Special" ? (
+                                    <CircleDot aria-hidden="true" />
+                                  ) : (
+                                    <Sparkles aria-hidden="true" />
+                                  )}
+                                  {category}
+                                </span>
+                              ))}
+                          </span>
+                        </span>
                       ) : (
                         <span>
                           <strong>{item.Name}</strong>
                           <Types entry={e} />
-                          {category === "moves" && (
-                            <small>{text(e.Category)}</small>
-                          )}
                         </span>
                       )}
                     </button>
