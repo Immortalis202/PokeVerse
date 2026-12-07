@@ -1,5 +1,8 @@
+import SpeciesPortrait from "./SpeciesPortrait";
+import EvolutionChain from "./EvolutionChain";
+import type { CompendiumDetail } from "./bindings/CompendiumDetail";
 import { attributes } from "./catalog";
-import { Sprite, Types } from "./CatalogVisuals";
+import { Types } from "./CatalogVisuals";
 import type { CompendiumReference } from "./bindings/CompendiumReference";
 type Entry = Record<string, unknown>;
 const label = (value: unknown) =>
@@ -72,7 +75,9 @@ export default function SpeciesStatCard({
   entry,
   references,
   onSelect,
+  detail,
 }: {
+  detail?: CompendiumDetail;
   entry: Entry;
   references: CompendiumReference[];
   onSelect: (ref: CompendiumReference) => void;
@@ -88,55 +93,9 @@ export default function SpeciesStatCard({
     | {
         baselines?: Record<string, number>;
         limits?: Record<string, number>;
-        stage?: number | null;
-        source_stage?: {
-          manual?: number | null;
-          extracted?: number | null;
-          printed?: { label: string };
-        };
-        stage_resolution?: { kind: string };
       }
     | undefined;
   const abilities = references.filter((r) => r.kind === "abilities");
-  const evolutions = references.filter((r) => r.kind === "species");
-  const speeds = [
-    ...new Set(
-      evolutions
-        .filter((r) => r.role === "Evolution")
-        .map((r) => r.requirements.Speed)
-        .filter(Boolean),
-    ),
-  ];
-  const stage = creation?.stage;
-  const stageLabel = creation?.stage_resolution?.kind.startsWith("excluded-")
-    ? "Not applicable"
-    : stage === 1
-      ? "First"
-      : stage === 2
-        ? "Second"
-        : stage === 3
-          ? "Final"
-          : typeof stage === "number"
-            ? String(stage)
-            : "Unreviewed";
-  const sourceStage = creation?.source_stage;
-  const sourceValue = sourceStage?.manual ?? sourceStage?.extracted;
-  const sourceStageLabel =
-    sourceStage?.printed?.label ??
-    (sourceValue == null
-      ? "Unresolved"
-      : ["", "First", "Second", "Final"][sourceValue]);
-  const resolution = creation?.stage_resolution?.kind;
-  const stageNote =
-    resolution === "ordinary-evolution-graph"
-      ? "Pricing follows the evolution graph."
-      : resolution === "linked-form-inheritance"
-        ? "Pricing follows the linked form family."
-        : resolution === "user-standalone-final"
-          ? "Final-stage pricing follows your standalone ruling."
-          : resolution?.startsWith("excluded-")
-            ? "No ordinary learning-cost stage."
-            : null;
   function link(ref: CompendiumReference) {
     return ref.id ? (
       <button className="reference-link" onClick={() => onSelect(ref)}>
@@ -156,23 +115,15 @@ export default function SpeciesStatCard({
       className="species-sheet-card"
       aria-label={`${entry.Name} species reference`}
     >
-      <header className="species-sheet-heading">
-        <div>
-          <span className="species-number">#{label(entry.DexID)}</span>
-          <h2>{label(entry.Name)}</h2>
-        </div>
-        <div className="species-sheet-types">
-          <small>Type</small>
-          <Types entry={entry} />
-        </div>
-      </header>
+      <SpeciesCardHeader entry={entry} />
       <div className="species-sheet-body">
         <section className="species-profile" aria-label="Species description">
-          <div className="species-portrait">
-            <Sprite entry={entry} trim />
-          </div>
+          <SpeciesPortrait entry={entry} />
           {assetSource && (
-            <small title={assetReview?.copyright}>
+            <small
+              className="species-art-credit"
+              title={assetReview?.copyright}
+            >
               Image:{" "}
               <a href={assetSource} target="_blank" rel="noreferrer">
                 Serebii.net
@@ -244,61 +195,34 @@ export default function SpeciesStatCard({
               <p>No abilities recorded.</p>
             )}
           </div>
-          <div className="species-sheet-evolution">
-            <dl>
-              <div>
-                <dt>Learning-cost stage</dt>
-                <dd>{stageLabel}</dd>
-              </div>
-              {sourceStage && (
-                <div>
-                  <dt>Source stage</dt>
-                  <dd>
-                    {sourceStageLabel}
-                    {sourceStage.printed || sourceStage.manual != null
-                      ? ""
-                      : " (unverified)"}
-                  </dd>
-                </div>
-              )}
-              <div>
-                <dt>Evolution time</dt>
-                <dd>{speeds.length ? speeds.join(" / ") : "—"}</dd>
-              </div>
-            </dl>
-            {stageNote && <p>{stageNote}</p>}
-            <div className="species-evolution-strip">
-              {evolutions.length ? (
-                evolutions.map((ref, i) => (
-                  <div
-                    key={`${ref.role}-${ref.name}-${i}`}
-                    className="species-evolution-mini"
-                  >
-                    <small>{ref.role}</small>
-                    {ref.id ? (
-                      <button
-                        className="species-evolution-link"
-                        onClick={() => onSelect(ref)}
-                      >
-                        <Sprite entry={ref.summary ?? { Name: ref.name }} />
-                        <span>{ref.name}</span>
-                        <small>#{label(ref.summary?.DexID)}</small>
-                      </button>
-                    ) : (
-                      <>
-                        <Sprite entry={{ Name: ref.name }} />
-                        {link(ref)}
-                      </>
-                    )}
-                  </div>
-                ))
-              ) : (
-                <small>No direct evolutions recorded.</small>
-              )}
-            </div>
-          </div>
         </section>
       </div>
+      <section
+        className="species-sheet-evolution species-evolution-overview"
+        aria-label="Evolution and learning details"
+      >
+        <EvolutionChain
+          detail={
+            detail ?? { kind: "species", entry, references, warnings: [] }
+          }
+          onSelect={onSelect}
+        />
+      </section>
     </article>
+  );
+}
+
+export function SpeciesCardHeader({ entry }: { entry: Entry }) {
+  return (
+    <header className="species-sheet-heading">
+      <div>
+        <span className="species-number">#{label(entry.DexID)}</span>
+        <h2>{label(entry.Name)}</h2>
+      </div>
+      <div className="species-sheet-types">
+        <small>Type</small>
+        <Types entry={entry} />
+      </div>
+    </header>
   );
 }

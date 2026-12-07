@@ -1705,6 +1705,9 @@ describe("structured core battle controls", () => {
   });
   it("keeps campaign events and initiative order behind separate closed controls", () => {
     for (const html of [core("player"), core("player", true)]) {
+      expect(html).toContain(
+        '<div class="battle-island" role="group" aria-label="Battle controls"><div class="battle-menu-buttons"><span class="battle-round">Round 1</span>',
+      );
       expect(html).toMatch(
         /<button[^>]*aria-expanded="false"[^>]*><svg.*?<\/svg> Battle log<\/button>/,
       );
@@ -1714,7 +1717,10 @@ describe("structured core battle controls", () => {
       expect(html).not.toContain("Example campaign event with dice");
       expect(html).not.toContain("Turn order");
       expect(html).not.toContain("Latest");
+      expect(html).not.toContain("<h1>");
+      expect(html).not.toContain("Manage battle");
     }
+    expect(core("gm")).toContain("Manage battle</button>");
     expect(core("player")).not.toContain("active’s turn");
     expect(core("host")).toContain(
       "Waiting for Player trainer to act with active.",

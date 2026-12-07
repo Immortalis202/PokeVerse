@@ -38,6 +38,25 @@ test("browser preview serves summaries, queried pages and selected details", () 
     assert.equal(first.total, 1200);
     assert.equal(first.entries.length, 150);
     assert.notEqual(first.entries[0].AppId, next.entries[0].AppId);
+    const allSpecies = Array.from(
+      { length: 8 },
+      (_, page) =>
+        request(`/search_catalog?kind=species&offset=${page * 150}`).value
+          .entries,
+    ).flat();
+    const dexNumbers = allSpecies.map((entry) => parseInt(entry.DexID, 10));
+    assert.deepEqual(
+      dexNumbers,
+      [...dexNumbers].sort((a, b) => a - b),
+    );
+    assert.equal(allSpecies[0].DexID, "0000");
+    const dexSearch = request("/search_catalog?kind=species&query=%230460")
+      .value.entries;
+    assert.ok(dexSearch.length >= 2);
+    assert.ok(dexSearch.every((entry) => entry.DexID.startsWith("0460")));
+    assert.equal(dexSearch[0].DexID, "0460");
+    assert.ok(dexSearch.some((entry) => entry.DexID === "0460M1"));
+
     const species = bootstrap.species.find((s) => s.Name === "Pikachu");
     const detail = request(
       `/catalog_entry?kind=species&id=${encodeURIComponent(species.AppId)}`,

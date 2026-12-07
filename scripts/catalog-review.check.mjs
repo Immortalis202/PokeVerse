@@ -97,7 +97,7 @@ test("review evidence corrects owned catalog data and keeps source JSON unchange
     );
     assert.equal(species.Review.fields.Moves.status, "unverified");
     assert.ok(
-      compendiumDetail(db, "species", species.AppId).warnings.some((w) =>
+      !compendiumDetail(db, "species", species.AppId).warnings.some((w) =>
         w.includes("Moves"),
       ),
     );

@@ -177,6 +177,9 @@ for (const s of catalog.species) {
 await (
   await import("./catalog-review.mjs")
 ).auditCatalog(catalog, { root, app, reviewed });
+// Compare the final application records with their supplied JSON independently
+// of PDF certification and battle automation coverage.
+(await import("./catalog-json-review.mjs")).attachJsonReview(catalog, original);
 const habitatData = await (
   await import("./habitats.mjs")
 ).loadHabitats(

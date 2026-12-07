@@ -69,15 +69,15 @@ export default function catalogPreview() {
               return;
             }
             const where =
-              "kind=? AND instr(lower(name),lower(?))>0 AND (?='' OR type1=? OR type2=?)";
-            const args = [kind, query, type, type, type];
+              "kind=? AND (instr(lower(name),lower(?))>0 OR (kind='species' AND instr(lower(json_extract(summary,'$.DexID')),lower(ltrim(?,'#')))>0)) AND (?='' OR type1=? OR type2=?)";
+            const args = [kind, query, query, type, type, type];
             value = {
               total: db
                 .prepare(`SELECT count(*) AS n FROM entries WHERE ${where}`)
                 .get(...args).n,
               entries: db
                 .prepare(
-                  `SELECT summary FROM entries WHERE ${where} ORDER BY position LIMIT 150 OFFSET ?`,
+                  `SELECT summary FROM entries WHERE ${where} ORDER BY CASE WHEN kind='species' THEN CAST(json_extract(summary,'$.DexID') AS INTEGER) END, CASE WHEN kind='species' THEN json_extract(summary,'$.DexID') END COLLATE NOCASE, position LIMIT 150 OFFSET ?`,
                 )
                 .all(...args, offset)
                 .map((r) => JSON.parse(r.summary)),

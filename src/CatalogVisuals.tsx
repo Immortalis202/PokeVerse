@@ -1,4 +1,11 @@
 import { useEffect, useState } from "react";
+import { encounterSprite } from "./encounterSprite";
+import { Sparkles, Backpack, Heart } from "lucide-react";
+export const catalogCategoryVisuals = {
+  abilities: { icon: Sparkles, color: "#b99af5", label: "Ability" },
+  items: { icon: Backpack, color: "#e9bd78", label: "Item" },
+  natures: { icon: Heart, color: "#83cbb5", label: "Nature" },
+};
 export function Sprite({
   entry,
   trim = false,
@@ -16,7 +23,10 @@ export function Sprite({
   useEffect(() => {
     setFailed(false);
   }, [entry.Image]);
-  const source = `/sprites/${entry.Image}`;
+  const source =
+    encounterSprite(
+      typeof entry.Image === "string" ? entry.Image : undefined,
+    ) ?? "";
   if (!entry.Image || failed)
     return (
       <span

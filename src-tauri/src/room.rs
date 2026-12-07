@@ -67,6 +67,14 @@ impl Host {
             .ok_or_else(|| AppError::new("missing", "Campaign not found"))
     }
     pub fn apply(&self, actor: &str, cmd: &Command) -> Result<Campaign> {
+        self.apply_with_appearance(actor, cmd, None)
+    }
+    pub fn apply_with_appearance(
+        &self,
+        actor: &str,
+        cmd: &Command,
+        appearance: Option<&DiceAppearance>,
+    ) -> Result<Campaign> {
         let mut store = lock(&self.store)?;
         let current = store
             .campaigns()?
@@ -92,6 +100,17 @@ impl Host {
                 ));
             }
             return Ok(current);
+        }
+        if let Some(style) = appearance {
+            if style.design != "classic"
+                || style.color.len() != 7
+                || !style.color.starts_with('#')
+                || !style.color.as_bytes()[1..]
+                    .iter()
+                    .all(u8::is_ascii_hexdigit)
+            {
+                return Err(AppError::new("validation", "Invalid dice appearance"));
+            }
         }
         if current.revision != cmd.expected_revision {
             return Err(AppError::new(
@@ -171,6 +190,7 @@ impl Host {
             actor_id: actor.into(),
             description,
             dice,
+            dice_appearance: appearance.cloned(),
         });
         let tx = store.campaigns.transaction()?;
         tx.execute(
@@ -425,8 +445,8 @@ async fn serve_socket(host: Arc<Host>, mut socket: WebSocket) {
             message=socket.recv()=>match message {
                 Some(Ok(Message::Text(text)))=>{
                     last_seen=std::time::Instant::now();
-                    let msg=match serde_json::from_str::<Command>(&text) {
-                        Ok(cmd)=>match host.apply(&hello.player_id,&cmd) {Ok(c)=>ServerMessage::Accepted{command_id:cmd.id,campaign:crate::privacy::for_player(&c,&hello.player_id)},Err(e)=>ServerMessage::Error{command_id:Some(cmd.id),error:e}},
+                    let msg=match serde_json::from_str::<RoomCommand>(&text) {
+                        Ok(cmd)=>match host.apply_with_appearance(&hello.player_id,&cmd.command,cmd.dice_appearance.as_ref()) {Ok(c)=>ServerMessage::Accepted{command_id:cmd.command.id.clone(),campaign:crate::privacy::for_player(&c,&hello.player_id)},Err(e)=>ServerMessage::Error{command_id:Some(cmd.command.id.clone()),error:e}},
                         Err(_)=>ServerMessage::Error{command_id:None,error:AppError::new("format","Malformed command")}
                     };
                     if !send(&mut socket,msg).await {break;}
@@ -449,8 +469,23 @@ async fn serve_socket(host: Arc<Host>, mut socket: WebSocket) {
     }
 }
 
+#[derive(Clone)]
+pub struct CommandSender(mpsc::Sender<(RoomCommand, oneshot::Sender<Result<Campaign>>)>);
+
+impl CommandSender {
+    pub async fn send(
+        &self,
+        (command, reply): (impl Into<RoomCommand>, oneshot::Sender<Result<Campaign>>),
+    ) -> std::result::Result<
+        (),
+        mpsc::error::SendError<(RoomCommand, oneshot::Sender<Result<Campaign>>)>,
+    > {
+        self.0.send((command.into(), reply)).await
+    }
+}
+
 pub struct Remote {
-    pub sender: mpsc::Sender<(Command, oneshot::Sender<Result<Campaign>>)>,
+    pub sender: CommandSender,
     pub task: tokio::task::JoinHandle<()>,
 }
 pub async fn join(
@@ -508,7 +543,8 @@ pub async fn join(
         s.library.execute("INSERT INTO credentials VALUES (?1,?2) ON CONFLICT(campaign_id) DO UPDATE SET credential=excluded.credential",params![campaign.id,new_credential])?;
         s.library.execute("INSERT INTO metadata VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![format!("room-token:{}",hash(&request.token)),campaign.id])?;
     }
-    let (sender, mut receiver) = mpsc::channel::<(Command, oneshot::Sender<Result<Campaign>>)>(32);
+    let (sender, mut receiver) =
+        mpsc::channel::<(RoomCommand, oneshot::Sender<Result<Campaign>>)>(32);
     let task = tokio::spawn(async move {
         let mut pending = BTreeMap::<String, oneshot::Sender<Result<Campaign>>>::new();
         let mut heartbeat = tokio::time::interval(Duration::from_secs(20));
@@ -518,7 +554,7 @@ pub async fn join(
                 request=receiver.recv()=>match request {
                     Some((cmd,response))=>{
                         let text=serde_json::to_string(&cmd).unwrap_or_default();
-                        match pending.entry(cmd.id) {
+                        match pending.entry(cmd.command.id.clone()) {
                             std::collections::btree_map::Entry::Occupied(_)=>{let _=response.send(Err(AppError::new("pending","This command is already pending")));false},
                             std::collections::btree_map::Entry::Vacant(entry)=>{entry.insert(response);socket.send(ClientMessage::Text(text.into())).await.is_err()}
                         }
@@ -588,7 +624,13 @@ pub async fn join(
             }
         }
     });
-    Ok((Remote { sender, task }, campaign))
+    Ok((
+        Remote {
+            sender: CommandSender(sender),
+            task,
+        },
+        campaign,
+    ))
 }
 type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;

@@ -115,8 +115,8 @@
   margin-top: 8px;
 }
 
-/* The battle hand follows the battlefield panel; shared move pickers keep their
-   compact treatment in sheet editors and rule controls. */
+/* Battle and learnset cards share their visual language; other move pickers
+   keep their compact treatment in sheet editors and rule controls. */
 .move-card-medallion {
   display: none;
 }
@@ -186,7 +186,8 @@
   gap: 12px 14px;
 }
 
-.journal-composer .move-card {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card {
   position: relative;
   min-height: 155px;
   padding: 7px 12px 10px;
@@ -216,7 +217,8 @@
   background: linear-gradient(140deg, #ffdb46, transparent 80%);
   clip-path: polygon(71% 0, 38% 44%, 74% 34%, 0 100%, 32% 53%, 0 68%);
 }
-.journal-composer .move-card:hover {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card:hover {
   border-color: var(--move-type-color);
   background: linear-gradient(
     135deg,
@@ -226,7 +228,8 @@
 }
 .journal-composer .move-card[data-initial-highlight],
 .journal-composer .move-card[data-selected],
-.journal-composer .move-card:focus-visible {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card:focus-visible {
   border-color: #ffda45;
   box-shadow:
     inset 0 0 0 1.5px #ffda45,
@@ -238,14 +241,16 @@
     var(--surface-inset)
   );
 }
-.journal-composer .move-card:focus-visible {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card:focus-visible {
   outline: 2px solid #fff0a1;
   outline-offset: 3px;
 }
 .journal-composer .move-card:disabled {
   opacity: 0.6;
 }
-.journal-composer .move-card-heading {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card-heading {
   position: relative;
   z-index: 1;
   display: grid;
@@ -256,10 +261,13 @@
   font-size: 19px;
   line-height: 1.16;
 }
-.journal-composer .move-card-heading > strong {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card-heading
+  > strong {
   letter-spacing: -0.5px;
 }
-.journal-composer .move-card-medallion {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card-medallion {
   display: grid;
   place-items: center;
   width: 39px;
@@ -273,18 +281,25 @@
   );
   color: var(--move-type-color);
 }
-.journal-composer .move-card-medallion svg {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card-medallion
+  svg {
   width: 28px;
   height: 28px;
   margin: 0;
   color: inherit;
   stroke-width: 2.4;
 }
-.journal-composer .move-card-medallion .lucide-zap,
-.journal-composer .move-card-medallion .move-type-normal {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card-medallion
+  .lucide-zap,
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card-medallion
+  .move-type-normal {
   fill: currentColor;
 }
-.journal-composer .move-card-tags {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card-tags {
   padding: 5px 11px;
   border: 1px solid var(--move-type-color);
   border-radius: 20px;
@@ -295,7 +310,9 @@
   font-weight: 500;
   white-space: nowrap;
 }
-.journal-composer .move-card-tags > span:first-child {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card-tags
+  > span:first-child {
   color: var(--move-type-color);
 }
 .journal-composer .move-card-heading > .lucide-check {
@@ -305,33 +322,42 @@
   width: 10px;
   height: 10px;
 }
-.journal-composer .move-card-body {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card-body {
   position: relative;
   z-index: 1;
   font-size: 13px;
   font-weight: 450;
   line-height: 1.15;
 }
-.journal-composer .move-card-stats {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card-stats {
   display: grid;
   gap: 3px;
 }
-.journal-composer .move-card-stat {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card-stat {
   display: grid;
   grid-template-columns: 17px 62px minmax(0, 1fr);
   align-items: start;
   gap: 9px;
 }
-.journal-composer .move-card-stat > svg {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card-stat
+  > svg {
   display: block;
   width: 15px;
   height: 15px;
   color: var(--text);
 }
-.journal-composer .move-card-stat > b {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card-stat
+  > b {
   font-weight: 600;
 }
-.journal-composer .move-card-effect > span {
+:is(.journal-composer, .compendium-learnset-moves, .compendium-reference-detail)
+  .move-card-effect
+  > span {
   overflow-wrap: break-word;
 }
 

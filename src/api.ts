@@ -146,7 +146,11 @@ export const api = {
   join: (address: string, token: string) =>
     call<Campaign>("join_room", { request: { address, token } }),
   leave: () => call<void>("leave_room"),
-  command: (command: Command) => call<Campaign>("room_command", { command }),
+  command: (
+    command: Command & {
+      dice_appearance?: import("./diceAppearance").DiceAppearance | null;
+    },
+  ) => call<Campaign>("room_command", { command }),
   prepareSync: (
     sheetIds: string[],
     campaignId: string,

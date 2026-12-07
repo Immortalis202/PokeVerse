@@ -12,3 +12,681 @@
     display: inline-flex;
   }
 }
+/* Compendium reference layout. Colors follow the active application theme. */
+.compendium {
+  gap: 16px;
+}
+.compendium .compendium-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  border-bottom: 1px solid var(--line-strong);
+  padding-bottom: 14px;
+}
+.compendium .compendium-heading h1 {
+  margin-top: 0;
+}
+.compendium .compendium-heading h1 {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 36px;
+  font-weight: 800;
+  font-style: italic;
+}
+.compendium-heading h1 svg {
+  width: 36px;
+  height: 36px;
+  color: var(--accent);
+}
+.compendium-heading h1 span {
+  color: var(--accent);
+  margin-left: 4px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.compendium .compendium-heading p {
+  font-size: 16px;
+  color: var(--text);
+  margin-top: 8px;
+}
+.compendium .compendium-categories {
+  margin-left: auto;
+  justify-content: flex-end;
+  gap: 12px;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.compendium .compendium-categories button,
+.compendium .compendium-detail-tabs button {
+  padding: 6px 12px;
+  font-size: 13px;
+  border-radius: 7px;
+}
+.compendium .compendium-workspace {
+  grid-template-columns: minmax(290px, 0.84fr) minmax(0, 2fr);
+  gap: 18px;
+}
+.compendium .compendium-list-panel,
+.compendium .compendium-detail-panel {
+  border-radius: 18px;
+  border-left: 4px solid var(--accent);
+  background: linear-gradient(
+    125deg,
+    color-mix(in srgb, var(--accent) 5%, var(--surface)),
+    var(--surface)
+  );
+}
+.compendium .compendium-filters {
+  padding: 16px;
+  gap: 12px;
+  border: 0;
+}
+.compendium .compendium-filters .search {
+  flex-basis: 100%;
+  min-height: 50px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--stage);
+  padding: 0 14px;
+  gap: 10px;
+}
+.compendium .compendium-filters .search svg {
+  width: 25px;
+  height: 25px;
+  color: var(--muted);
+}
+.compendium .compendium-filters .search input {
+  font-size: 16px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.compendium .compendium-filters .search input::placeholder {
+  font-style: italic;
+}
+.compendium-list-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+}
+.compendium-list-summary > span {
+  font-size: 15px;
+}
+.compendium-list-summary button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+}
+.compendium .compendium-species-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: 8px;
+  padding: 0 16px 16px;
+}
+.compendium .compendium-species-tile {
+  aspect-ratio: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 6px;
+  flex-direction: column;
+  gap: 2px;
+  justify-content: center;
+  text-align: center;
+  border-radius: 11px;
+}
+.compendium .compendium-species-tile .compendium-sprite,
+.compendium .compendium-species-tile .sprite-placeholder {
+  width: 100%;
+  height: auto;
+  flex: 1;
+  min-height: 0;
+  max-height: 72%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.compendium-tile-number {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.compendium .compendium-species-tile.selected {
+  box-shadow: inset 3px 0 var(--accent);
+  background: var(--accent-soft);
+}
+.compendium .compendium-detail-toolbar {
+  padding: 0 16px;
+  border: 0;
+  justify-content: flex-start;
+  gap: 10px;
+}
+.compendium .compendium-detail-toolbar button {
+  margin-top: 12px;
+}
+.compendium .compendium-detail-toolbar button[hidden] {
+  display: none;
+}
+.compendium .compendium-detail {
+  padding: 12px 16px;
+}
+.compendium .compendium-detail-tabs {
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 0 8px;
+  border: 0;
+}
+.compendium .species-sheet-card {
+  border-radius: 15px;
+}
+.compendium .species-sheet-heading {
+  background: linear-gradient(110deg, var(--accent-soft), var(--surface));
+}
+.compendium .species-sheet-heading > div:first-child {
+  padding: 10px 16px;
+}
+.compendium .species-sheet-heading h2,
+.compendium .species-number {
+  font-size: clamp(22px, 2.1vw, 34px);
+  font-weight: 800;
+  font-style: italic;
+}
+.compendium .species-sheet-types {
+  border: 0;
+}
+.compendium .species-sheet-types > small {
+  display: none;
+}
+.compendium .species-sheet-types .type-pill {
+  font-size: 14px;
+  padding: 4px 12px;
+}
+.compendium .species-sheet-body {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+}
+.compendium .species-portrait {
+  height: 190px;
+  min-height: 190px;
+  background:
+    radial-gradient(ellipse at 50% 20%, var(--accent-soft), transparent 65%),
+    linear-gradient(
+      0deg,
+      color-mix(in srgb, var(--accent) 15%, var(--stage)),
+      var(--surface)
+    );
+  position: relative;
+}
+
+.compendium .species-portrait .compendium-sprite {
+  width: 78%;
+  height: 86%;
+  max-height: 170px;
+  filter: drop-shadow(0 8px 5px #0005);
+}
+.compendium .species-profile {
+  position: relative;
+}
+.compendium .species-art-credit {
+  position: absolute;
+  top: 170px;
+  left: 8px;
+  font-size: 9px;
+  background: var(--surface);
+  padding: 2px 4px;
+  border-radius: 3px;
+}
+.compendium .species-attributes {
+  height: 190px;
+  min-height: 190px;
+  box-sizing: border-box;
+  padding: 8px 14px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.compendium .species-attribute {
+  min-height: 28px;
+  grid-template-columns: minmax(90px, 1fr) minmax(100px, 1.1fr) 40px;
+  gap: 8px;
+}
+.compendium .species-attribute > strong {
+  font-size: 13px;
+}
+.compendium .species-points {
+  gap: 5px;
+}
+.compendium .species-point {
+  width: 14px;
+  height: 14px;
+}
+.compendium .species-range {
+  font-size: 13px;
+}
+.compendium .species-points-key {
+  display: none;
+}
+.compendium .species-measurements,
+.compendium .species-resource-row {
+  height: 60px;
+  min-height: 60px;
+  box-sizing: border-box;
+}
+.compendium .species-measurements > div,
+.compendium .species-base-hp,
+.compendium .species-rank {
+  padding: 8px 14px;
+}
+.compendium .species-measurements dd {
+  font-size: 16px;
+}
+.compendium .species-ecology,
+.compendium .species-sheet-abilities {
+  padding: 10px 14px;
+}
+.compendium .species-ecology h3 {
+  font-size: 20px;
+  font-style: italic;
+}
+.compendium .species-ecology p {
+  font-size: 14px;
+  line-height: 1.55;
+}
+.compendium .species-rank strong {
+  font-size: 22px;
+  font-style: italic;
+}
+.compendium .species-ability > small {
+  font-size: 13px;
+  font-style: italic;
+}
+.compendium .species-sheet-evolution summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12px;
+}
+.compendium .species-evolution-overview {
+  border-top: 1px solid var(--line);
+  padding: 12px 16px;
+}
+.species-evolution-overview > h3 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+.species-evolution-overview > dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+}
+.species-evolution-overview > p {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 0;
+}
+.species-evolution-overview .evolution-chain {
+  margin-block: 4px;
+}
+.compendium .species-sheet-evolution[open] summary {
+  margin-bottom: 12px;
+}
+@container species-detail (max-width:650px) {
+  .compendium .species-attributes {
+    padding: 12px;
+  }
+  .compendium .species-attribute {
+    grid-template-columns: 80px minmax(65px, 1fr) 32px;
+    gap: 4px;
+  }
+  .compendium .species-point {
+    width: 10px;
+    height: 10px;
+  }
+  .compendium .species-points {
+    gap: 3px;
+  }
+  .compendium .species-attribute > strong {
+    font-size: 11px;
+  }
+}
+@container species-detail (max-width:440px) {
+  .compendium .species-sheet-body {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 899px) {
+  .compendium .compendium-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .compendium .compendium-heading h1 {
+    font-size: 28px;
+  }
+  .compendium .compendium-heading p {
+    font-size: 13px;
+  }
+  .compendium .compendium-species-tile {
+    max-height: 160px;
+  }
+}
+
+/* Explicit row tracks keep a scrolling grid from compressing intrinsic rows. */
+.compendium .compendium-list-panel {
+  container-type: inline-size;
+}
+.compendium .compendium-species-grid {
+  grid-auto-rows: calc((100cqw - 48px) / 3);
+}
+.compendium .compendium-species-tile {
+  height: 100%;
+  aspect-ratio: auto;
+  overflow: hidden;
+}
+.compendium .compendium-species-grid > p {
+  grid-column: 1 / -1;
+}
+
+.compendium .compendium-virtual-scroll {
+  padding: 0;
+  overflow-anchor: none;
+}
+.compendium .compendium-virtual-scroll .compendium-card {
+  height: 100%;
+  margin: 0;
+}
+.compendium .compendium-move-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  width: 100%;
+}
+.compendium .compendium-reference-tile,
+.compendium .compendium-reference-tile.selected {
+  border-color: color-mix(in srgb, var(--move-type-color) 55%, var(--surface));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--move-type-color) 12%, var(--surface)),
+    var(--surface-inset)
+  );
+}
+.compendium .compendium-reference-tile:hover,
+.compendium .compendium-reference-tile.selected {
+  border-color: var(--move-type-color);
+  box-shadow: inset 0 0 0 1px var(--move-type-color);
+}
+.compendium .compendium-reference-tile .type-pill {
+  border-color: color-mix(in srgb, var(--move-type-color) 70%, transparent);
+  color: var(--move-type-color);
+  background: color-mix(in srgb, var(--move-type-color) 9%, transparent);
+}
+.compendium .compendium-reference-tile .compendium-move-category svg {
+  color: var(--move-type-color);
+}
+.compendium .compendium-move-row strong {
+  flex: 1;
+  text-align: left;
+  font-size: 13px;
+}
+.compendium-item-icon {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  flex: none;
+  image-rendering: pixelated;
+  color: var(--move-type-color);
+}
+.compendium-reference-detail .move-card-medallion img.compendium-item-icon {
+  width: 39px;
+  height: 39px;
+}
+.compendium .compendium-move-row .compendium-types {
+  display: inline-flex;
+  flex: none;
+  margin: 0;
+}
+.compendium-move-categories {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.compendium-move-category {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.compendium-move-categories:has(.compendium-move-category:nth-child(2))
+  .compendium-move-category {
+  font-size: 9px;
+  gap: 2px;
+}
+.compendium-move-categories:has(.compendium-move-category:nth-child(2)) svg {
+  width: 11px;
+  height: 11px;
+}
+.compendium-move-category svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--accent);
+}
+.species-reference-body {
+  display: grid;
+  grid-template-columns: minmax(180px, 0.65fr) minmax(0, 1.35fr);
+}
+.species-reference-profile {
+  min-width: 0;
+  border-right: 1px solid var(--line);
+}
+.species-reference-content {
+  padding: 14px;
+  min-width: 0;
+}
+.species-ability-cards {
+  display: grid;
+  gap: 12px;
+}
+.species-ability-card {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--stage);
+}
+.species-ability-card header {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+.species-ability-card h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.species-ability-card small {
+  color: var(--muted);
+}
+.species-ability-card p {
+  margin: 10px 0 0;
+  white-space: pre-line;
+  line-height: 1.55;
+}
+.species-ability-card h4 {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.species-reference-content .learnset-group:first-child h3 {
+  margin-top: 0;
+}
+@container species-detail (max-width: 550px) {
+  .species-reference-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .species-reference-profile {
+    display: none;
+  }
+}
+.compendium .species-reference-full {
+  grid-template-columns: minmax(0, 1fr);
+}
+/* Keep learnset summaries compact without losing the battlefield card details. */
+.compendium-learnset-moves {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.compendium-learnset-moves .move-card {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 10px 12px;
+  gap: 8px;
+  border-color: color-mix(in srgb, var(--move-type-color) 55%, var(--surface));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--move-type-color) 12%, var(--surface)),
+    var(--surface-inset)
+  );
+}
+.compendium-learnset-moves .move-card-heading {
+  grid-template-columns: 39px minmax(0, 1fr);
+}
+.compendium-learnset-moves .move-card-heading > strong {
+  min-width: 0;
+}
+.compendium-learnset-moves .move-card-tags {
+  grid-column: 2;
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.25;
+}
+.compendium-learnset-moves .move-card-stats {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+.compendium-learnset-moves .move-card-stat {
+  grid-template-columns: 15px 60px minmax(0, 1fr);
+  gap: 7px;
+}
+.compendium-learnset-moves .move-card-body {
+  line-height: 1.35;
+}
+@container species-detail (max-width: 700px) {
+  .compendium-learnset-moves {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.compendium .learnset-search {
+  flex-direction: row;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 320px;
+  margin-bottom: 16px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--stage);
+  color: var(--muted);
+}
+.compendium .learnset-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+}
+.compendium .learnset-search input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.learnset-search:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.compendium .learnset-group > h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.learnset-rank-ball {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.ability-pokemon-section {
+  margin-top: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-inset);
+  overflow: hidden;
+}
+.ability-pokemon-section > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.ability-pokemon-section h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.ability-pokemon-section > header > span {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ability-pokemon-scroll {
+  height: clamp(180px, 32dvh, 360px);
+  overflow: auto;
+  padding-block: 8px;
+}
+.compendium .ability-pokemon-card {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  text-align: left;
+  background: var(--stage);
+  border: 1px solid var(--line);
+}
+.ability-pokemon-card .compendium-sprite,
+.ability-pokemon-card .sprite-placeholder {
+  width: 42px;
+  height: 42px;
+}
+.ability-pokemon-name {
+  flex: 1;
+  min-width: 0;
+}
+.ability-pokemon-name strong {
+  display: block;
+  font-size: 13px;
+}
+.ability-pokemon-name small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.ability-pokemon-card .compendium-types {
+  flex: none;
+}
+.ability-pokemon-section > p {
+  padding: 0 16px;
+}

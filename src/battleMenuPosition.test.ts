@@ -40,4 +40,14 @@ describe("Battle menu placement", () => {
     });
     expect(battleMenuPosition(trigger, menu, viewport).top).toBe(364);
   });
+
+  it("anchors battle island panels above their trigger even when they fit below", () => {
+    const trigger = { left: 415, right: 510, top: 330, bottom: 358 };
+    expect(battleMenuPosition(trigger, menu, viewport, true)).toEqual({
+      left: 415,
+      top: undefined,
+      bottom: 326,
+      maxHeight: 314,
+    });
+  });
 });

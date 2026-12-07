@@ -3,7 +3,7 @@
   "status": "complete",
   "date": "2026-10-31",
   "scope": "Exact species/form JSON reconciliation plus retained manual evidence and explicit user rulings.",
-  "catalog_hash": "939e236a85fd4527e37e8cfee88ec8206e94ed0814ef67768ce7fca1a71779b7",
+  "catalog_hash": "f8bbc197a2caca04837e3b7eda0ac308a5a5650662c5b4891e2d5b23dd486983",
   "identities": 1200,
   "stat_fields": 13200,
   "matching_stat_fields": 13191,

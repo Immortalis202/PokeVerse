@@ -227,9 +227,12 @@ export default function BattleTools({
                     setStats({});
                     setSkills({});
                     setMaxHp(
-                      canViewBattleHp(campaign, playerId, p)
-                        ? sheet.max_hp
-                        : "",
+                      battleHpDraft(
+                        campaign,
+                        playerId,
+                        { ...p, max_hp: sheet.max_hp },
+                        "max_hp",
+                      ),
                     );
                   }}
                 >

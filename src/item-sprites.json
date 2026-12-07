@@ -1,0 +1,1220 @@
+{
+  "Abomasite": {
+    "src": "/compendium/items/abomasite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Abomasite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Absolite": {
+    "src": "/compendium/items/absolite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Absolite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Aerodactylite": {
+    "src": "/compendium/items/aerodactylite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Aerodactylite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Aggronite": {
+    "src": "/compendium/items/aggronite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Aggronite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Air Balloon": {
+    "src": "/compendium/items/airballoon.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Air_Balloon_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Alakazite": {
+    "src": "/compendium/items/alakazite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Alakazite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Aloraichium Z": {
+    "src": "/compendium/items/aloraichiumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Aloraichium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Altarianite": {
+    "src": "/compendium/items/altarianite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Altarianite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Ampharosite": {
+    "src": "/compendium/items/ampharosite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Ampharosite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Amulet Coin": {
+    "src": "/compendium/items/amuletcoin.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Amulet_Coin_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Antidote": {
+    "src": "/compendium/items/antidote.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Antidote_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Aspear Berry": {
+    "src": "/compendium/items/aspearberry.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Aspear_Berry_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Audinite": {
+    "src": "/compendium/items/audinite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Audinite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Awakening": {
+    "src": "/compendium/items/awakening.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Awakening_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Banettite": {
+    "src": "/compendium/items/banettite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Banettite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Beedrillite": {
+    "src": "/compendium/items/beedrillite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Beedrillite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Berry Juice": {
+    "src": "/compendium/items/berryjuice.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Berry_Juice_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Black Belt": {
+    "src": "/compendium/items/blackbelt.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Black_Belt_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Black Glasses": {
+    "src": "/compendium/items/blackglasses.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Black_Glasses_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Blastoisinite": {
+    "src": "/compendium/items/blastoisinite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Blastoisinite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Blazikenite": {
+    "src": "/compendium/items/blazikenite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Blazikenite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Bright Powder": {
+    "src": "/compendium/items/brightpowder.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Bright_Powder_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Buginium Z": {
+    "src": "/compendium/items/buginiumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Buginium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Burn Heal": {
+    "src": "/compendium/items/burnheal.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Burn_Heal_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Calcium": {
+    "src": "/compendium/items/calcium.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Calcium_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Cameruptite": {
+    "src": "/compendium/items/cameruptite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Cameruptite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Carbos": {
+    "src": "/compendium/items/carbos.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Carbos_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Charcoal": {
+    "src": "/compendium/items/charcoal.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Charcoal_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Charizardite X": {
+    "src": "/compendium/items/charizarditex.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Charizardite_X_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Charizardite Y": {
+    "src": "/compendium/items/charizarditey.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Charizardite_Y_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Cheri Berry": {
+    "src": "/compendium/items/cheriberry.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Cheri_Berry_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Chesto Berry": {
+    "src": "/compendium/items/chestoberry.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Chesto_Berry_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Choice Band": {
+    "src": "/compendium/items/choiceband.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Choice_Band_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Choice Scarf": {
+    "src": "/compendium/items/choicescarf.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Choice_Scarf_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Choice Specs": {
+    "src": "/compendium/items/choicespecs.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Choice_Specs_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Clear Amulet": {
+    "src": "/compendium/items/clearamulet.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Clear_Amulet_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Darkinium Z": {
+    "src": "/compendium/items/darkiniumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Darkinium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Dawn Stone": {
+    "src": "/compendium/items/dawnstone.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Dawn_Stone_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Decidium Z": {
+    "src": "/compendium/items/decidiumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Decidium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Destiny Knot": {
+    "src": "/compendium/items/destinyknot.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Destiny_Knot_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Diancite": {
+    "src": "/compendium/items/diancite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Diancite_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Dragon Fang": {
+    "src": "/compendium/items/dragonfang.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Dragon_Fang_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Dragonium Z": {
+    "src": "/compendium/items/dragoniumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Dragonium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Dusk Ball": {
+    "src": "/compendium/items/duskball.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Dusk_Ball_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Dusk Stone": {
+    "src": "/compendium/items/duskstone.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Dusk_Stone_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Eevium Z": {
+    "src": "/compendium/items/eeviumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Eevium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Eject Button": {
+    "src": "/compendium/items/ejectbutton.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Eject_Button_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Electrium Z": {
+    "src": "/compendium/items/electriumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Electrium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Energy Root": {
+    "src": "/compendium/items/energyroot.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Energy_Root_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Eviolite": {
+    "src": "/compendium/items/eviolite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Eviolite_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Expert Belt": {
+    "src": "/compendium/items/expertbelt.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Expert_Belt_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Fairium Z": {
+    "src": "/compendium/items/fairiumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Fairium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Fast Ball": {
+    "src": "/compendium/items/fastball.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Fast_Ball_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Fightinium Z": {
+    "src": "/compendium/items/fightiniumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Fightinium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Fire Stone": {
+    "src": "/compendium/items/firestone.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Fire_Stone_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Firium Z": {
+    "src": "/compendium/items/firiumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Firium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Fishing Rod": {
+    "src": "/compendium/items/fishingrod.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Fishing_Rod_Sprite.png",
+    "width": 26,
+    "height": 26
+  },
+  "Flame Orb": {
+    "src": "/compendium/items/flameorb.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Flame_Orb_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Flyinium Z": {
+    "src": "/compendium/items/flyiniumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Flyinium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Focus Sash": {
+    "src": "/compendium/items/focussash.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Focus_Sash_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Fresh Water": {
+    "src": "/compendium/items/freshwater.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Fresh_Water_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Full Heal": {
+    "src": "/compendium/items/fullheal.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Full_Heal_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Full Restore": {
+    "src": "/compendium/items/fullrestore.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Full_Restore_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Galladite": {
+    "src": "/compendium/items/galladite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Galladite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Garchompite": {
+    "src": "/compendium/items/garchompite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Garchompite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Gardevoirite": {
+    "src": "/compendium/items/gardevoirite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Gardevoirite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Gengarite": {
+    "src": "/compendium/items/gengarite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Gengarite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Ghostium Z": {
+    "src": "/compendium/items/ghostiumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Ghostium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Glalitite": {
+    "src": "/compendium/items/glalitite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Glalitite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Grassium Z": {
+    "src": "/compendium/items/grassiumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Grassium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Greatball": {
+    "src": "/compendium/items/greatball.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Great_Ball_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Groundium Z": {
+    "src": "/compendium/items/groundiumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Groundium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Gyaradosite": {
+    "src": "/compendium/items/gyaradosite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Gyaradosite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Hard Stone": {
+    "src": "/compendium/items/hardstone.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Hard_Stone_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Heal Powder": {
+    "src": "/compendium/items/healpowder.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Heal_Powder_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Heavy Ball": {
+    "src": "/compendium/items/heavyball.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Heavy_Ball_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Heavy-Duty Boots": {
+    "src": "/compendium/items/heavydutyboots.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Heavy-Duty_Boots_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Heracronite": {
+    "src": "/compendium/items/heracronite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Heracronite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Honey": {
+    "src": "/compendium/items/honey.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Honey_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Houndoominite": {
+    "src": "/compendium/items/houndoominite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Houndoominite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "HP Up": {
+    "src": "/compendium/items/hpup.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_HP_Up_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Hyper Potion": {
+    "src": "/compendium/items/hyperpotion.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Hyper_Potion_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Ice Heal": {
+    "src": "/compendium/items/iceheal.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Ice_Heal_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Ice Stone": {
+    "src": "/compendium/items/icestone.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Ice_Stone_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Icium Z": {
+    "src": "/compendium/items/iciumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Icium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Incinium Z": {
+    "src": "/compendium/items/inciniumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Incinium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Iron Ball": {
+    "src": "/compendium/items/ironball.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Iron_Ball_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Iron": {
+    "src": "/compendium/items/iron.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Iron_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Kangaskhanite": {
+    "src": "/compendium/items/kangaskhanite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Kangaskhanite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "King's Rock": {
+    "src": "/compendium/items/kingsrock.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_King%27s_Rock_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Kommonium Z": {
+    "src": "/compendium/items/kommoniumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Kommonium_Z_Sprite.png",
+    "width": 28,
+    "height": 24
+  },
+  "Latiasite": {
+    "src": "/compendium/items/latiasite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Latiasite_Champs_Sprite.png",
+    "width": 103,
+    "height": 103
+  },
+  "Latiosite": {
+    "src": "/compendium/items/latiosite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Latiosite_Champs_Sprite.png",
+    "width": 103,
+    "height": 103
+  },
+  "Leaf Stone": {
+    "src": "/compendium/items/leafstone.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Leaf_Stone_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Leek": {
+    "src": "/compendium/items/leek.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Leek_ZA_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Leftovers": {
+    "src": "/compendium/items/leftovers.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Leftovers_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Lemonade": {
+    "src": "/compendium/items/lemonade.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Lemonade_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Life Orb": {
+    "src": "/compendium/items/lifeorb.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Life_Orb_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Light Ball": {
+    "src": "/compendium/items/lightball.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Light_Ball_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Loaded Dice": {
+    "src": "/compendium/items/loadeddice.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Loaded_Dice_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Lopunnite": {
+    "src": "/compendium/items/lopunnite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Lopunnite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Lucarionite": {
+    "src": "/compendium/items/lucarionite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Lucarionite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Lucky Punch": {
+    "src": "/compendium/items/luckypunch.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Lucky_Punch_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Lum Berry": {
+    "src": "/compendium/items/lumberry.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Lum_Berry_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Lunalium Z": {
+    "src": "/compendium/items/lunaliumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Lunalium_Z_Sprite.png",
+    "width": 28,
+    "height": 24
+  },
+  "Luxury Ball": {
+    "src": "/compendium/items/luxuryball.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Luxury_Ball_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Lycanium Z": {
+    "src": "/compendium/items/lycaniumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Lycanium_Z_Sprite.png",
+    "width": 28,
+    "height": 24
+  },
+  "Magnet": {
+    "src": "/compendium/items/magnet.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Magnet_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Manectite": {
+    "src": "/compendium/items/manectite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Manectite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Marshadium Z": {
+    "src": "/compendium/items/marshadiumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Marshadium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Masterball": {
+    "src": "/compendium/items/masterball.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Master_Ball_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Mawilite": {
+    "src": "/compendium/items/mawilite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Mawilite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Max Honey": {
+    "src": "/compendium/items/maxhoney.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Max_Honey_Sprite.png",
+    "width": 32,
+    "height": 32
+  },
+  "Max Potion": {
+    "src": "/compendium/items/maxpotion.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Max_Potion_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Max Revive": {
+    "src": "/compendium/items/maxrevive.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Max_Revive_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Medichamite": {
+    "src": "/compendium/items/medichamite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Medichamite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Metagrossite": {
+    "src": "/compendium/items/metagrossite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Metagrossite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Metal Coat": {
+    "src": "/compendium/items/metalcoat.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Metal_Coat_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Metronome": {
+    "src": "/compendium/items/metronome.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Metronome_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Mewnium Z": {
+    "src": "/compendium/items/mewniumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Mewnium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Mewtwonite X": {
+    "src": "/compendium/items/mewtwonitex.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Mewtwonite_X_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Mewtwonite Y": {
+    "src": "/compendium/items/mewtwonitey.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Mewtwonite_Y_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Mimikium Z": {
+    "src": "/compendium/items/mimikiumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Mimikium_Z_Sprite.png",
+    "width": 28,
+    "height": 24
+  },
+  "Miracle Seed": {
+    "src": "/compendium/items/miracleseed.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Miracle_Seed_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Moomoo Milk": {
+    "src": "/compendium/items/moomoomilk.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Moomoo_Milk_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Moon Stone": {
+    "src": "/compendium/items/moonstone.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Moon_Stone_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Mystic Water": {
+    "src": "/compendium/items/mysticwater.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Mystic_Water_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Never-Melt Ice": {
+    "src": "/compendium/items/nevermeltice.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Never-Melt_Ice_Champs_Sprite.png",
+    "width": 46,
+    "height": 48
+  },
+  "Normalium Z": {
+    "src": "/compendium/items/normaliumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Normalium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Oran Berry": {
+    "src": "/compendium/items/oranberry.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Oran_Berry_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Paralyze Heal": {
+    "src": "/compendium/items/paralyzeheal.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Paralyze_Heal_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Pecha Berry": {
+    "src": "/compendium/items/pechaberry.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Pecha_Berry_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Persim Berry": {
+    "src": "/compendium/items/persimberry.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Persim_Berry_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Pidgeotite": {
+    "src": "/compendium/items/pidgeotite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Pidgeotite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Pikanium Z": {
+    "src": "/compendium/items/pikaniumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Pikanium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Pikashunium Z": {
+    "src": "/compendium/items/pikashuniumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Pikashunium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Pinsirite": {
+    "src": "/compendium/items/pinsirite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Pinsirite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Poison Barb": {
+    "src": "/compendium/items/poisonbarb.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Poison_Barb_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Poisonium Z": {
+    "src": "/compendium/items/poisoniumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Poisonium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Pokeball": {
+    "src": "/compendium/items/pokeball.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Pok%C3%A9_Ball_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Pokedex": {
+    "src": "/compendium/items/pokedex.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Pok%C3%A9dex_LA_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "PokeDoll": {
+    "src": "/compendium/items/pokedoll.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Pok%C3%A9_Doll_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Pokémon Repel": {
+    "src": "/compendium/items/pokemonrepel.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Repel_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Potion": {
+    "src": "/compendium/items/potion.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Potion_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Power Herb": {
+    "src": "/compendium/items/powerherb.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Power_Herb_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "PP Up": {
+    "src": "/compendium/items/ppup.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_PP_Up_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Primarium Z": {
+    "src": "/compendium/items/primariumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Primarium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Protective Pads": {
+    "src": "/compendium/items/protectivepads.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Protective_Pads_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Protein": {
+    "src": "/compendium/items/protein.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Protein_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Psychium Z": {
+    "src": "/compendium/items/psychiumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Psychium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Quick Ball": {
+    "src": "/compendium/items/quickball.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Quick_Ball_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Quick Claw": {
+    "src": "/compendium/items/quickclaw.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Quick_Claw_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Rare Candy": {
+    "src": "/compendium/items/rarecandy.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Rare_Candy_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Rawst Berry": {
+    "src": "/compendium/items/rawstberry.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Rawst_Berry_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Razor Claw": {
+    "src": "/compendium/items/razorclaw.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Razor_Claw_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Razor Fang": {
+    "src": "/compendium/items/razorfang.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Razor_Fang_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Red Card": {
+    "src": "/compendium/items/redcard.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Red_Card_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Remedy": {
+    "src": "/compendium/items/remedy.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Remedy_LA_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Revival Herb": {
+    "src": "/compendium/items/revivalherb.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Revival_Herb_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Revive": {
+    "src": "/compendium/items/revive.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Revive_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Ring Target": {
+    "src": "/compendium/items/ringtarget.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Ring_Target_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Rockium Z": {
+    "src": "/compendium/items/rockiumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Rockium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Rocky Helmet": {
+    "src": "/compendium/items/rockyhelmet.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Rocky_Helmet_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Sablenite": {
+    "src": "/compendium/items/sablenite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Sablenite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Safety Goggles": {
+    "src": "/compendium/items/safetygoggles.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Safety_Goggles_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Salamencite": {
+    "src": "/compendium/items/salamencite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Salamencite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Sceptilite": {
+    "src": "/compendium/items/sceptilite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Sceptilite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Scizorite": {
+    "src": "/compendium/items/scizorite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Scizorite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Sharp Beak": {
+    "src": "/compendium/items/sharpbeak.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Sharp_Beak_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Sharpedonite": {
+    "src": "/compendium/items/sharpedonite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Sharpedonite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Shiny Stone": {
+    "src": "/compendium/items/shinystone.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Shiny_Stone_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Silk Scarf": {
+    "src": "/compendium/items/silkscarf.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Silk_Scarf_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Silver Powder": {
+    "src": "/compendium/items/silverpowder.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Silver_Powder_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Sitrus Berry": {
+    "src": "/compendium/items/sitrusberry.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Sitrus_Berry_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Slowbronite": {
+    "src": "/compendium/items/slowbronite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Slowbronite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Snorlium Z": {
+    "src": "/compendium/items/snorliumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Snorlium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Soda Pop": {
+    "src": "/compendium/items/sodapop.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Soda_Pop_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Soft Sand": {
+    "src": "/compendium/items/softsand.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Soft_Sand_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Solganium Z": {
+    "src": "/compendium/items/solganiumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Solganium_Z_Sprite.png",
+    "width": 28,
+    "height": 24
+  },
+  "Spell Tag": {
+    "src": "/compendium/items/spelltag.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Spell_Tag_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Steelium Z": {
+    "src": "/compendium/items/steeliumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Steelium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Steelixite": {
+    "src": "/compendium/items/steelixite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Steelixite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Sticky Barb": {
+    "src": "/compendium/items/stickybarb.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Sticky_Barb_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Sun Stone": {
+    "src": "/compendium/items/sunstone.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Sun_Stone_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Super Potion": {
+    "src": "/compendium/items/superpotion.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Super_Potion_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Swampertite": {
+    "src": "/compendium/items/swampertite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Swampertite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Tapunium Z": {
+    "src": "/compendium/items/tapuniumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Tapunium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Thick Club": {
+    "src": "/compendium/items/thickclub.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Thick_Club_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Throat Spray": {
+    "src": "/compendium/items/throatspray.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Throat_Spray_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Thunder Stone": {
+    "src": "/compendium/items/thunderstone.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Thunder_Stone_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Toxic Orb": {
+    "src": "/compendium/items/toxicorb.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Toxic_Orb_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Twisted Spoon": {
+    "src": "/compendium/items/twistedspoon.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Twisted_Spoon_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Tyranitarite": {
+    "src": "/compendium/items/tyranitarite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Tyranitarite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Ultraball": {
+    "src": "/compendium/items/ultraball.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Ultra_Ball_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Ultranecrozium Z": {
+    "src": "/compendium/items/ultranecroziumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Ultranecrozium_Z_Sprite.png",
+    "width": 28,
+    "height": 24
+  },
+  "Venusaurite": {
+    "src": "/compendium/items/venusaurite.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Venusaurite_Champs_Sprite.png",
+    "width": 128,
+    "height": 128
+  },
+  "Water Stone": {
+    "src": "/compendium/items/waterstone.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Water_Stone_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Waterium Z": {
+    "src": "/compendium/items/wateriumz.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Waterium_Z_Sprite.png",
+    "width": 24,
+    "height": 24
+  },
+  "Weakness Policy": {
+    "src": "/compendium/items/weaknesspolicy.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Weakness_Policy_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "White Herb": {
+    "src": "/compendium/items/whiteherb.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_White_Herb_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Wide Lens": {
+    "src": "/compendium/items/widelens.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Wide_Lens_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  },
+  "Zinc": {
+    "src": "/compendium/items/zinc.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Zinc_SV_Sprite.png",
+    "width": 160,
+    "height": 160
+  },
+  "Zoom Lens": {
+    "src": "/compendium/items/zoomlens.png",
+    "source": "https://archives.bulbagarden.net/wiki/File:Bag_Zoom_Lens_Champs_Sprite.png",
+    "width": 48,
+    "height": 48
+  }
+}
