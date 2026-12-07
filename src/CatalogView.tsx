@@ -452,7 +452,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
               <p>Select an entry to view its details.</p>
             ) : (
               <>
-                {detail.kind !== "species" && (
+                {detail.kind !== "species" && detail.kind !== "moves" && (
                   <header className="compendium-entry-header">
                     {detail.kind === "species" && <Sprite entry={entry} />}
                     <div>

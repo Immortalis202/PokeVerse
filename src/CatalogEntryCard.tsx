@@ -1,6 +1,16 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import {
+  Circle,
+  Crosshair,
+  Swords,
+  Users,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import { pokemonTypeVisual } from "./pokemonTypeVisuals";
 import type { CatalogKind } from "./catalog";
 import "./catalog-entry-card.css";
+import "./MoveCards.css";
 
 type Entry = Record<string, unknown>;
 type Kind = Exclude<CatalogKind, "species">;
@@ -43,12 +53,15 @@ function Value({ value }: { value: unknown }): ReactNode {
     );
   return String(value);
 }
-function Facts({ rows }: { rows: [string, unknown][] }) {
+function Facts({ rows }: { rows: [string, unknown, LucideIcon?][] }) {
   return (
     <dl className="compendium-facts">
-      {rows.map(([name, value]) => (
+      {rows.map(([name, value, Icon]) => (
         <div key={name}>
-          <dt>{name}</dt>
+          <dt>
+            {Icon && <Icon aria-hidden="true" />}
+            {name}
+          </dt>
           <dd>
             <Value value={value} />
           </dd>
@@ -128,17 +141,34 @@ function SupportingDetails({ kind, entry }: { kind: Kind; entry: Entry }) {
   );
 }
 function MoveCard({ entry }: { entry: Entry }) {
+  const type = pokemonTypeVisual(String(entry.Type ?? ""));
+  const TypeIcon = type?.icon ?? Circle;
   const pool = (first: unknown, second: unknown) =>
     [first, second].filter(present).join(" + ") || undefined;
   return (
-    <>
+    <div
+      className="move-card"
+      style={{ "--move-type-color": type?.color ?? "#d8dbe8" } as CSSProperties}
+    >
+      <header className="move-card-heading">
+        <span className="move-card-medallion" aria-hidden="true">
+          <TypeIcon />
+        </span>
+        <h2>{String(entry.Name)}</h2>
+        <span className="move-card-tags">
+          {[entry.Type, entry.Category].filter(present).join(" · ")}
+        </span>
+      </header>
       <Facts
         rows={[
-          ["Category", entry.Category],
-          ["Power", entry.Power],
-          ["Accuracy sources", pool(entry.Accuracy1, entry.Accuracy2)],
-          ["Damage sources", pool(entry.Damage1, entry.Damage2)],
-          ["Target", entry.Target],
+          ["Power", entry.Power, Zap],
+          [
+            "Accuracy sources",
+            pool(entry.Accuracy1, entry.Accuracy2),
+            Crosshair,
+          ],
+          ["Damage sources", pool(entry.Damage1, entry.Damage2), Swords],
+          ["Target", entry.Target, Users],
         ]}
       />
       <Section title="Effect" value={entry.Effect} />
@@ -149,7 +179,7 @@ function MoveCard({ entry }: { entry: Entry }) {
       {present(entry.LegacyNames) && (
         <Section title="Also known as" value={entry.LegacyNames} />
       )}
-    </>
+    </div>
   );
 }
 function AbilityCard({ entry }: { entry: Entry }) {
@@ -265,10 +295,12 @@ export default function CatalogEntryCard({
   const Card = cards[kind];
   return (
     <article
-      className="catalog-entry-card"
+      className={`catalog-entry-card${kind === "moves" ? " compendium-move-detail" : ""}`}
       aria-label={`${String(entry.Name)} ${names[kind].toLowerCase()} reference`}
     >
-      <p className="catalog-card-kind">{names[kind]} reference</p>
+      {kind !== "moves" && (
+        <p className="catalog-card-kind">{names[kind]} reference</p>
+      )}
       <Card entry={entry} />
       {kind !== "moves" && <SupportingDetails kind={kind} entry={entry} />}
     </article>
