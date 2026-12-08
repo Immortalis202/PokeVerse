@@ -1,23 +1,8 @@
-pub mod battle;
-pub mod catalog;
-pub mod combat;
-pub mod creation;
-pub mod diagnostics;
-pub mod encounter;
-pub mod model;
-pub mod points;
-pub mod privacy;
-pub mod room;
-pub mod rules;
-pub mod store;
-pub mod sync;
-pub mod teams;
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod workflow_tests;
-
-use model::*;
+//! Tauri desktop shell: adapts window commands and events onto the shared
+//! engine (`pokeverse_core`) and the embedded room host (`pokeverse_server`).
+use pokeverse_core::{catalog, combat, creation, diagnostics, encounter, model::*, privacy, store};
+use pokeverse_protocol::{JoinRequest, RoomCommand, RoomInfo};
+use pokeverse_server::room;
 use std::{collections::BTreeMap, sync::Arc};
 use tauri::{Emitter, Manager, State};
 
@@ -186,8 +171,8 @@ fn preview_battle_action(
     state: State<AppState>,
     campaign: Campaign,
     action: Action,
-) -> Result<crate::combat::ActionPreview> {
-    crate::combat::preview(&campaign, &action, &state.catalog)
+) -> Result<combat::ActionPreview> {
+    combat::preview(&campaign, &action, &state.catalog)
 }
 #[tauri::command]
 fn preview_point_transfer(

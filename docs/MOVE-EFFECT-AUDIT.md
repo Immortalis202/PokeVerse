@@ -138,7 +138,7 @@ From the repository directory in PowerShell:
 
 ```powershell
 $env:POKEVERSE_MOVE_AUDIT_OUTPUT = Join-Path (Get-Location) 'rules/move-effect-probes.json'
-cargo test --manifest-path src-tauri/Cargo.toml --lib move_effect_route_inventory -- --ignored --nocapture
+cargo test -p pokeverse-server --lib move_effect_route_inventory -- --ignored --nocapture
 node scripts/audit-move-effects.mjs
 node --test scripts/move-effect-audit.check.mjs
 ```

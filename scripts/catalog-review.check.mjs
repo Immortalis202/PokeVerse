@@ -152,59 +152,125 @@ test("coverage and PDF fingerprints are preserved with a complete field-level qu
       ),
     );
     const tests =
-      readFileSync("src-tauri/src/combat_tests/completion_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests/entry_hazard_tests.rs", "utf8") +
       readFileSync(
-        "src-tauri/src/combat_tests/damaging_stats_tests.rs",
+        "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+        "utf8",
+      ) +
+      readFileSync("crates/pokeverse-server/src/combat_tests.rs", "utf8") +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/entry_hazard_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "src-tauri/src/combat_tests/cure_protection_tests.rs",
-        "utf8",
-      ) +
-      readFileSync("src-tauri/src/combat_tests/recurring_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests/compound_tests.rs", "utf8") +
-      readFileSync(
-        "src-tauri/src/combat_tests/chance_status_tests.rs",
+        "crates/pokeverse-server/src/combat_tests/damaging_stats_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "src-tauri/src/combat_tests/direct_status_tests.rs",
+        "crates/pokeverse-server/src/combat_tests/cure_protection_tests.rs",
         "utf8",
       ) +
-      readFileSync("src-tauri/src/combat_tests/will_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests/house_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests/identity_tests.rs", "utf8") +
       readFileSync(
-        "src-tauri/src/combat_tests/status_escalation_tests.rs",
+        "crates/pokeverse-server/src/combat_tests/recurring_tests.rs",
         "utf8",
       ) +
-      readFileSync("src-tauri/src/combat_tests/targeting_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests/ability_tests.rs", "utf8") +
       readFileSync(
-        "src-tauri/src/combat_tests/ability_change_tests.rs",
+        "crates/pokeverse-server/src/combat_tests/compound_tests.rs",
         "utf8",
       ) +
-      readFileSync("src-tauri/src/combat_tests/transfer_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests/reviewed_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests/stat_channel_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests/sequencing_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests/event_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests/information_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests/standalone_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests/item_tests.rs", "utf8") +
       readFileSync(
-        "src-tauri/src/combat_tests/item_completion_tests.rs",
+        "crates/pokeverse-server/src/combat_tests/chance_status_tests.rs",
         "utf8",
       ) +
-      readFileSync("src-tauri/src/combat_tests/field_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests/environment_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests/extra_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests/special_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/combat_tests/tactics_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/team_tests.rs", "utf8") +
-      readFileSync("src-tauri/src/tests.rs", "utf8");
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/direct_status_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/will_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/house_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/identity_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/status_escalation_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/targeting_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/ability_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/ability_change_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/transfer_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/reviewed_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/stat_channel_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/sequencing_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/event_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/information_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/standalone_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/item_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/item_completion_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/field_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/environment_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/extra_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/special_tests.rs",
+        "utf8",
+      ) +
+      readFileSync(
+        "crates/pokeverse-server/src/combat_tests/tactics_tests.rs",
+        "utf8",
+      ) +
+      readFileSync("crates/pokeverse-server/src/team_tests.rs", "utf8") +
+      readFileSync("crates/pokeverse-server/src/tests.rs", "utf8");
     const coverage = JSON.parse(readFileSync("rules/coverage.json", "utf8"));
     for (const entry of coverage.entries)
       for (const fixture of entry.fixtures)

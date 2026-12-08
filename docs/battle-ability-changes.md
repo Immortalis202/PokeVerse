@@ -26,7 +26,7 @@ The Abilities panel displays current abilities and temporary history; action pre
 
 This milestone does not implement Mummy, Lingering Aroma, Receiver, Power of Alchemy, Wandering Spirit, Entrainment, Doodle, Core Enforcer, Mold Breaker bypass, held-item interactions or transformations. Their existing registry boundaries remain visible. Dynamax, Max Moves (including Max Guard), Z-Moves, trainer-target damage, lethal wounds and automatic Will recovery remain out of scope.
 
-Run focused tests with `cargo test --manifest-path src-tauri/Cargo.toml --lib ability_changes_`. `npm run test:3v3` includes both the full twelve-Pokémon gym replay and the strict Ralts/Trace four-installation variant with owner permissions, duplicate receipts, rollback, reconnect and database reopening. No GUI executable is launched by these tests. Physical LAN and interactive native use require separate verification.
+Run focused tests with `cargo test -p pokeverse-server --lib ability_changes_`. `npm run test:3v3` includes both the full twelve-Pokémon gym replay and the strict Ralts/Trace four-installation variant with owner permissions, duplicate receipts, rollback, reconnect and database reopening. No GUI executable is launched by these tests. Physical LAN and interactive native use require separate verification.
 
 Validation: 324 Rust tests, 25 frontend tests and 12 catalog checks passed; Clippy all targets passed with warnings denied. The full suite includes the complete gym replay and the Trace four-installation variant. Native interactive execution and physical LAN have not been exercised for this release.
 

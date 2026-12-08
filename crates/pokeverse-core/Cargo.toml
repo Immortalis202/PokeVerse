@@ -1,0 +1,20 @@
+[package]
+name = "pokeverse-core"
+description = "PokeVerse rules engine and domain model, free of desktop and network runtimes"
+version.workspace = true
+edition.workspace = true
+
+[features]
+# Deterministic fixtures and the bundled-catalog loader for downstream test suites.
+test-support = []
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+uuid.workspace = true
+ts-rs.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

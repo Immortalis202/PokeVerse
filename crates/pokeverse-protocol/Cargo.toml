@@ -1,0 +1,11 @@
+[package]
+name = "pokeverse-protocol"
+description = "PokeVerse room wire messages and compatibility constants"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+pokeverse-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+ts-rs.workspace = true

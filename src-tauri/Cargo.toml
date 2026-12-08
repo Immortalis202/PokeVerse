@@ -1,7 +1,7 @@
 [package]
 name = "pokeverse"
-version = "0.102.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 
 [lib]
 name = "pokeverse_lib"
@@ -11,19 +11,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+pokeverse-core.workspace = true
+pokeverse-protocol.workspace = true
+pokeverse-server.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
-rusqlite = { version = "0.38", features = ["bundled", "backup"] }
-tokio = { version = "1", features = ["full"] }
-axum = { version = "0.8", features = ["ws"] }
-tokio-tungstenite = "0.29"
-futures-util = "0.3"
-uuid = { version = "1", features = ["v4", "serde"] }
-rand = "0.9"
-ts-rs = { version = "11", features = ["serde-json-impl"] }
-sha2 = "0.10"
-
-[dev-dependencies]
-tempfile = "3"
+serde_json.workspace = true
+rusqlite.workspace = true
+tokio.workspace = true

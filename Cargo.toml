@@ -1,0 +1,30 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/pokeverse-core",
+    "crates/pokeverse-protocol",
+    "crates/pokeverse-server",
+    "src-tauri",
+]
+
+[workspace.package]
+# One version for every crate: room handshakes compare CARGO_PKG_VERSION across them.
+version = "0.102.0"
+edition = "2021"
+
+[workspace.dependencies]
+pokeverse-core = { path = "crates/pokeverse-core" }
+pokeverse-protocol = { path = "crates/pokeverse-protocol" }
+pokeverse-server = { path = "crates/pokeverse-server" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.38", features = ["bundled", "backup"] }
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["ws"] }
+tokio-tungstenite = "0.29"
+futures-util = "0.3"
+uuid = { version = "1", features = ["v4", "serde"] }
+rand = "0.9"
+ts-rs = { version = "11", features = ["serde-json-impl"] }
+sha2 = "0.10"
+tempfile = "3"

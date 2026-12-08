@@ -70,10 +70,10 @@ Run catalog generation before Rust tests, with all profile apps closed. Catalog 
 ```powershell
 npm run catalog
 npm test
-cargo test --manifest-path src-tauri/Cargo.toml --lib -- --test-threads=4
-cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo test --workspace --lib -- --test-threads=4
+cargo clippy --workspace --all-targets -- -D warnings
 npx tsc --noEmit
-cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo fmt --all --check
 git diff --check
 ```
 

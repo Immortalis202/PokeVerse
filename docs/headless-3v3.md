@@ -15,8 +15,8 @@ This runs both the deterministic engine test and the real localhost WebSocket re
 Individual tests can also be selected directly:
 
 ```powershell
-cargo test --manifest-path src-tauri/Cargo.toml scenario_3v3_engine --lib -- --nocapture
-cargo test --manifest-path src-tauri/Cargo.toml scenario_3v3_websocket --lib -- --nocapture
+cargo test -p pokeverse-server scenario_3v3_engine --lib -- --nocapture
+cargo test -p pokeverse-server scenario_3v3_websocket --lib -- --nocapture
 ```
 
 The test runner prints accepted command count, round count, deployments and gym defeats. The pure engine run normally takes about one second after compilation; the network replay took about 40 seconds on the development machine. Individual network requests/reconnects have five-second deadlines; the complete engine/network scenarios have 60/120-second deadlines and explicit command/loop limits. There is no desktop executable launch or interactive Windows startup check. Codex's sandbox may still require authorization for local socket tests; that is separate from a PokeVerse Windows execution dialog.

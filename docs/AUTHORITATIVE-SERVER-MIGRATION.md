@@ -1,7 +1,7 @@
 # Authoritative server migration
 
-Planning baseline: 8 December 2026. This document describes proposed work;
-it does not indicate that the migration has been implemented.
+Planning baseline: 8 December 2026. Batch 1 (core and protocol extraction) is
+complete; see [Progress](#progress). Later batches remain proposed work.
 
 ## Objective
 
@@ -155,6 +155,52 @@ extraction; introduce authority changes explicitly in later batches.
    clients, server restart, dropped acknowledgements, stale proposals, role
    changes, private snapshots, rollback, and backup restoration. Record actual
    native/LAN/private-VPN results separately from automated loopback tests.
+
+## Progress
+
+### Batch 1: core and protocol extraction (complete)
+
+The Rust code is now a Cargo workspace rooted at the repository. Mechanics,
+versions and wire formats are unchanged.
+
+| Crate                       | Contents                                                                                                                                               | Runtime dependencies                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| `crates/pokeverse-core`     | `model`, `catalog` (+ compendium), `rules`, `creation`, `points`, `teams`, `encounter`, `battle`, `combat/`, `privacy`, `diagnostics`, `sync`, `store` | serde, rusqlite, uuid, sha2, ts-rs; no Tauri, Tokio or Axum |
+| `crates/pokeverse-protocol` | `PROTOCOL`, `Command`, `RoomCommand`, `Hello`, `ServerMessage`, `RoomInfo`, `JoinRequest`                                                              | core, serde, ts-rs                                          |
+| `crates/pokeverse-server`   | Library only: `room` (authority pipeline, receipts, WebSocket host/client) and the engine/room integration test suites                                 | core, protocol, Tokio, Axum, tungstenite                    |
+| `src-tauri` (`pokeverse`)   | Tauri commands, window events, profile lock and app startup; embeds `pokeverse-server` for LAN hosting                                                 | Tauri plus the three crates                                 |
+
+Notes for later batches:
+
+- `store` and `sync` stay in core for now because the desktop library and the
+  room host share them. Batches 3–4 split authoritative storage from the
+  per-client cache.
+- The existing scenario tests drive the engine through `room` over loopback
+  WebSocket, so they live in `pokeverse-server`. Core keeps its own unit tests.
+- Test-only hooks in core (`Catalog::bundled`, `Catalog::replace_for_test`,
+  `Store::open`, `combat::audit_effect_route`) are compiled with
+  `#[cfg(any(test, feature = "test-support"))]`. Only the server's
+  dev-dependency enables `test-support`, so release builds still exclude them.
+  The deterministic room dice hook remains `#[cfg(test)]` inside the server.
+- Core items that were `pub(crate)` became `pub` so the server tests can reach
+  them across the crate boundary. Narrow this API once the server has a stable
+  surface.
+- All crates share `workspace.package.version`, because the room handshake
+  compares `CARGO_PKG_VERSION`. Bump the version in the root `Cargo.toml`
+  (plus `package.json` and `src-tauri/tauri.conf.json`).
+- `.cargo/config.toml` keeps the build output in `src-tauri/target`, so
+  bundle paths and existing caches are unchanged.
+- TypeScript bindings still generate into `src/bindings/`. Their content
+  matches the previous output exactly.
+
+Verification (Linux, 8 December 2026): with a 64 MiB test stack, the full
+workspace suite gave the same per-test results before and after the move:
+1,076 passed, 10 failed, 2 ignored. The only change was the module path of the
+five moved protocol binding-export tests. The ten failures are habitat encounter
+tests that need the external `outputs/habitat-review` data, which is a stub on
+this machine. With the default stack, the debug build overflows in the 3v3
+scenarios both before and after the move. No app package was built, and the
+desktop app was not launched.
 
 ## API and deployment decisions before implementation
 

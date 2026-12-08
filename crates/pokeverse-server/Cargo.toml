@@ -1,0 +1,24 @@
+[package]
+name = "pokeverse-server"
+description = "PokeVerse authoritative room: command validation, persistence and WebSocket transport"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+pokeverse-core.workspace = true
+pokeverse-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+tokio.workspace = true
+axum.workspace = true
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+rand.workspace = true
+sha2.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+pokeverse-core = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+ts-rs.workspace = true
