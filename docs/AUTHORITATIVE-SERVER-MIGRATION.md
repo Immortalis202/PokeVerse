@@ -1,8 +1,8 @@
 # Authoritative server migration
 
-Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction)
-and 2 (standalone server) are complete; see [Progress](#progress). Later
-batches remain proposed work.
+Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction),
+2 (standalone server) and 2b (internet readiness) are complete; see
+[Progress](#progress). Later batches remain proposed work.
 
 ## Objective
 
@@ -248,6 +248,56 @@ failures as batch 1. The debug binary was smoke-tested on Linux: admin
 commands, serving two campaigns, lock refusal while serving and SIGTERM
 shutdown. A real desktop client was not connected to it, and LAN/VPN use was
 not tested.
+
+### Batch 2b: internet readiness (complete)
+
+Deployment decision (8 December 2026): a home server reached through a
+purchased domain with dynamic DNS. nginx terminates TLS with a Let's
+Encrypt certificate and forwards `/room` to `pokeverse-server` on loopback.
+Changes, one per assessment item:
+
+1. **Encryption.** Joins accept `wss://` through rustls with the Web PKI
+   roots (`ring` backend). Plain `ws://` is refused unless the host is
+   loopback, a private, CGNAT or link-local address, or a local name
+   (`localhost`, single label, `.local`, `.lan`, `.home.arpa`,
+   `.internal`). The server's default listen address is now
+   `127.0.0.1:39231`, and it warns when it listens more widely without a
+   trusted proxy. Desktop LAN hosting is unchanged.
+2. **Invites.** `rotate-token` issues a new join token. Earlier tokens
+   (table `retired_tokens`) admit existing members only. `remove-member`
+   revokes a credential and refuses to remove the GM. Campaigns stop
+   enrolling at 32 members; this also applies to desktop-hosted rooms.
+3. **Floods.** `room::Policy` sets a 5 s handshake timeout, at most 64
+   handshakes in progress and 24 connections per client address. Ten
+   failed handshakes per address in 10 minutes cause a lockout; version
+   mismatches and full rooms are not counted. Connections are refused with
+   HTTP 429. Each connection may send bursts of 20 commands, refilled at 5
+   per second; rate-limited commands are not applied and retry safely
+   under the same ID. The client address comes from `X-Forwarded-For` only
+   when the peer is a configured `--trusted-proxy`. Connections and
+   refusals are logged with that address.
+4. **Isolation.** `Store::campaign(id)` loads only the campaign a command
+   or snapshot needs.
+
+Item 5 (exact build matching) remains open.
+
+Tests in `service_tests.rs` cover:
+
+- the address rules and trusted-proxy address resolution;
+- rotated tokens (old token reconnects a member, refuses a newcomer, new
+  token enrolls), which survive a restart;
+- member removal and GM protection;
+- the member limit;
+- failure lockout, with version mismatches exempt;
+- the per-address connection cap and the handshake timeout;
+- command rate limiting with a safe retry.
+
+The full workspace suite passed 1,088 tests with the same 10 habitat-data
+failures. In a one-off check, `wss://` completed a TLS handshake with a
+public server (example.com answered HTTP 404) and rejected an untrusted
+certificate (`self-signed.badssl.com`: `UnknownIssuer`). nginx, the router,
+dynamic DNS and Let's Encrypt have not been tested; they need acceptance on
+the real homelab.
 
 ## Public internet assessment
 

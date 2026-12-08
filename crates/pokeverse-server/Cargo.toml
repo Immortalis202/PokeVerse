@@ -13,6 +13,7 @@ rusqlite.workspace = true
 tokio.workspace = true
 axum.workspace = true
 tokio-tungstenite.workspace = true
+rustls.workspace = true
 futures-util.workspace = true
 rand.workspace = true
 sha2.workspace = true

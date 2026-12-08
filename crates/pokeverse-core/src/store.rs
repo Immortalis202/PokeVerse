@@ -588,6 +588,16 @@ impl Store {
             .map(|s| Ok(serde_json::from_str(&s)?))
             .collect()
     }
+    /// One hosted campaign, without deserializing the others.
+    pub fn campaign(&self, id: &str) -> Result<Option<Campaign>> {
+        self.campaigns
+            .query_row("SELECT data FROM campaigns WHERE id=?1", [id], |r| {
+                r.get::<_, String>(0)
+            })
+            .optional()?
+            .map(|text| Ok(serde_json::from_str(&text)?))
+            .transpose()
+    }
     pub fn cache_campaign(&self, c: &Campaign) -> Result<()> {
         let prior: Option<String> = self
             .library

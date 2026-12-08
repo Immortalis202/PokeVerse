@@ -1,7 +1,7 @@
 //! Headless deployment of the room authority: data-directory ownership,
 //! multi-campaign hosting on one listener, administration, backups and
 //! shutdown. The desktop shell does not use this module.
-use crate::room::{self, Notify, Rooms, Served, SharedStore};
+use crate::room::{self, Notify, Policy, Rooms, Served, SharedStore};
 use pokeverse_core::{catalog::Catalog, model::*, store::Store};
 use pokeverse_protocol::Command;
 use std::{
@@ -24,6 +24,7 @@ pub struct Config {
     pub backup_interval: Option<Duration>,
     /// Generated backups retained after each periodic or manual backup.
     pub keep_backups: usize,
+    pub policy: Policy,
 }
 
 /// A campaign owned by this server together with its join token.
@@ -62,6 +63,10 @@ impl DataDir {
         })?;
         let catalog = Catalog::open(catalog_path)?;
         let store = Store::open_with_catalog(data_dir, &catalog)?;
+        // Replaced join tokens keep admitting existing members, never new ones.
+        store.campaigns.execute_batch(
+            "CREATE TABLE IF NOT EXISTS retired_tokens(token TEXT PRIMARY KEY,campaign_id TEXT NOT NULL);",
+        )?;
         let server_id = store.player_id.clone();
         Ok(Self {
             store: Arc::new(Mutex::new(store)),
@@ -126,6 +131,56 @@ impl DataDir {
             .query_map([campaign_id], |row| row.get::<_, String>(0))?
             .collect::<std::result::Result<Vec<_>, _>>()?;
         Ok(members)
+    }
+
+    /// Replaces the join token. Existing members keep reconnecting with the
+    /// old one; new players need the new one.
+    pub fn rotate_token(&self, campaign_id: &str) -> Result<String> {
+        self.campaign(campaign_id)?;
+        let mut store = room::lock(&self.store)?;
+        let token = id();
+        let tx = store.campaigns.transaction()?;
+        tx.execute(
+            "INSERT INTO retired_tokens SELECT token,campaign_id FROM room_tokens WHERE campaign_id=?1",
+            [campaign_id],
+        )?;
+        tx.execute(
+            "UPDATE room_tokens SET token=?2 WHERE campaign_id=?1",
+            rusqlite::params![campaign_id, token],
+        )?;
+        tx.commit()?;
+        Ok(token)
+    }
+
+    pub fn retired_tokens(&self, campaign_id: &str) -> Result<Vec<String>> {
+        let store = room::lock(&self.store)?;
+        let mut query = store
+            .campaigns
+            .prepare("SELECT token FROM retired_tokens WHERE campaign_id=?1 ORDER BY rowid")?;
+        let tokens = query
+            .query_map([campaign_id], |row| row.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(tokens)
+    }
+
+    /// Revokes a player's reconnect credential. Their characters stay in the
+    /// campaign. Rotate the token too if they still know it.
+    pub fn remove_member(&self, campaign_id: &str, player_id: &str) -> Result<()> {
+        let campaign = self.campaign(campaign_id)?.campaign;
+        if campaign.gm_id == player_id {
+            return Err(AppError::new(
+                "validation",
+                "Appoint another GM before removing the current one",
+            ));
+        }
+        let removed = room::lock(&self.store)?.campaigns.execute(
+            "DELETE FROM members WHERE campaign_id=?1 AND player_id=?2",
+            [campaign_id, player_id],
+        )?;
+        if removed == 0 {
+            return Err(AppError::new("missing", "That player is not a member"));
+        }
+        Ok(())
     }
 
     /// Appoints a joined player as GM, recorded as an ordinary host command.
@@ -195,16 +250,24 @@ pub struct Service {
 impl Service {
     pub async fn start(config: &Config) -> Result<Self> {
         let data = DataDir::open(&config.data_dir, &config.catalog)?;
-        let rooms = Arc::new(Rooms::new(data.catalog.clone()));
+        let rooms = Arc::new(Rooms::with_policy(
+            data.catalog.clone(),
+            config.policy.clone(),
+        ));
         for hosted in data.campaigns()? {
             let campaign = &hosted.campaign;
             let result = room::check_hostable(campaign, data.server_id()).and_then(|()| {
-                rooms.insert(room::open_host(
+                let host = room::open_host(
                     data.store.clone(),
                     data.catalog.clone(),
                     campaign.id.clone(),
                     log_updates(),
-                )?)
+                )?;
+                rooms.insert(host.clone())?;
+                for token in data.retired_tokens(&campaign.id)? {
+                    rooms.insert_retired(host.clone(), token)?;
+                }
+                Ok(())
             });
             match result {
                 Ok(()) => {
@@ -217,8 +280,15 @@ impl Service {
         }
         let listener = tokio::net::TcpListener::bind(config.listen).await?;
         let served = room::serve(listener, rooms.clone())?;
+        if !served.address.ip().is_loopback() && config.policy.trusted_proxies.is_empty() {
+            tracing::warn!(
+                "listening beyond loopback without a trusted proxy: clients would connect \
+                 with plain ws://. Put a TLS reverse proxy in front for internet access"
+            );
+        }
         tracing::info!(
             address = %served.address,
+            trusted_proxies = ?config.policy.trusted_proxies,
             campaigns = rooms.hosts().len(),
             catalog = %data.catalog.hash,
             engine = ENGINE,

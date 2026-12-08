@@ -1,9 +1,10 @@
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
-        State,
+        ConnectInfo, State,
     },
-    response::IntoResponse,
+    http::{HeaderMap, StatusCode},
+    response::{IntoResponse, Response},
     routing::get,
     Router,
 };
@@ -15,8 +16,9 @@ use rusqlite::{params, OptionalExtension};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
+    net::{IpAddr, SocketAddr},
     sync::{Arc, Mutex},
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::sync::{broadcast, mpsc, oneshot};
 use tokio_tungstenite::{connect_async, tungstenite::Message as ClientMessage};
@@ -62,9 +64,7 @@ impl Host {
     }
     pub fn snapshot(&self) -> Result<Campaign> {
         lock(&self.store)?
-            .campaigns()?
-            .into_iter()
-            .find(|c| c.id == self.campaign_id)
+            .campaign(&self.campaign_id)?
             .ok_or_else(|| AppError::new("missing", "Campaign not found"))
     }
     pub fn apply(&self, actor: &str, cmd: &Command) -> Result<Campaign> {
@@ -78,9 +78,7 @@ impl Host {
     ) -> Result<Campaign> {
         let mut store = lock(&self.store)?;
         let current = store
-            .campaigns()?
-            .into_iter()
-            .find(|c| c.id == self.campaign_id)
+            .campaign(&self.campaign_id)?
             .ok_or_else(|| AppError::new("missing", "Campaign not found"))?;
         if cmd.id.is_empty() || cmd.id.len() > 100 {
             return Err(AppError::new("validation", "Invalid command ID"));
@@ -215,9 +213,11 @@ impl Host {
         );
         Ok(next)
     }
-    fn authenticate(&self, hello: &Hello) -> Result<String> {
+    /// `enroll` is false for retired join tokens: they still admit existing
+    /// members (whose saved token predates a rotation) but nobody new.
+    fn authenticate(&self, hello: &Hello, enroll: bool, max_members: usize) -> Result<String> {
         check_compatible(hello, &self.catalog)?;
-        if hello.token != self.token || uuid::Uuid::parse_str(&hello.player_id).is_err() {
+        if uuid::Uuid::parse_str(&hello.player_id).is_err() {
             return Err(AppError::new(
                 "authentication",
                 "Invalid room token or player identity",
@@ -253,6 +253,23 @@ impl Host {
             }
             supplied.into()
         } else {
+            if !enroll {
+                return Err(AppError::new(
+                    "authentication",
+                    "This join token was replaced; ask the GM for the current one",
+                ));
+            }
+            let members: i64 = store.campaigns.query_row(
+                "SELECT count(*) FROM members WHERE campaign_id=?1",
+                [&self.campaign_id],
+                |r| r.get(0),
+            )?;
+            if usize::try_from(members).unwrap_or(usize::MAX) >= max_members {
+                return Err(AppError::new(
+                    "campaign_full",
+                    "This campaign has reached its member limit",
+                ));
+            }
             let credential = format!("{}{}", id(), id());
             store.campaigns.execute(
                 "INSERT INTO members VALUES (?1,?2,?3)",
@@ -354,17 +371,72 @@ pub fn open_host(
     Ok(host)
 }
 
+/// Connection limits for a listener. Defaults suit both desktop LAN hosting
+/// and a server behind an internet-facing reverse proxy.
+#[derive(Debug, Clone)]
+pub struct Policy {
+    /// Peers whose `X-Forwarded-For` header names the real client.
+    pub trusted_proxies: Vec<IpAddr>,
+    pub handshake_timeout: Duration,
+    pub max_pending_handshakes: usize,
+    pub max_connections_per_address: usize,
+    /// Failed handshakes (bad token, credential or message) before an
+    /// address is refused for the rest of `failure_window`.
+    pub max_failures: u32,
+    pub failure_window: Duration,
+    /// Distinct players a campaign admits over its lifetime.
+    pub max_members: usize,
+    pub command_burst: u32,
+    pub commands_per_second: u32,
+}
+impl Default for Policy {
+    fn default() -> Self {
+        Self {
+            trusted_proxies: vec![],
+            handshake_timeout: Duration::from_secs(5),
+            max_pending_handshakes: 64,
+            max_connections_per_address: 24,
+            max_failures: 10,
+            failure_window: Duration::from_secs(600),
+            max_members: 32,
+            command_burst: 20,
+            commands_per_second: 5,
+        }
+    }
+}
+
+struct Route {
+    host: Arc<Host>,
+    enroll: bool,
+}
+#[derive(Default)]
+struct Gate {
+    pending: usize,
+    per_address: HashMap<IpAddr, usize>,
+    failures: HashMap<IpAddr, (u32, Instant)>,
+}
+
 /// Campaign hosts reachable through one listener, addressed by room token.
 pub struct Rooms {
     catalog: Arc<Catalog>,
-    hosts: Mutex<HashMap<String, Arc<Host>>>,
+    policy: Policy,
+    routes: Mutex<HashMap<String, Route>>,
+    gate: Mutex<Gate>,
 }
 impl Rooms {
     pub fn new(catalog: Arc<Catalog>) -> Self {
+        Self::with_policy(catalog, Policy::default())
+    }
+    pub fn with_policy(catalog: Arc<Catalog>, policy: Policy) -> Self {
         Self {
             catalog,
-            hosts: Mutex::new(HashMap::new()),
+            policy,
+            routes: Mutex::new(HashMap::new()),
+            gate: Mutex::new(Gate::default()),
         }
+    }
+    pub fn policy(&self) -> &Policy {
+        &self.policy
     }
     pub fn insert(&self, host: Arc<Host>) -> Result<()> {
         if host.catalog.hash != self.catalog.hash {
@@ -373,26 +445,173 @@ impl Rooms {
                 "Every hosted campaign must use the listener's catalog",
             ));
         }
-        let mut hosts = lock(&self.hosts)?;
-        if hosts.values().any(|h| h.campaign_id == host.campaign_id) {
+        let mut routes = lock(&self.routes)?;
+        if routes
+            .values()
+            .any(|r| r.enroll && r.host.campaign_id == host.campaign_id)
+        {
             return Err(AppError::new("session", "Campaign is already hosted"));
         }
-        hosts.insert(host.token.clone(), host);
+        routes.insert(host.token.clone(), Route { host, enroll: true });
         Ok(())
     }
+    /// Keeps a replaced join token working for existing members only.
+    pub fn insert_retired(&self, host: Arc<Host>, token: String) -> Result<()> {
+        let mut routes = lock(&self.routes)?;
+        if token == host.token || routes.contains_key(&token) {
+            return Err(AppError::new("session", "Token is already routed"));
+        }
+        routes.insert(
+            token,
+            Route {
+                host,
+                enroll: false,
+            },
+        );
+        Ok(())
+    }
+    fn route(&self, token: &str) -> Option<(Arc<Host>, bool)> {
+        let routes = self.routes.lock().ok()?;
+        routes.get(token).map(|r| (r.host.clone(), r.enroll))
+    }
     pub fn get(&self, token: &str) -> Option<Arc<Host>> {
-        self.hosts.lock().ok()?.get(token).cloned()
+        self.route(token).map(|(host, _)| host)
     }
     pub fn hosts(&self) -> Vec<Arc<Host>> {
-        self.hosts
+        self.routes
             .lock()
-            .map(|hosts| hosts.values().cloned().collect())
+            .map(|routes| {
+                routes
+                    .values()
+                    .filter(|r| r.enroll)
+                    .map(|r| r.host.clone())
+                    .collect()
+            })
             .unwrap_or_default()
     }
     /// Closes every connected socket; the listener keeps running until stopped.
     pub fn disconnect_all(&self) {
         for host in self.hosts() {
             let _ = host.shutdown.send(true);
+        }
+    }
+    fn admit(self: &Arc<Self>, address: IpAddr) -> Result<Ticket> {
+        let mut gate = lock(&self.gate)?;
+        if let Some((count, since)) = gate.failures.get(&address).copied() {
+            if since.elapsed() >= self.policy.failure_window {
+                gate.failures.remove(&address);
+            } else if count >= self.policy.max_failures {
+                return Err(AppError::new(
+                    "rate_limited",
+                    "Too many failed attempts from this address; try again later",
+                ));
+            }
+        }
+        if gate.pending >= self.policy.max_pending_handshakes
+            || gate.per_address.get(&address).copied().unwrap_or(0)
+                >= self.policy.max_connections_per_address
+        {
+            return Err(AppError::new(
+                "rate_limited",
+                "Too many connections; try again shortly",
+            ));
+        }
+        gate.pending += 1;
+        *gate.per_address.entry(address).or_default() += 1;
+        Ok(Ticket {
+            rooms: self.clone(),
+            address,
+            pending: true,
+        })
+    }
+    fn record_failure(&self, address: IpAddr) {
+        let Ok(mut gate) = self.gate.lock() else {
+            return;
+        };
+        let window = self.policy.failure_window;
+        if gate.failures.len() > 4096 {
+            gate.failures
+                .retain(|_, (_, since)| since.elapsed() < window);
+        }
+        let entry = gate.failures.entry(address).or_insert((0, Instant::now()));
+        if entry.1.elapsed() >= window {
+            *entry = (0, Instant::now());
+        }
+        entry.0 += 1;
+    }
+}
+
+/// The client's address: the peer itself, or the address a trusted reverse
+/// proxy appended to `X-Forwarded-For`.
+pub fn client_address(policy: &Policy, peer: SocketAddr, headers: &HeaderMap) -> IpAddr {
+    if !policy.trusted_proxies.contains(&peer.ip()) {
+        return peer.ip();
+    }
+    headers
+        .get_all("x-forwarded-for")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .filter_map(|part| part.trim().parse::<IpAddr>().ok())
+        .next_back()
+        .unwrap_or(peer.ip())
+}
+
+/// One admitted connection's share of the listener limits; released on drop.
+struct Ticket {
+    rooms: Arc<Rooms>,
+    address: IpAddr,
+    pending: bool,
+}
+impl Ticket {
+    fn handshake_done(&mut self) {
+        if std::mem::take(&mut self.pending) {
+            if let Ok(mut gate) = self.rooms.gate.lock() {
+                gate.pending -= 1;
+            }
+        }
+    }
+}
+impl Drop for Ticket {
+    fn drop(&mut self) {
+        self.handshake_done();
+        if let Ok(mut gate) = self.rooms.gate.lock() {
+            if let Some(count) = gate.per_address.get_mut(&self.address) {
+                *count -= 1;
+                if *count == 0 {
+                    gate.per_address.remove(&self.address);
+                }
+            }
+        }
+    }
+}
+
+/// Token bucket limiting how fast one connection may submit commands.
+struct Bucket {
+    tokens: f64,
+    burst: f64,
+    rate: f64,
+    last: Instant,
+}
+impl Bucket {
+    fn new(policy: &Policy) -> Self {
+        Self {
+            tokens: policy.command_burst as f64,
+            burst: policy.command_burst as f64,
+            rate: policy.commands_per_second as f64,
+            last: Instant::now(),
+        }
+    }
+    fn take(&mut self) -> bool {
+        let now = Instant::now();
+        self.tokens =
+            (self.tokens + now.duration_since(self.last).as_secs_f64() * self.rate).min(self.burst);
+        self.last = now;
+        if self.tokens >= 1.0 {
+            self.tokens -= 1.0;
+            true
+        } else {
+            false
         }
     }
 }
@@ -408,11 +627,14 @@ pub fn serve(listener: tokio::net::TcpListener, rooms: Arc<Rooms>) -> Result<Ser
     let router = Router::new().route("/room", get(upgrade)).with_state(rooms);
     let (stop, stopped) = oneshot::channel();
     let task = tokio::spawn(async move {
-        let _ = axum::serve(listener, router)
-            .with_graceful_shutdown(async {
-                let _ = stopped.await;
-            })
-            .await;
+        let _ = axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(async {
+            let _ = stopped.await;
+        })
+        .await;
     });
     Ok(Served {
         address,
@@ -526,9 +748,23 @@ pub fn check_hostable(campaign: &Campaign, player_id: &str) -> Result<()> {
     }
     Ok(())
 }
-async fn upgrade(State(rooms): State<Arc<Rooms>>, ws: WebSocketUpgrade) -> impl IntoResponse {
-    ws.max_message_size(512 * 1024)
-        .on_upgrade(move |socket| serve_socket(rooms, socket))
+async fn upgrade(
+    State(rooms): State<Arc<Rooms>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    ws: WebSocketUpgrade,
+) -> Response {
+    let address = client_address(&rooms.policy, peer, &headers);
+    match rooms.admit(address) {
+        Ok(ticket) => ws
+            .max_message_size(512 * 1024)
+            .on_upgrade(move |socket| serve_socket(rooms, socket, ticket))
+            .into_response(),
+        Err(e) => {
+            tracing::warn!(%address, code = %e.code, "connection refused");
+            (StatusCode::TOO_MANY_REQUESTS, e.message).into_response()
+        }
+    }
 }
 async fn send(socket: &mut WebSocket, msg: ServerMessage) -> bool {
     socket
@@ -538,34 +774,31 @@ async fn send(socket: &mut WebSocket, msg: ServerMessage) -> bool {
         .await
         .is_ok()
 }
-async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket) {
-    let hello = match tokio::time::timeout(Duration::from_secs(10), socket.recv()).await {
-        Ok(Some(Ok(Message::Text(t)))) => serde_json::from_str::<Hello>(&t),
-        _ => return,
-    };
-    let hello = match hello {
-        Ok(h) => h,
-        Err(_) => {
-            send(
-                &mut socket,
-                ServerMessage::Error {
-                    command_id: None,
-                    error: AppError::new("format", "Expected room handshake"),
-                },
-            )
-            .await;
-            return;
-        }
+async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Ticket) {
+    let address = ticket.address;
+    let hello = match tokio::time::timeout(rooms.policy.handshake_timeout, socket.recv()).await {
+        Ok(Some(Ok(Message::Text(t)))) => serde_json::from_str::<Hello>(&t)
+            .map_err(|_| AppError::new("format", "Expected room handshake")),
+        Ok(_) => return,
+        Err(_) => Err(AppError::new("timeout", "No room handshake received")),
     };
     // Compatibility is reported before the token so mismatched builds learn why.
-    let host = match check_compatible(&hello, &rooms.catalog).and_then(|()| {
-        rooms
-            .get(&hello.token)
-            .ok_or_else(|| AppError::new("authentication", "Invalid room token or player identity"))
-    }) {
-        Ok(host) => host,
+    let admitted = hello.and_then(|hello| {
+        check_compatible(&hello, &rooms.catalog)?;
+        let (host, enroll) = rooms.route(&hello.token).ok_or_else(|| {
+            AppError::new("authentication", "Invalid room token or player identity")
+        })?;
+        let credential = host.authenticate(&hello, enroll, rooms.policy.max_members)?;
+        Ok((hello, host, credential))
+    });
+    let (hello, host, credential) = match admitted {
+        Ok(admitted) => admitted,
         Err(e) => {
-            tracing::warn!(code = %e.code, "room handshake refused");
+            // Outdated builds and full rooms are honest mistakes; count the rest.
+            if matches!(e.code.as_str(), "authentication" | "format" | "timeout") {
+                rooms.record_failure(address);
+            }
+            tracing::warn!(%address, code = %e.code, "room handshake refused: {}", e.message);
             send(
                 &mut socket,
                 ServerMessage::Error {
@@ -577,20 +810,7 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket) {
             return;
         }
     };
-    let credential = match host.authenticate(&hello) {
-        Ok(c) => c,
-        Err(e) => {
-            send(
-                &mut socket,
-                ServerMessage::Error {
-                    command_id: None,
-                    error: e,
-                },
-            )
-            .await;
-            return;
-        }
-    };
+    ticket.handshake_done();
     let admitted = {
         let Ok(mut connected) = host.connected.lock() else {
             return;
@@ -608,7 +828,7 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket) {
         .await;
         return;
     }
-    tracing::info!(campaign = %host.campaign_id, player = %hello.player_id, "player connected");
+    tracing::info!(%address, campaign = %host.campaign_id, player = %hello.player_id, "player connected");
     // Subscribe before snapshot so no committed update can fall between the two.
     let mut changes = host.changes.subscribe();
     let mut shutdown = host.shutdown.subscribe();
@@ -628,6 +848,7 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket) {
             return;
         }
     }
+    let mut bucket = Bucket::new(&rooms.policy);
     let mut heartbeat = tokio::time::interval(Duration::from_secs(20));
     let mut last_seen = std::time::Instant::now();
     loop {
@@ -637,6 +858,7 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket) {
                 Some(Ok(Message::Text(text)))=>{
                     last_seen=std::time::Instant::now();
                     let msg=match serde_json::from_str::<RoomCommand>(&text) {
+                        Ok(cmd) if !bucket.take()=>ServerMessage::Error{command_id:Some(cmd.command.id.clone()),error:AppError::new("rate_limited","Too many commands; wait a moment, then retry the same command ID")},
                         Ok(cmd)=>match host.apply_with_appearance(&hello.player_id,&cmd.command,cmd.dice_appearance.as_ref()) {Ok(c)=>ServerMessage::Accepted{command_id:cmd.command.id.clone(),campaign:pokeverse_core::privacy::for_player(&c,&hello.player_id)},Err(e)=>ServerMessage::Error{command_id:Some(cmd.command.id.clone()),error:e}},
                         Err(_)=>ServerMessage::Error{command_id:None,error:AppError::new("format","Malformed command")}
                     };
@@ -686,12 +908,12 @@ pub async fn join(
     request: JoinRequest,
     notify: Notify,
 ) -> Result<(Remote, Campaign)> {
-    if !request.address.starts_with("ws://") || !request.address.ends_with("/room") {
-        return Err(AppError::new(
-            "address",
-            "Use ws://host-ip:port/room on your LAN or private VPN",
-        ));
-    }
+    check_join_address(&request.address)?;
+    // Pin ring for wss:// joins. rustls 0.23.48 deprecates it only for lacking
+    // post-quantum key exchange; aws-lc-rs adds that but needs native build
+    // tools that the Windows packaging machine has not been checked for.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let player_id = lock(&store)?.player_id.clone();
     let credentials: Vec<(String, String)> = {
         let s = lock(&store)?;
@@ -824,6 +1046,68 @@ pub async fn join(
         campaign,
     ))
 }
+/// `wss://` reaches servers anywhere; plain `ws://` is accepted only for
+/// local-network hosts, so tokens and credentials never cross the internet
+/// unencrypted.
+pub fn check_join_address(address: &str) -> Result<()> {
+    let refuse = || {
+        AppError::new(
+            "address",
+            "Use wss://your-server/room for internet servers, or ws://host-ip:port/room on your local network",
+        )
+    };
+    let (secure, rest) = if let Some(rest) = address.strip_prefix("wss://") {
+        (true, rest)
+    } else if let Some(rest) = address.strip_prefix("ws://") {
+        (false, rest)
+    } else {
+        return Err(refuse());
+    };
+    let authority = rest.split('/').next().unwrap_or_default();
+    if !address.ends_with("/room") || authority.is_empty() || authority.contains('@') {
+        return Err(refuse());
+    }
+    if secure {
+        return Ok(());
+    }
+    let host = match authority.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or_default(),
+        None => authority
+            .rsplit_once(':')
+            .map_or(authority, |(host, _)| host),
+    }
+    .to_ascii_lowercase();
+    let local = match host.parse::<IpAddr>() {
+        Ok(IpAddr::V4(ip)) => {
+            ip.is_loopback()
+                || ip.is_private()
+                || ip.is_link_local()
+                // Carrier-grade NAT range used by overlay VPNs such as Tailscale.
+                || (ip.octets()[0] == 100 && (64..128).contains(&ip.octets()[1]))
+        }
+        Ok(IpAddr::V6(ip)) => {
+            ip.is_loopback()
+                || (ip.segments()[0] & 0xfe00) == 0xfc00
+                || (ip.segments()[0] & 0xffc0) == 0xfe80
+        }
+        Err(_) => {
+            host == "localhost"
+                || !host.contains('.')
+                || [".local", ".lan", ".home.arpa", ".internal"]
+                    .iter()
+                    .any(|suffix| host.ends_with(suffix))
+        }
+    };
+    if local {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            "address",
+            "Internet servers need wss:// (encrypted); plain ws:// is only for your local network",
+        ))
+    }
+}
+
 type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 async fn connect(address: &str, hello: &Hello) -> Result<(Socket, Campaign, String)> {
