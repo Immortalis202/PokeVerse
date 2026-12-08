@@ -1,0 +1,196 @@
+# Authoritative server migration
+
+Planning baseline: 8 December 2026. This document describes proposed work;
+it does not indicate that the migration has been implemented.
+
+## Objective
+
+Run PokeVerse as a separate, headless Rust server with multiple independent
+clients. The server is the sole authority for official characters, progression,
+inventories, rewards, campaigns, battles, permissions, and accepted history.
+Clients retain offline reference material and permitted cached views.
+
+The GM connects as an authenticated client. The server continues running when
+the GM closes the application. Server administration and campaign GM permissions
+are separate roles.
+
+## Repository and branch decision
+
+Use the existing repository, `git@github.com:Immortalis202/PokeVerse.git`, on
+`feat/authoritative-server`. Keep the server, shared engine, protocol, and clients
+in one repository initially, with separate packages and executable targets.
+
+This preserves Git history and allows each migration batch to update the engine,
+protocol, clients, and tests atomically. Separate executables do not require
+separate repositories. A second repository would add coordination and shared
+package distribution work during the period when these boundaries change most.
+
+Consider extracting a repository later only if components need independent
+maintainers, access controls, or release ownership. Preserve history if doing so.
+No new GitHub repository or remote is required for this plan.
+
+## Verified starting point
+
+Source inspected on 7 December, with version constants rechecked on 8 December:
+application `0.102.0`, engine `0.94.0-core`, protocol `104`, database schema `4`.
+Some existing README and backlog version summaries are stale; use source
+constants when establishing the implementation baseline.
+
+| Area                    | Existing implementation                                                                                 | Migration implication                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Campaign commands       | `src-tauri/src/room.rs`: host validation, dice, revision checks, transactional saves, command receipts  | Reuse the authority pipeline                                                       |
+| Rules                   | `battle.rs`, `combat.rs`, `combat/`, `creation.rs`, `points.rs`, `rules.rs`, `teams.rs`, `encounter.rs` | Extract reusable Rust modules without changing mechanics                           |
+| Transport               | Axum WebSocket `/room`, reconnect credentials, snapshots                                                | Existing transport is a starting point for the standalone service                  |
+| Privacy                 | `src-tauri/src/privacy.rs` and command authorization                                                    | Preserve filtering on every server response and event                              |
+| Storage                 | `src-tauri/src/store.rs`: local `library.db`, `campaigns.db`, local player identity                     | Separate authoritative storage from per-client cache and identity                  |
+| Local writes            | Tauri commands commit sheets, workflows, and point transfers locally                                    | Route official writes through server validation                                    |
+| Offline synchronization | `src-tauri/src/sync.rs` and store/battle integration reconcile local and campaign edits                 | Replace independent official edits with drafts/proposals or read-only cached views |
+| Frontend                | `src/api.ts` uses Tauri invocation; `src/App.tsx` listens to Tauri room events                          | Introduce a transport-independent client API and subscriptions                     |
+| Browser                 | Development catalog API exists; full application operations require Tauri                               | A complete web client still requires implementation                                |
+| Startup                 | `src-tauri/src/lib.rs` initializes Tauri resources and local application storage                        | Add server startup independent of the desktop runtime                              |
+| Compatibility           | Handshake requires matching build, protocol, catalog, and engine                                        | Define API compatibility separately from client application version                |
+
+The store currently combines local player state and hosting state. The host
+identity also has special privileges and cannot join as a remote player.
+Extracting a server executable alone does not resolve these assumptions.
+
+Existing source includes engine and localhost WebSocket scenario tests covering
+receipts, reconnect, rollback, and ownership. Tests were not run for this planning
+document. Native and physical LAN/private-VPN acceptance remain separate work.
+
+## Target structure
+
+Proposed organization; choose exact paths during extraction:
+
+```text
+crates/
+  pokeverse-core/       Domain types, rules, transitions, validation
+  pokeverse-protocol/   Wire messages, API contracts, compatibility
+  pokeverse-server/     Headless startup, authority, persistence, API
+apps/
+  desktop/             Tauri shell, client cache, React UI
+  web/                 Browser entry point, browser cache, shared UI
+packages/
+  client/              Transport, authenticated sessions, subscriptions
+  ui/                  Shared React views where practical
+```
+
+Avoid moving every file at once. Establish package boundaries first; defer
+cosmetic directory moves until they make the migration easier to review.
+
+Keep Rust as the canonical implementation of game rules. Clients may calculate
+provisional previews using shared code where practical or request server
+previews; every accepted mutation is recalculated and authorized on the server.
+An offline view does not require bundling the entire rules engine in every client.
+
+Start with one server process and persistent local storage. SQLite can remain
+the starting database; this plan does not require a database replacement or
+microservices. Explicitly decide whether the first release serves one active
+campaign or multiple active campaigns before designing routing and session state.
+
+## Offline contract
+
+Required: offline reference browsing and viewing previously synchronized data.
+Offline official mutations are never accepted locally.
+
+| Activity                                        | Disconnected behavior                                                 |
+| ----------------------------------------------- | --------------------------------------------------------------------- |
+| Catalog and sprites                             | Available from locally stored, versioned resources                    |
+| Characters and campaign history                 | Last permitted server snapshot, with last-sync status                 |
+| GM/private information                          | Cache only what that authenticated user was permitted to receive      |
+| Character, progression, encounter preparation   | Optional local drafts, clearly marked unofficial                      |
+| Point spending, rewards, official sheet changes | Require server acceptance                                             |
+| Battles and dice                                | Require the server; animations display confirmed results              |
+| Reconnect                                       | Authenticate, refresh permitted state, then resolve pending proposals |
+
+Offline drafting remains an open product decision. The minimum implementation
+can make cached official data read-only. If editing is retained, store proposed
+operations with their base revision and stable operation IDs, not authoritative
+replacement sheets. Revalidate against current server state and report conflicts.
+Never silently promote a local preview or overwrite a newer official sheet.
+
+Do not automatically replay time-sensitive battle commands after reconnect.
+Check receipt/status and current state first. Preserve command IDs when retrying
+an uncertain command so a lost acknowledgement cannot duplicate its effects.
+
+A disconnected cache can reflect previously granted permissions. Apply cache
+refresh/purge rules on logout, account changes, and observed permission changes;
+do not promise immediate remote revocation while a device is offline.
+
+## Implementation batches
+
+Complete and commit one batch at a time. Preserve existing behavior during
+extraction; introduce authority changes explicitly in later batches.
+
+1. **Extract the core and protocol.** Remove Tauri dependencies from reusable
+   domain modules. Preserve engine versions, catalog provenance, deterministic
+   test hooks, historical gates, serialization, and existing tests. Acceptance:
+   core tests run without desktop startup and the desktop adapter still works.
+2. **Add the standalone server.** Configure data directory, catalog location,
+   listen address, port, shutdown, logging, and backups. Acceptance: a headless
+   test starts the service, commits a command, restarts, and reloads the result.
+3. **Establish server identities and roles.** Support one player on multiple
+   devices; separate service administration, campaign membership, ownership, and
+   GM permissions. Replace assumptions about the local host player. Acceptance:
+   an authorized remote GM can administer a campaign and unauthorized clients
+   cannot impersonate users or access private state.
+4. **Centralize all official writes.** Cover character creation and editing,
+   progression, trainer/Pokemon point transfers, inventory, captures, rewards,
+   and campaign/battle operations. Ensure linked operations stay atomic.
+   Acceptance: modifying a client database cannot modify official server state;
+   each accepted operation is authorized, validated, persistent, and retry-safe.
+5. **Adapt clients and offline views.** Introduce common request/subscription
+   interfaces; implement network adapters, authenticated cache partitioning,
+   connection status, and explicit stale/offline states. Acceptance: desktop and
+   browser clients observe the same accepted revisions, and permitted cached
+   views remain usable without a connection.
+6. **Migrate existing data.** Back up source databases; import campaigns and
+   libraries with identity/ownership mapping and a reviewable conflict report.
+   Preserve IDs where valid, progression, receipts, historical engine/catalog
+   references, battle history, and recovery data. Define a cutover after which
+   old local databases cannot continue writing official state. Acceptance:
+   repeated imports do not duplicate data, migration can be rehearsed on copies,
+   and restoring the pre-cutover backups is documented.
+7. **Verify the complete workflow and document operations.** Test separate
+   clients, server restart, dropped acknowledgements, stale proposals, role
+   changes, private snapshots, rollback, and backup restoration. Record actual
+   native/LAN/private-VPN results separately from automated loopback tests.
+
+## API and deployment decisions before implementation
+
+- Confirm whether offline editing is needed or read-only offline views suffice.
+- Choose the first supported clients: adapting desktop first limits simultaneous
+  changes; web support must be an explicit deliverable if required immediately.
+- Decide single-campaign versus multiple-campaign operation for the first release.
+- Define player enrollment, authentication, session revocation, and recovery
+  across devices. The current room token/reconnect mechanism is not by itself a
+  complete multi-device identity design.
+- Define API/protocol compatibility separately from UI build numbers, retaining
+  explicit engine/catalog requirements and historical campaign handling.
+- Choose private LAN/VPN deployment or public access. Public access requires a
+  reviewed authenticated HTTPS/WSS deployment; the existing plain WebSocket room
+  transport is intended for private networks.
+- Define authoritative backup/restore ownership and how clients refresh caches
+  after a restore without resubmitting operations against the wrong history.
+
+## Constraints and completion evidence
+
+- Preserve existing rule exclusions, user rulings, privacy boundaries, and
+  historical engine behavior. This migration does not expand rules coverage.
+- Do not infer native, physical-network, or packaged-app acceptance from unit
+  tests or browser mocks.
+- Follow `AGENTS.md`: relevant automated checks and a commit per completed
+  implementation batch; no app packages, installers, WSL builds, or Clippy unless
+  explicitly requested.
+- No implementation, data migration, remote creation, or deployment is completed
+  by adding this document.
+
+## Starter prompt for a later implementation session
+
+> Read AGENTS.md and docs/AUTHORITATIVE-SERVER-MIGRATION.md on
+> feat/authoritative-server. Recheck the checkout and report drift from the
+> baseline. Begin batch 1: extract reusable Rust core/protocol boundaries while
+> preserving current behavior. Keep the desktop adapter working, run relevant
+> automated checks, and commit the completed batch. Do not build application
+> packages or migrate live data. Resolve the product decisions above before
+> implementing behavior that depends on them.
