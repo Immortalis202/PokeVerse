@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import TrainerProfile from "./TrainerProfile";
 import { newSheet } from "./sheets";
+import type { Sheet } from "./bindings/Sheet";
 import type { Catalog } from "./catalog";
 
 const catalog: Catalog = {
@@ -14,11 +15,14 @@ const catalog: Catalog = {
   natures: [],
   warnings: [],
 };
-function render(trainer = newSheet("player", "trainer")) {
+function render(
+  trainer = newSheet("player", "trainer"),
+  pokemon: Sheet[] = [],
+) {
   return renderToStaticMarkup(
     <TrainerProfile
       trainer={trainer}
-      pokemon={[]}
+      pokemon={pokemon}
       catalog={catalog}
       onEdit={() => {}}
       onPokemon={() => {}}
@@ -57,9 +61,45 @@ describe("trainer profile", () => {
     const html = render(trainer);
     expect(html).toContain("Will unavailable for this legacy sheet.");
     expect(html).toContain("Socials unavailable for this legacy sheet.");
-    expect(html).toContain("No trained skills recorded.");
+    expect(html).not.toContain("<h3>Skills</h3>");
     expect(html).toContain("No items recorded.");
     expect(html).toContain("No character notes yet.");
     expect(html).not.toContain("NaN");
+  });
+  it("previews six active companions in squad order without changing the roster", () => {
+    const trainer = newSheet("player", "trainer");
+    const pokemon = Array.from({ length: 8 }, (_, i) => ({
+      ...newSheet("player", "pokemon"),
+      id: `pokemon-${i}`,
+      name: `Companion ${i}`,
+      trainer_id: trainer.id,
+      squad_order: 8 - i,
+    }));
+    const archived = {
+      ...pokemon[0],
+      id: "archived",
+      name: "Archived companion",
+      archived: true,
+    };
+    const other = {
+      ...pokemon[0],
+      id: "other",
+      name: "Other companion",
+      trainer_id: "someone-else",
+    };
+    const html = render(trainer, [...pokemon, archived, other]);
+    expect(html).toContain("Companion 7");
+    expect(html.indexOf("Companion 7")).toBeLessThan(
+      html.indexOf("Companion 6"),
+    );
+    expect(html).not.toContain("Companion 0");
+    expect(html).not.toContain("Archived companion");
+    expect(html).not.toContain("Other companion");
+    expect(html.match(/profile-companion-health/g)).toHaveLength(6);
+    expect(html).not.toContain("profile-empty-slot");
+    expect(pokemon[0].name).toBe("Companion 0");
+    expect(
+      render(trainer, [pokemon[0]]).match(/profile-empty-slot/g),
+    ).toHaveLength(5);
   });
 });

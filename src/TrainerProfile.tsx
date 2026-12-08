@@ -1,8 +1,9 @@
 import { useId, useState, type ReactNode } from "react";
-import { ArrowRight, Pencil, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowRight, Pencil, ShieldCheck, Plus } from "lucide-react";
 import type { Sheet } from "./bindings/Sheet";
 import type { Catalog } from "./catalog";
 import { attributes } from "./catalog";
+import TrainerPortrait from "./TrainerPortrait";
 import "./TrainerProfile.css";
 
 const tabs = ["Overview", "Pokémon", "Bag", "Notes", "Training"] as const;
@@ -72,23 +73,20 @@ export default function TrainerProfile({
   const [tab, setTab] = useState<Tab>("Overview");
   const id = useId();
   const build = trainer.workflow;
-  const skills = Object.entries(trainer.skills).filter(
-    (entry): entry is [string, number] =>
-      typeof entry[1] === "number" && entry[1] > 0,
-  );
   const inventory = Object.entries(trainer.inventory).filter(
     (entry): entry is [string, number] =>
       typeof entry[1] === "number" && entry[1] > 0,
   );
+  const squad = pokemon
+    .filter((p) => p.trainer_id === trainer.id && !p.archived)
+    .sort((a, b) => a.squad_order - b.squad_order)
+    .slice(0, 6);
   return (
     <section
       className="trainer-profile"
       aria-label={`${trainer.name} character profile`}
     >
       <header className="profile-hero">
-        <div className="profile-portrait" aria-hidden="true">
-          <UserRound size={42} />
-        </div>
         <div className="profile-identity">
           <p className="eyebrow">Player character</p>
           <h2>{trainer.name}</h2>
@@ -98,13 +96,40 @@ export default function TrainerProfile({
             {trainer.nature && <span>{trainer.nature} nature</span>}
             {trainer.archived && <span>Archived</span>}
           </div>
-          <p className="muted">Personal character · saved on this device</p>
+          <button onClick={onEdit}>
+            <Pencil size={16} />
+            Edit profile
+          </button>
         </div>
-        <button onClick={onEdit}>
-          <Pencil size={16} />
-          Edit profile
-        </button>
+        <TrainerPortrait trainerId={trainer.id} name={trainer.name} />
       </header>
+      <section
+        className="profile-resource-strip"
+        aria-label="Trainer resources"
+      >
+        <div className="profile-resources">
+          <Resource label="Health" value={trainer.hp} max={trainer.max_hp} />
+          {build ? (
+            <Resource label="Will" value={build.will} max={build.max_will} />
+          ) : (
+            <p className="muted">Will unavailable for this legacy sheet.</p>
+          )}
+        </div>
+        <div className="profile-conditions">
+          {trainer.conditions.length ? (
+            trainer.conditions.map((condition) => (
+              <span className="pill" key={condition}>
+                {condition}
+              </span>
+            ))
+          ) : (
+            <span className="profile-healthy">
+              <ShieldCheck size={15} />
+              No active conditions
+            </span>
+          )}
+        </div>
+      </section>
       <div
         className="profile-tabs"
         role="tablist"
@@ -135,41 +160,6 @@ export default function TrainerProfile({
           {name === "Overview" && (
             <div className="profile-columns">
               <div className="profile-stack">
-                <section className="panel">
-                  <h3>Resources</h3>
-                  <div className="profile-resources">
-                    <Resource
-                      label="Health"
-                      value={trainer.hp}
-                      max={trainer.max_hp}
-                    />
-                    {build ? (
-                      <Resource
-                        label="Will"
-                        value={build.will}
-                        max={build.max_will}
-                      />
-                    ) : (
-                      <p className="muted">
-                        Will unavailable for this legacy sheet.
-                      </p>
-                    )}
-                  </div>
-                  <div className="profile-conditions">
-                    {trainer.conditions.length ? (
-                      trainer.conditions.map((condition) => (
-                        <span className="pill" key={condition}>
-                          {condition}
-                        </span>
-                      ))
-                    ) : (
-                      <span className="profile-healthy">
-                        <ShieldCheck size={15} />
-                        No active conditions
-                      </span>
-                    )}
-                  </div>
-                </section>
                 <section className="panel">
                   <h3>Attributes & socials</h3>
                   <div className="profile-attributes">
@@ -203,21 +193,28 @@ export default function TrainerProfile({
                   </div>
                 </section>
                 <section className="panel">
-                  <h3>Skills</h3>
-                  {skills.length ? (
-                    <Ratings values={skills} />
-                  ) : (
-                    <p className="muted">No trained skills recorded.</p>
-                  )}
+                  <h3>Training Points</h3>
+                  <p className="profile-point-balance">
+                    {build?.training_points ?? 0} <span>TP available</span>
+                  </p>
+                  <p className="muted">
+                    Your trainer’s pool, ready to distribute to Pokémon.
+                  </p>
+                  <button
+                    className="primary profile-wide"
+                    onClick={() => setTab("Training")}
+                  >
+                    Distribute points <ArrowRight size={16} />
+                  </button>
                 </section>
               </div>
               <div className="profile-stack">
                 <section className="panel">
                   <div className="section-head">
                     <h3>Your Pokémon</h3>
-                    <span className="muted">{pokemon.length} companions</span>
+                    <span className="muted">{squad.length} / 6</span>
                   </div>
-                  {pokemon.slice(0, 3).map((p) => {
+                  {squad.map((p) => {
                     const species = catalog.species.find(
                       (s) => s.AppId === p.species_id,
                     );
@@ -243,37 +240,35 @@ export default function TrainerProfile({
                             {p.archived ? " · Archived" : ""}
                           </small>
                         </span>
-                        <small>
-                          {p.hp}/{p.max_hp} HP
-                        </small>
+                        <span className="profile-companion-health">
+                          <small>
+                            {p.hp}/{p.max_hp} HP
+                          </small>
+                          <progress
+                            aria-label={`${p.name} health`}
+                            value={Math.max(0, Math.min(p.hp, p.max_hp))}
+                            max={Math.max(1, p.max_hp)}
+                          />
+                        </span>
                       </button>
                     );
                   })}
-                  {!pokemon.length && (
-                    <p className="muted">
-                      Add your first companion in the Pokémon tab.
-                    </p>
-                  )}
+                  {Array.from({ length: 6 - squad.length }, (_, i) => (
+                    <div className="profile-empty-slot" key={`empty-${i}`}>
+                      <span className="profile-slot-icon">
+                        <Plus size={18} />
+                      </span>
+                      <span>
+                        Empty slot{" "}
+                        <small>Add a companion in the Pokémon tab</small>
+                      </span>
+                    </div>
+                  ))}
                   <button
                     className="profile-wide"
                     onClick={() => setTab("Pokémon")}
                   >
-                    View squad <ArrowRight size={16} />
-                  </button>
-                </section>
-                <section className="panel">
-                  <h3>Training Points</h3>
-                  <p className="profile-point-balance">
-                    {build?.training_points ?? 0} <span>TP available</span>
-                  </p>
-                  <p className="muted">
-                    Your trainer’s pool, ready to distribute to Pokémon.
-                  </p>
-                  <button
-                    className="primary profile-wide"
-                    onClick={() => setTab("Training")}
-                  >
-                    Distribute points <ArrowRight size={16} />
+                    View all Pokémon <ArrowRight size={16} />
                   </button>
                 </section>
               </div>

@@ -235,30 +235,218 @@
 .trainer-profile [hidden] {
   display: none !important;
 }
-@media (max-width: 1050px) {
+
+/* Field profile: the illustration belongs to the identity, with live data below. */
+.profile-hero {
+  position: relative;
+  isolation: isolate;
+  min-height: 230px;
+  padding: 28px 32px;
+  margin-bottom: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px 18px 0 0;
+  overflow: hidden;
+  background: #172936 url("/trainer-field.webp") center 53% / cover;
+  color: #f1f5f2;
+}
+.profile-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    90deg,
+    rgba(10, 23, 31, 0.94),
+    rgba(10, 23, 31, 0.55) 54%,
+    rgba(10, 23, 31, 0.12)
+  );
+}
+.profile-identity h2 {
+  font-size: clamp(30px, 4vw, 42px);
+  letter-spacing: -0.8px;
+}
+.profile-hero .muted,
+.profile-hero .profile-meta {
+  color: #d3dfdc;
+}
+.profile-hero .eyebrow {
+  color: #b6d5bd;
+  letter-spacing: 2px;
+  font-size: 10px;
+}
+.profile-identity > button {
+  margin-top: 16px;
+  font-size: 12px;
+  background: rgba(15, 29, 37, 0.8);
+  color: #f1f5f2;
+  border-color: #70877d;
+}
+.profile-resource-strip {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding: 18px 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 12px 12px;
+}
+.profile-resource-strip .profile-resources {
+  flex: 1;
+  gap: 28px;
+}
+.profile-resource:first-child progress::-webkit-progress-value {
+  background: var(--success);
+}
+.profile-resource:first-child progress::-moz-progress-bar {
+  background: var(--success);
+}
+.profile-resource-strip .profile-conditions {
+  margin: 0;
+  max-width: 35%;
+}
+.profile-resource p {
+  margin: 3px 0 7px;
+  font-size: 12px;
+}
+.profile-resource strong {
+  font-size: 20px;
+}
+.profile-resource > .muted {
+  font-size: 11px;
+}
+.profile-tabs {
+  gap: 28px;
+  margin: 12px 0 20px;
+}
+.profile-columns {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.trainer-profile .panel {
+  padding: 20px;
+}
+.profile-attributes {
+  gap: 22px;
+}
+.profile-ratings {
+  font-size: 12px;
+}
+.profile-ratings > div {
+  gap: 6px;
+}
+.profile-ratings dd {
+  gap: 6px;
+}
+.profile-dots {
+  gap: 3px;
+}
+.profile-dots span {
+  width: 7px;
+  height: 7px;
+}
+.profile-ratings strong {
+  min-width: 10px;
+}
+.profile-companion,
+.profile-empty-slot {
+  min-height: 72px;
+}
+.profile-companion-health {
+  max-width: 74px;
+  text-align: right;
+}
+.profile-companion-health progress {
+  display: block;
+  width: 100%;
+  height: 5px;
+  margin-top: 7px;
+  accent-color: var(--success);
+}
+.profile-empty-slot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+.profile-empty-slot small {
+  display: block;
+  font-size: 10px;
+  margin-top: 4px;
+}
+.profile-slot-icon {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 46px;
+  border: 1px dashed var(--line);
+  border-radius: 9px;
+}
+.profile-point-balance {
+  margin: 8px 0;
+}
+@media (max-width: 760px) {
   .profile-columns {
     grid-template-columns: 1fr;
   }
-}
-@media (max-width: 620px) {
   .profile-hero {
-    flex-wrap: wrap;
-    gap: 14px;
+    padding: 22px;
+    min-height: 210px;
   }
-  .profile-portrait {
-    width: 66px;
-    height: 82px;
+  .profile-resource-strip {
+    padding: 16px;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .profile-resource-strip .profile-conditions {
+    max-width: 100%;
+  }
+  .profile-resource-strip .profile-resources {
+    min-width: 100%;
+  }
+}
+@media (max-width: 440px) {
+  .profile-hero {
+    padding: 18px 14px;
+    gap: 10px;
   }
   .profile-identity h2 {
-    font-size: 23px;
+    font-size: 29px;
+  }
+  .profile-meta {
+    gap: 6px 10px;
+    font-size: 11px;
+  }
+  .profile-identity > p:last-child {
+    font-size: 10px;
+  }
+  .profile-identity > button {
+    padding: 7px;
+    font-size: 10px;
   }
   .profile-tabs {
-    gap: 16px;
+    gap: 0;
+    justify-content: space-between;
+  }
+  .profile-tabs button {
+    font-size: 12px;
+  }
+  .trainer-profile .panel {
+    padding: 16px;
   }
   .profile-attributes {
-    grid-template-columns: 1fr;
+    gap: 14px;
   }
-  .profile-hero > button {
-    margin-left: 80px;
+  .profile-ratings {
+    font-size: 11px;
+  }
+  .profile-dots span {
+    width: 6px;
+    height: 6px;
+  }
+  .profile-dots {
+    gap: 2px;
   }
 }
