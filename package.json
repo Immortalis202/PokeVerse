@@ -11,6 +11,7 @@
     "desktop": "tauri dev",
     "package": "tauri build",
     "test": "vitest run && node --test scripts/catalog-preview.check.mjs scripts/habitats.check.mjs scripts/compendium.check.mjs scripts/catalog-review.check.mjs scripts/acceptance-data.check.mjs scripts/move-effect-audit.check.mjs scripts/m3-review.check.mjs scripts/m4-review.check.mjs scripts/species-fidelity.check.mjs scripts/species-assets.check.mjs scripts/move-card-completion.check.mjs",
+    "server": "cargo run -p pokeverse-server --",
     "test:3v3": "cargo test -p pokeverse-server scenario_3v3 --lib -- --nocapture",
     "test:rust": "npm run catalog && cargo test --workspace --lib",
     "bindings": "npm run catalog && cargo test --workspace export_bindings",

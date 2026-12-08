@@ -1,7 +1,8 @@
 # Authoritative server migration
 
-Planning baseline: 8 December 2026. Batch 1 (core and protocol extraction) is
-complete; see [Progress](#progress). Later batches remain proposed work.
+Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction)
+and 2 (standalone server) are complete; see [Progress](#progress). Later
+batches remain proposed work.
 
 ## Objective
 
@@ -202,12 +203,59 @@ this machine. With the default stack, the debug build overflows in the 3v3
 scenarios both before and after the move. No app package was built, and the
 desktop app was not launched.
 
+### Batch 2: standalone server (complete)
+
+Decision (8 December 2026): the server hosts **multiple active campaigns**
+from the first release, for example an official campaign and a private test
+campaign.
+
+- One listener serves every campaign at `/room`. The existing handshake
+  already carries the campaign's room token, so `room::Rooms` routes each
+  connection by token. Wire format and protocol number are unchanged, and
+  current desktop clients join with **Join room**. Compatibility is checked
+  before the token, so a mismatched build still gets the `version` error.
+- `room::open_host`, `room::serve` and `room::room_token` are reusable. The
+  desktop `room::start` is now a one-campaign registry with the same API.
+  The hostable-engine list moved from the Tauri shell to
+  `room::check_hostable`; the list itself is unchanged.
+- `service::DataDir` takes an exclusive OS lock on `<data-dir>/server.lock`
+  and opens the catalog and store. The store's own identity hosts the
+  server's campaigns, so no player is the host.
+- `service::Service` hosts every hostable campaign owned by the server,
+  writes periodic backups with retention, and shuts down gracefully.
+- The `pokeverse-server` binary provides `serve`, `create-campaign`,
+  `list-campaigns`, `assign-gm` and `backup`. Options come from flags or
+  environment variables, and logging uses `tracing` with `RUST_LOG`. See
+  [the server guide](server.md).
+- Administration is offline: admin commands need the data-directory lock.
+  A GM is appointed by `assign-gm` after the player has joined once. Batch 3
+  replaces this with authenticated remote roles.
+
+Acceptance tests (`crates/pokeverse-server/src/service_tests.rs`):
+
+- Two campaigns are served on one listener; one player joins both; an
+  unknown token is refused; a second instance is refused by the lock.
+- Offline GM appointment validates membership. After a restart the saved
+  credential still admits the player, a GM command is accepted, and after
+  another restart it reloads with its event while the other campaign is
+  untouched.
+- A command retried with the same ID after a restart is not applied twice.
+- Backups are written and pruned to the retention limit without touching
+  folders that were not generated.
+
+The full workspace suite passed 1,080 tests with the same 10 habitat-data
+failures as batch 1. The debug binary was smoke-tested on Linux: admin
+commands, serving two campaigns, lock refusal while serving and SIGTERM
+shutdown. A real desktop client was not connected to it, and LAN/VPN use was
+not tested.
+
 ## API and deployment decisions before implementation
 
 - Confirm whether offline editing is needed or read-only offline views suffice.
 - Choose the first supported clients: adapting desktop first limits simultaneous
   changes; web support must be an explicit deliverable if required immediately.
-- Decide single-campaign versus multiple-campaign operation for the first release.
+- ~~Decide single-campaign versus multiple-campaign operation for the first
+  release.~~ Decided: multiple campaigns (batch 2).
 - Define player enrollment, authentication, session revocation, and recovery
   across devices. The current room token/reconnect mechanism is not by itself a
   complete multi-device identity design.

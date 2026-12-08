@@ -28,3 +28,5 @@ rand = "0.9"
 ts-rs = { version = "11", features = ["serde-json-impl"] }
 sha2 = "0.10"
 tempfile = "3"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

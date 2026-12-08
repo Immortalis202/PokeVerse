@@ -1,9 +1,12 @@
 //! PokeVerse authoritative room: validates commands against the core engine,
 //! persists accepted results and serves clients over WebSocket.
 //!
-//! The desktop shell embeds this crate to host LAN rooms; a standalone server
-//! binary will reuse it unchanged.
+//! The desktop shell embeds `room` to host one LAN campaign; the
+//! `pokeverse-server` binary uses `service` to host many campaigns headlessly.
 pub mod room;
+pub mod service;
+#[cfg(test)]
+mod service_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

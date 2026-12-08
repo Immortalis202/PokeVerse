@@ -100,7 +100,7 @@ The host's campaign database owns the accepted battle state. Campaign host owner
 
 ## Architecture
 
-The Rust code is a Cargo workspace. `crates/pokeverse-core` holds the rules engine, domain model and storage with no Tauri or network runtime; `crates/pokeverse-protocol` holds the room wire messages; `crates/pokeverse-server` holds the authoritative room (validation, persistence, WebSocket transport) and the engine/room test suites; `src-tauri` is the desktop shell that adapts Tauri commands onto those crates. See [the authoritative server migration](docs/AUTHORITATIVE-SERVER-MIGRATION.md).
+The Rust code is a Cargo workspace. `crates/pokeverse-core` holds the rules engine, domain model and storage with no Tauri or network runtime; `crates/pokeverse-protocol` holds the room wire messages; `crates/pokeverse-server` holds the authoritative room (validation, persistence, WebSocket transport), the engine/room test suites and the headless `pokeverse-server` binary that hosts several campaigns on one port ([server guide](docs/server.md)); `src-tauri` is the desktop shell that adapts Tauri commands onto those crates. See [the authoritative server migration](docs/AUTHORITATIVE-SERVER-MIGRATION.md).
 
 React calls typed Tauri commands. Rust owns database writes, the rules boundary, the room server, and the remote WebSocket connection. Axum runs the host server on Tokio; a per-store mutex serializes campaign mutations. Each accepted command atomically persists the campaign and receipt before broadcasting a snapshot. Stale revisions are rejected; retries use the original command ID.
 

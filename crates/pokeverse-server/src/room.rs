@@ -14,7 +14,7 @@ use rand::Rng;
 use rusqlite::{params, OptionalExtension};
 use sha2::{Digest, Sha256};
 use std::{
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet},
     sync::{Arc, Mutex},
     time::Duration,
 };
@@ -203,6 +203,7 @@ impl Host {
             params![next.id, cmd.id, actor],
         )?;
         tx.commit()?;
+        tracing::info!(campaign = %next.id, revision = next.revision, actor, command = %cmd.id, "command accepted");
         let viewer = store.player_id.clone();
         drop(store);
         let _ = self.changes.send(next.clone());
@@ -215,16 +216,7 @@ impl Host {
         Ok(next)
     }
     fn authenticate(&self, hello: &Hello) -> Result<String> {
-        if hello.protocol != PROTOCOL
-            || hello.build_version != env!("CARGO_PKG_VERSION")
-            || hello.catalog_hash != self.catalog.hash
-            || hello.engine != ENGINE
-        {
-            return Err(AppError::new(
-                "version",
-                "Protocol, catalog, or rules-engine mismatch; install matching builds",
-            ));
-        }
+        check_compatible(hello, &self.catalog)?;
         if hello.token != self.token || uuid::Uuid::parse_str(&hello.player_id).is_err() {
             return Err(AppError::new(
                 "authentication",
@@ -303,63 +295,240 @@ async fn start_bound(
     bind: &str,
 ) -> Result<Hosting> {
     let listener = tokio::net::TcpListener::bind((bind, port)).await?;
-    let port = listener.local_addr()?.port();
+    let host = open_host(store, catalog.clone(), campaign_id.clone(), notify)?;
+    let rooms = Arc::new(Rooms::new(catalog));
+    rooms.insert(host.clone())?;
+    let served = serve(listener, rooms)?;
+    Ok(Hosting {
+        info: RoomInfo {
+            address: format!("ws://<host-ip>:{}/room", served.address.port()),
+            token: host.token.clone(),
+            campaign_id,
+        },
+        host,
+        stop: Some(served.stop),
+    })
+}
+
+/// Returns the persistent join token of a campaign, creating it on first use.
+pub fn room_token(store: &Store, campaign_id: &str) -> Result<String> {
+    let existing = store
+        .campaigns
+        .query_row(
+            "SELECT token FROM room_tokens WHERE campaign_id=?1",
+            [campaign_id],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?;
+    let token = existing.unwrap_or_else(id);
+    store.campaigns.execute(
+        "INSERT OR IGNORE INTO room_tokens VALUES (?1,?2)",
+        params![campaign_id, token],
+    )?;
+    Ok(token)
+}
+
+/// Builds the authority for one stored campaign without binding a listener.
+pub fn open_host(
+    store: SharedStore,
+    catalog: Arc<Catalog>,
+    campaign_id: String,
+    notify: Notify,
+) -> Result<Arc<Host>> {
+    let token = room_token(&*lock(&store)?, &campaign_id)?;
     let (changes, _) = broadcast::channel(64);
-    let token = {
-        let s = lock(&store)?;
-        let existing = s
-            .campaigns
-            .query_row(
-                "SELECT token FROM room_tokens WHERE campaign_id=?1",
-                [&campaign_id],
-                |r| r.get::<_, String>(0),
-            )
-            .optional()?;
-        let token = existing.unwrap_or_else(id);
-        s.campaigns.execute(
-            "INSERT OR IGNORE INTO room_tokens VALUES (?1,?2)",
-            params![campaign_id, token],
-        )?;
-        token
-    };
     let (shutdown, _) = tokio::sync::watch::channel(false);
     let host = Arc::new(Host {
         #[cfg(test)]
         test_roll: Mutex::new(None),
         store,
         catalog,
-        campaign_id: campaign_id.clone(),
-        token: token.clone(),
+        campaign_id,
+        token,
         changes,
         notify,
         connected: Mutex::new(HashSet::new()),
         shutdown,
     });
     host.snapshot()?;
-    let router = Router::new()
-        .route("/room", get(upgrade))
-        .with_state(host.clone());
+    Ok(host)
+}
+
+/// Campaign hosts reachable through one listener, addressed by room token.
+pub struct Rooms {
+    catalog: Arc<Catalog>,
+    hosts: Mutex<HashMap<String, Arc<Host>>>,
+}
+impl Rooms {
+    pub fn new(catalog: Arc<Catalog>) -> Self {
+        Self {
+            catalog,
+            hosts: Mutex::new(HashMap::new()),
+        }
+    }
+    pub fn insert(&self, host: Arc<Host>) -> Result<()> {
+        if host.catalog.hash != self.catalog.hash {
+            return Err(AppError::new(
+                "version",
+                "Every hosted campaign must use the listener's catalog",
+            ));
+        }
+        let mut hosts = lock(&self.hosts)?;
+        if hosts.values().any(|h| h.campaign_id == host.campaign_id) {
+            return Err(AppError::new("session", "Campaign is already hosted"));
+        }
+        hosts.insert(host.token.clone(), host);
+        Ok(())
+    }
+    pub fn get(&self, token: &str) -> Option<Arc<Host>> {
+        self.hosts.lock().ok()?.get(token).cloned()
+    }
+    pub fn hosts(&self) -> Vec<Arc<Host>> {
+        self.hosts
+            .lock()
+            .map(|hosts| hosts.values().cloned().collect())
+            .unwrap_or_default()
+    }
+    /// Closes every connected socket; the listener keeps running until stopped.
+    pub fn disconnect_all(&self) {
+        for host in self.hosts() {
+            let _ = host.shutdown.send(true);
+        }
+    }
+}
+
+pub struct Served {
+    pub address: std::net::SocketAddr,
+    pub stop: oneshot::Sender<()>,
+    pub task: tokio::task::JoinHandle<()>,
+}
+/// Serves `/room` for every campaign in `rooms` until `stop` fires.
+pub fn serve(listener: tokio::net::TcpListener, rooms: Arc<Rooms>) -> Result<Served> {
+    let address = listener.local_addr()?;
+    let router = Router::new().route("/room", get(upgrade)).with_state(rooms);
     let (stop, stopped) = oneshot::channel();
-    tokio::spawn(async move {
+    let task = tokio::spawn(async move {
         let _ = axum::serve(listener, router)
             .with_graceful_shutdown(async {
                 let _ = stopped.await;
             })
             .await;
     });
-    Ok(Hosting {
-        host,
-        info: RoomInfo {
-            address: format!("ws://<host-ip>:{port}/room"),
-            token,
-            campaign_id,
-        },
-        stop: Some(stop),
+    Ok(Served {
+        address,
+        stop,
+        task,
     })
 }
-async fn upgrade(State(host): State<Arc<Host>>, ws: WebSocketUpgrade) -> impl IntoResponse {
+
+fn check_compatible(hello: &Hello, catalog: &Catalog) -> Result<()> {
+    if hello.protocol != PROTOCOL
+        || hello.build_version != env!("CARGO_PKG_VERSION")
+        || hello.catalog_hash != catalog.hash
+        || hello.engine != ENGINE
+    {
+        return Err(AppError::new(
+            "version",
+            "Protocol, catalog, or rules-engine mismatch; install matching builds",
+        ));
+    }
+    Ok(())
+}
+
+/// Engines this build can host; historical campaigns keep their own engine.
+pub const HOSTABLE_ENGINES: &[&str] = &[
+    ENGINE,
+    SCENE_OPS_ENGINE,
+    ITEM_OPS_ENGINE,
+    FIELD_OPS_ENGINE,
+    TRIGGER_OPS_ENGINE,
+    DELAYED_OPS_ENGINE,
+    ALLIED_OPS_ENGINE,
+    INITIATIVE_OPS_ENGINE,
+    CONDITION_OPS_ENGINE,
+    DAMAGE_OPS_ENGINE,
+    TYPE_OPS_ENGINE,
+    STAT_OPS_ENGINE,
+    JUDGMENT_ENGINE,
+    METRONOME_ENGINE,
+    HOLD_HANDS_ENGINE,
+    ORDER_UP_ENGINE,
+    CRASH_MOVES_ENGINE,
+    ELECTRIFY_ENGINE,
+    NORMAL_ELECTRIC_ENGINE,
+    MAGNET_RISE_ENGINE,
+    MAGIC_POWDER_ENGINE,
+    EXPLOSION_MOVES_ENGINE,
+    FALSE_SWIPE_ENGINE,
+    FICKLE_BEAM_ENGINE,
+    TELEKINESIS_MOVES_ENGINE,
+    DETECTION_MOVES_ENGINE,
+    STAT_RESET_MOVES_ENGINE,
+    SHELTER_ENGINE,
+    DRAGON_CHEER_ENGINE,
+    LASER_FOCUS_ENGINE,
+    CHARGE_MOVE_ENGINE,
+    SELF_AUXILIARY_MOVES_ENGINE,
+    TAR_SHOT_ENGINE,
+    SPORT_FIELDS_ENGINE,
+    AURA_WHEEL_ENGINE,
+    FIRST_IMPRESSION_ENGINE,
+    TERRAIN_REACTION_ENGINE,
+    SPIDER_WEB_ENGINE,
+    BATTLEFIELD_SUPPORT_ENGINE,
+    PARTNER_MOVES_ENGINE,
+    EXISTING_MOVE_COMPLETION_ENGINE,
+    RANGE_IMMUNITY_MOVES_ENGINE,
+    BYPASS_ATTACKS_ENGINE,
+    MOVE_HISTORY_ENGINE,
+    MOVE_RESTRICTIONS_ENGINE,
+    COST_STAT_MOVES_ENGINE,
+    CONTEXT_DAMAGE_MOVES_ENGINE,
+    FIELD_CLEANSE_MOVES_ENGINE,
+    STACK_STAT_MOVES_ENGINE,
+    ACCURACY_LOSS_MOVES_ENGINE,
+    DAMAGE_RULE_ATTACKS_ENGINE,
+    SUPPORT_STAT_MOVES_ENGINE,
+    REMAINING_STAT_ATTACKS_ENGINE,
+    ORDINARY_ATTACKS_ENGINE,
+    ONGOING_EXCEPTIONS_ENGINE,
+    ONGOING_MOVES_ENGINE,
+    BASIC_BLOCK_ENGINE,
+    ENTRY_HAZARDS_ENGINE,
+    DAMAGING_STATS_ENGINE,
+    BATTLEFIELD_REVIEW_ENGINE,
+    CURE_PROTECTION_ENGINE,
+    RECURRING_STATUS_ENGINE,
+    COMPOUND_STATUS_ENGINE,
+    CHANCE_STATUS_ENGINE,
+    DIRECT_STATUS_ENGINE,
+    WILL_ENGINE,
+    SPITE_ENGINE,
+    STATUS_ENGINE,
+    IDENTITY_ENGINE,
+    ENVIRONMENT_ENGINE,
+    GROUP_RULES_ENGINE,
+    ITEM_COMPLETION_ENGINE,
+    INTERACTION_ENGINE,
+    STANDALONE_ENGINE,
+    INFORMATION_ENGINE,
+    FORM_ENGINE,
+    ITEM_ENGINE,
+    EVENT_ENGINE,
+    LEGACY_ENGINE,
+];
+pub fn check_hostable(campaign: &Campaign, player_id: &str) -> Result<()> {
+    if campaign.host_id() != player_id || !HOSTABLE_ENGINES.contains(&campaign.engine.as_str()) {
+        return Err(AppError::new(
+            "version",
+            "Only the campaign host can host this campaign with a supported rules engine",
+        ));
+    }
+    Ok(())
+}
+async fn upgrade(State(rooms): State<Arc<Rooms>>, ws: WebSocketUpgrade) -> impl IntoResponse {
     ws.max_message_size(512 * 1024)
-        .on_upgrade(move |socket| serve_socket(host, socket))
+        .on_upgrade(move |socket| serve_socket(rooms, socket))
 }
 async fn send(socket: &mut WebSocket, msg: ServerMessage) -> bool {
     socket
@@ -369,7 +538,7 @@ async fn send(socket: &mut WebSocket, msg: ServerMessage) -> bool {
         .await
         .is_ok()
 }
-async fn serve_socket(host: Arc<Host>, mut socket: WebSocket) {
+async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket) {
     let hello = match tokio::time::timeout(Duration::from_secs(10), socket.recv()).await {
         Ok(Some(Ok(Message::Text(t)))) => serde_json::from_str::<Hello>(&t),
         _ => return,
@@ -382,6 +551,26 @@ async fn serve_socket(host: Arc<Host>, mut socket: WebSocket) {
                 ServerMessage::Error {
                     command_id: None,
                     error: AppError::new("format", "Expected room handshake"),
+                },
+            )
+            .await;
+            return;
+        }
+    };
+    // Compatibility is reported before the token so mismatched builds learn why.
+    let host = match check_compatible(&hello, &rooms.catalog).and_then(|()| {
+        rooms
+            .get(&hello.token)
+            .ok_or_else(|| AppError::new("authentication", "Invalid room token or player identity"))
+    }) {
+        Ok(host) => host,
+        Err(e) => {
+            tracing::warn!(code = %e.code, "room handshake refused");
+            send(
+                &mut socket,
+                ServerMessage::Error {
+                    command_id: None,
+                    error: e,
                 },
             )
             .await;
@@ -419,6 +608,7 @@ async fn serve_socket(host: Arc<Host>, mut socket: WebSocket) {
         .await;
         return;
     }
+    tracing::info!(campaign = %host.campaign_id, player = %hello.player_id, "player connected");
     // Subscribe before snapshot so no committed update can fall between the two.
     let mut changes = host.changes.subscribe();
     let mut shutdown = host.shutdown.subscribe();
@@ -467,7 +657,8 @@ async fn serve_socket(host: Arc<Host>, mut socket: WebSocket) {
     }
     if let Ok(mut connected) = host.connected.lock() {
         connected.remove(&hello.player_id);
-    }
+    };
+    tracing::info!(campaign = %host.campaign_id, player = %hello.player_id, "player disconnected");
 }
 
 #[derive(Clone)]
