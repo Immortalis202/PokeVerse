@@ -4,8 +4,8 @@ import { MAX_ANIMATED_DICE, type DicePresentation } from "./dicePresentation";
 import "./diceOverlay.css";
 import DiceResults from "./DiceResults";
 
-type Props = { rolls: DicePresentation[]; dismiss: () => void };
-export default function DiceOverlay({ rolls, dismiss }: Props) {
+type Props = { rolls: DicePresentation[]; dismiss: () => void; label?: string };
+export default function DiceOverlay({ rolls, dismiss, label }: Props) {
   const roll = rolls[0];
   return roll ? (
     <DiceRoll
@@ -13,6 +13,7 @@ export default function DiceOverlay({ rolls, dismiss }: Props) {
       roll={roll}
       queued={rolls.length - 1}
       dismiss={dismiss}
+      label={label}
     />
   ) : null;
 }
@@ -20,10 +21,12 @@ function DiceRoll({
   roll,
   queued,
   dismiss,
+  label = "Host-confirmed dice roll",
 }: {
   roll: DicePresentation;
   queued: number;
   dismiss: () => void;
+  label?: string;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [readingFaces, setReadingFaces] = useState(false);
@@ -71,7 +74,7 @@ function DiceRoll({
     return () => clearTimeout(timeout);
   }, [status, reduced, dismiss, readingFaces]);
   return (
-    <aside className="dice-overlay" aria-label="Host-confirmed dice roll">
+    <aside className="dice-overlay" aria-label={label}>
       {!reduced && status !== "failed" && (
         <iframe
           ref={frame}

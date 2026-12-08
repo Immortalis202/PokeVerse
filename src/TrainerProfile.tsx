@@ -5,6 +5,7 @@ import type { Catalog } from "./catalog";
 import { attributes, ranks } from "./catalog";
 import TrainerPortrait from "./TrainerPortrait";
 import { skills } from "./skills";
+import TrainerDice from "./TrainerDice";
 import "./TrainerProfile.css";
 
 const tabs = ["Overview", "Pokémon", "Bag", "Notes", "Training"] as const;
@@ -150,6 +151,7 @@ export default function TrainerProfile({
           </button>
         ))}
       </div>
+      <TrainerDice trainer={trainer} />
       {tabs.map((name) => (
         <div
           key={name}

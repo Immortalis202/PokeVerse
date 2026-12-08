@@ -359,7 +359,15 @@
 .profile-skills .profile-ratings {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 22px;
+  column-gap: 40px;
+}
+.profile-skills .profile-ratings > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(76px, 1fr);
+}
+.profile-skills .profile-ratings dd {
+  justify-content: flex-start;
+  gap: 12px;
 }
 @media (max-width: 440px) {
   .profile-skills .profile-ratings {
