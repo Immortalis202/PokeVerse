@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from "react";
 import { ArrowRight, Pencil, ShieldCheck, Plus } from "lucide-react";
 import type { Sheet } from "./bindings/Sheet";
 import type { Catalog } from "./catalog";
-import { attributes } from "./catalog";
+import { attributes, ranks } from "./catalog";
 import TrainerPortrait from "./TrainerPortrait";
 import "./TrainerProfile.css";
 
@@ -235,9 +235,20 @@ export default function TrainerProfile({
                         )}
                         <span>
                           <strong>{p.name}</strong>
-                          <small>
-                            {species?.Name ?? "Unknown species"} · {p.rank}
-                            {p.archived ? " · Archived" : ""}
+                          <small className="profile-companion-meta">
+                            {species?.Name && species.Name !== p.name && (
+                              <span>{species.Name} · </span>
+                            )}
+                            <span className="profile-companion-rank">
+                              {ranks.includes(p.rank) && (
+                                <img
+                                  className="profile-rank-icon"
+                                  src={`/rank-balls/${p.rank.toLowerCase()}.png`}
+                                  alt=""
+                                />
+                              )}
+                              {p.rank}
+                            </span>
                           </small>
                         </span>
                         <span className="profile-companion-health">

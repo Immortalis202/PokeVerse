@@ -356,6 +356,18 @@
   max-width: 74px;
   text-align: right;
 }
+.profile-companion .profile-companion-meta,
+.profile-companion-rank {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.profile-companion img.profile-rank-icon {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
 .profile-companion-health progress {
   display: block;
   width: 100%;
