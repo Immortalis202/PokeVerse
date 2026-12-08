@@ -249,6 +249,58 @@ commands, serving two campaigns, lock refusal while serving and SIGTERM
 shutdown. A real desktop client was not connected to it, and LAN/VPN use was
 not tested.
 
+## Public internet assessment
+
+Decision (8 December 2026): the server will be reached over the **public
+internet**, not a LAN or private VPN. Assessed against the code after
+batch 2: **not safe to expose yet.** Required changes, in order:
+
+1. **No encryption (blocker).** Room tokens, reconnect credentials and
+   GM-private state travel in cleartext. The build contains no TLS library,
+   and `room::join` rejects any address that is not `ws://…/room`. Required:
+   `wss://` on the client (rustls with web PKI roots) and TLS on the server,
+   either at a reverse proxy or built in. Plain `ws://` stays available only
+   for desktop LAN hosting and loopback tests.
+2. **The join token is a permanent open invitation (blocker).** Anyone who
+   obtains a token can join as a new player at any time. Every new identity
+   adds a permanent member row, with no cap. Tokens cannot be rotated and
+   members cannot be removed. Required now: token rotation, member removal
+   and a member cap. Batch 3 replaces shared tokens with per-player invites
+   and accounts.
+3. **No flood resistance (blocker).** Unauthenticated connections are
+   unlimited, and each may wait 10 s for a handshake. There are no per-IP
+   limits and no command rate limit, and the server never sees or logs
+   client addresses. Required: cap pending handshakes, shorten the
+   handshake timeout, add per-address connection/handshake limits and a
+   per-connection command rate limit, and log refusals with the client
+   address (trusting `X-Forwarded-For` only from a configured proxy).
+4. **Cross-campaign interference.** Every command and snapshot deserializes
+   **all** stored campaigns under one global store lock. A busy or abused
+   test campaign therefore slows the official one, and the cost grows with
+   history. Required: load the one campaign by ID.
+5. **Exact build matching.** Every player must update at the same moment as
+   the server. This is not a security risk, but it is impractical across
+   the internet; prioritize separating protocol compatibility from the
+   application build.
+
+Already adequate: tokens (UUIDv4, 122 random bits) and credentials (two
+UUIDv4) cannot be brute-forced, and credentials are stored as hashes. The
+token travels in the first message, not the URL, so proxies do not log it.
+There is no cookie or ambient authentication, so cross-site WebSocket
+hijacking does not apply. Every command is re-validated and every outgoing
+message is filtered per player. Messages are capped at 512 KiB and
+campaigns at 8 simultaneous players. Administration is offline CLI only,
+so there is no remote admin surface; keep it that way until batch 3 adds
+authenticated roles.
+
+Operations: expose only TCP 443, bind the server to loopback behind the
+TLS proxy, run it as an unprivileged service, copy backups off the machine
+(they currently sit on the same disk), and keep the OS and proxy updated.
+
+Items 1–4 become **batch 2b (internet readiness)** and must ship before the
+server is exposed. Batch 3 then builds per-player invites and multi-device
+accounts on top of that encrypted, rate-limited transport.
+
 ## API and deployment decisions before implementation
 
 - Confirm whether offline editing is needed or read-only offline views suffice.
@@ -261,9 +313,8 @@ not tested.
   complete multi-device identity design.
 - Define API/protocol compatibility separately from UI build numbers, retaining
   explicit engine/catalog requirements and historical campaign handling.
-- Choose private LAN/VPN deployment or public access. Public access requires a
-  reviewed authenticated HTTPS/WSS deployment; the existing plain WebSocket room
-  transport is intended for private networks.
+- ~~Choose private LAN/VPN deployment or public access.~~ Decided: public
+  internet; see [Public internet assessment](#public-internet-assessment).
 - Define authoritative backup/restore ownership and how clients refresh caches
   after a restore without resubmitting operations against the wrong history.
 

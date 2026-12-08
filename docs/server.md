@@ -78,8 +78,9 @@ beside them.
 
 ## Current limits
 
-- Plain WebSocket only. Run the server on a LAN or private VPN, not on the
-  public internet. Public access needs reviewed HTTPS/WSS in front of it.
+- Plain WebSocket only. Do not expose it to the public internet until batch 2b
+  (TLS, invite control, rate limits) ships; see the
+  [public internet assessment](AUTHORITATIVE-SERVER-MIGRATION.md#public-internet-assessment).
 - Administration is offline and command-line only. Remote server
   administration and multi-device player identities are batch 3.
 - Characters, progression and point transfers are still committed in each
