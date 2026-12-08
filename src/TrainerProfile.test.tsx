@@ -61,7 +61,9 @@ describe("trainer profile", () => {
     const html = render(trainer);
     expect(html).toContain("Will unavailable for this legacy sheet.");
     expect(html).toContain("Socials unavailable for this legacy sheet.");
-    expect(html).not.toContain("<h3>Skills</h3>");
+    expect(html).toContain("<h3>Skills</h3>");
+    expect(html).toContain("Brawl");
+    expect(html).toContain("Alert");
     expect(html).toContain("No items recorded.");
     expect(html).toContain("No character notes yet.");
     expect(html).not.toContain("NaN");

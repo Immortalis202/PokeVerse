@@ -356,6 +356,16 @@
   max-width: 74px;
   text-align: right;
 }
+.profile-skills .profile-ratings {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 22px;
+}
+@media (max-width: 440px) {
+  .profile-skills .profile-ratings {
+    grid-template-columns: 1fr;
+  }
+}
 .profile-companion .profile-companion-meta,
 .profile-companion-rank {
   display: flex;

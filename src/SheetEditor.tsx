@@ -52,27 +52,7 @@ const labels: Record<string, string> = {
   unequip: "Put a held item away",
   exception: "GM-reviewed rebuild / rule exception",
 };
-const skills = [
-  "Brawl",
-  "Channel",
-  "Clash",
-  "Evasion",
-  "Alert",
-  "Athletic",
-  "Nature",
-  "Stealth",
-  "Charm",
-  "Etiquette",
-  "Intimidate",
-  "Perform",
-  "Empathy",
-  "Throw",
-  "Weapons",
-  "Crafts",
-  "Lore",
-  "Medicine",
-  "Science",
-];
+import { skills } from "./skills";
 export default function SheetEditor({
   initial,
   catalog,

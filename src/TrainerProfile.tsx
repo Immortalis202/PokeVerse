@@ -4,6 +4,7 @@ import type { Sheet } from "./bindings/Sheet";
 import type { Catalog } from "./catalog";
 import { attributes, ranks } from "./catalog";
 import TrainerPortrait from "./TrainerPortrait";
+import { skills } from "./skills";
 import "./TrainerProfile.css";
 
 const tabs = ["Overview", "Pokémon", "Bag", "Notes", "Training"] as const;
@@ -190,6 +191,19 @@ export default function TrainerProfile({
                         </p>
                       )}
                     </div>
+                  </div>
+                </section>
+                <section className="panel">
+                  <div className="section-head">
+                    <h3>Skills</h3>
+                    <button onClick={onEdit}>Edit skills</button>
+                  </div>
+                  <div className="profile-skills">
+                    <Ratings
+                      values={[
+                        ...new Set([...skills, ...Object.keys(trainer.skills)]),
+                      ].map((skill) => [skill, trainer.skills[skill] ?? 0])}
+                    />
                   </div>
                 </section>
                 <section className="panel">
