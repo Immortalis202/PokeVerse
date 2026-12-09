@@ -25,6 +25,7 @@ Commands:
                                   Revoke a player's access (rotate the token too
                                   if they still know it)
   list-accounts                   List accounts, their devices and campaigns
+  revoke-device <DEVICE>          Sign out a device, for example a lost one
   grant-admin <PLAYER>            Make an account a server administrator
   revoke-admin <PLAYER>           Remove a server administrator
   admin-log                       Show the latest 50 administration entries
@@ -46,7 +47,8 @@ Options:
 
 Logging follows RUST_LOG (default: info). For internet access put a TLS
 reverse proxy in front (see docs/server.md); players then join with
-wss://<your-domain>/room and a campaign's join token.";
+wss://<your-domain>/room and a campaign's join token. Once joined, a device
+signs in to every campaign of its account.";
 
 enum Task {
     Serve,
@@ -55,6 +57,7 @@ enum Task {
     AssignGm(String, String),
     RotateToken(String),
     ListAccounts,
+    RevokeDevice(String),
     GrantAdmin(String),
     RevokeAdmin(String),
     AdminLog,
@@ -127,6 +130,7 @@ fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
         ["backup"] => Task::Backup,
         ["rotate-token", campaign] => Task::RotateToken((*campaign).into()),
         ["list-accounts"] => Task::ListAccounts,
+        ["revoke-device", device] => Task::RevokeDevice((*device).into()),
         ["grant-admin", player] => Task::GrantAdmin((*player).into()),
         ["revoke-admin", player] => Task::RevokeAdmin((*player).into()),
         ["admin-log"] => Task::AdminLog,
@@ -212,6 +216,10 @@ fn admin(task: Task, config: &Config) -> Result<(), AppError> {
                     println!("device   {}  {}  ({state})", device.id, device.name);
                 }
             }
+        }
+        Task::RevokeDevice(device) => {
+            data.revoke_device(&device)?;
+            println!("Device {device} is signed out.");
         }
         Task::GrantAdmin(player) => {
             data.grant_admin(&player)?;

@@ -33,7 +33,7 @@ pub fn lock<T>(m: &Mutex<T>) -> Result<std::sync::MutexGuard<'_, T>> {
         )
     })
 }
-fn hash(s: &str) -> String {
+pub(crate) fn hash(s: &str) -> String {
     format!("{:x}", Sha256::digest(s.as_bytes()))
 }
 
@@ -217,7 +217,15 @@ impl Host {
     }
     /// `enroll` is false for retired join tokens: they still admit existing
     /// members (whose saved token predates a rotation) but nobody new.
-    fn authenticate(&self, hello: &Hello, enroll: bool, max_members: usize) -> Result<String> {
+    /// Admits `hello` to this campaign, enrolling a new member when `enroll`
+    /// allows it. Returns the credential to save and, on servers with
+    /// accounts, the signed-in device.
+    fn authenticate(
+        &self,
+        hello: &Hello,
+        enroll: bool,
+        max_members: usize,
+    ) -> Result<(String, Option<String>)> {
         check_compatible(hello, &self.catalog)?;
         if uuid::Uuid::parse_str(&hello.player_id).is_err() {
             return Err(AppError::new(
@@ -231,6 +239,9 @@ impl Host {
                 "authentication",
                 "The host identity cannot join as a remote player",
             ));
+        }
+        if self.accounts {
+            return self.authenticate_device(&mut store, hello, enroll, max_members);
         }
         let existing = store
             .campaigns
@@ -253,28 +264,38 @@ impl Host {
                     "Invalid reconnect credential",
                 ));
             }
-            if self.accounts {
-                crate::accounts::touch_device(&store.campaigns, &expected)?;
-            }
             supplied.into()
         } else {
-            if !enroll {
+            self.check_enrollment(&store, enroll, max_members)?;
+            let credential = format!("{}{}", id(), id());
+            store.campaigns.execute(
+                "INSERT INTO members VALUES (?1,?2,?3)",
+                params![self.campaign_id, hello.player_id, hash(&credential)],
+            )?;
+            credential
+        };
+        Ok((credential, None))
+    }
+
+    /// Server sign-in: the device credential proves the account, and the
+    /// account's membership (or a join token) admits it to this campaign.
+    fn authenticate_device(
+        &self,
+        store: &mut Store,
+        hello: &Hello,
+        enroll: bool,
+        max_members: usize,
+    ) -> Result<(String, Option<String>)> {
+        let Some(credential) = hello.credential.clone() else {
+            // Without this check anyone who learned a player ID and a join
+            // token could add a device to that player's account.
+            if crate::accounts::has_account(&store.campaigns, &hello.player_id)? {
                 return Err(AppError::new(
                     "authentication",
-                    "This join token was replaced; ask the GM for the current one",
+                    "This identity needs its saved device credential",
                 ));
             }
-            let members: i64 = store.campaigns.query_row(
-                "SELECT count(*) FROM members WHERE campaign_id=?1",
-                [&self.campaign_id],
-                |r| r.get(0),
-            )?;
-            if usize::try_from(members).unwrap_or(usize::MAX) >= max_members {
-                return Err(AppError::new(
-                    "campaign_full",
-                    "This campaign has reached its member limit",
-                ));
-            }
+            self.check_enrollment(store, enroll, max_members)?;
             let credential = format!("{}{}", id(), id());
             // Membership, account and device are created together or not at all.
             let tx = store.campaigns.transaction()?;
@@ -282,18 +303,53 @@ impl Host {
                 "INSERT INTO members VALUES (?1,?2,?3)",
                 params![self.campaign_id, hello.player_id, hash(&credential)],
             )?;
-            if self.accounts {
-                crate::accounts::record_enrollment(
-                    &tx,
-                    &hello.player_id,
-                    &hash(&credential),
-                    &self.campaign_id,
-                )?;
-            }
+            crate::accounts::record_enrollment(
+                &tx,
+                &hello.player_id,
+                &hash(&credential),
+                &self.campaign_id,
+            )?;
             tx.commit()?;
-            credential
+            let device_id =
+                crate::accounts::sign_in(&store.campaigns, &hello.player_id, &credential)?;
+            return Ok((credential, Some(device_id)));
         };
-        Ok(credential)
+        let device_id = crate::accounts::sign_in(&store.campaigns, &hello.player_id, &credential)?;
+        let member: bool = store.campaigns.query_row(
+            "SELECT EXISTS(SELECT 1 FROM members WHERE campaign_id=?1 AND player_id=?2)",
+            params![self.campaign_id, hello.player_id],
+            |r| r.get(0),
+        )?;
+        if !member {
+            // A signed-in account joins another campaign without a new device.
+            self.check_enrollment(store, enroll, max_members)?;
+            store.campaigns.execute(
+                "INSERT INTO members VALUES (?1,?2,?3)",
+                params![self.campaign_id, hello.player_id, hash(&credential)],
+            )?;
+        }
+        Ok((credential, Some(device_id)))
+    }
+
+    fn check_enrollment(&self, store: &Store, enroll: bool, max_members: usize) -> Result<()> {
+        if !enroll {
+            return Err(AppError::new(
+                "authentication",
+                "This join token was replaced; ask the GM for the current one",
+            ));
+        }
+        let members: i64 = store.campaigns.query_row(
+            "SELECT count(*) FROM members WHERE campaign_id=?1",
+            [&self.campaign_id],
+            |r| r.get(0),
+        )?;
+        if usize::try_from(members).unwrap_or(usize::MAX) >= max_members {
+            return Err(AppError::new(
+                "campaign_full",
+                "This campaign has reached its member limit",
+            ));
+        }
+        Ok(())
     }
 }
 pub struct Hosting {
@@ -442,6 +498,10 @@ pub struct Rooms {
     policy: Policy,
     routes: Mutex<HashMap<String, Route>>,
     gate: Mutex<Gate>,
+    /// The server store holding accounts; `None` for desktop LAN rooms.
+    accounts: Option<SharedStore>,
+    /// IDs of devices just signed out; their connections close at once.
+    revoked: broadcast::Sender<String>,
 }
 impl Rooms {
     pub fn new(catalog: Arc<Catalog>) -> Self {
@@ -453,7 +513,16 @@ impl Rooms {
             policy,
             routes: Mutex::new(HashMap::new()),
             gate: Mutex::new(Gate::default()),
+            accounts: None,
+            revoked: broadcast::channel(64).0,
         }
+    }
+    /// Enables account sign-in, requests and campaign IDs as routes. `store`
+    /// must be the one every hosted campaign uses, with the
+    /// [`crate::accounts`] tables.
+    pub fn with_accounts(mut self, store: SharedStore) -> Self {
+        self.accounts = Some(store);
+        self
     }
     pub fn policy(&self) -> &Policy {
         &self.policy
@@ -493,6 +562,72 @@ impl Rooms {
     fn route(&self, token: &str) -> Option<(Arc<Host>, bool)> {
         let routes = self.routes.lock().ok()?;
         routes.get(token).map(|r| (r.host.clone(), r.enroll))
+    }
+    /// Where a handshake goes: its join token, or on servers the campaign ID,
+    /// which admits existing members only.
+    fn route_hello(&self, hello: &Hello) -> Option<(Arc<Host>, bool)> {
+        match (&hello.campaign_id, self.accounts.is_some()) {
+            (Some(campaign_id), true) if hello.token.is_empty() => self
+                .hosts()
+                .into_iter()
+                .find(|host| host.campaign_id == *campaign_id)
+                .map(|host| (host, false)),
+            _ if hello.token.is_empty() => None,
+            _ => self.route(&hello.token),
+        }
+    }
+    /// Signs a device out and closes its open connections.
+    pub fn revoke_device(&self, actor: &str, owner: Option<&str>, device_id: &str) -> Result<()> {
+        let store = self.accounts.as_ref().ok_or_else(unsupported)?;
+        crate::accounts::revoke_device(&mut lock(store)?.campaigns, actor, owner, device_id)?;
+        let _ = self.revoked.send(device_id.into());
+        Ok(())
+    }
+    /// Answers an account request on a server with accounts.
+    fn account(&self, hello: &Hello, request: &AccountRequest) -> Result<ServerMessage> {
+        let store = self.accounts.as_ref().ok_or_else(unsupported)?;
+        if let AccountRequest::RedeemPairingCode { code, device_name } = request {
+            let mut store = lock(store)?;
+            let paired =
+                crate::accounts::redeem_pairing_code(&mut store.campaigns, code, device_name)?;
+            tracing::info!(player = %paired.player_id, device = %paired.device_id, "device paired");
+            return Ok(ServerMessage::Paired {
+                account: crate::accounts::view(
+                    &store.campaigns,
+                    &paired.player_id,
+                    &paired.device_id,
+                )?,
+                player_id: paired.player_id,
+                credential: paired.credential,
+            });
+        }
+        let credential = hello.credential.as_deref().ok_or_else(|| {
+            AppError::new(
+                "authentication",
+                "Sign in with this device's saved credential",
+            )
+        })?;
+        // The server's own identity has no account, so it cannot sign in here.
+        let device_id =
+            crate::accounts::sign_in(&lock(store)?.campaigns, &hello.player_id, credential)?;
+        match request {
+            AccountRequest::Session => {}
+            AccountRequest::CreatePairingCode => {
+                let (code, expires_at) = crate::accounts::create_pairing_code(
+                    &mut lock(store)?.campaigns,
+                    &hello.player_id,
+                )?;
+                return Ok(ServerMessage::PairingCode { code, expires_at });
+            }
+            AccountRequest::RevokeDevice { device_id: target } => {
+                self.revoke_device(&hello.player_id, Some(&hello.player_id), target)?;
+                tracing::info!(player = %hello.player_id, device = %target, "device revoked");
+            }
+            AccountRequest::RedeemPairingCode { .. } => unreachable!("handled above"),
+        }
+        Ok(ServerMessage::Account {
+            account: crate::accounts::view(&lock(store)?.campaigns, &hello.player_id, &device_id)?,
+        })
     }
     pub fn get(&self, token: &str) -> Option<Arc<Host>> {
         self.route(token).map(|(host, _)| host)
@@ -663,6 +798,13 @@ pub fn serve(listener: tokio::net::TcpListener, rooms: Arc<Rooms>) -> Result<Ser
     })
 }
 
+fn unsupported() -> AppError {
+    AppError::new(
+        "unsupported",
+        "Accounts need a PokeVerse server; this room is hosted from a desktop app",
+    )
+}
+
 /// Clients interoperate when they speak the same protocol, use the same
 /// catalog and run the same rules engine. The application build is only
 /// informational, so interface-only releases need no coordinated upgrade.
@@ -801,23 +943,48 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
         Ok(_) => return,
         Err(_) => Err(AppError::new("timeout", "No room handshake received")),
     };
+    // Outdated builds, full rooms and signed-out devices are honest
+    // mistakes; count the rest towards the address lockout.
+    let refuse = |e: &AppError| {
+        if matches!(e.code.as_str(), "authentication" | "format" | "timeout") {
+            rooms.record_failure(address);
+        }
+        tracing::warn!(%address, code = %e.code, "room handshake refused: {}", e.message);
+    };
     // Compatibility is reported before the token so mismatched builds learn why.
-    let admitted = hello.and_then(|hello| {
+    let hello = hello.and_then(|hello| {
         check_compatible(&hello, &rooms.catalog)?;
-        let (host, enroll) = rooms.route(&hello.token).ok_or_else(|| {
+        Ok(hello)
+    });
+    if let Some((hello, request)) = hello
+        .as_ref()
+        .ok()
+        .and_then(|h| Some((h, h.request.as_ref()?)))
+    {
+        // An account request is answered, then the connection closes.
+        let reply = rooms.account(hello, request).unwrap_or_else(|e| {
+            refuse(&e);
+            ServerMessage::Error {
+                command_id: None,
+                error: e,
+            }
+        });
+        send(&mut socket, reply).await;
+        let _ = socket.send(Message::Close(None)).await;
+        return;
+    }
+    let admitted = hello.and_then(|hello| {
+        let (host, enroll) = rooms.route_hello(&hello).ok_or_else(|| {
             AppError::new("authentication", "Invalid room token or player identity")
         })?;
-        let credential = host.authenticate(&hello, enroll, rooms.policy.max_members)?;
-        Ok((hello, host, credential))
+        let (credential, device_id) =
+            host.authenticate(&hello, enroll, rooms.policy.max_members)?;
+        Ok((hello, host, credential, device_id))
     });
-    let (hello, host, credential) = match admitted {
+    let (hello, host, credential, device_id) = match admitted {
         Ok(admitted) => admitted,
         Err(e) => {
-            // Outdated builds and full rooms are honest mistakes; count the rest.
-            if matches!(e.code.as_str(), "authentication" | "format" | "timeout") {
-                rooms.record_failure(address);
-            }
-            tracing::warn!(%address, code = %e.code, "room handshake refused: {}", e.message);
+            refuse(&e);
             send(
                 &mut socket,
                 ServerMessage::Error {
@@ -847,10 +1014,11 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
         .await;
         return;
     }
-    tracing::info!(%address, campaign = %host.campaign_id, player = %hello.player_id, build = %hello.build_version, "player connected");
+    tracing::info!(%address, campaign = %host.campaign_id, player = %hello.player_id, device = device_id.as_deref().unwrap_or("-"), build = %hello.build_version, "player connected");
     // Subscribe before snapshot so no committed update can fall between the two.
     let mut changes = host.changes.subscribe();
     let mut shutdown = host.shutdown.subscribe();
+    let mut revoked = rooms.revoked.subscribe();
     let mut delivered = None;
     if let Ok(c) = host.snapshot() {
         let view = pokeverse_core::privacy::for_player(&c, &hello.player_id);
@@ -860,6 +1028,7 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
             ServerMessage::Welcome {
                 campaign: view,
                 credential,
+                device_id: device_id.clone(),
             },
         )
         .await
@@ -876,6 +1045,21 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
     loop {
         tokio::select! {
             _=shutdown.changed()=>{let _=socket.send(Message::Close(None)).await;break;},
+            signed_out=revoked.recv(), if device_id.is_some()=>{
+                let ours=match signed_out {
+                    Ok(id)=>Some(&id)==device_id.as_ref(),
+                    // Missed notices: ask the store instead.
+                    Err(broadcast::error::RecvError::Lagged(_))=>rooms.accounts.as_ref().is_none_or(|store| {
+                        lock(store).and_then(|s| crate::accounts::device_revoked(&s.campaigns, device_id.as_deref().unwrap_or_default())).unwrap_or(true)
+                    }),
+                    Err(_)=>false,
+                };
+                if ours {
+                    send(&mut socket,ServerMessage::Error{command_id:None,error:AppError::new("revoked","This device was signed out")}).await;
+                    let _=socket.send(Message::Close(None)).await;
+                    break;
+                }
+            },
             message=socket.recv()=>match message {
                 Some(Ok(Message::Text(text)))=>{
                     last_seen=std::time::Instant::now();
@@ -1013,20 +1197,40 @@ pub async fn join(
             .find(|(id, _)| *id == cid)
             .map(|(_, c)| c.clone())
     });
+    // A server's device sign-in covers all of the account's campaigns and
+    // may belong to another identity than this install's (after pairing).
+    let session = server_session(&*lock(&store)?, &request.address)?;
+    let (player_id, credential) = match session {
+        Some(session) => (session.player_id, Some(session.credential)),
+        None => (player_id, credential),
+    };
     let mut hello = Hello {
         player_id,
         token: request.token.clone(),
+        campaign_id: None,
         credential,
+        request: None,
         protocol: PROTOCOL,
         build_version: env!("CARGO_PKG_VERSION").into(),
         catalog_hash: catalog.hash.clone(),
         engine: ENGINE.into(),
     };
-    let (mut socket, campaign, new_credential) = connect(&request.address, &hello).await?;
+    let (mut socket, campaign, new_credential, device_id) =
+        connect(&request.address, &hello).await?;
     hello.credential = Some(new_credential.clone());
     {
         let s = lock(&store)?;
         s.cache_campaign(&campaign)?;
+        if device_id.is_some() {
+            save_server_session(
+                &s,
+                &request.address,
+                &ServerSession {
+                    player_id: hello.player_id.clone(),
+                    credential: new_credential.clone(),
+                },
+            )?;
+        }
         s.library.execute("INSERT INTO credentials VALUES (?1,?2) ON CONFLICT(campaign_id) DO UPDATE SET credential=excluded.credential",params![campaign.id,new_credential])?;
         s.library.execute("INSERT INTO metadata VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![format!("room-token:{}",hash(&request.token)),campaign.id])?;
     }
@@ -1077,7 +1281,7 @@ pub async fn join(
                 loop {
                     tokio::time::sleep(Duration::from_secs(delay)).await;
                     match connect(&request.address, &hello).await {
-                        Ok((new_socket, campaign, _)) => {
+                        Ok((new_socket, campaign, _, _)) => {
                             if let Err(e) = lock(&store).and_then(|s| s.cache_campaign(&campaign)) {
                                 pokeverse_core::diagnostics::record(&e.code);
                             }
@@ -1100,6 +1304,10 @@ pub async fn join(
                                 "room-status",
                                 serde_json::json!({"connected":false,"message":e.message}),
                             );
+                            // A signed-out device cannot get back in by retrying.
+                            if e.code == "revoked" {
+                                return;
+                            }
                             delay = (delay * 2).min(30);
                         }
                     }
@@ -1271,7 +1479,9 @@ fn receive(
 
 type Socket =
     tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
-async fn connect(address: &str, hello: &Hello) -> Result<(Socket, Campaign, String)> {
+/// Sends `hello` and returns the server's first reply; an `Error` reply
+/// becomes `Err`.
+async fn handshake(address: &str, hello: &Hello) -> Result<(Socket, ServerMessage)> {
     tokio::time::timeout(Duration::from_secs(10), async {
         let (mut socket, _) = connect_async(address)
             .await
@@ -1283,12 +1493,8 @@ async fn connect(address: &str, hello: &Hello) -> Result<(Socket, Campaign, Stri
         match socket.next().await {
             Some(Ok(ClientMessage::Text(text))) => {
                 match serde_json::from_str::<ServerMessage>(&text)? {
-                    ServerMessage::Welcome {
-                        campaign,
-                        credential,
-                    } => Ok((socket, campaign, credential)),
                     ServerMessage::Error { error, .. } => Err(error),
-                    _ => Err(AppError::new("format", "Unexpected handshake response")),
+                    reply => Ok((socket, reply)),
                 }
             }
             _ => Err(AppError::new("connection", "Host closed the handshake")),
@@ -1296,4 +1502,106 @@ async fn connect(address: &str, hello: &Hello) -> Result<(Socket, Campaign, Stri
     })
     .await
     .map_err(|_| AppError::new("timeout", "Host did not respond within 10 seconds"))?
+}
+
+async fn connect(
+    address: &str,
+    hello: &Hello,
+) -> Result<(Socket, Campaign, String, Option<String>)> {
+    match handshake(address, hello).await? {
+        (
+            socket,
+            ServerMessage::Welcome {
+                campaign,
+                credential,
+                device_id,
+            },
+        ) => Ok((socket, campaign, credential, device_id)),
+        _ => Err(AppError::new("format", "Unexpected handshake response")),
+    }
+}
+
+/// How this install signs in to one server: the account's identity and this
+/// device's credential. Kept per server address in the library metadata.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct ServerSession {
+    player_id: String,
+    credential: String,
+}
+fn server_session_key(address: &str) -> String {
+    format!("server-session:{address}")
+}
+fn server_session(store: &Store, address: &str) -> Result<Option<ServerSession>> {
+    let text = store
+        .library
+        .query_row(
+            "SELECT value FROM metadata WHERE key=?1",
+            [server_session_key(address)],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?;
+    Ok(text.and_then(|t| serde_json::from_str(&t).ok()))
+}
+fn save_server_session(store: &Store, address: &str, session: &ServerSession) -> Result<()> {
+    store.library.execute(
+        "INSERT INTO metadata VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        params![server_session_key(address), serde_json::to_string(session)?],
+    )?;
+    Ok(())
+}
+
+/// Sends one account request to the server at `address`, signed in with
+/// this install's saved device session. Redeeming a pairing code needs no
+/// session and replaces it with the paired account's.
+pub async fn account(
+    store: &SharedStore,
+    catalog: &Catalog,
+    address: &str,
+    request: AccountRequest,
+) -> Result<ServerMessage> {
+    check_join_address(address)?;
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let (player_id, credential) = {
+        let s = lock(store)?;
+        match (server_session(&s, address)?, &request) {
+            (_, AccountRequest::RedeemPairingCode { .. }) => (s.player_id.clone(), None),
+            (Some(session), _) => (session.player_id, Some(session.credential)),
+            (None, _) => {
+                return Err(AppError::new(
+                    "signed_out",
+                    "Join a campaign on this server or pair this device first",
+                ))
+            }
+        }
+    };
+    let hello = Hello {
+        player_id,
+        token: String::new(),
+        campaign_id: None,
+        credential,
+        request: Some(request),
+        protocol: PROTOCOL,
+        build_version: env!("CARGO_PKG_VERSION").into(),
+        catalog_hash: catalog.hash.clone(),
+        engine: ENGINE.into(),
+    };
+    let (mut socket, reply) = handshake(address, &hello).await?;
+    let _ = socket.close(None).await;
+    if let ServerMessage::Paired {
+        player_id,
+        credential,
+        ..
+    } = &reply
+    {
+        save_server_session(
+            &*lock(store)?,
+            address,
+            &ServerSession {
+                player_id: player_id.clone(),
+                credential: credential.clone(),
+            },
+        )?;
+    }
+    Ok(reply)
 }

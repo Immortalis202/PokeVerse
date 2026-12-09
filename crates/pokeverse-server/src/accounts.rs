@@ -8,11 +8,16 @@
 //! A person's `player_id` stays their identity everywhere in the engine
 //! (sheet ownership, GM checks, privacy); an account only lets several devices
 //! prove they own it.
+use crate::room::hash;
 use pokeverse_core::model::*;
+use pokeverse_protocol::{AccountCampaign, AccountView, DeviceView};
+use rand::Rng;
 use rusqlite::{params, Connection, OptionalExtension};
 
 /// Current server schema. Each upgrade step runs once, recorded in `server_meta`.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
+/// Seconds a pairing code stays valid.
+pub const PAIRING_TTL: i64 = 600;
 /// Actor recorded for administration done with the command-line tool.
 pub const CLI_ACTOR: &str = "server-cli";
 
@@ -119,6 +124,16 @@ pub fn migrate(db: &mut Connection) -> Result<()> {
             )?;
         }
     }
+    if version < 2 {
+        // One unused code per account at most; only its hash is stored.
+        tx.execute_batch(
+            "CREATE TABLE pairing_codes(
+                 code_hash TEXT PRIMARY KEY,
+                 player_id TEXT NOT NULL UNIQUE REFERENCES accounts(player_id),
+                 created_at INTEGER NOT NULL,
+                 expires_at INTEGER NOT NULL);",
+        )?;
+    }
     tx.execute(
         "INSERT INTO server_meta VALUES ('schema_version',?1)
          ON CONFLICT(key) DO UPDATE SET value=excluded.value",
@@ -151,11 +166,245 @@ pub fn record_enrollment(
     Ok(())
 }
 
-pub fn touch_device(db: &Connection, credential_hash: &str) -> Result<()> {
+/// Signs in the device holding `credential` and returns its ID. The device
+/// must be active and belong to `player_id`'s account.
+pub fn sign_in(db: &Connection, player_id: &str, credential: &str) -> Result<String> {
+    let device = db
+        .query_row(
+            "SELECT d.id,d.player_id,d.revoked_at,a.disabled_at
+             FROM devices d JOIN accounts a ON a.player_id=d.player_id
+             WHERE d.credential_hash=?1",
+            [hash(credential)],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<i64>>(2)?,
+                    r.get::<_, Option<i64>>(3)?,
+                ))
+            },
+        )
+        .optional()?;
+    let Some((device_id, _, revoked_at, disabled_at)) =
+        device.filter(|(_, owner, _, _)| owner == player_id)
+    else {
+        return Err(AppError::new(
+            "authentication",
+            "Invalid reconnect credential",
+        ));
+    };
+    // Only the holder of a real (if retired) secret gets this far, so these
+    // refusals are not counted as guessing.
+    if revoked_at.is_some() {
+        return Err(AppError::new(
+            "revoked",
+            "This device was signed out; pair it again from a signed-in device",
+        ));
+    }
+    if disabled_at.is_some() {
+        return Err(AppError::new("revoked", "This account is disabled"));
+    }
     db.execute(
-        "UPDATE devices SET last_seen_at=?2 WHERE credential_hash=?1",
-        params![credential_hash, now()],
+        "UPDATE devices SET last_seen_at=?2 WHERE id=?1",
+        params![device_id, now()],
     )?;
+    Ok(device_id)
+}
+
+pub fn has_account(db: &Connection, player_id: &str) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM accounts WHERE player_id=?1)",
+        [player_id],
+        |r| r.get(0),
+    )?)
+}
+
+pub fn device_revoked(db: &Connection, device_id: &str) -> Result<bool> {
+    Ok(db
+        .query_row(
+            "SELECT d.revoked_at IS NOT NULL OR a.disabled_at IS NOT NULL
+             FROM devices d JOIN accounts a ON a.player_id=d.player_id WHERE d.id=?1",
+            [device_id],
+            |r| r.get(0),
+        )
+        .optional()?
+        .unwrap_or(true))
+}
+
+/// What a signed-in device sees of its account.
+pub fn view(db: &Connection, player_id: &str, device_id: &str) -> Result<AccountView> {
+    let (display_name, admin) = db.query_row(
+        "SELECT display_name,EXISTS(SELECT 1 FROM server_admins s WHERE s.player_id=a.player_id)
+         FROM accounts a WHERE player_id=?1",
+        [player_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let mut campaigns = db.prepare(
+        "SELECT c.id,json_extract(c.data,'$.name'),json_extract(c.data,'$.gm_id')=m.player_id
+         FROM members m JOIN campaigns c ON c.id=m.campaign_id
+         WHERE m.player_id=?1 ORDER BY m.rowid",
+    )?;
+    let campaigns = campaigns
+        .query_map([player_id], |r| {
+            Ok(AccountCampaign {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                gm: r.get(2)?,
+            })
+        })?
+        .collect::<std::result::Result<_, _>>()?;
+    let mut devices = db.prepare(
+        "SELECT id,name,created_at,last_seen_at,revoked_at FROM devices
+         WHERE player_id=?1 ORDER BY created_at,rowid",
+    )?;
+    let devices = devices
+        .query_map([player_id], |r| {
+            Ok(DeviceView {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                created_at: r.get(2)?,
+                last_seen_at: r.get(3)?,
+                revoked_at: r.get(4)?,
+            })
+        })?
+        .collect::<std::result::Result<_, _>>()?;
+    Ok(AccountView {
+        player_id: player_id.into(),
+        display_name,
+        admin,
+        device_id: device_id.into(),
+        campaigns,
+        devices,
+    })
+}
+
+/// Unambiguous upper-case symbols (no I, L, O or U): 32^8 codes.
+const PAIRING_ALPHABET: &[u8] = b"0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+/// Upper-cases a typed code and drops separators, so `abcd-1234` matches.
+fn normalize_code(code: &str) -> String {
+    code.chars()
+        .filter(|c| !matches!(c, '-' | ' '))
+        .map(|c| c.to_ascii_uppercase())
+        .collect()
+}
+
+/// Issues a pairing code for `player_id`, replacing any unused one. Returns
+/// the code, formatted `XXXX-XXXX`, and when it expires.
+pub fn create_pairing_code(db: &mut Connection, player_id: &str) -> Result<(String, i64)> {
+    let mut rng = rand::rng();
+    let raw: String = (0..8)
+        .map(|_| PAIRING_ALPHABET[rng.random_range(0..PAIRING_ALPHABET.len())] as char)
+        .collect();
+    let (at, expires_at) = (now(), now() + PAIRING_TTL);
+    let tx = db.transaction()?;
+    tx.execute(
+        "DELETE FROM pairing_codes WHERE player_id=?1 OR expires_at<=?2",
+        params![player_id, at],
+    )?;
+    tx.execute(
+        "INSERT INTO pairing_codes VALUES (?1,?2,?3,?4)",
+        params![hash(&raw), player_id, at, expires_at],
+    )?;
+    tx.commit()?;
+    Ok((format!("{}-{}", &raw[..4], &raw[4..]), expires_at))
+}
+
+/// A device added to an account by pairing.
+pub struct Paired {
+    pub player_id: String,
+    pub device_id: String,
+    pub credential: String,
+}
+
+/// Uses up `code` and adds a device named `device_name` to its account.
+pub fn redeem_pairing_code(db: &mut Connection, code: &str, device_name: &str) -> Result<Paired> {
+    let name = device_name.trim();
+    if name.is_empty() || name.chars().count() > 60 {
+        return Err(AppError::new(
+            "validation",
+            "Name this device (up to 60 characters)",
+        ));
+    }
+    let tx = db.transaction()?;
+    let player_id = tx
+        .query_row(
+            "SELECT p.player_id FROM pairing_codes p JOIN accounts a ON a.player_id=p.player_id
+             WHERE p.code_hash=?1 AND p.expires_at>?2 AND a.disabled_at IS NULL",
+            params![hash(&normalize_code(code)), now()],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?
+        .ok_or_else(|| {
+            AppError::new(
+                "authentication",
+                "Unknown or expired pairing code; create a new one on a signed-in device",
+            )
+        })?;
+    tx.execute("DELETE FROM pairing_codes WHERE player_id=?1", [&player_id])?;
+    let device_id = id();
+    let credential = format!("{}{}", id(), id());
+    let at = now();
+    tx.execute(
+        "INSERT INTO devices(id,player_id,credential_hash,name,created_at,last_seen_at)
+         VALUES (?1,?2,?3,?4,?5,?5)",
+        params![device_id, player_id, hash(&credential), name, at],
+    )?;
+    log(&tx, &player_id, "pair_device", &device_id, name)?;
+    tx.commit()?;
+    Ok(Paired {
+        player_id,
+        device_id,
+        credential,
+    })
+}
+
+/// Signs a device out. With `owner`, only that account's devices qualify and
+/// its last active device is kept, so a player cannot lock themselves out;
+/// administrators (`owner` = `None`) may revoke any device.
+pub fn revoke_device(
+    db: &mut Connection,
+    actor: &str,
+    owner: Option<&str>,
+    device_id: &str,
+) -> Result<()> {
+    let tx = db.transaction()?;
+    let device = tx
+        .query_row(
+            "SELECT player_id,revoked_at FROM devices WHERE id=?1",
+            [device_id],
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<i64>>(1)?)),
+        )
+        .optional()?
+        .filter(|(player, _)| owner.is_none_or(|owner| owner == player));
+    let Some((player_id, revoked_at)) = device else {
+        return Err(AppError::new("missing", "No such device on this account"));
+    };
+    if revoked_at.is_some() {
+        return Err(AppError::new(
+            "validation",
+            "That device is already signed out",
+        ));
+    }
+    if owner.is_some() {
+        let active: i64 = tx.query_row(
+            "SELECT count(*) FROM devices WHERE player_id=?1 AND revoked_at IS NULL",
+            [&player_id],
+            |r| r.get(0),
+        )?;
+        if active <= 1 {
+            return Err(AppError::new(
+                "validation",
+                "Keep at least one signed-in device; pair another one first",
+            ));
+        }
+    }
+    tx.execute(
+        "UPDATE devices SET revoked_at=?2 WHERE id=?1",
+        params![device_id, now()],
+    )?;
+    log(&tx, actor, "revoke_device", device_id, &player_id)?;
+    tx.commit()?;
     Ok(())
 }
 

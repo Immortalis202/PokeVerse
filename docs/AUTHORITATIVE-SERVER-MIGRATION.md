@@ -1,9 +1,9 @@
 # Authoritative server migration
 
 Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction),
-2 (standalone server), 2b (internet readiness), 3a (version compatibility)
-and 3b (account storage) are complete; see [Progress](#progress). Later batches remain
-proposed work.
+2 (standalone server), 2b (internet readiness), 3a (version compatibility),
+3b (account storage) and 3c (device sign-in) are complete; see
+[Progress](#progress). Later batches remain proposed work.
 
 ## Objective
 
@@ -30,6 +30,30 @@ package distribution work during the period when these boundaries change most.
 Consider extracting a repository later only if components need independent
 maintainers, access controls, or release ownership. Preserve history if doing so.
 No new GitHub repository or remote is required for this plan.
+
+### Branch scope (decided 9 December 2026)
+
+`feat/authoritative-server` carries the **server** work only: batches 1–3
+(core extraction, standalone server, internet readiness, identities, sign-in
+and remote administration). It merges into `main` once batch 3 passes its
+acceptance step (3g).
+
+**The campaign document is frozen on this branch.** Discarding finished
+battles was its last change. From here, the branch touches only a campaign's
+outer details (ID, name, members, GM, tokens), never what the campaign holds
+or how commands change it. Because the protocol number must already match,
+the later redesign only needs a protocol bump; nothing here has to stay
+backward compatible with it.
+
+The campaign redesign gets its own branch after the merge:
+
+- Server-side character, progression and point-transfer writes (batch 4),
+  replacing the local library plus sync merge.
+- The battle as its own document, with its own revision and subscriptions
+  (stage 2 below).
+- History paging, and how desktop LAN hosting relates to server campaigns.
+- Importing desktop-hosted campaigns (batch 6), which waits for the final
+  campaign shape.
 
 ## Verified starting point
 
@@ -323,7 +347,7 @@ Steps, each its own commit:
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 3a   | Version compatibility: protocol, catalog and engine must match; the application build is informational (complete)                                 |
 | 3b   | Server accounts, devices, Google identities, admins and audit log; existing per-campaign credentials become device credentials                    |
-| 3c   | Device sign-in, pairing codes, revocation with immediate disconnect, campaign list per account; protocol bump                                     |
+| 3c   | Device sign-in, pairing codes, revocation with immediate disconnect, campaign list per account; protocol bump (complete)                          |
 | 3d   | Google OpenID Connect routes (`/auth/start`, `/auth/callback`), invite gating, login-attempt limits                                               |
 | 3e   | Remote administration for server admins (campaigns, tokens, GMs, members, accounts, recovery codes) with an audit log                             |
 | 3f   | Desktop: server sign-in, Google button, pairing, devices, display names, admin panel                                                              |
@@ -367,6 +391,69 @@ of the public internet assessment.
   - Admin grant and revoke are validated, and the audit log keeps order and
     details.
   - Desktop LAN rooms never get the tables.
+
+**3c outcome (protocol 106).**
+
+- **Device sign-in.** On servers, the `Hello` credential is a device
+  credential. It proves the account (`accounts::sign_in`), and the account's
+  membership admits it to a campaign. The per-campaign `members` hash is no
+  longer checked on servers; desktop LAN rooms still use it. A signed-in
+  device joins another campaign with that campaign's token, without
+  becoming a new device.
+- **Impersonation closed.** Before 3c, anyone who knew a player ID and a
+  join token could enroll in another campaign under that ID, and 3b then
+  added a device to that player's account. A handshake without a credential
+  is now refused when the player ID already has an account.
+- **Campaign IDs as routes.** `Hello.campaign_id` (with an empty token)
+  reaches a campaign the account already belongs to. It never enrolls
+  anyone, so tokens are only invitations now.
+- **Account requests.** `Hello.request` asks for something instead of
+  joining a campaign. The server answers on the same connection and closes
+  it: `Session` (the account, its campaigns with a GM flag, and its devices),
+  `CreatePairingCode`, `RedeemPairingCode` and `RevokeDevice`. Desktop LAN
+  rooms refuse them with `unsupported`.
+- **Pairing codes.** A code has eight characters from a 32-symbol alphabet
+  and is shown as `XXXX-XXXX`; typing ignores case, dashes and spaces. It
+  lasts ten minutes and is single-use. Each account has at most one unused
+  code, and only its hash is stored (schema 2, table `pairing_codes`).
+  Redeeming needs no credential. A wrong or expired code counts towards the
+  address lockout like any failed sign-in.
+- **Revocation.** `RevokeDevice` revokes a device of the caller's own
+  account. It refuses the last active device, so players cannot lock
+  themselves out. The CLI's `revoke-device` may revoke any device. A
+  revoked device's open connections receive a `revoked` error and close at
+  once. Its later attempts are refused with `revoked`, which does not
+  count towards the lockout. The desktop client stops reconnecting when it
+  sees `revoked`.
+- **Audit log.** Pairing (actor: the player) and revocation (actor: the
+  player or `server-cli`) are recorded.
+- **Client.** `room::join` saves a per-address server session (account
+  player ID plus device credential) in the library metadata when a
+  `Welcome` carries a `device_id`. Later joins on that address sign in with
+  it, so a paired install acts as the account's player there.
+  `room::account` sends account requests; redeeming a pairing code replaces
+  the address's session. The interface does not use either yet (3f).
+- **Tests (7 new).**
+  - One device signs in to two campaigns.
+  - Campaign-ID routing needs membership and a credential.
+  - Impersonation is refused.
+  - Pairing: replacing, relaxed typing, single use, expiry and name
+    validation.
+  - Live revocation: an immediate close, refusals that do not count, a
+    foreign device, the last device.
+  - A desktop client gives up after it is revoked.
+  - CLI revocation and the audit log.
+  - LAN rooms refuse account requests.
+
+Known limits after 3c:
+
+- A server session is keyed by the exact address string. Joining the same
+  server under another address needs a known campaign's token, or pairing.
+- One player still has at most one live connection per campaign, so two
+  devices of the same account cannot open the same campaign at once.
+- The desktop interface uses its install's own player ID to decide "my
+  characters". A paired install acts as the account's player on the server,
+  but its local library is still its own (batch 4).
 
 ### Campaign updates as patches (protocol 105, complete)
 
@@ -423,7 +510,9 @@ Decision (9 December 2026): **finished battles are not kept.**
 The full separation of the battle from the campaign is planned in stage 2
 below.
 
-Follow-ups, not yet done:
+Follow-ups, not yet done. All three change the campaign document, so they
+belong to the campaign branch after the merge (see
+[Branch scope](#branch-scope-decided-9-december-2026)):
 
 - **Battle as its own document (stage 2, with batch 4).** The active battle
   is about 21 KB; the campaign carried it plus up to 20 full checkpoint

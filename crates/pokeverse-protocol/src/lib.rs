@@ -10,7 +10,7 @@ use ts_rs::TS;
 /// handshake, server messages, commands/actions or the campaign snapshot.
 /// Rule changes bump the engine version instead. Peers must match exactly;
 /// the application build version is informational only.
-pub const PROTOCOL: u32 = 105;
+pub const PROTOCOL: u32 = 106;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../src/bindings/")]
@@ -42,8 +42,20 @@ impl From<Command> for RoomCommand {
 #[ts(export, export_to = "../../../src/bindings/")]
 pub struct Hello {
     pub player_id: String,
+    /// A campaign's join token. Empty when `campaign_id` or `request` is set.
+    #[serde(default)]
     pub token: String,
+    /// On servers: reconnect to a campaign the device's account already
+    /// belongs to, without its token.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub campaign_id: Option<String>,
+    /// On servers this is the device credential, valid for every campaign of
+    /// the account; desktop LAN rooms keep one credential per campaign.
     pub credential: Option<String>,
+    /// On servers: an account request answered on this connection instead of
+    /// joining a campaign. The server closes the connection after replying.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<AccountRequest>,
     pub protocol: u32,
     #[serde(default)]
     pub build_version: String,
@@ -58,6 +70,10 @@ pub enum ServerMessage {
     Welcome {
         campaign: Campaign,
         credential: String,
+        /// The signed-in device; only servers with accounts send it. Its
+        /// credential then signs in to every campaign of the account.
+        #[serde(default)]
+        device_id: Option<String>,
     },
     /// The complete campaign view. Sent when a patch would not be smaller.
     Snapshot { campaign: Campaign },
@@ -83,6 +99,70 @@ pub enum ServerMessage {
     /// The command was applied. Its effects reached this connection in an
     /// earlier `Patch` or `Snapshot` at `revision` or later.
     Acknowledged { command_id: String, revision: u32 },
+    /// Reply to `Session` and `RevokeDevice`.
+    Account { account: AccountView },
+    /// Reply to `CreatePairingCode`: give the code to the new device.
+    PairingCode {
+        code: String,
+        #[ts(type = "number")]
+        expires_at: i64,
+    },
+    /// Reply to `RedeemPairingCode`: this device now signs in as `player_id`.
+    Paired {
+        player_id: String,
+        credential: String,
+        account: AccountView,
+    },
+}
+
+/// Account operations of a server, sent in [`Hello::request`].
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export, export_to = "../../../src/bindings/")]
+pub enum AccountRequest {
+    /// The signed-in account with its campaigns and devices.
+    Session,
+    /// A one-time code that adds another device to this account. It replaces
+    /// any earlier unused code and expires after ten minutes.
+    CreatePairingCode,
+    /// Adds this device to the account that created `code`. Needs no
+    /// credential; the reply carries the new device credential.
+    RedeemPairingCode { code: String, device_name: String },
+    /// Signs out one of this account's devices and disconnects it at once.
+    RevokeDevice { device_id: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../src/bindings/")]
+pub struct AccountView {
+    pub player_id: String,
+    pub display_name: Option<String>,
+    pub admin: bool,
+    /// The device this reply was sent to.
+    pub device_id: String,
+    pub campaigns: Vec<AccountCampaign>,
+    pub devices: Vec<DeviceView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../src/bindings/")]
+pub struct AccountCampaign {
+    pub id: String,
+    pub name: String,
+    pub gm: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../src/bindings/")]
+pub struct DeviceView {
+    pub id: String,
+    pub name: String,
+    #[ts(type = "number")]
+    pub created_at: i64,
+    #[ts(type = "number | null")]
+    pub last_seen_at: Option<i64>,
+    #[ts(type = "number | null")]
+    pub revoked_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

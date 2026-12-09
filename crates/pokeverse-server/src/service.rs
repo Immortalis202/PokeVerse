@@ -246,6 +246,17 @@ impl DataDir {
         )
     }
 
+    /// Signs out any device, for example a lost one. The server is stopped
+    /// while this runs, so there is no connection to close.
+    pub fn revoke_device(&self, device_id: &str) -> Result<()> {
+        accounts::revoke_device(
+            &mut room::lock(&self.store)?.campaigns,
+            CLI_ACTOR,
+            None,
+            device_id,
+        )
+    }
+
     pub fn admin_log(&self, limit: u32) -> Result<Vec<LogEntry>> {
         accounts::admin_log(&room::lock(&self.store)?.campaigns, limit)
     }
@@ -296,10 +307,10 @@ pub struct Service {
 impl Service {
     pub async fn start(config: &Config) -> Result<Self> {
         let data = DataDir::open(&config.data_dir, &config.catalog)?;
-        let rooms = Arc::new(Rooms::with_policy(
-            data.catalog.clone(),
-            config.policy.clone(),
-        ));
+        let rooms = Arc::new(
+            Rooms::with_policy(data.catalog.clone(), config.policy.clone())
+                .with_accounts(data.store.clone()),
+        );
         for hosted in data.campaigns()? {
             let campaign = &hosted.campaign;
             let result = room::check_hostable(campaign, data.server_id()).and_then(|()| {

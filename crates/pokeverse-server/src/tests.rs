@@ -1590,7 +1590,9 @@ async fn malformed_and_mismatched_handshakes_are_rejected() {
     let hello = Hello {
         player_id: id(),
         token: host.info.token.clone(),
+        campaign_id: None,
         credential: None,
+        request: None,
         protocol: 999,
         build_version: env!("CARGO_PKG_VERSION").into(),
         catalog_hash: catalog().hash,

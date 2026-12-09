@@ -257,7 +257,9 @@ fn hello(token: &str) -> Hello {
     Hello {
         player_id: id(),
         token: token.into(),
+        campaign_id: None,
         credential: None,
+        request: None,
         protocol: PROTOCOL,
         build_version: env!("CARGO_PKG_VERSION").into(),
         catalog_hash: Catalog::bundled().unwrap().hash,
@@ -1093,4 +1095,475 @@ async fn campaign_changes_reach_each_connection_as_private_patches() {
         );
     }
     service.shutdown().await;
+}
+
+// ---- Device sign-in, pairing and revocation (batch 3c). ----
+
+use pokeverse_protocol::AccountRequest;
+
+/// A service hosting "Official" and "Testing".
+async fn serve_two() -> (tempfile::TempDir, HostedCampaign, HostedCampaign, Service) {
+    let data = tempfile::tempdir().unwrap();
+    let config = config(data.path());
+    let (official, testing) = {
+        let dir = DataDir::open(&config.data_dir, &config.catalog).unwrap();
+        (
+            dir.create_campaign("Official").unwrap(),
+            dir.create_campaign("Testing").unwrap(),
+        )
+    };
+    let service = Service::start(&config).await.unwrap();
+    (data, official, testing, service)
+}
+impl Client {
+    fn address(service: &Service) -> String {
+        format!("ws://{}/room", service.address())
+    }
+    async fn account(&self, service: &Service, request: AccountRequest) -> Result<ServerMessage> {
+        room::account(&self.store, &self.catalog, &Self::address(service), request).await
+    }
+    async fn session(&self, service: &Service) -> pokeverse_protocol::AccountView {
+        match self
+            .account(service, AccountRequest::Session)
+            .await
+            .unwrap()
+        {
+            ServerMessage::Account { account } => account,
+            other => panic!("{other:?}"),
+        }
+    }
+    async fn pairing_code(&self, service: &Service) -> String {
+        match self
+            .account(service, AccountRequest::CreatePairingCode)
+            .await
+            .unwrap()
+        {
+            ServerMessage::PairingCode { code, .. } => code,
+            other => panic!("{other:?}"),
+        }
+    }
+}
+fn redeem(code: &str) -> AccountRequest {
+    AccountRequest::RedeemPairingCode {
+        code: code.into(),
+        device_name: "Laptop".into(),
+    }
+}
+
+#[tokio::test]
+async fn one_device_signs_in_to_every_campaign_of_its_account() {
+    let (_data, official, testing, service) = serve_two().await;
+    let player = Client::new();
+    player
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    // The second campaign admits the same device: no new device, no new identity.
+    player
+        .join(&service, &testing.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    let account = player.session(&service).await;
+    assert_eq!(account.player_id, player.player_id());
+    assert_eq!(account.devices.len(), 1);
+    assert_eq!(account.device_id, account.devices[0].id);
+    let campaigns: Vec<_> = account.campaigns.iter().map(|c| c.name.as_str()).collect();
+    assert_eq!(campaigns, vec!["Official", "Testing"]);
+    assert!(account.campaigns.iter().all(|c| !c.gm));
+
+    // Members reconnect by campaign ID without any token.
+    let credential = {
+        let store = player.store.lock().unwrap();
+        let text: String = store
+            .library
+            .query_row(
+                "SELECT value FROM metadata WHERE key=?1",
+                [format!("server-session:{}", Client::address(&service))],
+                |r| r.get(0),
+            )
+            .unwrap();
+        serde_json::from_str::<serde_json::Value>(&text).unwrap()["credential"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    let by_id = |campaign_id: &str, credential: Option<String>| Hello {
+        player_id: player.player_id(),
+        campaign_id: Some(campaign_id.into()),
+        credential,
+        ..hello("")
+    };
+    let (_socket, welcome, _) = connect_raw(
+        &service,
+        &by_id(&testing.campaign.id, Some(credential.clone())),
+    )
+    .await;
+    let ServerMessage::Welcome {
+        campaign,
+        device_id,
+        ..
+    } = welcome
+    else {
+        panic!("{welcome:?}")
+    };
+    assert_eq!(campaign.id, testing.campaign.id);
+    assert_eq!(device_id.as_deref(), Some(account.device_id.as_str()));
+    // A campaign ID never enrolls anyone, and never works without a credential.
+    let stranger = Hello {
+        campaign_id: Some(official.campaign.id.clone()),
+        ..hello("")
+    };
+    assert_eq!(
+        refusal(&handshake(&service, &stranger).await.unwrap()),
+        "authentication"
+    );
+    assert_eq!(
+        refusal(
+            &handshake(&service, &by_id(&official.campaign.id, None))
+                .await
+                .unwrap()
+        ),
+        "authentication"
+    );
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn existing_accounts_gain_devices_only_by_pairing() {
+    let (_data, official, testing, service) = serve_two().await;
+    let player = Client::new();
+    player
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    // Knowing the player ID and another campaign's token is not enough.
+    let impostor = Hello {
+        player_id: player.player_id(),
+        ..hello(&testing.token)
+    };
+    assert_eq!(
+        refusal(&handshake(&service, &impostor).await.unwrap()),
+        "authentication"
+    );
+    assert_eq!(player.session(&service).await.campaigns.len(), 1);
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn pairing_adds_a_device_that_signs_in_as_the_same_player() {
+    let (_data, official, testing, service) = serve_two().await;
+    let (phone, laptop) = (Client::new(), Client::new());
+    phone
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    let replaced = phone.pairing_code(&service).await;
+    let code = phone.pairing_code(&service).await;
+    assert_eq!(code.len(), 9);
+    assert_eq!(&code[4..5], "-");
+    // Only the newest code works, and it accepts relaxed typing.
+    assert_eq!(
+        laptop
+            .account(&service, redeem(&replaced))
+            .await
+            .err()
+            .unwrap()
+            .code,
+        "authentication"
+    );
+    let typed = code.replace('-', " ").to_lowercase();
+    let ServerMessage::Paired {
+        player_id, account, ..
+    } = laptop.account(&service, redeem(&typed)).await.unwrap()
+    else {
+        panic!("expected Paired")
+    };
+    assert_eq!(player_id, phone.player_id());
+    assert_eq!(account.devices.len(), 2);
+    assert_eq!(account.devices[1].name, "Laptop");
+    assert_eq!(account.device_id, account.devices[1].id);
+    // Codes are single-use.
+    assert_eq!(
+        Client::new()
+            .account(&service, redeem(&code))
+            .await
+            .err()
+            .unwrap()
+            .code,
+        "authentication"
+    );
+    // The laptop now acts as the phone's player, in any of its campaigns.
+    let (remote, _) = laptop.join(&service, &testing.token).await.unwrap();
+    remote.task.abort();
+    let account = phone.session(&service).await;
+    assert_eq!(account.campaigns.len(), 2);
+    assert_eq!(account.devices.len(), 2);
+    assert_eq!(laptop.session(&service).await.player_id, phone.player_id());
+
+    // Expired codes are refused.
+    let code = phone.pairing_code(&service).await;
+    room::lock(&service.data().store)
+        .unwrap()
+        .campaigns
+        .execute("UPDATE pairing_codes SET expires_at=0", [])
+        .unwrap();
+    assert_eq!(
+        Client::new()
+            .account(&service, redeem(&code))
+            .await
+            .err()
+            .unwrap()
+            .code,
+        "authentication"
+    );
+    let unnamed = AccountRequest::RedeemPairingCode {
+        code: phone.pairing_code(&service).await,
+        device_name: "  ".into(),
+    };
+    assert_eq!(
+        Client::new()
+            .account(&service, unnamed)
+            .await
+            .err()
+            .unwrap()
+            .code,
+        "validation"
+    );
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn revoking_a_device_disconnects_it_at_once() {
+    let (_data, official, _testing, service) = serve_two().await;
+    let (phone, laptop) = (Client::new(), Client::new());
+    phone
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    let code = phone.pairing_code(&service).await;
+    let ServerMessage::Paired {
+        credential,
+        account,
+        ..
+    } = laptop.account(&service, redeem(&code)).await.unwrap()
+    else {
+        panic!("expected Paired")
+    };
+    let laptop_device = account.device_id.clone();
+    let phone_device = account.devices[0].id.clone();
+    let laptop_hello = Hello {
+        player_id: phone.player_id(),
+        campaign_id: Some(official.campaign.id.clone()),
+        credential: Some(credential),
+        ..hello("")
+    };
+    let (mut socket, welcome, _) = connect_raw(&service, &laptop_hello).await;
+    assert!(matches!(welcome, ServerMessage::Welcome { .. }));
+
+    let ServerMessage::Account { account } = phone
+        .account(
+            &service,
+            AccountRequest::RevokeDevice {
+                device_id: laptop_device.clone(),
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("expected Account")
+    };
+    assert!(account.devices[1].revoked_at.is_some());
+    // The open connection is told and closed without waiting for a reconnect.
+    let (closing, _) = next_message(&mut socket).await.unwrap();
+    assert_eq!(refusal(&closing), "revoked");
+    // The device cannot come back, and that refusal does not count as guessing.
+    for _ in 0..12 {
+        assert_eq!(
+            refusal(&handshake(&service, &laptop_hello).await.unwrap()),
+            "revoked"
+        );
+    }
+    phone.session(&service).await;
+
+    // A player cannot revoke someone else's device or their own last one.
+    let other = Client::new();
+    other
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    let foreign = AccountRequest::RevokeDevice {
+        device_id: other.session(&service).await.device_id,
+    };
+    assert_eq!(
+        phone.account(&service, foreign).await.err().unwrap().code,
+        "missing"
+    );
+    let last = AccountRequest::RevokeDevice {
+        device_id: phone_device.clone(),
+    };
+    assert_eq!(
+        phone.account(&service, last).await.err().unwrap().code,
+        "validation"
+    );
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_revoked_desktop_client_stops_reconnecting() {
+    let (_data, official, testing, service) = serve_two().await;
+    let (phone, laptop) = (Client::new(), Client::new());
+    phone
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    let code = phone.pairing_code(&service).await;
+    let ServerMessage::Paired { account, .. } =
+        laptop.account(&service, redeem(&code)).await.unwrap()
+    else {
+        panic!("expected Paired")
+    };
+    let (remote, _) = laptop.join(&service, &testing.token).await.unwrap();
+    phone
+        .account(
+            &service,
+            AccountRequest::RevokeDevice {
+                device_id: account.device_id,
+            },
+        )
+        .await
+        .unwrap();
+    // The first retry comes after two seconds; it is refused and the task ends.
+    tokio::time::timeout(std::time::Duration::from_secs(8), remote.task)
+        .await
+        .expect("the client gives up once its device is signed out")
+        .unwrap();
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn administrators_revoke_any_device_and_device_changes_are_logged() {
+    let data = tempfile::tempdir().unwrap();
+    let config = config(data.path());
+    let official = DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .create_campaign("Official")
+        .unwrap();
+    let service = Service::start(&config).await.unwrap();
+    let (phone, laptop) = (Client::new(), Client::new());
+    phone
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    let code = phone.pairing_code(&service).await;
+    laptop.account(&service, redeem(&code)).await.unwrap();
+    let devices = phone.session(&service).await.devices;
+    service.shutdown().await;
+
+    let admin = DataDir::open(&config.data_dir, &config.catalog).unwrap();
+    // Unlike a player, an administrator may sign out the last device.
+    admin.revoke_device(&devices[0].id).unwrap();
+    admin.revoke_device(&devices[1].id).unwrap();
+    assert_eq!(
+        admin.revoke_device(&devices[1].id).err().unwrap().code,
+        "validation"
+    );
+    assert_eq!(admin.revoke_device(&id()).err().unwrap().code, "missing");
+    let log = admin.admin_log(50).unwrap();
+    let actions: Vec<_> = log
+        .iter()
+        .map(|e| (e.actor.as_str(), e.action.as_str()))
+        .collect();
+    let player = phone.player_id();
+    assert_eq!(
+        actions,
+        vec![
+            (accounts::CLI_ACTOR, "create_campaign"),
+            (player.as_str(), "pair_device"),
+            (accounts::CLI_ACTOR, "revoke_device"),
+            (accounts::CLI_ACTOR, "revoke_device"),
+        ]
+    );
+    assert_eq!(log[1].detail, "Laptop");
+}
+
+#[tokio::test]
+async fn desktop_lan_rooms_refuse_account_requests() {
+    let data = tempfile::tempdir().unwrap();
+    let mut store = Store::open(data.path()).unwrap();
+    let campaign = Campaign::new(
+        "Table".into(),
+        store.player_id.clone(),
+        Catalog::bundled().unwrap().hash,
+    );
+    store.put_campaign(&campaign).unwrap();
+    let mut hosting = room::start_loopback(
+        Arc::new(Mutex::new(store)),
+        Arc::new(Catalog::bundled().unwrap()),
+        campaign.id.clone(),
+        quiet(),
+    )
+    .await
+    .unwrap();
+    let address = hosting.info.address.replace("<host-ip>", "127.0.0.1");
+    let player = Client::new();
+    let (remote, _) = room::join(
+        player.store.clone(),
+        player.catalog.clone(),
+        JoinRequest {
+            address: address.clone(),
+            token: hosting.info.token.clone(),
+        },
+        quiet(),
+    )
+    .await
+    .unwrap();
+    remote.task.abort();
+    // A LAN room sends no device, so the client keeps no server session…
+    let signed_out = room::account(
+        &player.store,
+        &player.catalog,
+        &address,
+        AccountRequest::Session,
+    )
+    .await
+    .err()
+    .unwrap();
+    assert_eq!(signed_out.code, "signed_out");
+    // …and the room refuses account requests outright.
+    let refused = room::account(
+        &player.store,
+        &player.catalog,
+        &address,
+        redeem("ABCD-2345"),
+    )
+    .await
+    .err()
+    .unwrap();
+    assert_eq!(refused.code, "unsupported");
+    let _ = hosting.host.shutdown.send(true);
+    let _ = hosting.stop.take().unwrap().send(());
 }

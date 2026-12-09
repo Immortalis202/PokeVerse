@@ -11,9 +11,9 @@ with `wss://your-domain/room`. The desktop app refuses plain `ws://` for
 anything except local-network addresses. See
 [Internet deployment](#internet-deployment-nginx--lets-encrypt).
 
-This covers batches 2 and 2b of the
+This covers batches 2, 2b and 3a–3c of the
 [authoritative server migration](AUTHORITATIVE-SERVER-MIGRATION.md).
-Identities, remote administration and server-side character writes are
+Google sign-in, remote administration and server-side character writes are
 later batches; see [Current limits](#current-limits).
 
 ## Build and run
@@ -205,20 +205,40 @@ connection receives HTTP 429. A command over the rate limit is refused with
 
 The server keeps an account for every player who has joined one of its
 campaigns, together with the devices that prove they are that player. An
-account's ID is the player ID shown in `list-campaigns`. Today each device
-is the app install that joined. Signing in on more devices (pairing codes
-and Google) arrives in later steps of batch 3.
+account's ID is the player ID shown in `list-campaigns`.
+
+- **One sign-in per device.** The first time an install joins a campaign on
+  the server, it becomes a device of a new account. Its saved credential
+  then signs in to every campaign of that account. Joining another campaign
+  still needs that campaign's token (the invitation), but adds no device.
+- **More devices by pairing.** A signed-in device creates a pairing code
+  (`XXXX-XXXX`, valid for ten minutes, single use). Redeeming it on another
+  install adds that install to the same account and player. Creating a new
+  code cancels the previous one. The desktop screens for this arrive in a
+  later step; the protocol and server support it now.
+- **Signing out a device.** A player can revoke their own devices except
+  the last one. A revoked device is disconnected at once and cannot sign in
+  again; pair it again to restore it. For a lost device, an administrator
+  can run `revoke-device <DEVICE>` (device IDs are in `list-accounts`).
+- **No identity without its device.** A join token admits a new player
+  only. Someone who knows an existing player's ID but not their device
+  credential cannot join as them.
+
+Administration commands:
 
 - `list-accounts` shows each account with its campaigns, its devices (with
   last-seen or revoked times) and whether it is a server admin.
+- `revoke-device <DEVICE>` signs out any device, including an account's
+  last one.
 - `grant-admin <PLAYER>` and `revoke-admin <PLAYER>` manage server
   administrators. The player must have joined at least once. Admins will be
   able to administer the server from the app in a later step; for now the
   role is only recorded.
 - `admin-log` shows the latest 50 administration entries. Every
   `create-campaign`, `assign-gm`, `rotate-token`, `remove-member`,
-  `grant-admin` and `revoke-admin` is recorded with time, actor, target and
-  details.
+  `grant-admin`, `revoke-admin` and `revoke-device` is recorded with time,
+  actor, target and details. So are device pairings and revocations made by
+  players, with the player as the actor.
 
 The first time a newer server opens an older data directory, it upgrades it
 once. Every existing member becomes an account, and every saved reconnect
@@ -247,9 +267,13 @@ leftover `library.db-wal`, `library.db-shm`, `campaigns.db-wal` and
   rules engine. The application version may differ, so interface-only
   updates need no coordinated upgrade. Releases that change rules or the
   protocol still require everyone to update together.
-- Administration is offline and command-line only. Remote server
-  administration and multi-device player identities are batch 3. A player's
-  access is tied to the device that enrolled.
+- Administration is offline and command-line only. Remote administration
+  and Google sign-in are later steps of batch 3, as are the desktop screens
+  for pairing, devices and the account's campaign list.
+- An install remembers its sign-in per server address. Joining the same
+  server under a different address needs pairing, or a token of a campaign
+  it already joined.
+- One player can be connected to a campaign from only one device at a time.
 - Characters, progression and point transfers are still committed in each
   player's local library and synchronized into campaigns as before. Batch 4
   moves those writes to the server.
