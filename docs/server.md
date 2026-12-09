@@ -225,15 +225,11 @@ account's ID is the player ID shown in `list-campaigns`.
   only. Someone who knows an existing player's ID but not their device
   credential cannot join as them.
 
-Server administrators can do everything below from the app while the
-server runs: see the campaigns with their tokens, members and GMs; create
-campaigns; rotate tokens; appoint GMs; remove members; grant and revoke
-administrators; revoke any device; and issue recovery codes. Changes take
-effect at once. New campaigns are hosted, removed members and revoked
-devices are disconnected, and connected players see a new GM. The last
-administrator cannot be revoked remotely. The first one is granted on the
-server machine with `grant-admin`. The desktop screens for this arrive in a
-later step.
+Administration happens on the server machine only: the app has no admin
+screens, and the server refuses administration requests from connections.
+The commands below need the server stopped. A server-local channel, so a
+CLI or TUI can act while it runs (hosting new campaigns and disconnecting
+removed players at once), is planned.
 
 A **recovery code** is a pairing code that an administrator issues for a
 player who lost every device. It lasts 24 hours.
@@ -246,17 +242,15 @@ Administration commands (server stopped):
   last one.
 - `recovery-code <PLAYER>` prints a 24-hour pairing code for the player's
   new device.
-- `grant-admin <PLAYER>` and `revoke-admin <PLAYER>` manage server
-  administrators. The player must have joined at least once. Admins will be
-  able to administer the server from the app in a later step; for now the
-  role is only recorded.
+- `grant-admin <PLAYER>` and `revoke-admin <PLAYER>` record server
+  administrators. The player must have joined at least once. The role
+  grants nothing remotely; it is kept for server-local tooling.
 - `admin-log` shows the latest 50 administration entries. Every
   `create-campaign`, `assign-gm`, `rotate-token`, `remove-member`,
   `grant-admin`, `revoke-admin`, `revoke-device` and `recovery-code` is
-  recorded with time, actor, target and details. The actor is `server-cli`,
-  or the administrator's player ID when done remotely. Device pairings and
-  revocations made by players are recorded too, with the player as the
-  actor.
+  recorded with time, actor, target and details. The actor is `server-cli`.
+  Device pairings and revocations made by players are recorded too, with
+  the player as the actor.
 
 The first time a newer server opens an older data directory, it upgrades it
 once. Every existing member becomes an account, and every saved reconnect
@@ -285,9 +279,9 @@ leftover `library.db-wal`, `library.db-shm`, `campaigns.db-wal` and
   rules engine. The application version may differ, so interface-only
   updates need no coordinated upgrade. Releases that change rules or the
   protocol still require everyone to update together.
-- Remote administration works at the protocol level only: the desktop
-  screens for it, for pairing, devices and the account's campaign list are
-  a later step. Google sign-in is deferred.
+- Administration needs the server stopped until the server-local channel
+  exists. The desktop screens for pairing, devices and the account's
+  campaign list are a later step. Google sign-in is deferred.
 - An install remembers its sign-in per server address. Joining the same
   server under a different address needs pairing, or a token of a campaign
   it already joined.

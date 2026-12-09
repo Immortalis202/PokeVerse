@@ -660,18 +660,14 @@ impl Rooms {
         };
         check().unwrap_or(Some(SIGNED_OUT))
     }
-    /// Remote administration; the actor must be a server administrator.
-    fn admin(&self, actor: &str, request: &AdminRequest) -> Result<ServerMessage> {
+    /// Server administration with live effects, recorded as `actor`. Room
+    /// connections never reach this: only tools on the server machine may
+    /// call it, and they decide who is allowed to.
+    pub fn administer(&self, actor: &str, request: &AdminRequest) -> Result<AdminReply> {
         use crate::accounts;
         let server = self.server.as_ref().ok_or_else(unsupported)?;
         let authority = &server.authority;
         let store = &authority.store;
-        if !accounts::is_admin(&lock(store)?.campaigns, actor)? {
-            return Err(AppError::new(
-                "permission",
-                "Only server administrators can do this",
-            ));
-        }
         match request {
             AdminRequest::Overview => {}
             AdminRequest::CreateCampaign { name } => {
@@ -732,7 +728,7 @@ impl Rooms {
                 let (code, expires_at) =
                     accounts::create_recovery_code(&mut lock(store)?.campaigns, actor, player_id)?;
                 tracing::info!(actor, player = %player_id, "recovery code issued");
-                return Ok(ServerMessage::PairingCode { code, expires_at });
+                return Ok(AdminReply::RecoveryCode { code, expires_at });
             }
         }
         if !matches!(request, AdminRequest::Overview) {
@@ -742,7 +738,7 @@ impl Rooms {
         for campaign in &mut overview.campaigns {
             campaign.hosted = self.hosted(&campaign.id).is_some();
         }
-        Ok(ServerMessage::Admin { overview })
+        Ok(AdminReply::Overview { overview })
     }
     /// Answers an account request on a server with accounts.
     fn account(&self, hello: &Hello, request: &AccountRequest) -> Result<ServerMessage> {
@@ -784,7 +780,6 @@ impl Rooms {
                 self.revoke_device(&hello.player_id, Some(&hello.player_id), target)?;
                 tracing::info!(player = %hello.player_id, device = %target, "device revoked");
             }
-            AccountRequest::Admin { request } => return self.admin(&hello.player_id, request),
             AccountRequest::RedeemPairingCode { .. } => unreachable!("handled above"),
         }
         Ok(ServerMessage::Account {

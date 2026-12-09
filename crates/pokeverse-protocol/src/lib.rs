@@ -10,7 +10,7 @@ use ts_rs::TS;
 /// handshake, server messages, commands/actions or the campaign snapshot.
 /// Rule changes bump the engine version instead. Peers must match exactly;
 /// the application build version is informational only.
-pub const PROTOCOL: u32 = 107;
+pub const PROTOCOL: u32 = 108;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../src/bindings/")]
@@ -101,10 +101,7 @@ pub enum ServerMessage {
     Acknowledged { command_id: String, revision: u32 },
     /// Reply to `Session` and `RevokeDevice`.
     Account { account: AccountView },
-    /// Reply to every administration request except a recovery code.
-    Admin { overview: AdminOverview },
-    /// Reply to `CreatePairingCode` and to an administrator's
-    /// `CreateRecoveryCode`: give the code to the new device.
+    /// Reply to `CreatePairingCode`: give the code to the new device.
     PairingCode {
         code: String,
         #[ts(type = "number")]
@@ -133,15 +130,13 @@ pub enum AccountRequest {
     RedeemPairingCode { code: String, device_name: String },
     /// Signs out one of this account's devices and disconnects it at once.
     RevokeDevice { device_id: String },
-    /// Server administration; only server administrators may send it.
-    Admin { request: AdminRequest },
 }
 
-/// What a server administrator can do remotely. Every change takes effect on
-/// the running server and is recorded in the administration log.
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+/// Server administration for tools on the server machine (a CLI or TUI on
+/// a local-only channel). Never accepted from a room connection. Every
+/// change takes effect on the running server and is logged.
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-#[ts(export, export_to = "../../../src/bindings/")]
 pub enum AdminRequest {
     /// Campaigns, accounts and the latest log entries, changing nothing.
     Overview,
@@ -181,8 +176,16 @@ pub enum AdminRequest {
     },
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../src/bindings/")]
+/// The result of an [`AdminRequest`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum AdminReply {
+    /// The server after the change (or unchanged, for `Overview`).
+    Overview { overview: AdminOverview },
+    RecoveryCode { code: String, expires_at: i64 },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdminOverview {
     pub campaigns: Vec<AdminCampaign>,
     pub accounts: Vec<AdminAccount>,
@@ -190,8 +193,7 @@ pub struct AdminOverview {
     pub log: Vec<AdminLogEntry>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../src/bindings/")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdminCampaign {
     pub id: String,
     pub name: String,
@@ -208,25 +210,20 @@ pub struct AdminCampaign {
     pub members: Vec<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../src/bindings/")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdminAccount {
     pub player_id: String,
     pub display_name: Option<String>,
     pub admin: bool,
-    #[ts(type = "number")]
     pub created_at: i64,
-    #[ts(type = "number | null")]
     pub disabled_at: Option<i64>,
     /// Campaign IDs the account belongs to.
     pub campaigns: Vec<String>,
     pub devices: Vec<DeviceView>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../src/bindings/")]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdminLogEntry {
-    #[ts(type = "number")]
     pub at: i64,
     pub actor: String,
     pub action: String,
@@ -259,11 +256,8 @@ pub struct AccountCampaign {
 pub struct DeviceView {
     pub id: String,
     pub name: String,
-    #[ts(type = "number")]
     pub created_at: i64,
-    #[ts(type = "number | null")]
     pub last_seen_at: Option<i64>,
-    #[ts(type = "number | null")]
     pub revoked_at: Option<i64>,
 }
 

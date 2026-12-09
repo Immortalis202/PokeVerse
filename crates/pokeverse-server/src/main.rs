@@ -28,14 +28,13 @@ Commands:
   revoke-device <DEVICE>          Sign out a device, for example a lost one
   recovery-code <PLAYER>          Issue a 24-hour pairing code for a player who
                                   lost every device
-  grant-admin <PLAYER>            Make an account a server administrator
+  grant-admin <PLAYER>            Record an account as a server administrator
   revoke-admin <PLAYER>           Remove a server administrator
   admin-log                       Show the latest 50 administration entries
   backup                          Write a backup of the server databases
 
 Administration commands need the server to be stopped: they take the same
-exclusive data-directory lock. Server administrators (see grant-admin) can
-do the same from the app while the server runs.
+exclusive data-directory lock.
 
 Options:
   --data-dir <DIR>                 [env POKEVERSE_DATA_DIR] default ./pokeverse-data

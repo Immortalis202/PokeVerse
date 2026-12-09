@@ -351,7 +351,7 @@ Steps, each its own commit:
 | 3c   | Device sign-in, pairing codes, revocation with immediate disconnect, campaign list per account; protocol bump (complete)                          |
 | 3d   | Google OpenID Connect routes (`/auth/start`, `/auth/callback`), invite gating, login-attempt limits (deferred, see below)                         |
 | 3e   | Remote administration for server admins (campaigns, tokens, GMs, members, accounts, recovery codes) with an audit log (complete)                  |
-| 3f   | Desktop: server sign-in, Google button, pairing, devices, display names, admin panel                                                              |
+| 3f   | Desktop, player screens only: signed-in servers and their campaigns, joining, pairing, devices, display names (see decisions below)               |
 | 3g   | Acceptance tests (two devices on one account, revocation, role checks, privacy, upgrade of existing credentials, fake identity provider) and docs |
 
 **3d deferred (9 December 2026).** Google sign-in waits until a Google
@@ -515,6 +515,40 @@ Known limits after 3c:
     last-administrator safeguard, and the log.
   - Recovery codes from the command-line tool.
   - The removed-member test now expects `not_member`.
+
+**Administration stays on the server (decided 9 December 2026).** The
+desktop app gets player screens only. Managing the server (campaigns,
+tokens, GMs, members, accounts, recovery codes) is done on the server
+machine, through the CLI or a future TUI. Consequences:
+
+- The public listener no longer accepts administration requests (protocol
+  108). The 3e logic with live effects stays as `Rooms::administer`, for
+  a server-local channel; reaching it is follow-up work. That channel lets
+  a CLI/TUI act while the server runs, without stopping it.
+- The server-administrator role (`grant-admin`) currently grants nothing
+  remotely. It stays recorded for that local tooling.
+
+**3f scope and decisions (9 December 2026).**
+
+- **Acting identity.** The app saves which player it acted as in each
+  campaign. The campaign screens (Room, Battle, roster, toolbar) and
+  cached offline views use that player; the Library keeps the install's
+  own ID. A paired install therefore plays as the account's player. Its
+  own local characters cannot be brought into server campaigns (the server
+  accepts characters only from their owner); the screen says so until
+  batch 4.
+- **App commands.** `list_servers`, `forget_server` (local only),
+  `server_account` (player requests only) and `join_room` by campaign ID.
+  The reconnect status carries a reason when access ends (`revoked`,
+  `removed`, `not_member`).
+- **Display names** (protocol 109). Players set one from the app. It is
+  stored on the account and shown by `list-campaigns` and `list-accounts`.
+- **Room page.** A card per signed-in server: its campaigns with an Open
+  button, and "Account & devices" (name, devices, pairing code, revoke,
+  forget this server). The page also keeps joining with an invitation,
+  pairing this device, LAN hosting and opening offline.
+- **Not in 3f:** admin screens, Google sign-in (deferred) and campaign
+  changes.
 
 ### Campaign updates as patches (protocol 105, complete)
 

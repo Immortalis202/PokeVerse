@@ -1585,20 +1585,19 @@ async fn desktop_lan_rooms_refuse_account_requests() {
     let _ = hosting.stop.take().unwrap().send(());
 }
 
-// ---- Remote administration (batch 3e). ----
+// ---- Administration with live effects (batch 3e), server-local only. ----
 
-use pokeverse_protocol::{AdminOverview, AdminRequest};
+use pokeverse_protocol::{AdminOverview, AdminReply, AdminRequest};
 
-impl Client {
-    async fn admin(&self, service: &Service, request: AdminRequest) -> Result<ServerMessage> {
-        self.account(service, AccountRequest::Admin { request })
-            .await
-    }
-    async fn overview(&self, service: &Service, request: AdminRequest) -> AdminOverview {
-        match self.admin(service, request).await.unwrap() {
-            ServerMessage::Admin { overview } => overview,
-            other => panic!("{other:?}"),
-        }
+/// The actor a server-local tool records.
+const TUI: &str = "server-tui";
+async fn administer(service: &Service, request: AdminRequest) -> Result<AdminReply> {
+    service.rooms().administer(TUI, &request)
+}
+async fn admin_overview(service: &Service, request: AdminRequest) -> AdminOverview {
+    match administer(service, request).await.unwrap() {
+        AdminReply::Overview { overview } => overview,
+        other => panic!("{other:?}"),
     }
 }
 
@@ -1619,7 +1618,7 @@ async fn serve_with_admin() -> (tempfile::TempDir, HostedCampaign, Service, Clie
 }
 
 #[tokio::test]
-async fn administrators_manage_the_running_server_remotely() {
+async fn administration_takes_effect_on_the_running_server() {
     let (_data, official, service, admin) = serve_with_admin().await;
     let player = Client::new();
     player
@@ -1629,17 +1628,32 @@ async fn administrators_manage_the_running_server_remotely() {
         .0
         .task
         .abort();
-    assert_eq!(
-        player
-            .admin(&service, AdminRequest::Overview)
+    // Room connections cannot administer, even an administrator's.
+    let mut attempt = serde_json::to_value(Hello {
+        player_id: admin.player_id(),
+        credential: admin.session_credential(&service),
+        ..hello("")
+    })
+    .unwrap();
+    attempt["request"] = serde_json::json!({"type": "admin", "request": {"type": "overview"}});
+    let (mut socket, _) = tokio_tungstenite::connect_async(Client::address(&service))
+        .await
+        .unwrap();
+    {
+        use futures_util::SinkExt;
+        socket
+            .send(tokio_tungstenite::tungstenite::Message::Text(
+                attempt.to_string().into(),
+            ))
             .await
-            .err()
-            .unwrap()
-            .code,
-        "permission"
+            .unwrap();
+    }
+    assert_eq!(
+        refusal(&next_message(&mut socket).await.unwrap().0),
+        "format"
     );
 
-    let overview = admin.overview(&service, AdminRequest::Overview).await;
+    let overview = admin_overview(&service, AdminRequest::Overview).await;
     assert_eq!(overview.campaigns.len(), 1);
     assert_eq!(overview.campaigns[0].token, official.token);
     assert!(overview.campaigns[0].hosted);
@@ -1651,14 +1665,13 @@ async fn administrators_manage_the_running_server_remotely() {
         .any(|a| a.admin && a.player_id == admin.player_id()));
 
     // A new campaign is hosted at once.
-    let overview = admin
-        .overview(
-            &service,
-            AdminRequest::CreateCampaign {
-                name: "Testing".into(),
-            },
-        )
-        .await;
+    let overview = admin_overview(
+        &service,
+        AdminRequest::CreateCampaign {
+            name: "Testing".into(),
+        },
+    )
+    .await;
     let testing = overview
         .campaigns
         .iter()
@@ -1670,14 +1683,13 @@ async fn administrators_manage_the_running_server_remotely() {
     remote.task.abort();
 
     // A rotated token stops enrolling at once; members keep the old one.
-    let overview = admin
-        .overview(
-            &service,
-            AdminRequest::RotateToken {
-                campaign_id: official.campaign.id.clone(),
-            },
-        )
-        .await;
+    let overview = admin_overview(
+        &service,
+        AdminRequest::RotateToken {
+            campaign_id: official.campaign.id.clone(),
+        },
+    )
+    .await;
     let rotated = overview
         .campaigns
         .iter()
@@ -1724,15 +1736,14 @@ async fn administrators_manage_the_running_server_remotely() {
     else {
         panic!("{welcome:?}")
     };
-    let overview = admin
-        .overview(
-            &service,
-            AdminRequest::AssignGm {
-                campaign_id: official.campaign.id.clone(),
-                player_id: player.player_id(),
-            },
-        )
-        .await;
+    let overview = admin_overview(
+        &service,
+        AdminRequest::AssignGm {
+            campaign_id: official.campaign.id.clone(),
+            player_id: player.player_id(),
+        },
+    )
+    .await;
     assert_eq!(
         overview
             .campaigns
@@ -1751,15 +1762,14 @@ async fn administrators_manage_the_running_server_remotely() {
     assert_eq!(revision, campaign.revision + 1);
 
     // Removing a member disconnects them at once, and they cannot return.
-    admin
-        .overview(
-            &service,
-            AdminRequest::RemoveMember {
-                campaign_id: official.campaign.id.clone(),
-                player_id: watcher_id.clone(),
-            },
-        )
-        .await;
+    admin_overview(
+        &service,
+        AdminRequest::RemoveMember {
+            campaign_id: official.campaign.id.clone(),
+            player_id: watcher_id.clone(),
+        },
+    )
+    .await;
     let (closing, _) = next_message(&mut watcher).await.unwrap();
     assert_eq!(refusal(&closing), "removed");
     let back = Hello {
@@ -1777,25 +1787,24 @@ async fn administrators_manage_the_running_server_remotely() {
         "not_member"
     );
     assert_eq!(
-        admin
-            .admin(
-                &service,
-                AdminRequest::AssignGm {
-                    campaign_id: id(),
-                    player_id: watcher_id,
-                },
-            )
-            .await
-            .err()
-            .unwrap()
-            .code,
+        administer(
+            &service,
+            AdminRequest::AssignGm {
+                campaign_id: id(),
+                player_id: watcher_id,
+            },
+        )
+        .await
+        .err()
+        .unwrap()
+        .code,
         "missing"
     );
 
-    let log = admin.overview(&service, AdminRequest::Overview).await.log;
+    let log = admin_overview(&service, AdminRequest::Overview).await.log;
     let remote: Vec<_> = log
         .iter()
-        .filter(|e| e.actor == admin.player_id())
+        .filter(|e| e.actor == TUI)
         .map(|e| e.action.as_str())
         .collect();
     assert_eq!(
@@ -1812,18 +1821,17 @@ async fn administrators_manage_the_running_server_remotely() {
 
 #[tokio::test]
 async fn a_removed_desktop_client_stops_reconnecting() {
-    let (_data, official, service, admin) = serve_with_admin().await;
+    let (_data, official, service, _admin) = serve_with_admin().await;
     let player = Client::new();
     let (remote, _) = player.join(&service, &official.token).await.unwrap();
-    admin
-        .overview(
-            &service,
-            AdminRequest::RemoveMember {
-                campaign_id: official.campaign.id.clone(),
-                player_id: player.player_id(),
-            },
-        )
-        .await;
+    admin_overview(
+        &service,
+        AdminRequest::RemoveMember {
+            campaign_id: official.campaign.id.clone(),
+            player_id: player.player_id(),
+        },
+    )
+    .await;
     tokio::time::timeout(std::time::Duration::from_secs(8), remote.task)
         .await
         .expect("the client gives up once it is no longer a member")
@@ -1832,7 +1840,7 @@ async fn a_removed_desktop_client_stops_reconnecting() {
 }
 
 #[tokio::test]
-async fn recovery_codes_devices_and_administrators_are_managed_remotely() {
+async fn recovery_codes_devices_and_administrators_are_managed_on_the_server() {
     let (_data, official, service, admin) = serve_with_admin().await;
     let player = Client::new();
     player
@@ -1855,14 +1863,13 @@ async fn recovery_codes_devices_and_administrators_are_managed_remotely() {
         },
     )
     .await;
-    let overview = admin
-        .overview(
-            &service,
-            AdminRequest::RevokeDevice {
-                device_id: player_device,
-            },
-        )
-        .await;
+    let overview = admin_overview(
+        &service,
+        AdminRequest::RevokeDevice {
+            device_id: player_device,
+        },
+    )
+    .await;
     let account = overview
         .accounts
         .iter()
@@ -1875,16 +1882,14 @@ async fn recovery_codes_devices_and_administrators_are_managed_remotely() {
     );
 
     // A recovery code brings the player back on a new device.
-    let ServerMessage::PairingCode { code, expires_at } = admin
-        .admin(
-            &service,
-            AdminRequest::CreateRecoveryCode {
-                player_id: player.player_id(),
-            },
-        )
-        .await
-        .unwrap()
-    else {
+    let AdminReply::RecoveryCode { code, expires_at } = administer(
+        &service,
+        AdminRequest::CreateRecoveryCode {
+            player_id: player.player_id(),
+        },
+    )
+    .await
+    .unwrap() else {
         panic!("expected a code")
     };
     assert!(expires_at - accounts::now() > accounts::PAIRING_TTL);
@@ -1903,15 +1908,14 @@ async fn recovery_codes_devices_and_administrators_are_managed_remotely() {
         .task
         .abort();
     assert_eq!(
-        admin
-            .admin(
-                &service,
-                AdminRequest::CreateRecoveryCode { player_id: id() }
-            )
-            .await
-            .err()
-            .unwrap()
-            .code,
+        administer(
+            &service,
+            AdminRequest::CreateRecoveryCode { player_id: id() }
+        )
+        .await
+        .err()
+        .unwrap()
+        .code,
         "missing"
     );
 
@@ -1920,36 +1924,30 @@ async fn recovery_codes_devices_and_administrators_are_managed_remotely() {
         player_id: admin.player_id(),
     };
     assert_eq!(
-        admin
-            .admin(&service, step_down.clone())
+        administer(&service, step_down.clone())
             .await
             .err()
             .unwrap()
             .code,
         "validation"
     );
-    admin
-        .overview(
-            &service,
-            AdminRequest::GrantAdmin {
-                player_id: player.player_id(),
-            },
-        )
-        .await;
-    admin.overview(&service, step_down).await;
-    assert_eq!(
-        admin
-            .admin(&service, AdminRequest::Overview)
-            .await
-            .err()
-            .unwrap()
-            .code,
-        "permission"
-    );
-    let log = replacement
-        .overview(&service, AdminRequest::Overview)
+    admin_overview(
+        &service,
+        AdminRequest::GrantAdmin {
+            player_id: player.player_id(),
+        },
+    )
+    .await;
+    admin_overview(&service, step_down).await;
+    let admins: Vec<_> = admin_overview(&service, AdminRequest::Overview)
         .await
-        .log;
+        .accounts
+        .into_iter()
+        .filter(|a| a.admin)
+        .map(|a| a.player_id)
+        .collect();
+    assert_eq!(admins, vec![player.player_id()]);
+    let log = admin_overview(&service, AdminRequest::Overview).await.log;
     let actions: Vec<_> = log.iter().map(|e| e.action.as_str()).collect();
     assert_eq!(
         &actions[actions.len() - 5..],
