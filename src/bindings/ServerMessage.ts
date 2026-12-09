@@ -2,4 +2,10 @@
 import type { AppError } from "./AppError";
 import type { Campaign } from "./Campaign";
 
-export type ServerMessage = { "type": "welcome", campaign: Campaign, credential: string, } | { "type": "snapshot", campaign: Campaign, } | { "type": "accepted", command_id: string, campaign: Campaign, } | { "type": "error", command_id: string | null, error: AppError, };
+export type ServerMessage =
+  | { type: "welcome"; campaign: Campaign; credential: string }
+  | { type: "snapshot"; campaign: Campaign }
+  | { type: "accepted"; command_id: string; campaign: Campaign }
+  | { type: "error"; command_id: string | null; error: AppError }
+  | { type: "patch"; base_revision: number; revision: number; patch: unknown }
+  | { type: "acknowledged"; command_id: string; revision: number };

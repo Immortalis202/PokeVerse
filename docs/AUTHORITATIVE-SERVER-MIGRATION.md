@@ -368,6 +368,53 @@ of the public internet assessment.
     details.
   - Desktop LAN rooms never get the tables.
 
+### Campaign updates as patches (protocol 105, complete)
+
+Before this change, every accepted command rewrote the campaign and sent the
+**whole** privacy-filtered campaign to every connection. The commander even
+received it twice, once as `Accepted` and once as the broadcast `Snapshot`.
+Size grows with history, so long campaigns would get steadily slower.
+
+- **Server.** Each connection remembers the view it last received and sends
+  an RFC 6902 JSON Patch to the next view (`ServerMessage::Patch`). It falls
+  back to `Snapshot` when a patch would not be smaller. A command's result
+  goes to its sender as one patch followed by `Acknowledged`; the later
+  broadcast of the same revision is skipped. Patches are computed between
+  two views of the same player, so they cannot carry data that player may
+  not see.
+- **Diff.** `pokeverse_protocol::diff` handles capped histories: when a list
+  drops its oldest entries (battle rollback checkpoints are capped at 20),
+  the lists are aligned on the first surviving entry instead of being
+  rewritten position by position.
+- **Client.** `room::join` applies patches to its copy and checks base and
+  resulting revisions. It still hands full `Snapshot`/`Accepted` messages to
+  the interface, so the frontend did not change. On any mismatch it
+  reconnects and starts again from a fresh `Welcome`. Pending commands then
+  fail as "disconnected" and are safe to retry with the same ID.
+- **Measured** on the full 3v3 gym battle over WebSocket (276 updates, with
+  campaigns up to 779 KB): 8.0 MB sent instead of 148 MB, 19 times less;
+  about 29 KB per update and at most 67 KB.
+- **Tests.**
+  - Every existing room, privacy, reconnect and 3v3 WebSocket test now runs
+    through patches.
+  - A wire-level test checks that the sender gets a patch then an
+    acknowledgement with no duplicate.
+  - Another player's patches rebuild exactly their private view, and are
+    under a third of a snapshot.
+  - Protocol unit tests cover diff round trips (including pointer escaping
+    and capped histories), the snapshot fallback and resync errors.
+
+Follow-ups, not yet done:
+
+- **Rollback checkpoints.** Most remaining bytes are new rollback
+  checkpoints: each command saves a full copy of the battle (about 21 KB),
+  which the client already holds. An RFC 6902 `copy` from the existing
+  battle would remove most of that, but needs care with operation order.
+- **History paging.** A `Welcome` (and every reconnect) still sends the full
+  history. Long campaigns need it paged: recent events and battles first,
+  older ones on request. That changes how the interface reads history, so
+  it belongs with the client work in batch 5.
+
 ## Public internet assessment
 
 Decision (8 December 2026): the server will be reached over the **public

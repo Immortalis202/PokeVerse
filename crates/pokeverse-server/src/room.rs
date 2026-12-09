@@ -851,11 +851,14 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
     // Subscribe before snapshot so no committed update can fall between the two.
     let mut changes = host.changes.subscribe();
     let mut shutdown = host.shutdown.subscribe();
+    let mut delivered = None;
     if let Ok(c) = host.snapshot() {
+        let view = pokeverse_core::privacy::for_player(&c, &hello.player_id);
+        delivered = Delivered::of(&view);
         if !send(
             &mut socket,
             ServerMessage::Welcome {
-                campaign: pokeverse_core::privacy::for_player(&c, &hello.player_id),
+                campaign: view,
                 credential,
             },
         )
@@ -878,7 +881,17 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
                     last_seen=std::time::Instant::now();
                     let msg=match serde_json::from_str::<RoomCommand>(&text) {
                         Ok(cmd) if !bucket.take()=>ServerMessage::Error{command_id:Some(cmd.command.id.clone()),error:AppError::new("rate_limited","Too many commands; wait a moment, then retry the same command ID")},
-                        Ok(cmd)=>match host.apply_with_appearance(&hello.player_id,&cmd.command,cmd.dice_appearance.as_ref()) {Ok(c)=>ServerMessage::Accepted{command_id:cmd.command.id.clone(),campaign:pokeverse_core::privacy::for_player(&c,&hello.player_id)},Err(e)=>ServerMessage::Error{command_id:Some(cmd.command.id.clone()),error:e}},
+                        Ok(cmd)=>match host.apply_with_appearance(&hello.player_id,&cmd.command,cmd.dice_appearance.as_ref()) {
+                            Ok(c)=>{
+                                // The result travels as an update first, then a small acknowledgement.
+                                let view=pokeverse_core::privacy::for_player(&c,&hello.player_id);
+                                if let Some(update)=Delivered::next(&mut delivered,&view) {
+                                    if !send(&mut socket,update).await {break;}
+                                }
+                                ServerMessage::Acknowledged{command_id:cmd.command.id.clone(),revision:c.revision}
+                            },
+                            Err(e)=>ServerMessage::Error{command_id:Some(cmd.command.id.clone()),error:e}
+                        },
                         Err(_)=>ServerMessage::Error{command_id:None,error:AppError::new("format","Malformed command")}
                     };
                     if !send(&mut socket,msg).await {break;}
@@ -889,7 +902,12 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
             },
             update=changes.recv()=>{
                 let c=match update {Ok(c)=>Ok(c),Err(broadcast::error::RecvError::Lagged(_))=>host.snapshot(),Err(_)=>break};
-                if let Ok(c)=c {if !send(&mut socket,ServerMessage::Snapshot{campaign:pokeverse_core::privacy::for_player(&c,&hello.player_id)}).await {break;}}
+                if let Ok(c)=c {
+                    let view=pokeverse_core::privacy::for_player(&c,&hello.player_id);
+                    if let Some(update)=Delivered::next(&mut delivered,&view) {
+                        if !send(&mut socket,update).await {break;}
+                    }
+                }
             },
             _=heartbeat.tick()=>{
                 if last_seen.elapsed()>Duration::from_secs(65) || socket.send(Message::Ping(vec![].into())).await.is_err() {break;}
@@ -900,6 +918,42 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
         connected.remove(&hello.player_id);
     };
     tracing::info!(campaign = %host.campaign_id, player = %hello.player_id, "player disconnected");
+}
+
+/// The privacy-filtered campaign view a connection last received, the base
+/// for its next patch.
+struct Delivered {
+    revision: u32,
+    view: serde_json::Value,
+}
+impl Delivered {
+    fn of(view: &Campaign) -> Option<Self> {
+        Some(Self {
+            revision: view.revision,
+            view: serde_json::to_value(view).ok()?,
+        })
+    }
+    /// The message bringing the connection to `view`, or `None` when it
+    /// already has that revision (for example its own command's broadcast).
+    fn next(delivered: &mut Option<Self>, view: &Campaign) -> Option<ServerMessage> {
+        match delivered.as_ref() {
+            Some(last) if view.revision <= last.revision => None,
+            Some(last) => {
+                let (message, value) = pokeverse_protocol::update(&last.view, last.revision, view);
+                *delivered = Some(Self {
+                    revision: view.revision,
+                    view: value,
+                });
+                Some(message)
+            }
+            None => {
+                *delivered = Self::of(view);
+                Some(ServerMessage::Snapshot {
+                    campaign: view.clone(),
+                })
+            }
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -978,7 +1032,9 @@ pub async fn join(
     }
     let (sender, mut receiver) =
         mpsc::channel::<(RoomCommand, oneshot::Sender<Result<Campaign>>)>(32);
+    let mut current = campaign.clone();
     let task = tokio::spawn(async move {
+        // `current` is the view this client holds; server patches apply to it.
         let mut pending = BTreeMap::<String, oneshot::Sender<Result<Campaign>>>::new();
         let mut heartbeat = tokio::time::interval(Duration::from_secs(20));
         let mut last_seen = std::time::Instant::now();
@@ -996,18 +1052,11 @@ pub async fn join(
                 incoming=socket.next()=>match incoming {
                     Some(Ok(ClientMessage::Text(text)))=>{
                         last_seen=std::time::Instant::now();
-                        if let Ok(message)=serde_json::from_str::<ServerMessage>(&text) {
-                            if let ServerMessage::Snapshot{campaign}|ServerMessage::Accepted{campaign,..}=&message {
-                                if let Err(e)=lock(&store).and_then(|s|s.cache_campaign(campaign)){pokeverse_core::diagnostics::record(&e.code);}
-                            }
-                            match &message {
-                                ServerMessage::Accepted{command_id,campaign}=>{if let Some(p)=pending.remove(command_id){let _=p.send(Ok(campaign.clone()));}},
-                                ServerMessage::Error{command_id:Some(id),error}=>{if let Some(p)=pending.remove(id){let _=p.send(Err(error.clone()));}},
-                                _=>{}
-                            }
-                            if let Ok(value)=serde_json::to_value(message){notify("room-message",value);}
+                        match serde_json::from_str::<ServerMessage>(&text) {
+                            // Out of step with the server: reconnect for a full view.
+                            Ok(message)=>!receive(message,&mut current,&mut pending,&store,&notify),
+                            Err(_)=>false
                         }
-                        false
                     },
                     Some(Ok(ClientMessage::Ping(data)))=>{last_seen=std::time::Instant::now();socket.send(ClientMessage::Pong(data)).await.is_err()},
                     Some(Ok(ClientMessage::Pong(_)))=>{last_seen=std::time::Instant::now();false},
@@ -1032,6 +1081,7 @@ pub async fn join(
                             if let Err(e) = lock(&store).and_then(|s| s.cache_campaign(&campaign)) {
                                 pokeverse_core::diagnostics::record(&e.code);
                             }
+                            current = campaign.clone();
                             socket = new_socket;
                             last_seen = std::time::Instant::now();
                             notify(
@@ -1125,6 +1175,98 @@ pub fn check_join_address(address: &str) -> Result<()> {
             "Internet servers need wss:// (encrypted); plain ws:// is only for your local network",
         ))
     }
+}
+
+type Pending = BTreeMap<String, oneshot::Sender<Result<Campaign>>>;
+
+/// Applies one server message to the client's view, settles pending commands
+/// and forwards a full-campaign message to the interface, which never sees
+/// patches. Returns false when the client must resynchronize.
+fn receive(
+    message: ServerMessage,
+    current: &mut Campaign,
+    pending: &mut Pending,
+    store: &SharedStore,
+    notify: &Notify,
+) -> bool {
+    let local = match message {
+        ServerMessage::Patch {
+            base_revision,
+            revision,
+            patch,
+        } => match pokeverse_protocol::apply(current, base_revision, revision, &patch) {
+            Ok(next) => {
+                *current = next;
+                ServerMessage::Snapshot {
+                    campaign: current.clone(),
+                }
+            }
+            Err(e) => {
+                tracing::warn!(code = %e.code, "campaign update out of step: {}", e.message);
+                return false;
+            }
+        },
+        ServerMessage::Snapshot { campaign } => {
+            *current = campaign;
+            ServerMessage::Snapshot {
+                campaign: current.clone(),
+            }
+        }
+        ServerMessage::Accepted {
+            command_id,
+            campaign,
+        } => {
+            *current = campaign;
+            if let Some(reply) = pending.remove(&command_id) {
+                let _ = reply.send(Ok(current.clone()));
+            }
+            ServerMessage::Accepted {
+                command_id,
+                campaign: current.clone(),
+            }
+        }
+        ServerMessage::Acknowledged {
+            command_id,
+            revision,
+        } => {
+            // The server sends a command's effects before acknowledging it.
+            if current.revision < revision {
+                return false;
+            }
+            if let Some(reply) = pending.remove(&command_id) {
+                let _ = reply.send(Ok(current.clone()));
+            }
+            ServerMessage::Accepted {
+                command_id,
+                campaign: current.clone(),
+            }
+        }
+        ServerMessage::Error {
+            command_id: Some(command_id),
+            error,
+        } => {
+            if let Some(reply) = pending.remove(&command_id) {
+                let _ = reply.send(Err(error.clone()));
+            }
+            ServerMessage::Error {
+                command_id: Some(command_id),
+                error,
+            }
+        }
+        other => other,
+    };
+    if matches!(
+        local,
+        ServerMessage::Snapshot { .. } | ServerMessage::Accepted { .. }
+    ) {
+        if let Err(e) = lock(store).and_then(|s| s.cache_campaign(current)) {
+            pokeverse_core::diagnostics::record(&e.code);
+        }
+    }
+    if let Ok(value) = serde_json::to_value(local) {
+        notify("room-message", value);
+    }
+    true
 }
 
 type Socket =

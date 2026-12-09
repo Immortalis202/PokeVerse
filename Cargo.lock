@@ -2692,6 +2692,7 @@ dependencies = [
 name = "pokeverse-protocol"
 version = "0.102.0"
 dependencies = [
+ "json-patch",
  "pokeverse-core",
  "serde",
  "serde_json",

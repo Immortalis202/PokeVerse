@@ -941,3 +941,156 @@ async fn desktop_lan_rooms_never_create_server_account_tables() {
     let _ = hosting.host.shutdown.send(true);
     let _ = hosting.stop.take().unwrap().send(());
 }
+
+// ---- Campaign updates travel as patches. ----
+
+async fn connect_raw(service: &Service, hello: &Hello) -> (Raw, ServerMessage, usize) {
+    use futures_util::SinkExt;
+    let mut socket = open(service).await.unwrap();
+    socket
+        .send(tokio_tungstenite::tungstenite::Message::Text(
+            serde_json::to_string(hello).unwrap().into(),
+        ))
+        .await
+        .unwrap();
+    let (message, size) = next_message(&mut socket).await.unwrap();
+    (socket, message, size)
+}
+/// The next server message and its size on the wire, or `None` if nothing
+/// arrives within 300 ms.
+async fn next_message(socket: &mut Raw) -> Option<(ServerMessage, usize)> {
+    use futures_util::StreamExt;
+    loop {
+        let frame = tokio::time::timeout(std::time::Duration::from_millis(300), socket.next())
+            .await
+            .ok()??
+            .unwrap();
+        if let tokio_tungstenite::tungstenite::Message::Text(text) = frame {
+            return Some((serde_json::from_str(&text).unwrap(), text.len()));
+        }
+    }
+}
+
+#[tokio::test]
+async fn campaign_changes_reach_each_connection_as_private_patches() {
+    use futures_util::SinkExt;
+    let (_data, config, official, service) = serve_one(Policy::default()).await;
+    let gm_id = id();
+    let gm_credential = match connect_raw(
+        &service,
+        &Hello {
+            player_id: gm_id.clone(),
+            ..hello(&official.token)
+        },
+    )
+    .await
+    .1
+    {
+        ServerMessage::Welcome { credential, .. } => credential,
+        other => panic!("{other:?}"),
+    };
+    service.shutdown().await;
+    DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .assign_gm(&official.campaign.id, &gm_id)
+        .unwrap();
+    let service = Service::start(&config).await.unwrap();
+
+    let (mut gm, welcome, _) = connect_raw(
+        &service,
+        &Hello {
+            player_id: gm_id.clone(),
+            credential: Some(gm_credential),
+            ..hello(&official.token)
+        },
+    )
+    .await;
+    let ServerMessage::Welcome {
+        campaign: mut gm_view,
+        ..
+    } = welcome
+    else {
+        panic!("{welcome:?}")
+    };
+    let observer_id = id();
+    let (mut observer, welcome, _) = connect_raw(
+        &service,
+        &Hello {
+            player_id: observer_id.clone(),
+            ..hello(&official.token)
+        },
+    )
+    .await;
+    let ServerMessage::Welcome {
+        campaign: mut observer_view,
+        ..
+    } = welcome
+    else {
+        panic!("{welcome:?}")
+    };
+
+    for round in 0..3 {
+        let command = Command {
+            id: id(),
+            expected_revision: gm_view.revision,
+            action: Action::SetRulesProfile {
+                profile: RulesProfile::default(),
+                reason: format!("Patch round {round}"),
+            },
+        };
+        gm.send(tokio_tungstenite::tungstenite::Message::Text(
+            serde_json::to_string(&command).unwrap().into(),
+        ))
+        .await
+        .unwrap();
+        // The commander gets one patch, then a small acknowledgement, and no
+        // second copy from the broadcast.
+        let (update, update_size) = next_message(&mut gm).await.unwrap();
+        let ServerMessage::Patch {
+            base_revision,
+            revision,
+            patch,
+        } = update
+        else {
+            panic!("{update:?}")
+        };
+        gm_view = pokeverse_protocol::apply(&gm_view, base_revision, revision, &patch).unwrap();
+        let (ack, _) = next_message(&mut gm).await.unwrap();
+        assert!(
+            matches!(&ack, ServerMessage::Acknowledged { command_id, revision } if *command_id == command.id && *revision == gm_view.revision),
+            "{ack:?}"
+        );
+        assert!(next_message(&mut gm).await.is_none(), "duplicate update");
+
+        let (update, _) = next_message(&mut observer).await.unwrap();
+        let ServerMessage::Patch {
+            base_revision,
+            revision,
+            patch,
+        } = update
+        else {
+            panic!("{update:?}")
+        };
+        observer_view =
+            pokeverse_protocol::apply(&observer_view, base_revision, revision, &patch).unwrap();
+
+        let truth = service.rooms().hosts()[0].snapshot().unwrap();
+        for (player, view) in [(&gm_id, &gm_view), (&observer_id, &observer_view)] {
+            assert_eq!(
+                serde_json::to_value(view).unwrap(),
+                serde_json::to_value(pokeverse_core::privacy::for_player(&truth, player)).unwrap(),
+                "patched view must equal the player's private view"
+            );
+        }
+        let full_size = serde_json::to_string(&ServerMessage::Snapshot {
+            campaign: gm_view.clone(),
+        })
+        .unwrap()
+        .len();
+        assert!(
+            update_size * 3 < full_size,
+            "patch {update_size} bytes vs snapshot {full_size} bytes"
+        );
+    }
+    service.shutdown().await;
+}

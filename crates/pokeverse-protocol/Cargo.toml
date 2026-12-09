@@ -8,4 +8,5 @@ edition.workspace = true
 pokeverse-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+json-patch.workspace = true
 ts-rs.workspace = true
