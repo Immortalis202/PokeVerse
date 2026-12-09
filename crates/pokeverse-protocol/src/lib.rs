@@ -10,7 +10,7 @@ use ts_rs::TS;
 /// handshake, server messages, commands/actions or the campaign snapshot.
 /// Rule changes bump the engine version instead. Peers must match exactly;
 /// the application build version is informational only.
-pub const PROTOCOL: u32 = 106;
+pub const PROTOCOL: u32 = 107;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../src/bindings/")]
@@ -101,7 +101,10 @@ pub enum ServerMessage {
     Acknowledged { command_id: String, revision: u32 },
     /// Reply to `Session` and `RevokeDevice`.
     Account { account: AccountView },
-    /// Reply to `CreatePairingCode`: give the code to the new device.
+    /// Reply to every administration request except a recovery code.
+    Admin { overview: AdminOverview },
+    /// Reply to `CreatePairingCode` and to an administrator's
+    /// `CreateRecoveryCode`: give the code to the new device.
     PairingCode {
         code: String,
         #[ts(type = "number")]
@@ -130,6 +133,105 @@ pub enum AccountRequest {
     RedeemPairingCode { code: String, device_name: String },
     /// Signs out one of this account's devices and disconnects it at once.
     RevokeDevice { device_id: String },
+    /// Server administration; only server administrators may send it.
+    Admin { request: AdminRequest },
+}
+
+/// What a server administrator can do remotely. Every change takes effect on
+/// the running server and is recorded in the administration log.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export, export_to = "../../../src/bindings/")]
+pub enum AdminRequest {
+    /// Campaigns, accounts and the latest log entries, changing nothing.
+    Overview,
+    /// Creates and starts hosting a campaign.
+    CreateCampaign {
+        name: String,
+    },
+    /// Issues a new join token; old tokens then admit existing members only.
+    RotateToken {
+        campaign_id: String,
+    },
+    /// Appoints a member as GM, recorded as a host command in the campaign.
+    AssignGm {
+        campaign_id: String,
+        player_id: String,
+    },
+    /// Revokes a member's access and disconnects them from the campaign.
+    RemoveMember {
+        campaign_id: String,
+        player_id: String,
+    },
+    GrantAdmin {
+        player_id: String,
+    },
+    /// Refused for the last administrator.
+    RevokeAdmin {
+        player_id: String,
+    },
+    /// Signs out any device, including an account's last one.
+    RevokeDevice {
+        device_id: String,
+    },
+    /// A pairing code valid for 24 hours, for a player who lost every
+    /// device. It replaces the account's unused pairing code.
+    CreateRecoveryCode {
+        player_id: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../src/bindings/")]
+pub struct AdminOverview {
+    pub campaigns: Vec<AdminCampaign>,
+    pub accounts: Vec<AdminAccount>,
+    /// The latest entries, oldest first.
+    pub log: Vec<AdminLogEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../src/bindings/")]
+pub struct AdminCampaign {
+    pub id: String,
+    pub name: String,
+    /// The current join token: the invitation for new players.
+    pub token: String,
+    /// Older tokens that still admit existing members.
+    pub retired_tokens: u32,
+    /// `None` until a GM is appointed.
+    pub gm_id: Option<String>,
+    pub revision: u32,
+    pub engine: String,
+    /// False when this build cannot host the campaign's rules engine.
+    pub hosted: bool,
+    pub members: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../src/bindings/")]
+pub struct AdminAccount {
+    pub player_id: String,
+    pub display_name: Option<String>,
+    pub admin: bool,
+    #[ts(type = "number")]
+    pub created_at: i64,
+    #[ts(type = "number | null")]
+    pub disabled_at: Option<i64>,
+    /// Campaign IDs the account belongs to.
+    pub campaigns: Vec<String>,
+    pub devices: Vec<DeviceView>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../src/bindings/")]
+pub struct AdminLogEntry {
+    #[ts(type = "number")]
+    pub at: i64,
+    pub actor: String,
+    pub action: String,
+    pub target: String,
+    pub detail: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

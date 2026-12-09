@@ -321,6 +321,13 @@ impl Host {
             |r| r.get(0),
         )?;
         if !member {
+            // A valid device is not guessing, so this refusal is not counted.
+            if !enroll {
+                return Err(AppError::new(
+                    "not_member",
+                    "This account is not a member of that campaign; ask its GM for the current join token",
+                ));
+            }
             // A signed-in account joins another campaign without a new device.
             self.check_enrollment(store, enroll, max_members)?;
             store.campaigns.execute(
@@ -498,10 +505,23 @@ pub struct Rooms {
     policy: Policy,
     routes: Mutex<HashMap<String, Route>>,
     gate: Mutex<Gate>,
-    /// The server store holding accounts; `None` for desktop LAN rooms.
-    accounts: Option<SharedStore>,
-    /// IDs of devices just signed out; their connections close at once.
-    revoked: broadcast::Sender<String>,
+    /// Accounts and administration; `None` for desktop LAN rooms.
+    server: Option<ServerSide>,
+    /// Access just withdrawn; the affected connections close at once.
+    kicks: broadcast::Sender<Kick>,
+}
+struct ServerSide {
+    authority: crate::admin::Authority,
+    /// Passed to campaigns created while the server runs.
+    notify: Notify,
+}
+#[derive(Debug, Clone)]
+enum Kick {
+    Device(String),
+    Member {
+        campaign_id: String,
+        player_id: String,
+    },
 }
 impl Rooms {
     pub fn new(catalog: Arc<Catalog>) -> Self {
@@ -513,16 +533,25 @@ impl Rooms {
             policy,
             routes: Mutex::new(HashMap::new()),
             gate: Mutex::new(Gate::default()),
-            accounts: None,
-            revoked: broadcast::channel(64).0,
+            server: None,
+            kicks: broadcast::channel(64).0,
         }
     }
-    /// Enables account sign-in, requests and campaign IDs as routes. `store`
-    /// must be the one every hosted campaign uses, with the
-    /// [`crate::accounts`] tables.
-    pub fn with_accounts(mut self, store: SharedStore) -> Self {
-        self.accounts = Some(store);
+    /// Enables accounts, administration and campaign IDs as routes.
+    /// `authority.store` must be the one every hosted campaign uses, with
+    /// the [`crate::accounts`] tables; `notify` goes to campaigns created
+    /// remotely.
+    pub fn with_server(mut self, authority: crate::admin::Authority, notify: Notify) -> Self {
+        self.server = Some(ServerSide { authority, notify });
         self
+    }
+    fn store(&self) -> Result<&SharedStore> {
+        Ok(&self
+            .server
+            .as_ref()
+            .ok_or_else(unsupported)?
+            .authority
+            .store)
     }
     pub fn policy(&self) -> &Policy {
         &self.policy
@@ -566,7 +595,7 @@ impl Rooms {
     /// Where a handshake goes: its join token, or on servers the campaign ID,
     /// which admits existing members only.
     fn route_hello(&self, hello: &Hello) -> Option<(Arc<Host>, bool)> {
-        match (&hello.campaign_id, self.accounts.is_some()) {
+        match (&hello.campaign_id, self.server.is_some()) {
             (Some(campaign_id), true) if hello.token.is_empty() => self
                 .hosts()
                 .into_iter()
@@ -578,14 +607,146 @@ impl Rooms {
     }
     /// Signs a device out and closes its open connections.
     pub fn revoke_device(&self, actor: &str, owner: Option<&str>, device_id: &str) -> Result<()> {
-        let store = self.accounts.as_ref().ok_or_else(unsupported)?;
-        crate::accounts::revoke_device(&mut lock(store)?.campaigns, actor, owner, device_id)?;
-        let _ = self.revoked.send(device_id.into());
+        crate::accounts::revoke_device(
+            &mut lock(self.store()?)?.campaigns,
+            actor,
+            owner,
+            device_id,
+        )?;
+        let _ = self.kicks.send(Kick::Device(device_id.into()));
         Ok(())
+    }
+    /// The live host of a campaign, if this server hosts it.
+    fn hosted(&self, campaign_id: &str) -> Option<Arc<Host>> {
+        self.hosts()
+            .into_iter()
+            .find(|host| host.campaign_id == campaign_id)
+    }
+    /// Makes `token` the campaign's join token; the current one keeps
+    /// admitting existing members only.
+    fn reroute(&self, campaign_id: &str, token: String) -> Result<()> {
+        let mut routes = lock(&self.routes)?;
+        let mut host = None;
+        for route in routes.values_mut() {
+            if route.enroll && route.host.campaign_id == campaign_id {
+                route.enroll = false;
+                host = Some(route.host.clone());
+            }
+        }
+        if let Some(host) = host {
+            routes.insert(token, Route { host, enroll: true });
+        }
+        Ok(())
+    }
+    /// Why a connection of `player_id`'s device to `campaign_id` must close,
+    /// checked in the store when kick notices were missed.
+    fn withdrawn(
+        &self,
+        device_id: &str,
+        campaign_id: &str,
+        player_id: &str,
+    ) -> Option<(&'static str, &'static str)> {
+        let check = || -> Result<Option<(&'static str, &'static str)>> {
+            let store = lock(self.store()?)?;
+            if crate::accounts::device_revoked(&store.campaigns, device_id)? {
+                return Ok(Some(SIGNED_OUT));
+            }
+            let member: bool = store.campaigns.query_row(
+                "SELECT EXISTS(SELECT 1 FROM members WHERE campaign_id=?1 AND player_id=?2)",
+                params![campaign_id, player_id],
+                |r| r.get(0),
+            )?;
+            Ok((!member).then_some(REMOVED))
+        };
+        check().unwrap_or(Some(SIGNED_OUT))
+    }
+    /// Remote administration; the actor must be a server administrator.
+    fn admin(&self, actor: &str, request: &AdminRequest) -> Result<ServerMessage> {
+        use crate::accounts;
+        let server = self.server.as_ref().ok_or_else(unsupported)?;
+        let authority = &server.authority;
+        let store = &authority.store;
+        if !accounts::is_admin(&lock(store)?.campaigns, actor)? {
+            return Err(AppError::new(
+                "permission",
+                "Only server administrators can do this",
+            ));
+        }
+        match request {
+            AdminRequest::Overview => {}
+            AdminRequest::CreateCampaign { name } => {
+                let hosted = authority.create_campaign(actor, name)?;
+                let host = open_host(
+                    store.clone(),
+                    authority.catalog.clone(),
+                    hosted.campaign.id.clone(),
+                    server.notify.clone(),
+                    true,
+                )?;
+                self.insert(host)?;
+                tracing::info!(campaign = %hosted.campaign.id, name = %hosted.campaign.name, "hosting campaign");
+            }
+            AdminRequest::RotateToken { campaign_id } => {
+                let (token, _) = authority.rotate_token(actor, campaign_id)?;
+                self.reroute(campaign_id, token)?;
+            }
+            AdminRequest::AssignGm {
+                campaign_id,
+                player_id,
+            } => {
+                authority.campaign(campaign_id)?;
+                let host = self.hosted(campaign_id).ok_or_else(|| {
+                    AppError::new("version", "This server cannot host that campaign")
+                })?;
+                authority.assign_gm(actor, &host, player_id)?;
+            }
+            AdminRequest::RemoveMember {
+                campaign_id,
+                player_id,
+            } => {
+                authority.remove_member(actor, campaign_id, player_id)?;
+                let _ = self.kicks.send(Kick::Member {
+                    campaign_id: campaign_id.clone(),
+                    player_id: player_id.clone(),
+                });
+            }
+            AdminRequest::GrantAdmin { player_id } => {
+                accounts::grant_admin(&mut lock(store)?.campaigns, actor, player_id)?
+            }
+            AdminRequest::RevokeAdmin { player_id } => {
+                let mut store = lock(store)?;
+                if accounts::is_admin(&store.campaigns, player_id)?
+                    && accounts::admin_count(&store.campaigns)? <= 1
+                {
+                    return Err(AppError::new(
+                        "validation",
+                        "Keep at least one server administrator; grant another first",
+                    ));
+                }
+                accounts::revoke_admin(&mut store.campaigns, actor, player_id)?;
+            }
+            AdminRequest::RevokeDevice { device_id } => {
+                self.revoke_device(actor, None, device_id)?
+            }
+            AdminRequest::CreateRecoveryCode { player_id } => {
+                let (code, expires_at) =
+                    accounts::create_recovery_code(&mut lock(store)?.campaigns, actor, player_id)?;
+                tracing::info!(actor, player = %player_id, "recovery code issued");
+                return Ok(ServerMessage::PairingCode { code, expires_at });
+            }
+        }
+        if !matches!(request, AdminRequest::Overview) {
+            tracing::info!(actor, ?request, "administration");
+        }
+        let mut overview = authority.overview(50)?;
+        for campaign in &mut overview.campaigns {
+            campaign.hosted = self.hosted(&campaign.id).is_some();
+        }
+        Ok(ServerMessage::Admin { overview })
     }
     /// Answers an account request on a server with accounts.
     fn account(&self, hello: &Hello, request: &AccountRequest) -> Result<ServerMessage> {
-        let store = self.accounts.as_ref().ok_or_else(unsupported)?;
+        let store = self.store()?;
         if let AccountRequest::RedeemPairingCode { code, device_name } = request {
             let mut store = lock(store)?;
             let paired =
@@ -623,6 +784,7 @@ impl Rooms {
                 self.revoke_device(&hello.player_id, Some(&hello.player_id), target)?;
                 tracing::info!(player = %hello.player_id, device = %target, "device revoked");
             }
+            AccountRequest::Admin { request } => return self.admin(&hello.player_id, request),
             AccountRequest::RedeemPairingCode { .. } => unreachable!("handled above"),
         }
         Ok(ServerMessage::Account {
@@ -798,6 +960,9 @@ pub fn serve(listener: tokio::net::TcpListener, rooms: Arc<Rooms>) -> Result<Ser
     })
 }
 
+const SIGNED_OUT: (&str, &str) = ("revoked", "This device was signed out");
+const REMOVED: (&str, &str) = ("removed", "You were removed from this campaign");
+
 fn unsupported() -> AppError {
     AppError::new(
         "unsupported",
@@ -927,6 +1092,24 @@ async fn upgrade(
         }
     }
 }
+/// Closes the connection gracefully: sends a close frame, then reads until
+/// the peer's arrives (at most two seconds). Dropping a socket that still
+/// has unread client data makes the kernel reset the connection, and the
+/// client then loses the messages sent just before, such as why it was
+/// disconnected.
+async fn close(socket: &mut WebSocket) {
+    if socket.send(Message::Close(None)).await.is_err() {
+        return;
+    }
+    let _ = tokio::time::timeout(Duration::from_secs(2), async {
+        while let Some(Ok(message)) = socket.recv().await {
+            if matches!(message, Message::Close(_)) {
+                break;
+            }
+        }
+    })
+    .await;
+}
 async fn send(socket: &mut WebSocket, msg: ServerMessage) -> bool {
     socket
         .send(Message::Text(
@@ -970,7 +1153,7 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
             }
         });
         send(&mut socket, reply).await;
-        let _ = socket.send(Message::Close(None)).await;
+        close(&mut socket).await;
         return;
     }
     let admitted = hello.and_then(|hello| {
@@ -1018,7 +1201,7 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
     // Subscribe before snapshot so no committed update can fall between the two.
     let mut changes = host.changes.subscribe();
     let mut shutdown = host.shutdown.subscribe();
-    let mut revoked = rooms.revoked.subscribe();
+    let mut kicks = rooms.kicks.subscribe();
     let mut delivered = None;
     if let Ok(c) = host.snapshot() {
         let view = pokeverse_core::privacy::for_player(&c, &hello.player_id);
@@ -1042,21 +1225,24 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
     let mut bucket = Bucket::new(&rooms.policy);
     let mut heartbeat = tokio::time::interval(Duration::from_secs(20));
     let mut last_seen = std::time::Instant::now();
+    // Closed gracefully after the player's slot is released, so a waiting
+    // reconnect is not refused while the close handshake runs.
+    let mut farewell = false;
     loop {
         tokio::select! {
-            _=shutdown.changed()=>{let _=socket.send(Message::Close(None)).await;break;},
-            signed_out=revoked.recv(), if device_id.is_some()=>{
-                let ours=match signed_out {
-                    Ok(id)=>Some(&id)==device_id.as_ref(),
+            _=shutdown.changed()=>{farewell=true;break;},
+            kick=kicks.recv(), if device_id.is_some()=>{
+                let device=device_id.as_deref().unwrap_or_default();
+                let reason=match kick {
+                    Ok(Kick::Device(id)) if id==device=>Some(SIGNED_OUT),
+                    Ok(Kick::Member{campaign_id,player_id}) if campaign_id==host.campaign_id && player_id==hello.player_id=>Some(REMOVED),
+                    Ok(_)|Err(broadcast::error::RecvError::Closed)=>None,
                     // Missed notices: ask the store instead.
-                    Err(broadcast::error::RecvError::Lagged(_))=>rooms.accounts.as_ref().is_none_or(|store| {
-                        lock(store).and_then(|s| crate::accounts::device_revoked(&s.campaigns, device_id.as_deref().unwrap_or_default())).unwrap_or(true)
-                    }),
-                    Err(_)=>false,
+                    Err(broadcast::error::RecvError::Lagged(_))=>rooms.withdrawn(device,&host.campaign_id,&hello.player_id),
                 };
-                if ours {
-                    send(&mut socket,ServerMessage::Error{command_id:None,error:AppError::new("revoked","This device was signed out")}).await;
-                    let _=socket.send(Message::Close(None)).await;
+                if let Some((code,message))=reason {
+                    send(&mut socket,ServerMessage::Error{command_id:None,error:AppError::new(code,message)}).await;
+                    farewell=true;
                     break;
                 }
             },
@@ -1102,6 +1288,9 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
         connected.remove(&hello.player_id);
     };
     tracing::info!(campaign = %host.campaign_id, player = %hello.player_id, "player disconnected");
+    if farewell {
+        close(&mut socket).await;
+    }
 }
 
 /// The privacy-filtered campaign view a connection last received, the base
@@ -1242,6 +1431,9 @@ pub async fn join(
         let mut pending = BTreeMap::<String, oneshot::Sender<Result<Campaign>>>::new();
         let mut heartbeat = tokio::time::interval(Duration::from_secs(20));
         let mut last_seen = std::time::Instant::now();
+        // Set when the server withdraws access (the close follows): then
+        // reconnecting would only undo a removal or fail.
+        let mut withdrawn: Option<String> = None;
         loop {
             let disconnected = tokio::select! {
                 request=receiver.recv()=>match request {
@@ -1258,7 +1450,12 @@ pub async fn join(
                         last_seen=std::time::Instant::now();
                         match serde_json::from_str::<ServerMessage>(&text) {
                             // Out of step with the server: reconnect for a full view.
-                            Ok(message)=>!receive(message,&mut current,&mut pending,&store,&notify),
+                            Ok(message)=>{
+                                                if let ServerMessage::Error{command_id:None,error}=&message {
+                                    if matches!(error.code.as_str(),"removed"|"revoked") {withdrawn=Some(error.message.clone());}
+                                }
+                                !receive(message,&mut current,&mut pending,&store,&notify)
+                            },
                             Err(_)=>false
                         }
                     },
@@ -1272,6 +1469,13 @@ pub async fn join(
             if disconnected {
                 for (_, p) in std::mem::take(&mut pending) {
                     let _=p.send(Err(AppError::new("disconnected","Room disconnected; state retained. Retry the same command ID after reconnect.")));
+                }
+                if let Some(message) = withdrawn.take() {
+                    notify(
+                        "room-status",
+                        serde_json::json!({"connected":false,"message":message}),
+                    );
+                    return;
                 }
                 notify(
                     "room-status",
@@ -1304,8 +1508,9 @@ pub async fn join(
                                 "room-status",
                                 serde_json::json!({"connected":false,"message":e.message}),
                             );
-                            // A signed-out device cannot get back in by retrying.
-                            if e.code == "revoked" {
+                            // A signed-out device or a removed member cannot
+                            // get back in by retrying.
+                            if matches!(e.code.as_str(), "revoked" | "not_member") {
                                 return;
                             }
                             delay = (delay * 2).min(30);

@@ -2,8 +2,9 @@
 
 Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction),
 2 (standalone server), 2b (internet readiness), 3a (version compatibility),
-3b (account storage) and 3c (device sign-in) are complete; see
-[Progress](#progress). Later batches remain proposed work.
+3b (account storage), 3c (device sign-in) and 3e (remote administration) are
+complete; 3d (Google sign-in) is deferred. See [Progress](#progress). Later
+batches remain proposed work.
 
 ## Objective
 
@@ -348,10 +349,17 @@ Steps, each its own commit:
 | 3a   | Version compatibility: protocol, catalog and engine must match; the application build is informational (complete)                                 |
 | 3b   | Server accounts, devices, Google identities, admins and audit log; existing per-campaign credentials become device credentials                    |
 | 3c   | Device sign-in, pairing codes, revocation with immediate disconnect, campaign list per account; protocol bump (complete)                          |
-| 3d   | Google OpenID Connect routes (`/auth/start`, `/auth/callback`), invite gating, login-attempt limits                                               |
-| 3e   | Remote administration for server admins (campaigns, tokens, GMs, members, accounts, recovery codes) with an audit log                             |
+| 3d   | Google OpenID Connect routes (`/auth/start`, `/auth/callback`), invite gating, login-attempt limits (deferred, see below)                         |
+| 3e   | Remote administration for server admins (campaigns, tokens, GMs, members, accounts, recovery codes) with an audit log (complete)                  |
 | 3f   | Desktop: server sign-in, Google button, pairing, devices, display names, admin panel                                                              |
 | 3g   | Acceptance tests (two devices on one account, revocation, role checks, privacy, upgrade of existing credentials, fake identity provider) and docs |
+
+**3d deferred (9 December 2026).** Google sign-in waits until a Google
+OAuth client exists for the server's domain. Nothing else depends on it:
+join tokens, device credentials and pairing (3c) cover enrollment and new
+devices, and 3e–3g proceed without it. No placeholder routes or buttons are
+added. The `identities` table from 3b stays reserved for it, and adding it
+later is a protocol bump.
 
 **3a outcome.** `check_compatible` now requires matching `PROTOCOL`,
 catalog hash and `ENGINE`; `build_version` is only logged. The rule for
@@ -454,6 +462,59 @@ Known limits after 3c:
 - The desktop interface uses its install's own player ID to decide "my
   characters". A paired install acts as the account's player on the server,
   but its local library is still its own (batch 4).
+
+**3e outcome (protocol 107).**
+
+- **One administration path.** `admin::Authority` holds the server's
+  campaign operations: create, rotate token, assign GM, remove member and
+  overview. Each records its actor. The command-line tool calls it as
+  `server-cli`, and remote administrators as their player ID. `DataDir`
+  only adds the data-directory lock.
+- **Remote requests.** `AccountRequest::Admin` carries an `AdminRequest`
+  from a signed-in device whose account is a server administrator; others
+  get `permission`. The requests are `Overview` (campaigns with tokens,
+  retired-token count, GM, members and a hosted flag; accounts with
+  devices; the latest 50 log entries), `CreateCampaign`, `RotateToken`,
+  `AssignGm`, `RemoveMember`, `GrantAdmin`, `RevokeAdmin`, `RevokeDevice`
+  and `CreateRecoveryCode`. Every change replies with a fresh overview,
+  except recovery codes, which reply with a `PairingCode`.
+- **Live effects.**
+  - A created campaign is hosted at once.
+  - A rotated token is rerouted at once: the old token stays as a
+    members-only route.
+  - A GM appointment goes through the live host, so connected players
+    receive it.
+  - A removed member is disconnected with `removed`.
+  - A revoked device is disconnected with `revoked`, including an account's
+    last device.
+- **Safeguards.** Remote administrators cannot revoke the last
+  administrator. The first administrator is still granted on the server
+  machine (`grant-admin`).
+- **Recovery codes.** These are pairing codes issued by an administrator
+  for a player who lost every device. They last 24 hours, replace the
+  account's unused code and are redeemed like any pairing code. The
+  command-line tool has `recovery-code <PLAYER>`.
+- **Membership refusals.** A valid device whose account is not a member
+  (for example after removal, or with a retired token) is refused with
+  `not_member`, which does not count towards the address lockout. The
+  desktop client stops reconnecting on `revoked`, `removed` and
+  `not_member`. Previously a kicked client reconnected with the still-valid
+  current token and silently rejoined.
+- **Graceful close.** The server sent a farewell error and dropped the
+  socket at once. When the client still had unread data in flight (for
+  example its first heartbeat), the kernel reset the connection and the
+  client lost the error. The server now releases the player's slot, sends
+  a close frame and reads until the client's close arrives (at most two
+  seconds). This also applies to shutdown and to account replies.
+- **Tests (4 new).**
+  - Remote overview, creation, rotation, GM appointment seen by a connected
+    player, removal with an immediate close and `not_member` afterwards,
+    and actors in the log.
+  - A removed desktop client stops reconnecting.
+  - Revoking a last device, a recovery code redeemed on a new install, the
+    last-administrator safeguard, and the log.
+  - Recovery codes from the command-line tool.
+  - The removed-member test now expects `not_member`.
 
 ### Campaign updates as patches (protocol 105, complete)
 

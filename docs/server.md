@@ -11,7 +11,7 @@ with `wss://your-domain/room`. The desktop app refuses plain `ws://` for
 anything except local-network addresses. See
 [Internet deployment](#internet-deployment-nginx--lets-encrypt).
 
-This covers batches 2, 2b and 3a–3c of the
+This covers batches 2, 2b, 3a–3c and 3e of the
 [authoritative server migration](AUTHORITATIVE-SERVER-MIGRATION.md).
 Google sign-in, remote administration and server-side character writes are
 later batches; see [Current limits](#current-limits).
@@ -176,10 +176,11 @@ new player until the campaign reaches 32 members.
   Existing members keep reconnecting with the token they already saved, but
   nobody new can enroll with it. New players need the new token. `list-campaigns` shows how many retired
   tokens remain members-only.
-- **Removing a player:** run `remove-member <CAMPAIGN> <PLAYER>`. That revokes
-  their reconnect credential; their characters stay in the campaign. Run
+- **Removing a player:** run `remove-member <CAMPAIGN> <PLAYER>`. That ends
+  their membership; their characters stay in the campaign. Run
   `rotate-token` as well if they still know the current token, otherwise
-  they could enroll again as a new player. Appoint another GM before
+  they could join again with it. (Their app stops reconnecting on its own
+  when it is told it was removed.) Appoint another GM before
   removing the current GM.
 
 Built-in limits, per listener:
@@ -224,21 +225,38 @@ account's ID is the player ID shown in `list-campaigns`.
   only. Someone who knows an existing player's ID but not their device
   credential cannot join as them.
 
-Administration commands:
+Server administrators can do everything below from the app while the
+server runs: see the campaigns with their tokens, members and GMs; create
+campaigns; rotate tokens; appoint GMs; remove members; grant and revoke
+administrators; revoke any device; and issue recovery codes. Changes take
+effect at once. New campaigns are hosted, removed members and revoked
+devices are disconnected, and connected players see a new GM. The last
+administrator cannot be revoked remotely. The first one is granted on the
+server machine with `grant-admin`. The desktop screens for this arrive in a
+later step.
+
+A **recovery code** is a pairing code that an administrator issues for a
+player who lost every device. It lasts 24 hours.
+
+Administration commands (server stopped):
 
 - `list-accounts` shows each account with its campaigns, its devices (with
   last-seen or revoked times) and whether it is a server admin.
 - `revoke-device <DEVICE>` signs out any device, including an account's
   last one.
+- `recovery-code <PLAYER>` prints a 24-hour pairing code for the player's
+  new device.
 - `grant-admin <PLAYER>` and `revoke-admin <PLAYER>` manage server
   administrators. The player must have joined at least once. Admins will be
   able to administer the server from the app in a later step; for now the
   role is only recorded.
 - `admin-log` shows the latest 50 administration entries. Every
   `create-campaign`, `assign-gm`, `rotate-token`, `remove-member`,
-  `grant-admin`, `revoke-admin` and `revoke-device` is recorded with time,
-  actor, target and details. So are device pairings and revocations made by
-  players, with the player as the actor.
+  `grant-admin`, `revoke-admin`, `revoke-device` and `recovery-code` is
+  recorded with time, actor, target and details. The actor is `server-cli`,
+  or the administrator's player ID when done remotely. Device pairings and
+  revocations made by players are recorded too, with the player as the
+  actor.
 
 The first time a newer server opens an older data directory, it upgrades it
 once. Every existing member becomes an account, and every saved reconnect
@@ -267,9 +285,9 @@ leftover `library.db-wal`, `library.db-shm`, `campaigns.db-wal` and
   rules engine. The application version may differ, so interface-only
   updates need no coordinated upgrade. Releases that change rules or the
   protocol still require everyone to update together.
-- Administration is offline and command-line only. Remote administration
-  and Google sign-in are later steps of batch 3, as are the desktop screens
-  for pairing, devices and the account's campaign list.
+- Remote administration works at the protocol level only: the desktop
+  screens for it, for pairing, devices and the account's campaign list are
+  a later step. Google sign-in is deferred.
 - An install remembers its sign-in per server address. Joining the same
   server under a different address needs pairing, or a token of a campaign
   it already joined.

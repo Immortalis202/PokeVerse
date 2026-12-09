@@ -433,8 +433,10 @@ async fn removed_members_cannot_reconnect_and_the_gm_cannot_be_removed() {
         admin.rotate_token(&official.campaign.id).unwrap();
     }
     let service = Service::start(&config).await.unwrap();
+    // Their device is still valid, so the refusal says why instead of
+    // counting as a guess.
     let refused = player.join(&service, &official.token).await.err().unwrap();
-    assert_eq!(refused.code, "authentication");
+    assert_eq!(refused.code, "not_member");
     gm.join(&service, &official.token)
         .await
         .unwrap()
@@ -1132,6 +1134,21 @@ impl Client {
             other => panic!("{other:?}"),
         }
     }
+    /// The device credential this install saved for `service`.
+    fn session_credential(&self, service: &Service) -> Option<String> {
+        let store = self.store.lock().unwrap();
+        let text: String = store
+            .library
+            .query_row(
+                "SELECT value FROM metadata WHERE key=?1",
+                [format!("server-session:{}", Self::address(service))],
+                |r| r.get(0),
+            )
+            .ok()?;
+        serde_json::from_str::<serde_json::Value>(&text).ok()?["credential"]
+            .as_str()
+            .map(str::to_owned)
+    }
     async fn pairing_code(&self, service: &Service) -> String {
         match self
             .account(service, AccountRequest::CreatePairingCode)
@@ -1566,4 +1583,391 @@ async fn desktop_lan_rooms_refuse_account_requests() {
     assert_eq!(refused.code, "unsupported");
     let _ = hosting.host.shutdown.send(true);
     let _ = hosting.stop.take().unwrap().send(());
+}
+
+// ---- Remote administration (batch 3e). ----
+
+use pokeverse_protocol::{AdminOverview, AdminRequest};
+
+impl Client {
+    async fn admin(&self, service: &Service, request: AdminRequest) -> Result<ServerMessage> {
+        self.account(service, AccountRequest::Admin { request })
+            .await
+    }
+    async fn overview(&self, service: &Service, request: AdminRequest) -> AdminOverview {
+        match self.admin(service, request).await.unwrap() {
+            ServerMessage::Admin { overview } => overview,
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
+/// A running server hosting "Official" whose first member is an administrator.
+async fn serve_with_admin() -> (tempfile::TempDir, HostedCampaign, Service, Client) {
+    let (data, _config, official, service) = serve_one(Policy::default()).await;
+    let admin = Client::new();
+    admin
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    // The first administrator is granted on the server machine.
+    service.data().grant_admin(&admin.player_id()).unwrap();
+    (data, official, service, admin)
+}
+
+#[tokio::test]
+async fn administrators_manage_the_running_server_remotely() {
+    let (_data, official, service, admin) = serve_with_admin().await;
+    let player = Client::new();
+    player
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    assert_eq!(
+        player
+            .admin(&service, AdminRequest::Overview)
+            .await
+            .err()
+            .unwrap()
+            .code,
+        "permission"
+    );
+
+    let overview = admin.overview(&service, AdminRequest::Overview).await;
+    assert_eq!(overview.campaigns.len(), 1);
+    assert_eq!(overview.campaigns[0].token, official.token);
+    assert!(overview.campaigns[0].hosted);
+    assert_eq!(overview.campaigns[0].gm_id, None);
+    assert_eq!(overview.accounts.len(), 2);
+    assert!(overview
+        .accounts
+        .iter()
+        .any(|a| a.admin && a.player_id == admin.player_id()));
+
+    // A new campaign is hosted at once.
+    let overview = admin
+        .overview(
+            &service,
+            AdminRequest::CreateCampaign {
+                name: "Testing".into(),
+            },
+        )
+        .await;
+    let testing = overview
+        .campaigns
+        .iter()
+        .find(|c| c.name == "Testing")
+        .unwrap();
+    assert!(testing.hosted);
+    let (remote, c) = Client::new().join(&service, &testing.token).await.unwrap();
+    assert_eq!(c.id, testing.id);
+    remote.task.abort();
+
+    // A rotated token stops enrolling at once; members keep the old one.
+    let overview = admin
+        .overview(
+            &service,
+            AdminRequest::RotateToken {
+                campaign_id: official.campaign.id.clone(),
+            },
+        )
+        .await;
+    let rotated = overview
+        .campaigns
+        .iter()
+        .find(|c| c.id == official.campaign.id)
+        .unwrap();
+    assert_ne!(rotated.token, official.token);
+    assert_eq!(rotated.retired_tokens, 1);
+    let refused = Client::new()
+        .join(&service, &official.token)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(refused.code, "authentication");
+    Client::new()
+        .join(&service, &rotated.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    player
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+
+    // Appointing a GM reaches connected players as a campaign update.
+    let watcher_id = id();
+    let (mut watcher, welcome, _) = connect_raw(
+        &service,
+        &Hello {
+            player_id: watcher_id.clone(),
+            ..hello(&rotated.token)
+        },
+    )
+    .await;
+    let ServerMessage::Welcome {
+        campaign,
+        credential: watcher_credential,
+        ..
+    } = welcome
+    else {
+        panic!("{welcome:?}")
+    };
+    let overview = admin
+        .overview(
+            &service,
+            AdminRequest::AssignGm {
+                campaign_id: official.campaign.id.clone(),
+                player_id: player.player_id(),
+            },
+        )
+        .await;
+    assert_eq!(
+        overview
+            .campaigns
+            .iter()
+            .find(|c| c.id == official.campaign.id)
+            .unwrap()
+            .gm_id,
+        Some(player.player_id())
+    );
+    let (update, _) = next_message(&mut watcher).await.unwrap();
+    let revision = match update {
+        ServerMessage::Patch { revision, .. } => revision,
+        ServerMessage::Snapshot { campaign } => campaign.revision,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(revision, campaign.revision + 1);
+
+    // Removing a member disconnects them at once, and they cannot return.
+    admin
+        .overview(
+            &service,
+            AdminRequest::RemoveMember {
+                campaign_id: official.campaign.id.clone(),
+                player_id: watcher_id.clone(),
+            },
+        )
+        .await;
+    let (closing, _) = next_message(&mut watcher).await.unwrap();
+    assert_eq!(refusal(&closing), "removed");
+    let back = Hello {
+        player_id: watcher_id.clone(),
+        credential: Some(watcher_credential),
+        ..hello(&rotated.token)
+    };
+    let back = Hello {
+        token: String::new(),
+        campaign_id: Some(official.campaign.id.clone()),
+        ..back
+    };
+    assert_eq!(
+        refusal(&handshake(&service, &back).await.unwrap()),
+        "not_member"
+    );
+    assert_eq!(
+        admin
+            .admin(
+                &service,
+                AdminRequest::AssignGm {
+                    campaign_id: id(),
+                    player_id: watcher_id,
+                },
+            )
+            .await
+            .err()
+            .unwrap()
+            .code,
+        "missing"
+    );
+
+    let log = admin.overview(&service, AdminRequest::Overview).await.log;
+    let remote: Vec<_> = log
+        .iter()
+        .filter(|e| e.actor == admin.player_id())
+        .map(|e| e.action.as_str())
+        .collect();
+    assert_eq!(
+        remote,
+        vec![
+            "create_campaign",
+            "rotate_token",
+            "assign_gm",
+            "remove_member"
+        ]
+    );
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_removed_desktop_client_stops_reconnecting() {
+    let (_data, official, service, admin) = serve_with_admin().await;
+    let player = Client::new();
+    let (remote, _) = player.join(&service, &official.token).await.unwrap();
+    admin
+        .overview(
+            &service,
+            AdminRequest::RemoveMember {
+                campaign_id: official.campaign.id.clone(),
+                player_id: player.player_id(),
+            },
+        )
+        .await;
+    tokio::time::timeout(std::time::Duration::from_secs(8), remote.task)
+        .await
+        .expect("the client gives up once it is no longer a member")
+        .unwrap();
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn recovery_codes_devices_and_administrators_are_managed_remotely() {
+    let (_data, official, service, admin) = serve_with_admin().await;
+    let player = Client::new();
+    player
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    let player_device = player.session(&service).await.device_id;
+
+    // Signing out a player's last device is allowed for an administrator.
+    let (mut socket, _, _) = connect_raw(
+        &service,
+        &Hello {
+            player_id: player.player_id(),
+            campaign_id: Some(official.campaign.id.clone()),
+            credential: player.session_credential(&service),
+            ..hello("")
+        },
+    )
+    .await;
+    let overview = admin
+        .overview(
+            &service,
+            AdminRequest::RevokeDevice {
+                device_id: player_device,
+            },
+        )
+        .await;
+    let account = overview
+        .accounts
+        .iter()
+        .find(|a| a.player_id == player.player_id())
+        .unwrap();
+    assert!(account.devices[0].revoked_at.is_some());
+    assert_eq!(
+        refusal(&next_message(&mut socket).await.unwrap().0),
+        "revoked"
+    );
+
+    // A recovery code brings the player back on a new device.
+    let ServerMessage::PairingCode { code, expires_at } = admin
+        .admin(
+            &service,
+            AdminRequest::CreateRecoveryCode {
+                player_id: player.player_id(),
+            },
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("expected a code")
+    };
+    assert!(expires_at - accounts::now() > accounts::PAIRING_TTL);
+    let replacement = Client::new();
+    let ServerMessage::Paired { player_id, .. } =
+        replacement.account(&service, redeem(&code)).await.unwrap()
+    else {
+        panic!("expected Paired")
+    };
+    assert_eq!(player_id, player.player_id());
+    replacement
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    assert_eq!(
+        admin
+            .admin(
+                &service,
+                AdminRequest::CreateRecoveryCode { player_id: id() }
+            )
+            .await
+            .err()
+            .unwrap()
+            .code,
+        "missing"
+    );
+
+    // The last administrator cannot step down; with a second one they can.
+    let step_down = AdminRequest::RevokeAdmin {
+        player_id: admin.player_id(),
+    };
+    assert_eq!(
+        admin
+            .admin(&service, step_down.clone())
+            .await
+            .err()
+            .unwrap()
+            .code,
+        "validation"
+    );
+    admin
+        .overview(
+            &service,
+            AdminRequest::GrantAdmin {
+                player_id: player.player_id(),
+            },
+        )
+        .await;
+    admin.overview(&service, step_down).await;
+    assert_eq!(
+        admin
+            .admin(&service, AdminRequest::Overview)
+            .await
+            .err()
+            .unwrap()
+            .code,
+        "permission"
+    );
+    let log = replacement
+        .overview(&service, AdminRequest::Overview)
+        .await
+        .log;
+    let actions: Vec<_> = log.iter().map(|e| e.action.as_str()).collect();
+    assert_eq!(
+        &actions[actions.len() - 5..],
+        [
+            "revoke_device",
+            "recovery_code",
+            "pair_device",
+            "grant_admin",
+            "revoke_admin"
+        ]
+    );
+    service.shutdown().await;
+}
+
+#[test]
+fn the_command_line_issues_recovery_codes() {
+    let data = tempfile::tempdir().unwrap();
+    let config = config(data.path());
+    let dir = DataDir::open(&config.data_dir, &config.catalog).unwrap();
+    assert_eq!(dir.recovery_code(&id()).err().unwrap().code, "missing");
 }

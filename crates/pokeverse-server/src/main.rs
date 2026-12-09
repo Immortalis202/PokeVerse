@@ -26,13 +26,16 @@ Commands:
                                   if they still know it)
   list-accounts                   List accounts, their devices and campaigns
   revoke-device <DEVICE>          Sign out a device, for example a lost one
+  recovery-code <PLAYER>          Issue a 24-hour pairing code for a player who
+                                  lost every device
   grant-admin <PLAYER>            Make an account a server administrator
   revoke-admin <PLAYER>           Remove a server administrator
   admin-log                       Show the latest 50 administration entries
   backup                          Write a backup of the server databases
 
 Administration commands need the server to be stopped: they take the same
-exclusive data-directory lock.
+exclusive data-directory lock. Server administrators (see grant-admin) can
+do the same from the app while the server runs.
 
 Options:
   --data-dir <DIR>                 [env POKEVERSE_DATA_DIR] default ./pokeverse-data
@@ -58,6 +61,7 @@ enum Task {
     RotateToken(String),
     ListAccounts,
     RevokeDevice(String),
+    RecoveryCode(String),
     GrantAdmin(String),
     RevokeAdmin(String),
     AdminLog,
@@ -131,6 +135,7 @@ fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
         ["rotate-token", campaign] => Task::RotateToken((*campaign).into()),
         ["list-accounts"] => Task::ListAccounts,
         ["revoke-device", device] => Task::RevokeDevice((*device).into()),
+        ["recovery-code", player] => Task::RecoveryCode((*player).into()),
         ["grant-admin", player] => Task::GrantAdmin((*player).into()),
         ["revoke-admin", player] => Task::RevokeAdmin((*player).into()),
         ["admin-log"] => Task::AdminLog,
@@ -220,6 +225,12 @@ fn admin(task: Task, config: &Config) -> Result<(), AppError> {
         Task::RevokeDevice(device) => {
             data.revoke_device(&device)?;
             println!("Device {device} is signed out.");
+        }
+        Task::RecoveryCode(player) => {
+            let (code, expires_at) = data.recovery_code(&player)?;
+            println!("code     {code}");
+            println!("expires  {}", when(expires_at));
+            println!("Redeem it on the player's new device like a pairing code.");
         }
         Task::GrantAdmin(player) => {
             data.grant_admin(&player)?;

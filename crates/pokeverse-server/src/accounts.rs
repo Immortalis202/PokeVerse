@@ -18,6 +18,8 @@ use rusqlite::{params, Connection, OptionalExtension};
 pub const SCHEMA_VERSION: u32 = 2;
 /// Seconds a pairing code stays valid.
 pub const PAIRING_TTL: i64 = 600;
+/// Seconds an administrator's recovery code stays valid.
+pub const RECOVERY_TTL: i64 = 86_400;
 /// Actor recorded for administration done with the command-line tool.
 pub const CLI_ACTOR: &str = "server-cli";
 
@@ -292,21 +294,41 @@ fn normalize_code(code: &str) -> String {
 /// Issues a pairing code for `player_id`, replacing any unused one. Returns
 /// the code, formatted `XXXX-XXXX`, and when it expires.
 pub fn create_pairing_code(db: &mut Connection, player_id: &str) -> Result<(String, i64)> {
+    let tx = db.transaction()?;
+    let issued = issue_code(&tx, player_id, PAIRING_TTL)?;
+    tx.commit()?;
+    Ok(issued)
+}
+
+/// An administrator's pairing code for a player who lost every device. It
+/// lasts [`RECOVERY_TTL`] and is redeemed like any pairing code.
+pub fn create_recovery_code(
+    db: &mut Connection,
+    actor: &str,
+    player_id: &str,
+) -> Result<(String, i64)> {
+    let tx = db.transaction()?;
+    require_account(&tx, player_id)?;
+    let issued = issue_code(&tx, player_id, RECOVERY_TTL)?;
+    log(&tx, actor, "recovery_code", player_id, "")?;
+    tx.commit()?;
+    Ok(issued)
+}
+
+fn issue_code(db: &Connection, player_id: &str, ttl: i64) -> Result<(String, i64)> {
     let mut rng = rand::rng();
     let raw: String = (0..8)
         .map(|_| PAIRING_ALPHABET[rng.random_range(0..PAIRING_ALPHABET.len())] as char)
         .collect();
-    let (at, expires_at) = (now(), now() + PAIRING_TTL);
-    let tx = db.transaction()?;
-    tx.execute(
+    let (at, expires_at) = (now(), now() + ttl);
+    db.execute(
         "DELETE FROM pairing_codes WHERE player_id=?1 OR expires_at<=?2",
         params![player_id, at],
     )?;
-    tx.execute(
+    db.execute(
         "INSERT INTO pairing_codes VALUES (?1,?2,?3,?4)",
         params![hash(&raw), player_id, at, expires_at],
     )?;
-    tx.commit()?;
     Ok((format!("{}-{}", &raw[..4], &raw[4..]), expires_at))
 }
 
@@ -513,6 +535,18 @@ pub fn grant_admin(db: &mut Connection, actor: &str, player_id: &str) -> Result<
     log(&tx, actor, "grant_admin", player_id, "")?;
     tx.commit()?;
     Ok(())
+}
+
+pub fn is_admin(db: &Connection, player_id: &str) -> Result<bool> {
+    Ok(db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM server_admins WHERE player_id=?1)",
+        [player_id],
+        |r| r.get(0),
+    )?)
+}
+
+pub fn admin_count(db: &Connection) -> Result<i64> {
+    Ok(db.query_row("SELECT count(*) FROM server_admins", [], |r| r.get(0))?)
 }
 
 pub fn revoke_admin(db: &mut Connection, actor: &str, player_id: &str) -> Result<()> {

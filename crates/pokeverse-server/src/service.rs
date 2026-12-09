@@ -3,10 +3,10 @@
 //! shutdown. The desktop shell does not use this module.
 use crate::{
     accounts::{self, Account, LogEntry, CLI_ACTOR},
+    admin::Authority,
     room::{self, Notify, Policy, Rooms, Served, SharedStore},
 };
 use pokeverse_core::{catalog::Catalog, model::*, store::Store};
-use pokeverse_protocol::Command;
 use std::{
     fs::{File, OpenOptions},
     net::SocketAddr,
@@ -30,19 +30,15 @@ pub struct Config {
     pub policy: Policy,
 }
 
-/// A campaign owned by this server together with its join token.
-#[derive(Debug, Clone)]
-pub struct HostedCampaign {
-    pub campaign: Campaign,
-    pub token: String,
-}
+pub use crate::admin::HostedCampaign;
 
 /// Exclusive ownership of a server data directory. Only one server or admin
 /// command may hold it; the lock is released when this value is dropped.
+/// Its administration methods act as the command-line tool.
 pub struct DataDir {
     pub store: SharedStore,
     pub catalog: Arc<Catalog>,
-    server_id: String,
+    authority: Authority,
     _lock: File,
 }
 
@@ -67,162 +63,70 @@ impl DataDir {
         let catalog = Catalog::open(catalog_path)?;
         let mut store = Store::open_with_catalog(data_dir, &catalog)?;
         accounts::migrate(&mut store.campaigns)?;
-        let server_id = store.player_id.clone();
-        Ok(Self {
+        let authority = Authority {
+            server_id: store.player_id.clone(),
             store: Arc::new(Mutex::new(store)),
             catalog: Arc::new(catalog),
-            server_id,
+        };
+        Ok(Self {
+            store: authority.store.clone(),
+            catalog: authority.catalog.clone(),
+            authority,
             _lock: lock,
         })
     }
 
     /// The identity that hosts this server's campaigns. It is never a player.
     pub fn server_id(&self) -> &str {
-        &self.server_id
+        &self.authority.server_id
+    }
+
+    pub fn authority(&self) -> &Authority {
+        &self.authority
     }
 
     pub fn create_campaign(&self, name: &str) -> Result<HostedCampaign> {
-        let name = name.trim();
-        if name.is_empty() || name.len() > 100 {
-            return Err(AppError::new(
-                "validation",
-                "Enter a campaign name (up to 100 characters)",
-            ));
-        }
-        let mut store = room::lock(&self.store)?;
-        let campaign = Campaign::new(
-            name.into(),
-            self.server_id.clone(),
-            self.catalog.hash.clone(),
-        );
-        store.put_campaign(&campaign)?;
-        let token = room::room_token(&store, &campaign.id)?;
-        accounts::log(
-            &store.campaigns,
-            CLI_ACTOR,
-            "create_campaign",
-            &campaign.id,
-            name,
-        )?;
-        Ok(HostedCampaign { campaign, token })
+        self.authority.create_campaign(CLI_ACTOR, name)
     }
 
     /// Campaigns hosted by this server, oldest first.
     pub fn campaigns(&self) -> Result<Vec<HostedCampaign>> {
-        let store = room::lock(&self.store)?;
-        let mut hosted = vec![];
-        for campaign in store.campaigns()?.into_iter().rev() {
-            if campaign.host_id() == self.server_id {
-                let token = room::room_token(&store, &campaign.id)?;
-                hosted.push(HostedCampaign { campaign, token });
-            }
-        }
-        Ok(hosted)
-    }
-
-    fn campaign(&self, campaign_id: &str) -> Result<HostedCampaign> {
-        self.campaigns()?
-            .into_iter()
-            .find(|c| c.campaign.id == campaign_id)
-            .ok_or_else(|| AppError::new("missing", "Unknown campaign on this server"))
+        self.authority.campaigns()
     }
 
     /// Players who have joined the campaign at least once.
     pub fn members(&self, campaign_id: &str) -> Result<Vec<String>> {
-        self.campaign(campaign_id)?;
-        let store = room::lock(&self.store)?;
-        let mut query = store
-            .campaigns
-            .prepare("SELECT player_id FROM members WHERE campaign_id=?1 ORDER BY player_id")?;
-        let members = query
-            .query_map([campaign_id], |row| row.get::<_, String>(0))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(members)
+        self.authority.members(campaign_id)
     }
 
     /// Replaces the join token. Existing members keep reconnecting with the
     /// old one; new players need the new one.
     pub fn rotate_token(&self, campaign_id: &str) -> Result<String> {
-        self.campaign(campaign_id)?;
-        let mut store = room::lock(&self.store)?;
-        let token = id();
-        let tx = store.campaigns.transaction()?;
-        tx.execute(
-            "INSERT INTO retired_tokens SELECT token,campaign_id FROM room_tokens WHERE campaign_id=?1",
-            [campaign_id],
-        )?;
-        tx.execute(
-            "UPDATE room_tokens SET token=?2 WHERE campaign_id=?1",
-            rusqlite::params![campaign_id, token],
-        )?;
-        accounts::log(&tx, CLI_ACTOR, "rotate_token", campaign_id, "")?;
-        tx.commit()?;
-        Ok(token)
+        Ok(self.authority.rotate_token(CLI_ACTOR, campaign_id)?.0)
     }
 
     pub fn retired_tokens(&self, campaign_id: &str) -> Result<Vec<String>> {
-        let store = room::lock(&self.store)?;
-        let mut query = store
-            .campaigns
-            .prepare("SELECT token FROM retired_tokens WHERE campaign_id=?1 ORDER BY rowid")?;
-        let tokens = query
-            .query_map([campaign_id], |row| row.get::<_, String>(0))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(tokens)
+        self.authority.retired_tokens(campaign_id)
     }
 
-    /// Revokes a player's reconnect credential. Their characters stay in the
+    /// Revokes a player's membership. Their characters stay in the
     /// campaign. Rotate the token too if they still know it.
     pub fn remove_member(&self, campaign_id: &str, player_id: &str) -> Result<()> {
-        let campaign = self.campaign(campaign_id)?.campaign;
-        if campaign.gm_id == player_id {
-            return Err(AppError::new(
-                "validation",
-                "Appoint another GM before removing the current one",
-            ));
-        }
-        let mut store = room::lock(&self.store)?;
-        let tx = store.campaigns.transaction()?;
-        let removed = tx.execute(
-            "DELETE FROM members WHERE campaign_id=?1 AND player_id=?2",
-            [campaign_id, player_id],
-        )?;
-        if removed == 0 {
-            return Err(AppError::new("missing", "That player is not a member"));
-        }
-        accounts::log(&tx, CLI_ACTOR, "remove_member", campaign_id, player_id)?;
-        tx.commit()?;
-        Ok(())
+        self.authority
+            .remove_member(CLI_ACTOR, campaign_id, player_id)
     }
 
     /// Appoints a joined player as GM, recorded as an ordinary host command.
     pub fn assign_gm(&self, campaign_id: &str, player_id: &str) -> Result<Campaign> {
-        let current = self.campaign(campaign_id)?.campaign;
+        let current = self.authority.campaign(campaign_id)?.campaign;
         let host = room::open_host(
             self.store.clone(),
             self.catalog.clone(),
-            current.id.clone(),
+            current.id,
             Arc::new(|_, _| {}),
             true,
         )?;
-        let campaign = host.apply(
-            &self.server_id,
-            &Command {
-                id: id(),
-                expected_revision: current.revision,
-                action: Action::AssignGm {
-                    player_id: player_id.into(),
-                },
-            },
-        )?;
-        accounts::log(
-            &room::lock(&self.store)?.campaigns,
-            CLI_ACTOR,
-            "assign_gm",
-            campaign_id,
-            player_id,
-        )?;
-        Ok(campaign)
+        self.authority.assign_gm(CLI_ACTOR, &host, player_id)
     }
 
     /// Accounts with their devices, campaigns and admin flag.
@@ -254,6 +158,15 @@ impl DataDir {
             CLI_ACTOR,
             None,
             device_id,
+        )
+    }
+
+    /// A 24-hour pairing code for a player who lost every device.
+    pub fn recovery_code(&self, player_id: &str) -> Result<(String, i64)> {
+        accounts::create_recovery_code(
+            &mut room::lock(&self.store)?.campaigns,
+            CLI_ACTOR,
+            player_id,
         )
     }
 
@@ -309,7 +222,7 @@ impl Service {
         let data = DataDir::open(&config.data_dir, &config.catalog)?;
         let rooms = Arc::new(
             Rooms::with_policy(data.catalog.clone(), config.policy.clone())
-                .with_accounts(data.store.clone()),
+                .with_server(data.authority().clone(), log_updates()),
         );
         for hosted in data.campaigns()? {
             let campaign = &hosted.campaign;
