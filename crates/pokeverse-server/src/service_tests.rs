@@ -614,3 +614,330 @@ async fn other_application_builds_interoperate_when_protocol_catalog_and_engine_
     }
     service.shutdown().await;
 }
+
+// ---- Accounts (batch 3b): schema upgrade, enrollment, admins and audit. ----
+
+use crate::accounts;
+
+/// A data directory as a batch 2/2b server left it: members, no accounts.
+fn legacy_data_dir() -> (tempfile::TempDir, String, String, Vec<(String, String)>) {
+    let data = tempfile::tempdir().unwrap();
+    let catalog = Catalog::bundled().unwrap();
+    let store = Store::open_with_catalog(data.path(), &catalog).unwrap();
+    let official = Campaign::new(
+        "Official".into(),
+        store.player_id.clone(),
+        catalog.hash.clone(),
+    );
+    let testing = Campaign::new(
+        "Testing".into(),
+        store.player_id.clone(),
+        catalog.hash.clone(),
+    );
+    let mut store = store;
+    store.put_campaign(&official).unwrap();
+    store.put_campaign(&testing).unwrap();
+    let (alice, bob) = (id(), id());
+    let rows = vec![
+        (
+            official.id.clone(),
+            alice.clone(),
+            "hash-alice-official".to_string(),
+        ),
+        (
+            testing.id.clone(),
+            alice.clone(),
+            "hash-alice-testing".to_string(),
+        ),
+        (
+            official.id.clone(),
+            bob.clone(),
+            "hash-bob-official".to_string(),
+        ),
+    ];
+    for (campaign, player, hash) in &rows {
+        store
+            .campaigns
+            .execute(
+                "INSERT INTO members VALUES (?1,?2,?3)",
+                [campaign, player, hash],
+            )
+            .unwrap();
+    }
+    assert_eq!(accounts::schema_version(&store.campaigns).unwrap(), 0);
+    (
+        data,
+        alice,
+        bob,
+        rows.into_iter().map(|(_, p, h)| (p, h)).collect(),
+    )
+}
+
+#[test]
+fn upgrade_turns_members_into_accounts_and_credentials_into_devices_once() {
+    let (data, alice, bob, credentials) = legacy_data_dir();
+    for _ in 0..2 {
+        let admin = DataDir::open(data.path(), &catalog_path()).unwrap();
+        let store = room::lock(&admin.store).unwrap();
+        assert_eq!(
+            accounts::schema_version(&store.campaigns).unwrap(),
+            accounts::SCHEMA_VERSION
+        );
+        let mut devices: Vec<(String, String)> = store
+            .campaigns
+            .prepare("SELECT player_id,credential_hash FROM devices ORDER BY credential_hash")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+            .unwrap()
+            .collect::<std::result::Result<_, _>>()
+            .unwrap();
+        devices.sort();
+        let mut expected = credentials.clone();
+        expected.sort();
+        assert_eq!(devices, expected, "same hashes, no duplicates on reopen");
+        drop(store);
+        let listed = admin.accounts().unwrap();
+        let ids: Vec<_> = listed.iter().map(|a| a.player_id.clone()).collect();
+        assert_eq!(ids.len(), 2);
+        assert!(ids.contains(&alice) && ids.contains(&bob));
+        let alice_account = listed.iter().find(|a| a.player_id == alice).unwrap();
+        assert_eq!(alice_account.campaigns.len(), 2);
+        assert_eq!(alice_account.devices.len(), 2);
+        assert!(alice_account
+            .devices
+            .iter()
+            .any(|d| d.name == "Joined Official"));
+    }
+}
+
+#[test]
+fn data_written_by_a_newer_server_is_refused() {
+    let data = tempfile::tempdir().unwrap();
+    {
+        let admin = DataDir::open(data.path(), &catalog_path()).unwrap();
+        room::lock(&admin.store)
+            .unwrap()
+            .campaigns
+            .execute(
+                "UPDATE server_meta SET value='99' WHERE key='schema_version'",
+                [],
+            )
+            .unwrap();
+    }
+    let refused = DataDir::open(data.path(), &catalog_path()).err().unwrap();
+    assert_eq!(refused.code, "version");
+}
+
+#[tokio::test]
+async fn players_enrolled_before_the_upgrade_reconnect_unchanged() {
+    let data = tempfile::tempdir().unwrap();
+    let player = Client::new();
+    let (campaign_id, token) = {
+        // Enroll through a pre-accounts host, exactly as batch 2b did.
+        let store = Store::open(data.path()).unwrap();
+        let campaign = Campaign::new(
+            "Official".into(),
+            store.player_id.clone(),
+            Catalog::bundled().unwrap().hash,
+        );
+        let mut store = store;
+        store.put_campaign(&campaign).unwrap();
+        let mut hosting = room::start_loopback(
+            Arc::new(Mutex::new(store)),
+            Arc::new(Catalog::bundled().unwrap()),
+            campaign.id.clone(),
+            quiet(),
+        )
+        .await
+        .unwrap();
+        let address = hosting.info.address.replace("<host-ip>", "127.0.0.1");
+        let (remote, _) = room::join(
+            player.store.clone(),
+            player.catalog.clone(),
+            JoinRequest {
+                address,
+                token: hosting.info.token.clone(),
+            },
+            quiet(),
+        )
+        .await
+        .unwrap();
+        remote.task.abort();
+        let _ = hosting.host.shutdown.send(true);
+        let _ = hosting.stop.take().unwrap().send(());
+        (campaign.id, hosting.info.token.clone())
+    };
+    let config = config(data.path());
+    let service = Service::start(&config).await.unwrap();
+    let (remote, c) = player.join(&service, &token).await.unwrap();
+    assert_eq!(c.id, campaign_id);
+    remote.task.abort();
+    let account = service
+        .data()
+        .accounts()
+        .unwrap()
+        .into_iter()
+        .find(|a| a.player_id == player.player_id())
+        .unwrap();
+    assert_eq!(account.devices.len(), 1);
+    assert!(
+        account.devices[0].last_seen_at.is_some(),
+        "reconnecting marks the migrated device as seen"
+    );
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn enrolling_creates_account_device_and_membership_together() {
+    let (_data, _config, official, service) = serve_one(Policy::default()).await;
+    let player = Client::new();
+    player
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    let account = service
+        .data()
+        .accounts()
+        .unwrap()
+        .into_iter()
+        .find(|a| a.player_id == player.player_id())
+        .unwrap();
+    assert_eq!(account.campaigns, vec![official.campaign.id.clone()]);
+    assert_eq!(account.devices.len(), 1);
+    assert_eq!(account.devices[0].name, "Joined Official");
+    assert!(!account.admin);
+
+    // If the device cannot be recorded, the membership is not kept either.
+    room::lock(&service.data().store)
+        .unwrap()
+        .campaigns
+        .execute_batch("DROP TABLE devices;")
+        .unwrap();
+    let late = Client::new();
+    let failed = late.join(&service, &official.token).await.err().unwrap();
+    assert_eq!(failed.code, "storage");
+    let members: i64 = room::lock(&service.data().store)
+        .unwrap()
+        .campaigns
+        .query_row(
+            "SELECT count(*) FROM members WHERE player_id=?1",
+            [late.player_id()],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(members, 0);
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn admins_are_granted_to_existing_accounts_and_every_admin_action_is_logged() {
+    let (_data, config, official, service) = serve_one(Policy::default()).await;
+    let (gm, player) = (Client::new(), Client::new());
+    gm.join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    player
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    service.shutdown().await;
+
+    let admin = DataDir::open(&config.data_dir, &config.catalog).unwrap();
+    assert_eq!(admin.grant_admin(&id()).err().unwrap().code, "missing");
+    admin.grant_admin(&gm.player_id()).unwrap();
+    assert_eq!(
+        admin.grant_admin(&gm.player_id()).err().unwrap().code,
+        "validation"
+    );
+    assert!(admin
+        .accounts()
+        .unwrap()
+        .iter()
+        .any(|a| a.player_id == gm.player_id() && a.admin));
+    admin
+        .assign_gm(&official.campaign.id, &gm.player_id())
+        .unwrap();
+    admin.rotate_token(&official.campaign.id).unwrap();
+    admin
+        .remove_member(&official.campaign.id, &player.player_id())
+        .unwrap();
+    admin.revoke_admin(&gm.player_id()).unwrap();
+    assert_eq!(
+        admin.revoke_admin(&gm.player_id()).err().unwrap().code,
+        "missing"
+    );
+    let log = admin.admin_log(50).unwrap();
+    let actions: Vec<_> = log.iter().map(|e| e.action.as_str()).collect();
+    assert_eq!(
+        actions,
+        vec![
+            "create_campaign",
+            "grant_admin",
+            "assign_gm",
+            "rotate_token",
+            "remove_member",
+            "revoke_admin"
+        ]
+    );
+    assert!(log.iter().all(|e| e.actor == accounts::CLI_ACTOR));
+    assert_eq!(log[4].detail, player.player_id());
+    assert_eq!(admin.admin_log(2).unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn desktop_lan_rooms_never_create_server_account_tables() {
+    let data = tempfile::tempdir().unwrap();
+    let store = Store::open(data.path()).unwrap();
+    let campaign = Campaign::new(
+        "Table".into(),
+        store.player_id.clone(),
+        Catalog::bundled().unwrap().hash,
+    );
+    let mut store = store;
+    store.put_campaign(&campaign).unwrap();
+    let shared = Arc::new(Mutex::new(store));
+    let mut hosting = room::start_loopback(
+        shared.clone(),
+        Arc::new(Catalog::bundled().unwrap()),
+        campaign.id.clone(),
+        quiet(),
+    )
+    .await
+    .unwrap();
+    let player = Client::new();
+    let (remote, _) = room::join(
+        player.store.clone(),
+        player.catalog.clone(),
+        JoinRequest {
+            address: hosting.info.address.replace("<host-ip>", "127.0.0.1"),
+            token: hosting.info.token.clone(),
+        },
+        quiet(),
+    )
+    .await
+    .unwrap();
+    remote.task.abort();
+    let store = shared.lock().unwrap();
+    assert_eq!(accounts::schema_version(&store.campaigns).unwrap(), 0);
+    let tables: i64 = store
+        .campaigns
+        .query_row(
+            "SELECT count(*) FROM sqlite_master WHERE name IN ('accounts','devices','admin_log')",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(tables, 0);
+    drop(store);
+    let _ = hosting.host.shutdown.send(true);
+    let _ = hosting.stop.take().unwrap().send(());
+}

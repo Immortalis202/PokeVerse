@@ -163,9 +163,9 @@ then `systemctl start pokeverse`.
 Each campaign keeps its own tokens, members, GM and history. Joining one
 campaign gives no access to another.
 
-Administration commands (`create-campaign`, `list-campaigns`, `assign-gm`,
-`rotate-token`, `remove-member`, `backup`) take the same exclusive lock on
-the data directory as `serve`, so they refuse to run while it runs.
+Administration commands (everything except `serve`) take the same
+exclusive lock on the data directory as `serve`, so they refuse to run while
+it runs.
 
 ## Managing access
 
@@ -200,6 +200,32 @@ malformed message or a timeout. Version mismatches and full rooms are not
 counted, so an outdated app cannot lock out a household. A refused
 connection receives HTTP 429. A command over the rate limit is refused with
 `rate_limited` and **not** applied; retry the same command ID.
+
+## Accounts and administrators
+
+The server keeps an account for every player who has joined one of its
+campaigns, together with the devices that prove they are that player. An
+account's ID is the player ID shown in `list-campaigns`. Today each device
+is the app install that joined. Signing in on more devices (pairing codes
+and Google) arrives in later steps of batch 3.
+
+- `list-accounts` shows each account with its campaigns, its devices (with
+  last-seen or revoked times) and whether it is a server admin.
+- `grant-admin <PLAYER>` and `revoke-admin <PLAYER>` manage server
+  administrators. The player must have joined at least once. Admins will be
+  able to administer the server from the app in a later step; for now the
+  role is only recorded.
+- `admin-log` shows the latest 50 administration entries. Every
+  `create-campaign`, `assign-gm`, `rotate-token`, `remove-member`,
+  `grant-admin` and `revoke-admin` is recorded with time, actor, target and
+  details.
+
+The first time a newer server opens an older data directory, it upgrades it
+once. Every existing member becomes an account, and every saved reconnect
+credential becomes a device credential with the same secret, so players
+reconnect without doing anything. A player who joined two campaigns from the
+same install appears with two devices. A data directory upgraded by a newer
+server is refused by an older one; restore a backup to downgrade.
 
 ## Backups
 

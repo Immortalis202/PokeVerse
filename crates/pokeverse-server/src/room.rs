@@ -49,6 +49,8 @@ pub struct Host {
     pub notify: Notify,
     pub connected: Mutex<HashSet<String>>,
     pub shutdown: tokio::sync::watch::Sender<bool>,
+    /// Headless servers also keep accounts and devices for their members.
+    pub accounts: bool,
 }
 impl Host {
     pub fn members(&self) -> Result<Vec<String>> {
@@ -223,7 +225,7 @@ impl Host {
                 "Invalid room token or player identity",
             ));
         }
-        let store = lock(&self.store)?;
+        let mut store = lock(&self.store)?;
         if hello.player_id == store.player_id {
             return Err(AppError::new(
                 "authentication",
@@ -251,6 +253,9 @@ impl Host {
                     "Invalid reconnect credential",
                 ));
             }
+            if self.accounts {
+                crate::accounts::touch_device(&store.campaigns, &expected)?;
+            }
             supplied.into()
         } else {
             if !enroll {
@@ -271,10 +276,21 @@ impl Host {
                 ));
             }
             let credential = format!("{}{}", id(), id());
-            store.campaigns.execute(
+            // Membership, account and device are created together or not at all.
+            let tx = store.campaigns.transaction()?;
+            tx.execute(
                 "INSERT INTO members VALUES (?1,?2,?3)",
                 params![self.campaign_id, hello.player_id, hash(&credential)],
             )?;
+            if self.accounts {
+                crate::accounts::record_enrollment(
+                    &tx,
+                    &hello.player_id,
+                    &hash(&credential),
+                    &self.campaign_id,
+                )?;
+            }
+            tx.commit()?;
             credential
         };
         Ok(credential)
@@ -312,7 +328,7 @@ async fn start_bound(
     bind: &str,
 ) -> Result<Hosting> {
     let listener = tokio::net::TcpListener::bind((bind, port)).await?;
-    let host = open_host(store, catalog.clone(), campaign_id.clone(), notify)?;
+    let host = open_host(store, catalog.clone(), campaign_id.clone(), notify, false)?;
     let rooms = Arc::new(Rooms::new(catalog));
     rooms.insert(host.clone())?;
     let served = serve(listener, rooms)?;
@@ -346,11 +362,14 @@ pub fn room_token(store: &Store, campaign_id: &str) -> Result<String> {
 }
 
 /// Builds the authority for one stored campaign without binding a listener.
+/// `accounts` is true only for headless servers, whose store has the
+/// [`crate::accounts`] tables.
 pub fn open_host(
     store: SharedStore,
     catalog: Arc<Catalog>,
     campaign_id: String,
     notify: Notify,
+    accounts: bool,
 ) -> Result<Arc<Host>> {
     let token = room_token(&*lock(&store)?, &campaign_id)?;
     let (changes, _) = broadcast::channel(64);
@@ -366,6 +385,7 @@ pub fn open_host(
         notify,
         connected: Mutex::new(HashSet::new()),
         shutdown,
+        accounts,
     });
     host.snapshot()?;
     Ok(host)

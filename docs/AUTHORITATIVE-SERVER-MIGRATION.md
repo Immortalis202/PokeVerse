@@ -1,8 +1,8 @@
 # Authoritative server migration
 
 Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction),
-2 (standalone server), 2b (internet readiness) and 3a (version
-compatibility) are complete; see [Progress](#progress). Later batches remain
+2 (standalone server), 2b (internet readiness), 3a (version compatibility)
+and 3b (account storage) are complete; see [Progress](#progress). Later batches remain
 proposed work.
 
 ## Objective
@@ -336,6 +336,37 @@ crosses a room, and bump `ENGINE` for rule changes, as the project already
 does. A test confirms that another application build is admitted and that a
 protocol, engine or catalog mismatch is still refused. This resolves item 5
 of the public internet assessment.
+
+**3b outcome.**
+
+- **Schema.** `crates/pokeverse-server/src/accounts.rs` versions the
+  server's tables in `campaigns.db` through `server_meta`, schema 1:
+  `accounts`, `devices`, `identities` (ready for Google in 3d),
+  `server_admins`, `admin_log`, and `retired_tokens`, which moved here from
+  2b. The tables sit in the same file so enrollment is one transaction and
+  existing backups include them. Only `DataDir::open` creates them;
+  desktop LAN rooms never do.
+- **Upgrade.** Existing members become accounts. Each member credential hash
+  is copied into a device named "Joined <campaign>". The upgrade runs once.
+  A data directory written by a newer schema is refused.
+- **Enrollment.** On servers (hosts opened with `accounts = true`),
+  `members`, the account and the device are inserted in one transaction.
+  Reconnecting updates the device's last-seen time. Authentication is
+  otherwise unchanged: it still checks the per-campaign `members`
+  credential. 3c switches it to device credentials.
+- **Administration.** `list-accounts`, `grant-admin`, `revoke-admin` and
+  `admin-log` were added. `create-campaign`, `assign-gm`, `rotate-token` and
+  `remove-member` now write audit entries with actor `server-cli`.
+- **Tests (7 new).**
+  - The upgrade copies hashes without duplicating them on reopen.
+  - A newer schema is refused.
+  - A player enrolled before the upgrade reconnects, and their device is
+    marked seen.
+  - Enrollment creates all three records, or none when the device write
+    fails.
+  - Admin grant and revoke are validated, and the audit log keeps order and
+    details.
+  - Desktop LAN rooms never get the tables.
 
 ## Public internet assessment
 

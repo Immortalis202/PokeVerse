@@ -24,6 +24,10 @@ Commands:
   remove-member <CAMPAIGN> <PLAYER>
                                   Revoke a player's access (rotate the token too
                                   if they still know it)
+  list-accounts                   List accounts, their devices and campaigns
+  grant-admin <PLAYER>            Make an account a server administrator
+  revoke-admin <PLAYER>           Remove a server administrator
+  admin-log                       Show the latest 50 administration entries
   backup                          Write a backup of the server databases
 
 Administration commands need the server to be stopped: they take the same
@@ -50,6 +54,10 @@ enum Task {
     ListCampaigns,
     AssignGm(String, String),
     RotateToken(String),
+    ListAccounts,
+    GrantAdmin(String),
+    RevokeAdmin(String),
+    AdminLog,
     RemoveMember(String, String),
     Backup,
 }
@@ -118,6 +126,10 @@ fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
         ["assign-gm", campaign, player] => Task::AssignGm((*campaign).into(), (*player).into()),
         ["backup"] => Task::Backup,
         ["rotate-token", campaign] => Task::RotateToken((*campaign).into()),
+        ["list-accounts"] => Task::ListAccounts,
+        ["grant-admin", player] => Task::GrantAdmin((*player).into()),
+        ["revoke-admin", player] => Task::RevokeAdmin((*player).into()),
+        ["admin-log"] => Task::AdminLog,
         ["remove-member", campaign, player] => {
             Task::RemoveMember((*campaign).into(), (*player).into())
         }
@@ -173,6 +185,53 @@ fn admin(task: Task, config: &Config) -> Result<(), AppError> {
         Task::RemoveMember(campaign, player) => {
             data.remove_member(&campaign, &player)?;
             println!("{player} can no longer connect to {campaign}.");
+        }
+        Task::ListAccounts => {
+            for account in data.accounts()? {
+                println!();
+                println!("account  {}", account.player_id);
+                if let Some(name) = &account.display_name {
+                    println!("name     {name}");
+                }
+                println!("created  {}", when(account.created_at));
+                if account.admin {
+                    println!("role     server admin");
+                }
+                if let Some(at) = account.disabled_at {
+                    println!("disabled {}", when(at));
+                }
+                for campaign in &account.campaigns {
+                    println!("campaign {campaign}");
+                }
+                for device in &account.devices {
+                    let state = match (device.revoked_at, device.last_seen_at) {
+                        (Some(at), _) => format!("revoked {}", when(at)),
+                        (None, Some(at)) => format!("last seen {}", when(at)),
+                        (None, None) => "never seen since upgrade".into(),
+                    };
+                    println!("device   {}  {}  ({state})", device.id, device.name);
+                }
+            }
+        }
+        Task::GrantAdmin(player) => {
+            data.grant_admin(&player)?;
+            println!("{player} is now a server admin.");
+        }
+        Task::RevokeAdmin(player) => {
+            data.revoke_admin(&player)?;
+            println!("{player} is no longer a server admin.");
+        }
+        Task::AdminLog => {
+            for entry in data.admin_log(50)? {
+                println!(
+                    "{}  {:<16} {:<16} {} {}",
+                    when(entry.at),
+                    entry.actor,
+                    entry.action,
+                    entry.target,
+                    entry.detail
+                );
+            }
         }
         Task::Backup => println!("{}", data.backup(config.keep_backups)?.display()),
         Task::Serve => unreachable!("serve is not an administration command"),
@@ -239,4 +298,25 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Seconds since the Unix epoch as a UTC timestamp, without a date library.
+fn when(seconds: i64) -> String {
+    let days = seconds.div_euclid(86_400);
+    let time = seconds.rem_euclid(86_400);
+    // Civil-from-days (Howard Hinnant), proleptic Gregorian calendar.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02} UTC",
+        time / 3_600,
+        time % 3_600 / 60
+    )
 }

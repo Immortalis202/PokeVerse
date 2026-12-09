@@ -1,7 +1,10 @@
 //! Headless deployment of the room authority: data-directory ownership,
 //! multi-campaign hosting on one listener, administration, backups and
 //! shutdown. The desktop shell does not use this module.
-use crate::room::{self, Notify, Policy, Rooms, Served, SharedStore};
+use crate::{
+    accounts::{self, Account, LogEntry, CLI_ACTOR},
+    room::{self, Notify, Policy, Rooms, Served, SharedStore},
+};
 use pokeverse_core::{catalog::Catalog, model::*, store::Store};
 use pokeverse_protocol::Command;
 use std::{
@@ -62,11 +65,8 @@ impl DataDir {
             )
         })?;
         let catalog = Catalog::open(catalog_path)?;
-        let store = Store::open_with_catalog(data_dir, &catalog)?;
-        // Replaced join tokens keep admitting existing members, never new ones.
-        store.campaigns.execute_batch(
-            "CREATE TABLE IF NOT EXISTS retired_tokens(token TEXT PRIMARY KEY,campaign_id TEXT NOT NULL);",
-        )?;
+        let mut store = Store::open_with_catalog(data_dir, &catalog)?;
+        accounts::migrate(&mut store.campaigns)?;
         let server_id = store.player_id.clone();
         Ok(Self {
             store: Arc::new(Mutex::new(store)),
@@ -97,6 +97,13 @@ impl DataDir {
         );
         store.put_campaign(&campaign)?;
         let token = room::room_token(&store, &campaign.id)?;
+        accounts::log(
+            &store.campaigns,
+            CLI_ACTOR,
+            "create_campaign",
+            &campaign.id,
+            name,
+        )?;
         Ok(HostedCampaign { campaign, token })
     }
 
@@ -148,6 +155,7 @@ impl DataDir {
             "UPDATE room_tokens SET token=?2 WHERE campaign_id=?1",
             rusqlite::params![campaign_id, token],
         )?;
+        accounts::log(&tx, CLI_ACTOR, "rotate_token", campaign_id, "")?;
         tx.commit()?;
         Ok(token)
     }
@@ -173,13 +181,17 @@ impl DataDir {
                 "Appoint another GM before removing the current one",
             ));
         }
-        let removed = room::lock(&self.store)?.campaigns.execute(
+        let mut store = room::lock(&self.store)?;
+        let tx = store.campaigns.transaction()?;
+        let removed = tx.execute(
             "DELETE FROM members WHERE campaign_id=?1 AND player_id=?2",
             [campaign_id, player_id],
         )?;
         if removed == 0 {
             return Err(AppError::new("missing", "That player is not a member"));
         }
+        accounts::log(&tx, CLI_ACTOR, "remove_member", campaign_id, player_id)?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -191,8 +203,9 @@ impl DataDir {
             self.catalog.clone(),
             current.id.clone(),
             Arc::new(|_, _| {}),
+            true,
         )?;
-        host.apply(
+        let campaign = host.apply(
             &self.server_id,
             &Command {
                 id: id(),
@@ -201,7 +214,40 @@ impl DataDir {
                     player_id: player_id.into(),
                 },
             },
+        )?;
+        accounts::log(
+            &room::lock(&self.store)?.campaigns,
+            CLI_ACTOR,
+            "assign_gm",
+            campaign_id,
+            player_id,
+        )?;
+        Ok(campaign)
+    }
+
+    /// Accounts with their devices, campaigns and admin flag.
+    pub fn accounts(&self) -> Result<Vec<Account>> {
+        accounts::accounts(&room::lock(&self.store)?.campaigns)
+    }
+
+    pub fn grant_admin(&self, player_id: &str) -> Result<()> {
+        accounts::grant_admin(
+            &mut room::lock(&self.store)?.campaigns,
+            CLI_ACTOR,
+            player_id,
         )
+    }
+
+    pub fn revoke_admin(&self, player_id: &str) -> Result<()> {
+        accounts::revoke_admin(
+            &mut room::lock(&self.store)?.campaigns,
+            CLI_ACTOR,
+            player_id,
+        )
+    }
+
+    pub fn admin_log(&self, limit: u32) -> Result<Vec<LogEntry>> {
+        accounts::admin_log(&room::lock(&self.store)?.campaigns, limit)
     }
 
     /// Writes a backup and keeps only the newest `keep` generated backups.
@@ -262,6 +308,7 @@ impl Service {
                     data.catalog.clone(),
                     campaign.id.clone(),
                     log_updates(),
+                    true,
                 )?;
                 rooms.insert(host.clone())?;
                 for token in data.retired_tokens(&campaign.id)? {

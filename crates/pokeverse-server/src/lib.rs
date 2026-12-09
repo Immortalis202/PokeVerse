@@ -3,6 +3,7 @@
 //!
 //! The desktop shell embeds `room` to host one LAN campaign; the
 //! `pokeverse-server` binary uses `service` to host many campaigns headlessly.
+pub mod accounts;
 pub mod room;
 pub mod service;
 #[cfg(test)]
