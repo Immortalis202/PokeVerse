@@ -25,8 +25,9 @@ cargo build --release -p pokeverse-server
 
 The server needs the same `catalog.db` that the desktop build bundles
 (`npm run catalog` writes it to `src-tauri/resources/catalog.db`). Players
-must run the **same application version**, catalog and rules engine as the
-server; otherwise the handshake is refused with a `version` error.
+must use the same **protocol, catalog and rules engine** as the server,
+otherwise the handshake is refused with a `version` error. Their application
+version may differ; the server logs it on every connection.
 
 ```sh
 export POKEVERSE_DATA_DIR=/var/lib/pokeverse
@@ -216,8 +217,10 @@ leftover `library.db-wal`, `library.db-shm`, `campaigns.db-wal` and
 
 ## Current limits
 
-- Every player must run exactly the server's application version. Plan
-  updates so everyone upgrades together.
+- Players and the server must share the protocol number, catalog and
+  rules engine. The application version may differ, so interface-only
+  updates need no coordinated upgrade. Releases that change rules or the
+  protocol still require everyone to update together.
 - Administration is offline and command-line only. Remote server
   administration and multi-device player identities are batch 3. A player's
   access is tied to the device that enrolled.

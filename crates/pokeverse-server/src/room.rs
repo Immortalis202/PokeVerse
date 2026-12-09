@@ -643,15 +643,14 @@ pub fn serve(listener: tokio::net::TcpListener, rooms: Arc<Rooms>) -> Result<Ser
     })
 }
 
+/// Clients interoperate when they speak the same protocol, use the same
+/// catalog and run the same rules engine. The application build is only
+/// informational, so interface-only releases need no coordinated upgrade.
 fn check_compatible(hello: &Hello, catalog: &Catalog) -> Result<()> {
-    if hello.protocol != PROTOCOL
-        || hello.build_version != env!("CARGO_PKG_VERSION")
-        || hello.catalog_hash != catalog.hash
-        || hello.engine != ENGINE
-    {
+    if hello.protocol != PROTOCOL || hello.catalog_hash != catalog.hash || hello.engine != ENGINE {
         return Err(AppError::new(
             "version",
-            "Protocol, catalog, or rules-engine mismatch; install matching builds",
+            "Protocol, catalog, or rules-engine mismatch; install a compatible build",
         ));
     }
     Ok(())
@@ -828,7 +827,7 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
         .await;
         return;
     }
-    tracing::info!(%address, campaign = %host.campaign_id, player = %hello.player_id, "player connected");
+    tracing::info!(%address, campaign = %host.campaign_id, player = %hello.player_id, build = %hello.build_version, "player connected");
     // Subscribe before snapshot so no committed update can fall between the two.
     let mut changes = host.changes.subscribe();
     let mut shutdown = host.shutdown.subscribe();

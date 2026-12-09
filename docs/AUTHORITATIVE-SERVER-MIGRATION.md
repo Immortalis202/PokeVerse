@@ -1,8 +1,9 @@
 # Authoritative server migration
 
 Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction),
-2 (standalone server) and 2b (internet readiness) are complete; see
-[Progress](#progress). Later batches remain proposed work.
+2 (standalone server), 2b (internet readiness) and 3a (version
+compatibility) are complete; see [Progress](#progress). Later batches remain
+proposed work.
 
 ## Objective
 
@@ -279,7 +280,7 @@ Changes, one per assessment item:
 4. **Isolation.** `Store::campaign(id)` loads only the campaign a command
    or snapshot needs.
 
-Item 5 (exact build matching) remains open.
+Item 5 (exact build matching) is resolved by batch 3a.
 
 Tests in `service_tests.rs` cover:
 
@@ -298,6 +299,43 @@ public server (example.com answered HTTP 404) and rejected an untrusted
 certificate (`self-signed.badssl.com`: `UnknownIssuer`). nginx, the router,
 dynamic DNS and Let's Encrypt have not been tested; they need acceptance on
 the real homelab.
+
+### Batch 3: identities, sign-in and remote administration (in progress)
+
+Decisions (9 December 2026):
+
+- **Identity model.** A person's `player_id` stays the identity throughout
+  the engine (ownership, GM checks, privacy). Accounts let several devices
+  prove they own that `player_id`, so campaign data needs no rewrite.
+- **Sign-in:** Google only for now, through OpenID Connect handled by the
+  server (authorization code flow, a confidential client whose secret stays
+  on the server, redirect `https://<domain>/auth/callback`). The app opens
+  the system browser and collects the result with a one-time login request.
+  Identities are keyed by issuer and subject, never by email.
+- **Invite required.** A Google sign-in creates an account only together
+  with a valid invite (a campaign join token or an admin invite).
+- **Pairing codes stay** as a second way to add a device, alongside
+  admin-issued recovery codes.
+
+Steps, each its own commit:
+
+| Step | Scope                                                                                                                                             |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 3a   | Version compatibility: protocol, catalog and engine must match; the application build is informational (complete)                                 |
+| 3b   | Server accounts, devices, Google identities, admins and audit log; existing per-campaign credentials become device credentials                    |
+| 3c   | Device sign-in, pairing codes, revocation with immediate disconnect, campaign list per account; protocol bump                                     |
+| 3d   | Google OpenID Connect routes (`/auth/start`, `/auth/callback`), invite gating, login-attempt limits                                               |
+| 3e   | Remote administration for server admins (campaigns, tokens, GMs, members, accounts, recovery codes) with an audit log                             |
+| 3f   | Desktop: server sign-in, Google button, pairing, devices, display names, admin panel                                                              |
+| 3g   | Acceptance tests (two devices on one account, revocation, role checks, privacy, upgrade of existing credentials, fake identity provider) and docs |
+
+**3a outcome.** `check_compatible` now requires matching `PROTOCOL`,
+catalog hash and `ENGINE`; `build_version` is only logged. The rule for
+`PROTOCOL` is documented at its definition: bump it for any change to what
+crosses a room, and bump `ENGINE` for rule changes, as the project already
+does. A test confirms that another application build is admitted and that a
+protocol, engine or catalog mismatch is still refused. This resolves item 5
+of the public internet assessment.
 
 ## Public internet assessment
 

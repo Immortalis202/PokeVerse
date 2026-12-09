@@ -587,3 +587,30 @@ async fn command_bursts_are_rate_limited_without_being_applied() {
     remote.task.abort();
     service.shutdown().await;
 }
+
+#[tokio::test]
+async fn other_application_builds_interoperate_when_protocol_catalog_and_engine_match() {
+    let (_data, _config, official, service) = serve_one(Policy::default()).await;
+    let mut other_build = hello(&official.token);
+    other_build.build_version = "0.0.1-older-interface".into();
+    let message = handshake(&service, &other_build).await.unwrap();
+    assert_eq!(refusal(&message), "welcome");
+    for mismatch in [
+        Hello {
+            protocol: PROTOCOL + 1,
+            ..hello(&official.token)
+        },
+        Hello {
+            engine: "0.0.0-unknown".into(),
+            ..hello(&official.token)
+        },
+        Hello {
+            catalog_hash: "other-catalog".into(),
+            ..hello(&official.token)
+        },
+    ] {
+        let message = handshake(&service, &mismatch).await.unwrap();
+        assert_eq!(refusal(&message), "version");
+    }
+    service.shutdown().await;
+}

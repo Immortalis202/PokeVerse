@@ -6,6 +6,10 @@ use pokeverse_core::model::{Action, AppError, Campaign, DiceAppearance};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+/// Bump whenever anything exchanged over a room changes shape or meaning:
+/// handshake, server messages, commands/actions or the campaign snapshot.
+/// Rule changes bump the engine version instead. Peers must match exactly;
+/// the application build version is informational only.
 pub const PROTOCOL: u32 = 104;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
