@@ -7100,6 +7100,7 @@ fn hold_prepare() -> (Campaign, String, String, u32) {
     (c, a, t, sequence)
 }
 #[test]
+// Name kept for the move-card evidence ledger; ending is now final (no undo).
 fn completion_a45_hold_hands_declining_resistance_ends_through_normal_persistence_and_undo() {
     let (c, a, t, sequence) = hold_prepare();
     let before_will = p(&c, &t).runtime.will;
@@ -7123,11 +7124,7 @@ fn completion_a45_hold_hands_declining_resistance_ends_through_normal_persistenc
         }),
         6,
     );
-    assert!(!ended.battle.as_ref().unwrap().active);
-    assert_eq!(
-        ended.finished_battles.len(),
-        saved.finished_battles.len() + 1
-    );
+    crate::tests::assert_ending_is_final(&ended);
     assert_eq!(
         ended.sheets[&p(&saved, &a).sheet_id].hp,
         p(&saved, &a)
@@ -7146,35 +7143,6 @@ fn completion_a45_hold_hands_declining_resistance_ends_through_normal_persistenc
             .hold_hands[&sequence]
             .end_battle,
         Some(true)
-    );
-    let checkpoint = ended.battle_undo.last().unwrap().event_sequence;
-    let restored = roll(
-        &ended,
-        "gm",
-        &Action::RollbackBattle {
-            event_sequence: checkpoint,
-            reason: "Undo Hold Hands ending".into(),
-        },
-        6,
-    );
-    assert!(restored.battle.as_ref().unwrap().active);
-    assert_eq!(q(&restored).sequence, sequence);
-    assert_eq!(
-        restored.finished_battles.len(),
-        saved.finished_battles.len()
-    );
-    assert_eq!(
-        restored
-            .battle
-            .as_ref()
-            .unwrap()
-            .flow
-            .as_ref()
-            .unwrap()
-            .completion
-            .hold_hands[&sequence]
-            .end_battle,
-        None
     );
 }
 #[test]

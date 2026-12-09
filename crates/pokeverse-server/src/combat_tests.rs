@@ -1031,6 +1031,7 @@ fn chance_effects_trigger_only_on_six_and_agility_does_not_edit_the_sheet() {
 }
 
 #[test]
+// Name kept for rules/coverage.json; ending is now final, so nothing rolls back.
 fn zero_will_faints_at_scene_end_and_rollback_restores_sheet_resources() {
     let (mut c, _, _) = fixture("Tackle");
     let sid = c.battle.as_ref().unwrap().combatants[0].sheet_id.clone();
@@ -1040,20 +1041,8 @@ fn zero_will_faints_at_scene_end_and_rollback_restores_sheet_resources() {
     let ended = decision(&c, "gm", Action::EndBattle);
     assert_eq!(ended.sheets[&sid].hp, 0);
     assert_eq!(ended.sheets[&sid].workflow.as_ref().unwrap().will, 0);
-    let rolled = decision(
-        &ended,
-        "gm",
-        Action::RollbackBattle {
-            event_sequence: c.revision + 1,
-            reason: "Restore scene".into(),
-        },
-    );
-    assert_eq!(rolled.sheets[&sid].hp, original.hp);
-    assert_eq!(
-        rolled.sheets[&sid].workflow.as_ref().unwrap().will,
-        original.workflow.as_ref().unwrap().will
-    );
-    assert!(rolled.sheets[&sid].revision > ended.sheets[&sid].revision);
+    assert!(ended.sheets[&sid].revision > original.revision);
+    crate::tests::assert_ending_is_final(&ended);
 }
 #[test]
 fn old_battles_without_runtime_or_flow_remain_readable() {

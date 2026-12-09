@@ -294,7 +294,11 @@ fn switches_enforce_ownership_waiting_costs_round_reset_and_preserve_resources()
     next = battle::transition(&next, "gm", &Action::EndBattle, vec![], &catalog())
         .unwrap()
         .0;
-    let p = next.finished_battles[0]
+    crate::tests::assert_ending_is_final(&next);
+    let p = next
+        .battle
+        .as_ref()
+        .unwrap()
         .combatants
         .iter()
         .find(|p| p.id == incoming)

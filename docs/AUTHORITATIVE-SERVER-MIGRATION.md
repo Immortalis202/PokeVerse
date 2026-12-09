@@ -404,8 +404,37 @@ Size grows with history, so long campaigns would get steadily slower.
   - Protocol unit tests cover diff round trips (including pointer escaping
     and capped histories), the snapshot fallback and resync errors.
 
+Decision (9 December 2026): **finished battles are not kept.**
+
+- **During a battle,** rollback works as before: up to 20 checkpoints.
+- **When no battle is active after a command** (any way a battle ends,
+  including inside Run Away or Hold Hands), `battle::transition` discards
+  the rollback checkpoints and `finished_battles`. Ending a battle can
+  therefore no longer be rolled back.
+- **The just-ended battle** stays readable in `battle` until the next one
+  starts, so end-of-battle results remain visible.
+- **Existing archives** disappear with a campaign's next accepted command.
+- **Engine version:** not bumped. No rule outcome changes; only retention
+  and the "undo the end" option do.
+- **Tests:** the tests that rolled back an ended battle or read the archive
+  now assert that ending is final and read the ended battle from `battle`;
+  their end-of-battle persistence checks are unchanged.
+
+The full separation of the battle from the campaign is planned in stage 2
+below.
+
 Follow-ups, not yet done:
 
+- **Battle as its own document (stage 2, with batch 4).** The active battle
+  is about 21 KB; the campaign carried it plus up to 20 full checkpoint
+  copies and history. A battle should be its own record with its own
+  revision. Its inputs would be the participating trainers and Pokémon
+  (snapshots of their sheets), the field and GM rulings. Its output, at the
+  end, would be resource changes written back to the sheets. Battle
+  commands would then not touch the campaign, and players would subscribe
+  only to battles they take part in. About 770 engine functions take the
+  whole `Campaign`, and combat reads campaign sheets in about 100 places,
+  so this belongs with batch 4, which moves sheet writes to the server.
 - **Rollback checkpoints.** Most remaining bytes are new rollback
   checkpoints: each command saves a full copy of the battle (about 21 KB),
   which the client already holds. An RFC 6902 `copy` from the existing

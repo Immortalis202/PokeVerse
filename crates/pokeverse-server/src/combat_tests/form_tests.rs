@@ -491,7 +491,7 @@ fn forms_all_47_mega_stones_activate_exact_forms_and_restore_original_resources(
     }
 }
 #[test]
-fn forms_mega_klutz_exception_stone_lock_and_fainted_end_rollback() {
+fn forms_mega_klutz_exception_stone_lock_and_fainted_end_is_final() {
     let (mut c, a, _) = mega_fixture("Charizard", "Charizardite X");
     pm(&mut c, &a).selected_ability = "Klutz".into();
     let command = Action::HeldItem {
@@ -514,22 +514,7 @@ fn forms_mega_klutz_exception_stone_lock_and_fainted_end_rollback() {
     pm(&mut n, &a).hp = 0;
     let ended = decision(&n, "gm", Action::EndBattle);
     assert_eq!(ended.sheets[&p(&ended, &a).sheet_id].hp, 0);
-    let undone = decision(
-        &ended,
-        "gm",
-        Action::RollbackBattle {
-            event_sequence: ended.battle_undo.last().unwrap().event_sequence,
-            reason: "Restore fainted Mega encounter".into(),
-        },
-    );
-    assert_eq!(
-        rules::base_sheet(&undone, p(&undone, &a))
-            .unwrap()
-            .species_id
-            .as_deref(),
-        Some("0006M2:charizard-mega-x-form")
-    );
-    assert_eq!(p(&undone, &a).hp, 0);
+    crate::tests::assert_ending_is_final(&ended);
 }
 #[test]
 fn forms_round_and_switch_triggers_use_printed_conditions() {

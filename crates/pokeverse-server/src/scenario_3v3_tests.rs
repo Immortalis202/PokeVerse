@@ -1021,8 +1021,8 @@ async fn scenario(network: bool) {
     let final_battle = d.b().clone();
     d.reject(0, Action::EndBattle, "GM").await;
     d.step(3, Action::EndBattle, 1, None).await;
-    assert_eq!(d.c.finished_battles.len(), 1);
     assert!(!d.b().active);
+    assert!(d.c.finished_battles.is_empty() && d.c.battle_undo.is_empty());
     for p in &final_battle.combatants {
         let sheet = &d.c.sheets[&p.sheet_id];
         let original = &d.original.sheets[&p.sheet_id];

@@ -706,7 +706,7 @@ fn tactics_no_reserve_requires_a_gm_outcome_and_ending_preserves_the_recorded_en
     let c = run(&c, "gm", &Action::EndBattle, 4);
     assert!(!c.battle.as_ref().unwrap().active);
     assert_eq!(c.engine, ENGINE);
-    assert!(!c.finished_battles.is_empty());
+    crate::tests::assert_ending_is_final(&c);
 }
 #[test]
 fn tactics_reflected_leech_seed_spends_original_will_and_preserves_effect_source() {

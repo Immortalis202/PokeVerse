@@ -76,7 +76,7 @@ fn items_held_berry_consumption_is_free_owned_and_cannot_repeat() {
 }
 
 #[test]
-fn items_berry_consumption_persists_at_end_and_end_rollback_restores_equipment() {
+fn items_berry_consumption_persists_at_end_and_ending_is_final() {
     let (c, a, _) = setup("Pecha Berry", "Cheek Pouch");
     let c = decision(&c, "player", use_berry(&a));
     assert_eq!(p(&c, &a).hp, 14);
@@ -86,8 +86,8 @@ fn items_berry_consumption_persists_at_end_and_end_rollback_restores_equipment()
     assert!(ended.sheets[&sid].held_items.is_none());
     assert!(
         ended
-            .finished_battles
-            .last()
+            .battle
+            .as_ref()
             .unwrap()
             .flow
             .as_ref()
@@ -95,19 +95,7 @@ fn items_berry_consumption_persists_at_end_and_end_rollback_restores_equipment()
             .items
             .finalized
     );
-    let restored = decision(
-        &ended,
-        "gm",
-        Action::RollbackBattle {
-            event_sequence: ended.battle_undo.last().unwrap().event_sequence,
-            reason: "Restore pre-end equipment resources".into(),
-        },
-    );
-    assert_eq!(restored.sheets[&sid].held_items, c.sheets[&sid].held_items);
-    assert_eq!(
-        serde_json::to_value(&restored.battle).unwrap(),
-        serde_json::to_value(&c.battle).unwrap()
-    );
+    crate::tests::assert_ending_is_final(&ended);
 }
 
 #[test]
@@ -421,7 +409,7 @@ fn items_cud_chew_activates_one_consumed_berry_twice_without_duplicating_the_uni
 }
 
 #[test]
-fn items_harvest_regrows_at_battle_end_once_and_end_rollback_restores_consumption() {
+fn items_harvest_regrows_at_battle_end_once_and_ending_is_final() {
     let (c, a, _) = setup("Oran Berry", "Harvest");
     let used = decision(&c, "player", use_berry(&a));
     assert!(items::held(&used, &a).is_empty());
@@ -437,23 +425,9 @@ fn items_harvest_regrows_at_battle_end_once_and_end_rollback_restores_consumptio
         1
     );
     assert!(!state.units["berry"].harvest_pending);
-    let restored = decision(
-        &ended,
-        "gm",
-        Action::RollbackBattle {
-            event_sequence: ended.battle_undo.last().unwrap().event_sequence,
-            reason: "Undo Harvest's end-of-battle regeneration".into(),
-        },
-    );
-    assert_eq!(
-        serde_json::to_value(&restored.battle).unwrap(),
-        serde_json::to_value(&used.battle).unwrap()
-    );
-    let ended_again = decision(&restored, "gm", Action::EndBattle);
-    assert_eq!(
-        ended_again.sheets[&sid].held_items.as_ref().unwrap().len(),
-        1
-    );
+    // The ended battle cannot be ended (or regrown) a second time.
+    crate::tests::assert_ending_is_final(&ended);
+    assert!(battle::transition(&ended, "gm", &Action::EndBattle, vec![], &catalog()).is_err());
 }
 
 #[test]
@@ -1198,7 +1172,7 @@ fn items_frisk_reveals_one_foe_to_its_trainer_and_rollback_restores_the_entry_de
     );
 }
 #[test]
-fn items_private_views_hide_equipment_reveals_archives_and_undo_from_unrelated_players() {
+fn items_private_views_hide_equipment_reveals_and_ended_battle_from_unrelated_players() {
     let (c, _, t) = frisk_setup();
     let done = decision(&c, "gm", frisk_choice(&c, &t));
     let actor_view = pokeverse_core::privacy::for_player(&done, "player");
@@ -1242,7 +1216,10 @@ fn items_private_views_hide_equipment_reveals_archives_and_undo_from_unrelated_p
     let view = pokeverse_core::privacy::for_player(&ended, "unrelated");
     assert!(!serde_json::to_string(&view).unwrap().contains("Oran Berry"));
     assert!(
-        pokeverse_core::privacy::for_player(&ended, "player").finished_battles[0]
+        pokeverse_core::privacy::for_player(&ended, "player")
+            .battle
+            .as_ref()
+            .unwrap()
             .flow
             .as_ref()
             .unwrap()

@@ -15,6 +15,22 @@ use std::{
 fn catalog() -> Catalog {
     Catalog::bundled().unwrap()
 }
+/// Ending a battle is final: its rollback steps are discarded and no archive
+/// is kept; the just-ended battle stays readable in `battle`.
+pub(crate) fn assert_ending_is_final(ended: &Campaign) {
+    assert!(!ended.battle.as_ref().unwrap().active);
+    assert!(ended.battle_undo.is_empty());
+    assert!(ended.finished_battles.is_empty());
+    let undo = Action::RollbackBattle {
+        event_sequence: ended.revision,
+        reason: "Undo the end".into(),
+    };
+    let refused =
+        pokeverse_core::battle::transition(ended, &ended.gm_id, &undo, vec![], &catalog())
+            .err()
+            .unwrap();
+    assert_eq!(refused.message, "No battle step available to roll back");
+}
 fn trainer(owner: &str) -> Sheet {
     Sheet {
         gender: None,
@@ -601,7 +617,7 @@ fn battle_only_stats_feed_rolls_and_do_not_change_permanent_attributes() {
 }
 
 #[test]
-fn battle_rollback_restores_actions_rounds_and_end_state_without_rewinding_revisions() {
+fn battle_rollback_restores_actions_and_rounds_and_ending_is_final() {
     let (c, key) = core_battle("Tackle");
     let undo = Action::RollbackBattle {
         event_sequence: 1,
@@ -641,12 +657,7 @@ fn battle_rollback_restores_actions_rounds_and_end_state_without_rewinding_revis
         battle::transition(&hurt, "gm", &Action::EndBattle, vec![], &catalog()).unwrap();
     let sheet = &hurt.battle.as_ref().unwrap().combatants[0].sheet_id;
     assert_eq!(ended.sheets[sheet].hp, 7);
-    let (reopened, _) = battle::transition(&ended, "gm", &undo, vec![], &catalog()).unwrap();
-    assert!(reopened.battle.as_ref().unwrap().active);
-    assert_eq!(reopened.battle.as_ref().unwrap().combatants[0].hp, 7);
-    assert_eq!(reopened.sheets[sheet].hp, 10);
-    assert!(reopened.finished_battles.is_empty());
-    assert!(reopened.sheets[sheet].revision > ended.sheets[sheet].revision);
+    assert_ending_is_final(&ended);
     // This assertion exercises legacy reward invalidation of undo history;
     // strict workflow rewards are covered by the progression socket tests.
     let mut legacy_reward = ended.clone();

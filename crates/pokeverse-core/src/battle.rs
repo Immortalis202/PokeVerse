@@ -8,6 +8,25 @@ pub fn transition(
     dice: Vec<u8>,
     catalog: &Catalog,
 ) -> Result<(Campaign, String)> {
+    let (mut next, log) = transition_with_history(current, actor, action, dice, catalog)?;
+    // Finished battles are not kept. Once no battle is active, its rollback
+    // steps and any archived battles are discarded, so ending a battle cannot
+    // be rolled back. The just-ended battle stays in `battle` until the next
+    // one starts.
+    if !next.battle.as_ref().is_some_and(|b| b.active) {
+        next.battle_undo.clear();
+        next.finished_battles.clear();
+    }
+    Ok((next, log))
+}
+
+fn transition_with_history(
+    current: &Campaign,
+    actor: &str,
+    action: &Action,
+    dice: Vec<u8>,
+    catalog: &Catalog,
+) -> Result<(Campaign, String)> {
     if [
         ENGINE,
         SCENE_OPS_ENGINE,
