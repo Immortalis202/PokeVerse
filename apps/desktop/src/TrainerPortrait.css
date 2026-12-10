@@ -1,0 +1,89 @@
+.trainer-portrait-control {
+  flex-shrink: 0;
+}
+.trainer-portrait-card,
+.trainer-portrait-preview {
+  position: relative;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 2/3;
+  overflow: hidden;
+  background: #181724;
+  color: #d5c7f5;
+  border-radius: 12px;
+}
+.trainer-portrait-card {
+  width: clamp(92px, 13vw, 162px);
+  padding: 0;
+  border: 2px solid #b89be3;
+  box-shadow: 0 4px 16px #100d2580;
+}
+.trainer-portrait-card img,
+.trainer-portrait-preview img {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+}
+.trainer-portrait-card span {
+  position: absolute;
+  bottom: 0;
+  padding: 4px 6px;
+  background: #141323de;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px 6px 0 0;
+  font-size: 11px;
+}
+.trainer-portrait-card:has(img) span {
+  opacity: 0;
+}
+.trainer-portrait-card:hover span,
+.trainer-portrait-card:focus-visible span {
+  opacity: 1;
+}
+.trainer-portrait-dialog {
+  width: min(360px, 92vw);
+  max-height: 90dvh;
+  overflow: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+}
+.trainer-portrait-dialog::backdrop {
+  background: #090a13bc;
+}
+.trainer-portrait-dialog[open] {
+  display: grid;
+  gap: 12px;
+}
+.trainer-portrait-dialog header,
+.trainer-portrait-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.trainer-portrait-dialog header {
+  justify-content: space-between;
+}
+.trainer-portrait-dialog h2,
+.trainer-portrait-dialog p {
+  margin: 0;
+}
+.trainer-portrait-dialog label {
+  display: grid;
+  gap: 4px;
+}
+.trainer-portrait-preview {
+  width: min(140px, 28vh);
+  margin: auto;
+}
+@media (hover: none) {
+  .trainer-portrait-card:has(img) span {
+    opacity: 1;
+  }
+}
