@@ -311,6 +311,13 @@ the backup's two files over the ones in the data directory, and delete any
 leftover `library.db-wal`, `library.db-shm`, `campaigns.db-wal` and
 `campaigns.db-shm` beside them.
 
+## Acceptance
+
+Before relying on a release, run the manual
+[server and client acceptance](server-acceptance.md) checklist: builds,
+installation, local-network and internet joins, devices, live
+administration and recovery. Automated tests cover the rest over loopback.
+
 ## Current limits
 
 - Players and the server must share the protocol number, catalog and

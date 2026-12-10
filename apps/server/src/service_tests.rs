@@ -2408,3 +2408,219 @@ async fn admin_commands_without_a_running_server_run_in_process() {
         .abort();
     service.shutdown().await;
 }
+
+// ---- Batch 3 acceptance: the final shape, end to end. ----
+
+/// Sends one command through a client connection and waits for the result.
+async fn command(
+    remote: &pokeverse_client::Remote,
+    revision: u32,
+    action: Action,
+) -> Result<Campaign> {
+    let (reply, response) = tokio::sync::oneshot::channel();
+    remote
+        .sender
+        .send((
+            Command {
+                id: id(),
+                expected_revision: revision,
+                action,
+            },
+            reply,
+        ))
+        .await
+        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(10), response)
+        .await
+        .expect("no answer within 10 seconds")
+        .unwrap()
+}
+
+/// A starter trainer for `owner`, built through the creation workflow, with
+/// equipment only its owner may see.
+fn acceptance_trainer(owner: &str, catalog: &Catalog) -> Sheet {
+    let mut source = crate::workflow_tests::trainer("Rookie");
+    source.owner_id = owner.into();
+    // A stored-items list makes equipment private in the campaign; filled
+    // lists need GM approval at creation, so it stays empty here.
+    source.stored_items = Some(vec![]);
+    source.workflow = Some(pokeverse_core::creation::build(&source, catalog));
+    source.workflow.as_mut().unwrap().allocations.clear();
+    source.workflow.as_mut().unwrap().origin = "starter".into();
+    let request = WorkflowRequest {
+        operation_id: id(),
+        expected_revision: 0,
+        trainer_revision: None,
+        rules_version: 1,
+        catalog_hash: catalog.hash.clone(),
+        kind: "create".into(),
+        sheet: source,
+        move_name: String::new(),
+        replacement: String::new(),
+        method: String::new(),
+        target_species: String::new(),
+        amount: 0,
+        reason: "Acceptance trainer".into(),
+    };
+    pokeverse_core::creation::apply(None, None, &request, catalog, None).unwrap()
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn batch_3_acceptance_server_admin_and_clients_end_to_end() {
+    let data = tempfile::tempdir().unwrap();
+    let mut config = config(data.path());
+    // A real server keeps its address across restarts, and installs keep
+    // their sign-in per address: reserve one port for both runs.
+    config.listen = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let config = config;
+    let service = Service::start(&config).await.unwrap();
+    let admin = |request: AdminRequest| {
+        let config = config.clone();
+        async move {
+            tokio::task::spawn_blocking(move || {
+                crate::local::administer(&config, "server-cli", &request)
+            })
+            .await
+            .unwrap()
+        }
+    };
+
+    // 1. The administrator creates the campaign on the running server.
+    let AdminReply::Created { campaign: official } = admin(AdminRequest::CreateCampaign {
+        name: "Official".into(),
+    })
+    .await
+    .unwrap() else {
+        panic!("expected Created")
+    };
+
+    // 2. Three installs accept the invitation: the future GM and two players.
+    let (gm, player, other) = (Client::new(), Client::new(), Client::new());
+    for install in [&gm, &player, &other] {
+        install
+            .join(&service, &official.token)
+            .await
+            .unwrap()
+            .0
+            .task
+            .abort();
+    }
+
+    // 3. The administrator appoints the GM; only the GM may act as one.
+    admin(AdminRequest::AssignGm {
+        campaign_id: official.id.clone(),
+        player_id: gm.player_id(),
+    })
+    .await
+    .unwrap();
+    let rules = || Action::SetRulesProfile {
+        profile: RulesProfile::default(),
+        reason: "Acceptance".into(),
+    };
+    let (player_remote, view) = player.open(&service, &official.id).await.unwrap();
+    assert_eq!(view.gm_id, gm.player_id());
+    let refused = command(&player_remote, view.revision, rules())
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(refused.code, "permission");
+    let (gm_remote, view) = gm.open(&service, &official.id).await.unwrap();
+    let after_rules = command(&gm_remote, view.revision, rules()).await.unwrap();
+    gm_remote.task.abort();
+
+    // 4. The player brings a trainer; its equipment stays private to its owner.
+    let trainer = acceptance_trainer(&player.player_id(), &player.catalog);
+    let synced = command(
+        &player_remote,
+        after_rules.revision,
+        Action::Sync {
+            sheets: vec![SyncSheet {
+                sheet: trainer.clone(),
+                baseline: None,
+                resolutions: std::collections::BTreeMap::new(),
+            }],
+        },
+    )
+    .await
+    .unwrap();
+    assert!(synced.sheets[&trainer.id].stored_items.is_some());
+    player_remote.task.abort();
+    let (other_remote, seen) = other.open(&service, &official.id).await.unwrap();
+    assert!(seen.sheets.contains_key(&trainer.id));
+    assert!(
+        seen.sheets[&trainer.id].stored_items.is_none(),
+        "another player never receives the owner's equipment"
+    );
+    other_remote.task.abort();
+
+    // 5. The player pairs a laptop, which plays as the same player.
+    let laptop = Client::new();
+    let code = player.pairing_code(&service).await;
+    laptop.account(&service, redeem(&code)).await.unwrap();
+    let (notify, statuses) = statuses();
+    let (laptop_remote, own) = pokeverse_client::open(
+        laptop.store.clone(),
+        laptop.catalog.clone(),
+        Client::address(&service),
+        official.id.clone(),
+        notify,
+    )
+    .await
+    .unwrap();
+    assert!(own.sheets[&trainer.id].stored_items.is_some());
+
+    // 6. Signing the laptop out from the phone disconnects it for good.
+    let laptop_device = laptop.session(&service).await.device_id;
+    player
+        .account(
+            &service,
+            AccountRequest::RevokeDevice {
+                device_id: laptop_device,
+            },
+        )
+        .await
+        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(8), laptop_remote.task)
+        .await
+        .expect("the laptop stops once signed out")
+        .unwrap();
+    assert_eq!(last_code(&statuses).as_deref(), Some("revoked"));
+
+    // 7. After a restart everything accepted is still there.
+    service.shutdown().await;
+    let service = Service::start(&config).await.unwrap();
+    let (gm_remote, reloaded) = gm.open(&service, &official.id).await.unwrap();
+    assert_eq!(reloaded.revision, synced.revision);
+    assert_eq!(reloaded.gm_id, gm.player_id());
+    assert!(reloaded.sheets.contains_key(&trainer.id));
+    gm_remote.task.abort();
+    assert_eq!(
+        laptop
+            .open(&service, &official.id)
+            .await
+            .err()
+            .unwrap()
+            .code,
+        "revoked"
+    );
+    let (player_remote, _) = player.open(&service, &official.id).await.unwrap();
+    player_remote.task.abort();
+    let AdminReply::Overview { overview } = admin(AdminRequest::Overview).await.unwrap() else {
+        panic!("expected Overview")
+    };
+    let actions: Vec<_> = overview.log.iter().map(|e| e.action.as_str()).collect();
+    assert_eq!(
+        actions,
+        vec![
+            "create_campaign",
+            "assign_gm",
+            "pair_device",
+            "revoke_device"
+        ]
+    );
+    service.shutdown().await;
+}

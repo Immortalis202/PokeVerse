@@ -1,10 +1,11 @@
 # Authoritative server migration
 
 Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction),
-2 (standalone server), 2b (internet readiness), 3a (version compatibility),
-3b (account storage), 3c (device sign-in), 3e (administration logic, now
-server-local) and 3f (player screens) are complete; 3d (Google sign-in) is
-deferred. See [Progress](#progress). Later batches remain proposed work.
+2 (standalone server), 2b (internet readiness) and 3 (identities, devices,
+server-local administration, player screens, a client-only desktop app and
+the two-application layout) are complete; 3d (Google sign-in) is deferred.
+See [Progress](#progress). Next: merge into `main`, then batch 4 on its own
+branch (see [Branch scope](#branch-scope-decided-9-december-2026)).
 
 ## Objective
 
@@ -345,7 +346,7 @@ certificate (`self-signed.badssl.com`: `UnknownIssuer`). nginx, the router,
 dynamic DNS and Let's Encrypt have not been tested; they need acceptance on
 the real homelab.
 
-### Batch 3: identities, sign-in and remote administration (in progress)
+### Batch 3: identities, sign-in and administration (complete; 3d deferred)
 
 Decisions (9 December 2026):
 
@@ -364,15 +365,15 @@ Decisions (9 December 2026):
 
 Steps, each its own commit:
 
-| Step | Scope                                                                                                                                             |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 3a   | Version compatibility: protocol, catalog and engine must match; the application build is informational (complete)                                 |
-| 3b   | Server accounts, devices, Google identities, admins and audit log; existing per-campaign credentials become device credentials                    |
-| 3c   | Device sign-in, pairing codes, revocation with immediate disconnect, campaign list per account; protocol bump (complete)                          |
-| 3d   | Google OpenID Connect routes (`/auth/start`, `/auth/callback`), invite gating, login-attempt limits (deferred, see below)                         |
-| 3e   | Remote administration for server admins (campaigns, tokens, GMs, members, accounts, recovery codes) with an audit log (complete)                  |
-| 3f   | Desktop, player screens only: signed-in servers and their campaigns, joining, pairing, devices, display names (complete)                          |
-| 3g   | Acceptance tests (two devices on one account, revocation, role checks, privacy, upgrade of existing credentials, fake identity provider) and docs |
+| Step | Scope                                                                                                                                 |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 3a   | Version compatibility: protocol, catalog and engine must match; the application build is informational (complete)                     |
+| 3b   | Server accounts, devices, Google identities, admins and audit log; existing per-campaign credentials become device credentials        |
+| 3c   | Device sign-in, pairing codes, revocation with immediate disconnect, campaign list per account; protocol bump (complete)              |
+| 3d   | Google OpenID Connect routes (`/auth/start`, `/auth/callback`), invite gating, login-attempt limits (deferred, see below)             |
+| 3e   | Remote administration for server admins (campaigns, tokens, GMs, members, accounts, recovery codes) with an audit log (complete)      |
+| 3f   | Desktop, player screens only: signed-in servers and their campaigns, joining, pairing, devices, display names (complete)              |
+| 3g   | Acceptance: end-to-end test (two devices on one account, revocation, role checks, privacy, restart) and a manual checklist (complete) |
 
 **3d deferred (9 December 2026).** Google sign-in waits until a Google
 OAuth client exists for the server's domain. Nothing else depends on it:
@@ -639,6 +640,33 @@ hosts nothing.
   brings them to a server (pulled forward from batch 6).
 - Characters still live in each install's library until batch 4, so the
   app is client-only for campaigns now, and for characters after batch 4.
+
+**3g outcome (batch 3 complete).**
+
+- **End-to-end test.** `batch_3_acceptance_server_admin_and_clients_end_to_end`
+  (`apps/server/src/service_tests.rs`) runs the final shape over loopback:
+  - A running headless server, administered through the admin socket
+    (actor `server-cli`): create a campaign, appoint the GM.
+  - Three installs accept the invitation through `pokeverse-client`.
+  - Role checks: a player's GM-only command is refused with `permission`;
+    the GM's is accepted.
+  - Privacy: a player's trainer equipment reaches the owner and the owner's
+    paired laptop, never another player.
+  - Revocation: signing out the laptop disconnects it, and it stops
+    reconnecting.
+  - Restart: the campaign, GM and trainer reload, the revoked device stays
+    refused, and the log lists exactly the four administrative actions.
+  - Stable over five consecutive runs of the service suite.
+- **Already covered by earlier steps:** upgrading pre-account credentials
+  (3b), pairing edge cases (3c), the admin channel (local admin socket),
+  campaign import, and the screens (3f). The fake identity provider is
+  dropped with Google sign-in (3d, deferred).
+- **Manual checklist.** [Server and client acceptance](server-acceptance.md)
+  covers what tests cannot: the two builds, server installation and the
+  admin socket's permissions, local-network and internet joins (TLS
+  refusals included), the desktop account and device screens, live
+  administration with connected players, moving a desktop-hosted campaign,
+  restart and backup restore. No result is recorded yet.
 
 ### Campaign updates as patches (protocol 105, complete)
 
