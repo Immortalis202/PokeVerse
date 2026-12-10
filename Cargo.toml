@@ -1,23 +1,26 @@
 [workspace]
 resolver = "2"
+# Two applications share one workspace: apps/server (the headless server)
+# and apps/desktop (the desktop client). crates/ holds what both use: the
+# rules engine (core), the wire protocol and the room client.
 members = [
-    "crates/pokeverse-client",
-    "crates/pokeverse-core",
-    "crates/pokeverse-protocol",
-    "crates/pokeverse-server",
-    "src-tauri",
+    "apps/desktop/src-tauri",
+    "apps/server",
+    "crates/client",
+    "crates/core",
+    "crates/protocol",
 ]
 
 [workspace.package]
-# One version for every crate: room handshakes compare CARGO_PKG_VERSION across them.
+# Version of the shared crates. Each application keeps its own version;
+# compatibility between them is the protocol, catalog and rules engine.
 version = "0.102.0"
 edition = "2021"
 
 [workspace.dependencies]
-pokeverse-client = { path = "crates/pokeverse-client" }
-pokeverse-core = { path = "crates/pokeverse-core" }
-pokeverse-protocol = { path = "crates/pokeverse-protocol" }
-pokeverse-server = { path = "crates/pokeverse-server" }
+pokeverse-client = { path = "crates/client" }
+pokeverse-core = { path = "crates/core" }
+pokeverse-protocol = { path = "crates/protocol" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 json-patch = "4"

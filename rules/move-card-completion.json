@@ -952,7 +952,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_acupressure_draws_seven_even_outcomes_and_replaces_its_previous_increase"
             }
           ]
@@ -968,7 +968,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_acupressure_draws_seven_even_outcomes_and_replaces_its_previous_increase"
             }
           ]
@@ -984,7 +984,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_acupressure_draws_seven_even_outcomes_and_replaces_its_previous_increase"
             }
           ]
@@ -1396,7 +1396,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_after_you_and_quash_reorder_initiative_for_the_scene"
             }
           ]
@@ -1422,7 +1422,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_after_you_and_quash_reorder_initiative_for_the_scene"
             }
           ]
@@ -1438,7 +1438,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_after_you_and_quash_reorder_initiative_for_the_scene"
             }
           ]
@@ -1454,7 +1454,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_after_you_and_quash_reorder_initiative_for_the_scene"
             }
           ]
@@ -2394,7 +2394,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_ambush_grants_one_surprise_action_the_target_cannot_answer"
             }
           ]
@@ -2410,7 +2410,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_ambush_grants_one_surprise_action_the_target_cannot_answer"
             }
           ]
@@ -2426,7 +2426,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_ambush_grants_one_surprise_action_the_target_cannot_answer"
             }
           ]
@@ -2442,7 +2442,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_ambush_grants_one_surprise_action_the_target_cannot_answer"
             }
           ]
@@ -4325,7 +4325,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -4341,7 +4341,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -4357,7 +4357,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -4373,7 +4373,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -4389,7 +4389,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -7324,7 +7324,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a53",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a53_beat_up_and_round_add_dice_for_joining_allies"
             }
           ]
@@ -7340,7 +7340,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a53",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a53_beat_up_and_round_add_dice_for_joining_allies"
             }
           ]
@@ -7745,7 +7745,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_belch_last_resort_and_poltergeist_guard_their_use"
             }
           ]
@@ -7781,7 +7781,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_belch_last_resort_and_poltergeist_guard_their_use"
             }
           ]
@@ -8067,7 +8067,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_thief_trick_and_bestow_move_held_items"
             }
           ]
@@ -8093,7 +8093,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_thief_trick_and_bestow_move_held_items"
             }
           ]
@@ -12963,7 +12963,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_berry_moves_eat_share_or_waste_berries"
             }
           ]
@@ -12989,7 +12989,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_berry_moves_eat_share_or_waste_berries"
             }
           ]
@@ -14520,7 +14520,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_nature_power_and_camouflage_follow_the_surroundings"
             }
           ]
@@ -14536,7 +14536,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_nature_power_and_camouflage_follow_the_surroundings"
             }
           ]
@@ -15616,7 +15616,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_chilly_reception_rolls_missing_cool_and_activates_snow"
             }
           ]
@@ -15642,7 +15642,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_chilly_reception_rolls_missing_cool_and_activates_snow"
             }
           ]
@@ -15658,7 +15658,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_chilly_reception_rolls_missing_cool_and_activates_snow"
             }
           ]
@@ -15799,7 +15799,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_double_team_minimize_and_chip_away_control_extra_evasions"
             }
           ]
@@ -15835,7 +15835,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_double_team_minimize_and_chip_away_control_extra_evasions"
             }
           ]
@@ -18585,7 +18585,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_conversion_2_offers_resisting_types_after_damage"
             }
           ]
@@ -18611,7 +18611,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_conversion_2_offers_resisting_types_after_damage"
             }
           ]
@@ -18627,7 +18627,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_conversion_2_offers_resisting_types_after_damage"
             }
           ]
@@ -18755,7 +18755,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_conversion_and_reflect_type_replace_typing_until_departure"
             }
           ]
@@ -18781,7 +18781,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_conversion_and_reflect_type_replace_typing_until_departure"
             }
           ]
@@ -18797,7 +18797,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_conversion_and_reflect_type_replace_typing_until_departure"
             }
           ]
@@ -18925,12 +18925,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_copycat_mirror_move_and_instruct_cast_the_targets_last_move"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -18946,12 +18946,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_copycat_mirror_move_and_instruct_cast_the_targets_last_move"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -18967,12 +18967,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_copycat_mirror_move_and_instruct_cast_the_targets_last_move"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -18988,12 +18988,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_copycat_mirror_move_and_instruct_cast_the_targets_last_move"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -19388,7 +19388,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_knock_off_incinerate_corrosive_gas_and_embargo_remove_items"
             }
           ]
@@ -19404,7 +19404,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_knock_off_incinerate_corrosive_gas_and_embargo_remove_items"
             }
           ]
@@ -20080,7 +20080,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_court_change_swaps_side_effects_and_hazards"
             }
           ]
@@ -20096,7 +20096,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_court_change_swaps_side_effects_and_hazards"
             }
           ]
@@ -20361,7 +20361,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_thief_trick_and_bestow_move_held_items"
             }
           ]
@@ -20377,7 +20377,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_thief_trick_and_bestow_move_held_items"
             }
           ]
@@ -20393,7 +20393,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_thief_trick_and_bestow_move_held_items"
             }
           ]
@@ -21667,7 +21667,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a55",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a55_curse_costs_half_hp_dice_and_removes_a_success"
             }
           ]
@@ -21683,7 +21683,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a55",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a55_curse_costs_half_hp_dice_and_removes_a_success"
             }
           ]
@@ -21699,7 +21699,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a55",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a55_curse_costs_half_hp_dice_and_removes_a_success"
             }
           ]
@@ -22988,7 +22988,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_rage_and_destiny_bond_answer_damage_this_round"
             }
           ]
@@ -23004,7 +23004,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_rage_and_destiny_bond_answer_damage_this_round"
             }
           ]
@@ -23020,7 +23020,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_rage_and_destiny_bond_answer_damage_this_round"
             }
           ]
@@ -24775,7 +24775,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_future_sight_and_doom_desire_hit_when_next_round_starts"
             }
           ]
@@ -24801,7 +24801,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_future_sight_and_doom_desire_hit_when_next_round_starts"
             }
           ]
@@ -24827,7 +24827,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_future_sight_and_doom_desire_hit_when_next_round_starts"
             }
           ]
@@ -25714,7 +25714,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_double_team_minimize_and_chip_away_control_extra_evasions"
             }
           ]
@@ -25730,7 +25730,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_double_team_minimize_and_chip_away_control_extra_evasions"
             }
           ]
@@ -30764,7 +30764,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_knock_off_incinerate_corrosive_gas_and_embargo_remove_items"
             }
           ]
@@ -30780,7 +30780,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_knock_off_incinerate_corrosive_gas_and_embargo_remove_items"
             }
           ]
@@ -31057,7 +31057,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_encore_repeats_the_previous_round_and_cannot_be_used_twice_in_a_row"
             }
           ]
@@ -31083,7 +31083,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_encore_repeats_the_previous_round_and_cannot_be_used_twice_in_a_row"
             }
           ]
@@ -31099,7 +31099,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_encore_repeats_the_previous_round_and_cannot_be_used_twice_in_a_row"
             }
           ]
@@ -31115,7 +31115,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_encore_repeats_the_previous_round_and_cannot_be_used_twice_in_a_row"
             }
           ]
@@ -31131,7 +31131,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_encore_repeats_the_previous_round_and_cannot_be_used_twice_in_a_row"
             }
           ]
@@ -34356,7 +34356,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_fell_stinger_raises_strength_only_when_it_faints_the_target"
             }
           ]
@@ -35586,7 +35586,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_fire_and_water_pledge_affect_the_whole_battlefield"
             }
           ]
@@ -35602,7 +35602,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_fire_and_water_pledge_affect_the_whole_battlefield"
             }
           ]
@@ -35618,7 +35618,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_fire_and_water_pledge_affect_the_whole_battlefield"
             }
           ]
@@ -36631,7 +36631,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a55",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a55_flame_burst_splashes_up_to_two_other_foes"
             }
           ]
@@ -36647,7 +36647,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a55",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a55_flame_burst_splashes_up_to_two_other_foes"
             }
           ]
@@ -38859,7 +38859,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_flying_press_and_foul_play_change_the_damage_pool"
             }
           ]
@@ -38875,7 +38875,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_flying_press_and_foul_play_change_the_damage_pool"
             }
           ]
@@ -39976,7 +39976,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_flying_press_and_foul_play_change_the_damage_pool"
             }
           ]
@@ -39992,7 +39992,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_flying_press_and_foul_play_change_the_damage_pool"
             }
           ]
@@ -41816,7 +41816,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_future_sight_and_doom_desire_hit_when_next_round_starts"
             }
           ]
@@ -41832,7 +41832,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_future_sight_and_doom_desire_hit_when_next_round_starts"
             }
           ]
@@ -41858,7 +41858,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_future_sight_and_doom_desire_hit_when_next_round_starts"
             }
           ]
@@ -43401,7 +43401,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_pursuit_and_glaive_rush_mark_their_targets"
             }
           ]
@@ -43427,7 +43427,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_pursuit_and_glaive_rush_mark_their_targets"
             }
           ]
@@ -43831,7 +43831,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_grapple_blocks_the_target_until_the_user_releases"
             }
           ]
@@ -43847,7 +43847,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_grapple_blocks_the_target_until_the_user_releases"
             }
           ]
@@ -43863,7 +43863,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_grapple_blocks_the_target_until_the_user_releases"
             }
           ]
@@ -43879,7 +43879,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_grapple_blocks_the_target_until_the_user_releases"
             }
           ]
@@ -43895,7 +43895,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_grapple_blocks_the_target_until_the_user_releases"
             }
           ]
@@ -44138,7 +44138,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_grass_pledge_slows_targets_and_entrants"
             }
           ]
@@ -44154,7 +44154,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_grass_pledge_slows_targets_and_entrants"
             }
           ]
@@ -44170,7 +44170,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_grass_pledge_slows_targets_and_entrants"
             }
           ]
@@ -44186,7 +44186,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_grass_pledge_slows_targets_and_entrants"
             }
           ]
@@ -44202,7 +44202,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_grass_pledge_slows_targets_and_entrants"
             }
           ]
@@ -45484,12 +45484,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_splits_and_swaps_replace_scene_bases_and_keep_changes"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_scene_bases_end_when_the_owner_leaves_battle_and_old_encounters_stay_manual"
             }
           ]
@@ -45505,12 +45505,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_splits_and_swaps_replace_scene_bases_and_keep_changes"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_scene_bases_end_when_the_owner_leaves_battle_and_old_encounters_stay_manual"
             }
           ]
@@ -45628,12 +45628,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_splits_and_swaps_replace_scene_bases_and_keep_changes"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_scene_bases_end_when_the_owner_leaves_battle_and_old_encounters_stay_manual"
             }
           ]
@@ -45649,12 +45649,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_splits_and_swaps_replace_scene_bases_and_keep_changes"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_scene_bases_end_when_the_owner_leaves_battle_and_old_encounters_stay_manual"
             }
           ]
@@ -45670,12 +45670,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_splits_and_swaps_replace_scene_bases_and_keep_changes"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_scene_bases_end_when_the_owner_leaves_battle_and_old_encounters_stay_manual"
             }
           ]
@@ -48432,7 +48432,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_psych_up_heart_swap_and_topsy_turvy_move_only_applied_changes"
             }
           ]
@@ -48448,7 +48448,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_psych_up_heart_swap_and_topsy_turvy_move_only_applied_changes"
             }
           ]
@@ -48985,7 +48985,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a53",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a53_help_another_adds_one_die_per_six_up_to_six_dice_and_three_helpers"
             }
           ]
@@ -49011,7 +49011,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a53",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a53_help_another_adds_one_die_per_six_up_to_six_dice_and_three_helpers"
             }
           ]
@@ -49027,7 +49027,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a53",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a53_help_another_adds_one_die_per_six_up_to_six_dice_and_three_helpers"
             }
           ]
@@ -49043,7 +49043,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a53",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a53_help_another_adds_one_die_per_six_up_to_six_dice_and_three_helpers"
             }
           ]
@@ -49059,7 +49059,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a53",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a53_help_another_adds_one_die_per_six_up_to_six_dice_and_three_helpers"
             }
           ]
@@ -49179,7 +49179,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a53",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a53_helping_hand_adds_two_accuracy_and_two_damage_dice_once"
             }
           ]
@@ -49205,7 +49205,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a53",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a53_helping_hand_adds_two_accuracy_and_two_damage_dice_once"
             }
           ]
@@ -49221,7 +49221,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a53",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a53_helping_hand_adds_two_accuracy_and_two_damage_dice_once"
             }
           ]
@@ -49471,7 +49471,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_hidden_power_needs_a_saved_type_and_is_always_super_effective"
             }
           ]
@@ -49487,7 +49487,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_hidden_power_needs_a_saved_type_and_is_always_super_effective"
             }
           ]
@@ -49503,7 +49503,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_hidden_power_needs_a_saved_type_and_is_always_super_effective"
             }
           ]
@@ -49519,7 +49519,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_hidden_power_needs_a_saved_type_and_is_always_super_effective"
             }
           ]
@@ -49897,22 +49897,22 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a45",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a45_hold_hands_declining_resistance_ends_through_normal_persistence_and_undo"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a45",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a45_hold_hands_will_score_tie_resists_without_spending_and_cannot_reroll"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a45",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a45_hold_hands_requires_target_response_gm_authority_and_current_sequence"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a45",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a45_hold_hands_protection_and_reflection_choose_the_actual_recipient"
             }
           ]
@@ -49928,22 +49928,22 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a45",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a45_hold_hands_declining_resistance_ends_through_normal_persistence_and_undo"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a45",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a45_hold_hands_will_score_tie_resists_without_spending_and_cannot_reroll"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a45",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a45_hold_hands_requires_target_response_gm_authority_and_current_sequence"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a45",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a45_hold_hands_protection_and_reflection_choose_the_actual_recipient"
             }
           ]
@@ -49959,22 +49959,22 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a45",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a45_hold_hands_declining_resistance_ends_through_normal_persistence_and_undo"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a45",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a45_hold_hands_will_score_tie_resists_without_spending_and_cannot_reroll"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a45",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a45_hold_hands_requires_target_response_gm_authority_and_current_sequence"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a45",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a45_hold_hands_protection_and_reflection_choose_the_actual_recipient"
             }
           ]
@@ -54233,7 +54233,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_knock_off_incinerate_corrosive_gas_and_embargo_remove_items"
             }
           ]
@@ -54259,7 +54259,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_knock_off_incinerate_corrosive_gas_and_embargo_remove_items"
             }
           ]
@@ -55130,12 +55130,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_copycat_mirror_move_and_instruct_cast_the_targets_last_move"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -55151,12 +55151,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_copycat_mirror_move_and_instruct_cast_the_targets_last_move"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -55172,12 +55172,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_copycat_mirror_move_and_instruct_cast_the_targets_last_move"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -55193,12 +55193,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_copycat_mirror_move_and_instruct_cast_the_targets_last_move"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -56286,7 +56286,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a47",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a47_judgment_ignores_cover_and_ability_redirection"
             }
           ]
@@ -56312,12 +56312,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a47",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a47_judgment_bypasses_shields_decoys_weather_and_ordinary_abilities_only_for_itself"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a47",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a47_judgment_power_zero_and_type_immunity_use_saved_real_damage_pools"
             }
           ]
@@ -56333,22 +56333,22 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a47",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a47_judgment_requires_typed_gm_parameters_and_preserves_old_encounters"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a47",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a47_judgment_requires_applied_mechanics_or_explicit_none_and_rejects_noops"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a47",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a47_judgment_consequence_undo_and_profile_freezing_restore_the_right_stage"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a47",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a47_judgment_equipment_receipts_are_mechanical_and_private"
             }
           ]
@@ -56364,22 +56364,22 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a47",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a47_judgment_bypasses_shields_decoys_weather_and_ordinary_abilities_only_for_itself"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a47",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a47_judgment_power_zero_and_type_immunity_use_saved_real_damage_pools"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a47",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a47_judgment_bypasses_ordinary_survival_without_consuming_sash"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a47",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a47_judgment_unique_protection_has_an_explicit_saved_gm_outcome"
             }
           ]
@@ -56395,7 +56395,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a47",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a47_judgment_no_clash_but_ordinary_accuracy_and_evasion_still_apply"
             }
           ]
@@ -57233,7 +57233,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_knock_off_incinerate_corrosive_gas_and_embargo_remove_items"
             }
           ]
@@ -57249,7 +57249,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_knock_off_incinerate_corrosive_gas_and_embargo_remove_items"
             }
           ]
@@ -57265,7 +57265,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_knock_off_incinerate_corrosive_gas_and_embargo_remove_items"
             }
           ]
@@ -57809,7 +57809,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_round_history_adds_damage_dice"
             }
           ]
@@ -57825,7 +57825,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_round_history_adds_damage_dice"
             }
           ]
@@ -57943,7 +57943,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_belch_last_resort_and_poltergeist_guard_their_use"
             }
           ]
@@ -57959,7 +57959,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_belch_last_resort_and_poltergeist_guard_their_use"
             }
           ]
@@ -60070,7 +60070,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_lock_on_and_mind_reader_add_two_successes_once"
             }
           ]
@@ -60086,7 +60086,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_lock_on_and_mind_reader_add_two_successes_once"
             }
           ]
@@ -60615,7 +60615,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_mist_and_lucky_chant_protect_the_users_side"
             }
           ]
@@ -60651,7 +60651,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_mist_and_lucky_chant_protect_the_users_side"
             }
           ]
@@ -60667,7 +60667,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_mist_and_lucky_chant_protect_the_users_side"
             }
           ]
@@ -63123,7 +63123,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_pay_day_and_make_it_rain_report_money_at_battle_end"
             }
           ]
@@ -63139,7 +63139,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_pay_day_and_make_it_rain_report_money_at_battle_end"
             }
           ]
@@ -63155,7 +63155,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_pay_day_and_make_it_rain_report_money_at_battle_end"
             }
           ]
@@ -66287,12 +66287,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_me_first_copies_the_incoming_damaging_move_as_a_reaction"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -66308,12 +66308,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_me_first_copies_the_incoming_damaging_move_as_a_reaction"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -66329,12 +66329,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_me_first_copies_the_incoming_damaging_move_as_a_reaction"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -66350,12 +66350,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_me_first_copies_the_incoming_damaging_move_as_a_reaction"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -66371,12 +66371,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_me_first_copies_the_incoming_damaging_move_as_a_reaction"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -66392,12 +66392,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_me_first_copies_the_incoming_damaging_move_as_a_reaction"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -67316,7 +67316,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_memento_faints_the_user_and_its_reductions_survive_switching"
             }
           ]
@@ -67332,7 +67332,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_memento_faints_the_user_and_its_reductions_survive_switching"
             }
           ]
@@ -67348,7 +67348,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_memento_faints_the_user_and_its_reductions_survive_switching"
             }
           ]
@@ -67364,7 +67364,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_memento_faints_the_user_and_its_reductions_survive_switching"
             }
           ]
@@ -67380,7 +67380,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_memento_faints_the_user_and_its_reductions_survive_switching"
             }
           ]
@@ -68396,7 +68396,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a46",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a46_metronome_keeps_the_single_target_for_area_templates_and_charge_context"
             }
           ]
@@ -68423,12 +68423,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a46",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a46_metronome_draw_is_saved_cannot_resample_and_matches_every_power"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a46",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a46_metronome_requires_recorded_category_table_and_preserves_historical_rules"
             }
           ],
@@ -68850,7 +68850,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_mimic_and_sketch_replace_themselves"
             }
           ]
@@ -68866,7 +68866,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_mimic_and_sketch_replace_themselves"
             }
           ]
@@ -68882,7 +68882,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_mimic_and_sketch_replace_themselves"
             }
           ]
@@ -68898,7 +68898,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_mimic_and_sketch_replace_themselves"
             }
           ]
@@ -69144,7 +69144,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_lock_on_and_mind_reader_add_two_successes_once"
             }
           ]
@@ -69160,7 +69160,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_lock_on_and_mind_reader_add_two_successes_once"
             }
           ]
@@ -69285,7 +69285,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_double_team_minimize_and_chip_away_control_extra_evasions"
             }
           ]
@@ -69301,7 +69301,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_double_team_minimize_and_chip_away_control_extra_evasions"
             }
           ]
@@ -69317,7 +69317,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_double_team_minimize_and_chip_away_control_extra_evasions"
             }
           ]
@@ -69333,7 +69333,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_double_team_minimize_and_chip_away_control_extra_evasions"
             }
           ]
@@ -69349,7 +69349,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_double_team_minimize_and_chip_away_control_extra_evasions"
             }
           ]
@@ -69477,7 +69477,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_miracle_eye_hits_dark_blocks_evasion_and_accuracy_reductions"
             }
           ]
@@ -69493,7 +69493,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_miracle_eye_hits_dark_blocks_evasion_and_accuracy_reductions"
             }
           ]
@@ -69509,7 +69509,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_miracle_eye_hits_dark_blocks_evasion_and_accuracy_reductions"
             }
           ]
@@ -69525,7 +69525,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_miracle_eye_hits_dark_blocks_evasion_and_accuracy_reductions"
             }
           ]
@@ -69541,7 +69541,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_miracle_eye_hits_dark_blocks_evasion_and_accuracy_reductions"
             }
           ]
@@ -69824,12 +69824,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_copycat_mirror_move_and_instruct_cast_the_targets_last_move"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -69845,12 +69845,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_copycat_mirror_move_and_instruct_cast_the_targets_last_move"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -69866,12 +69866,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_copycat_mirror_move_and_instruct_cast_the_targets_last_move"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -69887,12 +69887,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_copycat_mirror_move_and_instruct_cast_the_targets_last_move"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_assist_copies_an_allys_move_and_refuses_unique_moves"
             }
           ]
@@ -70319,7 +70319,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_mist_and_lucky_chant_protect_the_users_side"
             }
           ]
@@ -70345,7 +70345,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_mist_and_lucky_chant_protect_the_users_side"
             }
           ]
@@ -70361,7 +70361,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_mist_and_lucky_chant_protect_the_users_side"
             }
           ]
@@ -70905,7 +70905,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_moongeist_and_sunsteel_ignore_immunity_and_force_fields_but_not_clash"
             }
           ]
@@ -70941,7 +70941,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_moongeist_and_sunsteel_ignore_immunity_and_force_fields_but_not_clash"
             }
           ]
@@ -70957,7 +70957,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_moongeist_and_sunsteel_ignore_immunity_and_force_fields_but_not_clash"
             }
           ]
@@ -72649,7 +72649,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_mystical_power_raises_the_lowest_with_owner_choice_and_six_limit"
             }
           ]
@@ -72665,7 +72665,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_mystical_power_raises_the_lowest_with_owner_choice_and_six_limit"
             }
           ]
@@ -72681,7 +72681,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_mystical_power_raises_the_lowest_with_owner_choice_and_six_limit"
             }
           ]
@@ -72697,7 +72697,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_mystical_power_raises_the_lowest_with_owner_choice_and_six_limit"
             }
           ]
@@ -73100,7 +73100,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_nature_power_and_camouflage_follow_the_surroundings"
             }
           ]
@@ -73116,7 +73116,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_nature_power_and_camouflage_follow_the_surroundings"
             }
           ]
@@ -73132,7 +73132,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_nature_power_and_camouflage_follow_the_surroundings"
             }
           ]
@@ -76879,7 +76879,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_pay_day_and_make_it_rain_report_money_at_battle_end"
             }
           ]
@@ -76905,7 +76905,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_pay_day_and_make_it_rain_report_money_at_battle_end"
             }
           ]
@@ -77841,7 +77841,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_physical_special_cards_use_the_saved_category"
             }
           ]
@@ -77877,7 +77877,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_physical_special_cards_use_the_saved_category"
             }
           ]
@@ -77893,7 +77893,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_physical_special_cards_use_the_saved_category"
             }
           ]
@@ -78729,7 +78729,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_berry_moves_eat_share_or_waste_berries"
             }
           ]
@@ -78745,7 +78745,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_berry_moves_eat_share_or_waste_berries"
             }
           ]
@@ -78761,7 +78761,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_berry_moves_eat_share_or_waste_berries"
             }
           ]
@@ -79876,7 +79876,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_belch_last_resort_and_poltergeist_guard_their_use"
             }
           ]
@@ -79892,7 +79892,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_belch_last_resort_and_poltergeist_guard_their_use"
             }
           ]
@@ -80523,7 +80523,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a55",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a55_powder_charges_the_next_fire_move_its_power"
             }
           ]
@@ -80549,7 +80549,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a55",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a55_powder_charges_the_next_fire_move_its_power"
             }
           ]
@@ -80788,12 +80788,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_splits_and_swaps_replace_scene_bases_and_keep_changes"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_scene_bases_end_when_the_owner_leaves_battle_and_old_encounters_stay_manual"
             }
           ]
@@ -80809,12 +80809,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_splits_and_swaps_replace_scene_bases_and_keep_changes"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_scene_bases_end_when_the_owner_leaves_battle_and_old_encounters_stay_manual"
             }
           ]
@@ -80932,12 +80932,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_splits_and_swaps_replace_scene_bases_and_keep_changes"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_scene_bases_end_when_the_owner_leaves_battle_and_old_encounters_stay_manual"
             }
           ]
@@ -80953,12 +80953,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_splits_and_swaps_replace_scene_bases_and_keep_changes"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_scene_bases_end_when_the_owner_leaves_battle_and_old_encounters_stay_manual"
             }
           ]
@@ -81087,12 +81087,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_splits_and_swaps_replace_scene_bases_and_keep_changes"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_scene_bases_end_when_the_owner_leaves_battle_and_old_encounters_stay_manual"
             }
           ]
@@ -81108,12 +81108,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_splits_and_swaps_replace_scene_bases_and_keep_changes"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_scene_bases_end_when_the_owner_leaves_battle_and_old_encounters_stay_manual"
             }
           ]
@@ -81129,12 +81129,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_splits_and_swaps_replace_scene_bases_and_keep_changes"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_scene_bases_end_when_the_owner_leaves_battle_and_old_encounters_stay_manual"
             }
           ]
@@ -81263,12 +81263,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_splits_and_swaps_replace_scene_bases_and_keep_changes"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_scene_bases_end_when_the_owner_leaves_battle_and_old_encounters_stay_manual"
             }
           ]
@@ -81284,12 +81284,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_splits_and_swaps_replace_scene_bases_and_keep_changes"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_scene_bases_end_when_the_owner_leaves_battle_and_old_encounters_stay_manual"
             }
           ]
@@ -82700,7 +82700,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_psych_up_heart_swap_and_topsy_turvy_move_only_applied_changes"
             }
           ]
@@ -82716,7 +82716,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_psych_up_heart_swap_and_topsy_turvy_move_only_applied_changes"
             }
           ]
@@ -84613,7 +84613,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_pursuit_and_glaive_rush_mark_their_targets"
             }
           ]
@@ -84629,7 +84629,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_pursuit_and_glaive_rush_mark_their_targets"
             }
           ]
@@ -84922,7 +84922,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_after_you_and_quash_reorder_initiative_for_the_scene"
             }
           ]
@@ -84938,7 +84938,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_after_you_and_quash_reorder_initiative_for_the_scene"
             }
           ]
@@ -84954,7 +84954,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_after_you_and_quash_reorder_initiative_for_the_scene"
             }
           ]
@@ -84970,7 +84970,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_after_you_and_quash_reorder_initiative_for_the_scene"
             }
           ]
@@ -84986,7 +84986,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_after_you_and_quash_reorder_initiative_for_the_scene"
             }
           ]
@@ -85819,7 +85819,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_rage_and_destiny_bond_answer_damage_this_round"
             }
           ]
@@ -85835,7 +85835,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_rage_and_destiny_bond_answer_damage_this_round"
             }
           ]
@@ -85851,7 +85851,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_rage_and_destiny_bond_answer_damage_this_round"
             }
           ]
@@ -85867,7 +85867,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a54",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a54_rage_and_destiny_bond_answer_damage_this_round"
             }
           ]
@@ -87230,12 +87230,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_conversion_and_reflect_type_replace_typing_until_departure"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_reflect_type_asks_which_foe_when_several_are_active"
             }
           ]
@@ -87251,12 +87251,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_conversion_and_reflect_type_replace_typing_until_departure"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_reflect_type_asks_which_foe_when_several_are_active"
             }
           ]
@@ -88396,7 +88396,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_round_history_adds_damage_dice"
             }
           ]
@@ -88412,7 +88412,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_round_history_adds_damage_dice"
             }
           ]
@@ -91230,7 +91230,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a53",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a53_beat_up_and_round_add_dice_for_joining_allies"
             }
           ]
@@ -91256,7 +91256,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a53",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a53_beat_up_and_round_add_dice_for_joining_allies"
             }
           ]
@@ -91272,7 +91272,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a53",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a53_beat_up_and_round_add_dice_for_joining_allies"
             }
           ]
@@ -91288,7 +91288,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a53",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a53_beat_up_and_round_add_dice_for_joining_allies"
             }
           ]
@@ -91410,7 +91410,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_ruination_rolls_target_hp_once_per_target"
             }
           ]
@@ -91446,7 +91446,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_ruination_rolls_target_hp_once_per_target"
             }
           ]
@@ -91462,7 +91462,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_ruination_rolls_target_hp_once_per_target"
             }
           ]
@@ -91478,7 +91478,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_ruination_rolls_target_hp_once_per_target"
             }
           ]
@@ -96853,7 +96853,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a55",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a55_shell_trap_answers_only_a_landed_non_ranged_physical_hit"
             }
           ]
@@ -96879,7 +96879,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a55",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a55_shell_trap_answers_only_a_landed_non_ranged_physical_hit"
             }
           ]
@@ -96895,7 +96895,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a55",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a55_shell_trap_answers_only_a_landed_non_ranged_physical_hit"
             }
           ]
@@ -98435,7 +98435,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_mimic_and_sketch_replace_themselves"
             }
           ]
@@ -98451,7 +98451,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_mimic_and_sketch_replace_themselves"
             }
           ]
@@ -98467,7 +98467,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_mimic_and_sketch_replace_themselves"
             }
           ]
@@ -98483,7 +98483,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a59",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a59_mimic_and_sketch_replace_themselves"
             }
           ]
@@ -101771,7 +101771,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_snipe_shot_ignores_redirection"
             }
           ]
@@ -101797,7 +101797,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_snipe_shot_ignores_redirection"
             }
           ]
@@ -103510,7 +103510,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_spectral_thief_steals_increases_before_damage_and_keeps_reductions"
             }
           ]
@@ -103536,7 +103536,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_spectral_thief_steals_increases_before_damage_and_keeps_reductions"
             }
           ]
@@ -103552,7 +103552,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_spectral_thief_steals_increases_before_damage_and_keeps_reductions"
             }
           ]
@@ -103672,12 +103672,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_splits_and_swaps_replace_scene_bases_and_keep_changes"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_scene_bases_end_when_the_owner_leaves_battle_and_old_encounters_stay_manual"
             }
           ]
@@ -103693,12 +103693,12 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_splits_and_swaps_replace_scene_bases_and_keep_changes"
             },
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_scene_bases_end_when_the_owner_leaves_battle_and_old_encounters_stay_manual"
             }
           ]
@@ -105823,7 +105823,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_springtide_storm_and_synchronoise_use_saved_choices"
             }
           ]
@@ -105859,7 +105859,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_springtide_storm_and_synchronoise_use_saved_choices"
             }
           ]
@@ -105875,7 +105875,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_springtide_storm_and_synchronoise_use_saved_choices"
             }
           ]
@@ -107429,7 +107429,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_round_history_adds_damage_dice"
             }
           ]
@@ -107445,7 +107445,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_round_history_adds_damage_dice"
             }
           ]
@@ -109150,7 +109150,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_berry_moves_eat_share_or_waste_berries"
             }
           ]
@@ -109166,7 +109166,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_berry_moves_eat_share_or_waste_berries"
             }
           ]
@@ -109182,7 +109182,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_berry_moves_eat_share_or_waste_berries"
             }
           ]
@@ -109876,7 +109876,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_sucker_punch_and_thunderclap_only_react_to_damaging_moves"
             }
           ]
@@ -109892,7 +109892,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_sucker_punch_and_thunderclap_only_react_to_damaging_moves"
             }
           ]
@@ -109908,7 +109908,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_sucker_punch_and_thunderclap_only_react_to_damaging_moves"
             }
           ]
@@ -109924,7 +109924,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_sucker_punch_and_thunderclap_only_react_to_damaging_moves"
             }
           ]
@@ -109940,7 +109940,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_sucker_punch_and_thunderclap_only_react_to_damaging_moves"
             }
           ]
@@ -110191,7 +110191,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_moongeist_and_sunsteel_ignore_immunity_and_force_fields_but_not_clash"
             }
           ]
@@ -110227,7 +110227,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_moongeist_and_sunsteel_ignore_immunity_and_force_fields_but_not_clash"
             }
           ]
@@ -110243,7 +110243,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a49",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a49_moongeist_and_sunsteel_ignore_immunity_and_force_fields_but_not_clash"
             }
           ]
@@ -112072,7 +112072,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_thief_trick_and_bestow_move_held_items"
             }
           ]
@@ -112088,7 +112088,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_thief_trick_and_bestow_move_held_items"
             }
           ]
@@ -112104,7 +112104,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_thief_trick_and_bestow_move_held_items"
             }
           ]
@@ -112345,7 +112345,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_springtide_storm_and_synchronoise_use_saved_choices"
             }
           ]
@@ -112371,7 +112371,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_springtide_storm_and_synchronoise_use_saved_choices"
             }
           ]
@@ -112387,7 +112387,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a58",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a58_springtide_storm_and_synchronoise_use_saved_choices"
             }
           ]
@@ -114332,7 +114332,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_berry_moves_eat_share_or_waste_berries"
             }
           ]
@@ -114472,7 +114472,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_techno_blast_completes_and_old_encounters_stay_manual"
             }
           ]
@@ -115160,7 +115160,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_round_history_adds_damage_dice"
             }
           ]
@@ -115176,7 +115176,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a51",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a51_round_history_adds_damage_dice"
             }
           ]
@@ -115294,7 +115294,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_physical_special_cards_use_the_saved_category"
             }
           ]
@@ -115432,7 +115432,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_tera_starstorm_retypes_damaged_targets_evenly"
             }
           ]
@@ -115468,7 +115468,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a50",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a50_tera_starstorm_retypes_damaged_targets_evenly"
             }
           ]
@@ -115720,7 +115720,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_thief_trick_and_bestow_move_held_items"
             }
           ]
@@ -115736,7 +115736,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_thief_trick_and_bestow_move_held_items"
             }
           ]
@@ -115752,7 +115752,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_thief_trick_and_bestow_move_held_items"
             }
           ]
@@ -117501,7 +117501,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_sucker_punch_and_thunderclap_only_react_to_damaging_moves"
             }
           ]
@@ -117517,7 +117517,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_sucker_punch_and_thunderclap_only_react_to_damaging_moves"
             }
           ]
@@ -117533,7 +117533,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_sucker_punch_and_thunderclap_only_react_to_damaging_moves"
             }
           ]
@@ -117549,7 +117549,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_sucker_punch_and_thunderclap_only_react_to_damaging_moves"
             }
           ]
@@ -117565,7 +117565,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a52",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a52_sucker_punch_and_thunderclap_only_react_to_damaging_moves"
             }
           ]
@@ -118078,7 +118078,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_psych_up_heart_swap_and_topsy_turvy_move_only_applied_changes"
             }
           ]
@@ -118094,7 +118094,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a48",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a48_psych_up_heart_swap_and_topsy_turvy_move_only_applied_changes"
             }
           ]
@@ -119619,7 +119619,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_thief_trick_and_bestow_move_held_items"
             }
           ]
@@ -119635,7 +119635,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_thief_trick_and_bestow_move_held_items"
             }
           ]
@@ -119651,7 +119651,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a57",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a57_thief_trick_and_bestow_move_held_items"
             }
           ]
@@ -123278,7 +123278,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_fire_and_water_pledge_affect_the_whole_battlefield"
             }
           ]
@@ -123294,7 +123294,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_fire_and_water_pledge_affect_the_whole_battlefield"
             }
           ]
@@ -123310,7 +123310,7 @@
           "evidence": [
             {
               "command": "cargo test --manifest-path src-tauri/Cargo.toml --lib completion_a56",
-              "file": "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+              "file": "apps/server/src/combat_tests/completion_tests.rs",
               "test": "completion_a56_fire_and_water_pledge_affect_the_whole_battlefield"
             }
           ]

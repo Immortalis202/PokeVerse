@@ -3,7 +3,7 @@
   "release": "0.37.0",
   "batch": "M2-A",
   "gate": "TurnFlow.direct_status; default false on saved flows; enabled for new current-engine encounters",
-  "handler": "crates/pokeverse-core/src/combat/direct_status.rs",
+  "handler": "crates/core/src/combat/direct_status.rs",
   "scope": "Guaranteed status on a successful eligible hit. Reuses ordinary accuracy, damage, target selection, reflection, shields, decoys and authoritative condition immunities. No Chance dice or lethal-wound automation.",
   "moves": [
     {

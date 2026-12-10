@@ -7,11 +7,12 @@ import {
   resolveLearningStages,
   temporaryStageForm,
 } from "./species-stages.mjs";
+import { catalogDb } from "./paths.mjs";
 const read = (p) => JSON.parse(readFileSync(p, "utf8"));
 const review = read("rules/species-fidelity-review.json");
 
 test("M4-S01 reconciles every learnset and ordinary slot while preserving reference rulings", () => {
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -77,7 +78,7 @@ test("M4-S01 stage audit covers all identities without certifying extracted sour
   const report = read("rules/species-stage-review.json");
   const corrections = read("rules/catalog-corrections.json"),
     manual = read("rules/catalog-reviewed.json");
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -182,7 +183,7 @@ test("M4-S01 does not guess a final stage for a linked ambiguous intermediate fa
 
 test("M4-S01 evolution audit inventories every JSON identity and separates all form changes", () => {
   const report = read("rules/species-evolution-json-review.json");
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -293,7 +294,7 @@ test("M4-S01 keeps all 34 exact forms in the 14 repaired families on their own J
   assert.equal(scope.entries.length, 34);
   const corrections = read("rules/catalog-corrections.json");
   const forms = read("rules/battle-forms.json");
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -380,7 +381,7 @@ test("M4-S01 applies all 23 explicit stat rulings without printed certification"
     Togekiss: { MaxDexterity: 5 },
     Trubbish: { MaxDexterity: 4 },
   };
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -423,7 +424,7 @@ test("M4-S01 applies all 23 explicit stat rulings without printed certification"
 });
 
 test("M4-S01 Kanto continuation repairs Metapod's limit and preserves the explicit Mega Protect ruling", () => {
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -471,7 +472,7 @@ test("M4-S01 Kanto continuation repairs Metapod's limit and preserves the explic
 });
 
 test("M4-S01 targeted printed evolution corrections preserve identities and partial review", () => {
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -526,7 +527,7 @@ test("M4-S01 targeted printed evolution corrections preserve identities and part
 });
 
 test("M4-S01 preserves exact source identities and bounds manual certification", () => {
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -599,7 +600,7 @@ test("M4-S01 preserves exact source identities and bounds manual certification",
 });
 
 test("M4-S01 user stage rulings remain distinct from printed verification", () => {
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -636,7 +637,7 @@ test("M4-S01 user stage rulings remain distinct from printed verification", () =
 });
 
 test("M4-S01 repairs confirmed identity errors but retains disputed conditions", () => {
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -698,7 +699,7 @@ test("M4-S01 repairs confirmed identity errors but retains disputed conditions",
 });
 
 test("M4-S01 applies only the named evolution rulings and preserves unresolved forward rules", () => {
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {

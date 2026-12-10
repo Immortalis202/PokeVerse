@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
+import { CATALOG_DB } from "./paths.mjs";
 
 // Compare the effective runtime catalog, including application overrides, with
 // upstream JSON. Agreement is not a printed-source field certification.
@@ -22,7 +23,7 @@ const fidelity = JSON.parse(
 const battleForms = JSON.parse(
   readFileSync(path.join(app, "rules/battle-forms.json"), "utf8"),
 );
-const db = new DatabaseSync(path.join(app, "src-tauri/resources/catalog.db"), {
+const db = new DatabaseSync(path.join(app, CATALOG_DB), {
   readOnly: true,
 });
 const runtime = new Map(

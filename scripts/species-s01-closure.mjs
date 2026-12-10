@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
+import { CATALOG_DB } from "./paths.mjs";
 
 const app = path.resolve(import.meta.dirname, "..");
 const read = (name) =>
@@ -12,7 +13,7 @@ const stats = read("species-stat-json-review"),
   stages = read("species-stage-review"),
   moves = read("species-move-json-review"),
   abilities = read("species-ability-json-review");
-const db = new DatabaseSync(path.join(app, "src-tauri/resources/catalog.db"), {
+const db = new DatabaseSync(path.join(app, CATALOG_DB), {
   readOnly: true,
 });
 const hash = JSON.parse(

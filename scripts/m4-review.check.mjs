@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
+import { catalogDb } from "./paths.mjs";
 
 const read = (p) => JSON.parse(readFileSync(p, "utf8"));
 const review = read("rules/catalog-reliability-review.json");
@@ -17,7 +18,7 @@ test("M4 Bleakwind correction preserves source identity and non-accuracy clauses
   assert.equal(source.Attributes.AccuracyReduction, 2);
   assert.equal(correction.printed_page - 133, correction.pdf_page);
   assert.equal(correction.visual_review, true);
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -53,7 +54,7 @@ test("M4 closes named batches while preserving historical gaps and partial field
   assert.equal(closure.species_source_files_verified, 1200);
   assert.equal(closure.reviewed_asset_hashes_verified, 168);
   assert.equal(closure.retained_gm_cost_branches.length, 4);
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -108,7 +109,7 @@ test("M4-R01 resolves all original references with stable exact identities", () 
     );
     assert.equal(correction.printed_page - 133, correction.pdf_page);
   }
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   const get = (kind, id) =>

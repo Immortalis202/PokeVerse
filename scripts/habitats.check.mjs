@@ -5,9 +5,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { loadHabitats, parseCsv } from "./habitats.mjs";
+import { catalogDb } from "./paths.mjs";
 
 test("imported habitat pools exactly preserve current accepted CSV entries, forms and decisions", async () => {
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {

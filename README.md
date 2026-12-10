@@ -26,13 +26,16 @@ npm.cmd run desktop
 The existing `../Pokerole-Data` directory must remain available when generating the catalog. The built application bundles its catalog and sprites and does not need that directory or the internet at runtime. Application-owned supplemental species images are tracked in `assets/species` and verified/copied during catalog generation; image sources and credits are recorded in [the M4-A01 review](docs/M4-A01-SPECIES-ASSETS-CHECKLIST.md).
 
 ```powershell
-npm.cmd run build
+npm.cmd run build:ui      # frontend only: catalog, TypeScript, Vite
 npm.cmd test
 npm.cmd run test:rust
-npm.cmd run package
+npm.cmd run build:client  # the desktop app and its Windows installer
+npm.cmd run build:server  # the headless server, collected in release/server/
 ```
 
-The Windows NSIS installer is emitted under `src-tauri/target/release/bundle/nsis/`. It is configured to include the offline WebView2 installer; the packaging machine must download that installer on its first build. The installer is unsigned unless you configure signing for distribution.
+The repository holds two applications: `apps/desktop` (the client: React UI in `src/`, Tauri shell in `src-tauri/`) and `apps/server` (the headless server). They share `crates/core` (rules engine), `crates/protocol` and `crates/client`, the `rules/` data and the generated catalog in `resources/`. Each build compiles only its own application.
+
+The Windows NSIS installer is emitted under `target/release/bundle/nsis/`. It is configured to include the offline WebView2 installer; the packaging machine must download that installer on its first build. The installer is unsigned unless you configure signing for distribution.
 
 Linux x86-64: [build, installation and Windows/Linux room connection](docs/linux-build.md).
 
@@ -88,7 +91,7 @@ Battle-only corrections can change attributes, skills and maximum HP, and affect
 
 Pokémon XP migrates one-to-one to Training Points exactly once, preserving original balances and original sheets in migration history. Trainer XP remains legacy data; trainer rank advancement requires GM-confirmed achievements. Migrated/imported/copied characters require guided review and cannot enter strict battles until accepted. Automated training-session earnings remain outside this milestone.
 
-Creation and progression use `crates/pokeverse-core/src/creation.rs` for previews, commits and host replay. Prices come from reviewed manual fixtures in `rules/manual-fixtures.json`. The correction layer in `rules/catalog-corrections.json` compares PDF vector dots and rank icons; `rules/catalog-reviewed.json` records visual reviews. Ambiguous forms, overprinted PDF text, missing references and unresolved prerequisites remain visible and require adjudication. Source files are never rewritten.
+Creation and progression use `crates/core/src/creation.rs` for previews, commits and host replay. Prices come from reviewed manual fixtures in `rules/manual-fixtures.json`. The correction layer in `rules/catalog-corrections.json` compares PDF vector dots and rank icons; `rules/catalog-reviewed.json` records visual reviews. Ambiguous forms, overprinted PDF text, missing references and unresolved prerequisites remain visible and require adjudication. Source files are never rewritten.
 
 ## Storage and recovery
 
@@ -100,7 +103,7 @@ The host's campaign database owns the accepted battle state. Campaign host owner
 
 ## Architecture
 
-The Rust code is a Cargo workspace. `crates/pokeverse-core` holds the rules engine, domain model and storage with no Tauri or network runtime; `crates/pokeverse-protocol` holds the room wire messages; `crates/pokeverse-server` holds the authoritative room (validation, persistence, WebSocket transport), the engine/room test suites and the headless `pokeverse-server` binary that hosts several campaigns on one port ([server guide](docs/server.md)); `crates/pokeverse-client` holds the room client (joining, live campaign views, reconnects, account requests); `src-tauri` is the desktop shell, a client only, that adapts Tauri commands onto core and the client. The app never depends on the server crate. See [the authoritative server migration](docs/AUTHORITATIVE-SERVER-MIGRATION.md).
+The Rust code is a Cargo workspace. `crates/core` holds the rules engine, domain model and storage with no Tauri or network runtime; `crates/protocol` holds the room wire messages; `apps/server` holds the authoritative room (validation, persistence, WebSocket transport), the engine/room test suites and the headless `pokeverse-server` binary that hosts several campaigns on one port ([server guide](docs/server.md)); `crates/client` holds the room client (joining, live campaign views, reconnects, account requests); `apps/desktop/src-tauri` is the desktop shell, a client only, that adapts Tauri commands onto core and the client. The app never depends on the server crate. See [the authoritative server migration](docs/AUTHORITATIVE-SERVER-MIGRATION.md).
 
 React calls typed Tauri commands. Rust owns database writes, the rules boundary, the room server, and the remote WebSocket connection. Axum runs the host server on Tokio; a per-store mutex serializes campaign mutations. Each accepted command atomically persists the campaign and receipt before broadcasting a snapshot. Stale revisions are rejected; retries use the original command ID.
 

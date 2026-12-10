@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { isDeepStrictEqual } from "node:util";
 import path from "node:path";
+import { CATALOG_DB } from "./paths.mjs";
 
 // Exact JSON reconciliation, not printed-page certification or TM/tutor access.
 const app = path.resolve(import.meta.dirname, "..");
@@ -16,7 +17,7 @@ const manual = JSON.parse(
 const corrections = JSON.parse(
   readFileSync(path.join(app, "rules/catalog-corrections.json")),
 );
-const db = new DatabaseSync(path.join(app, "src-tauri/resources/catalog.db"), {
+const db = new DatabaseSync(path.join(app, CATALOG_DB), {
   readOnly: true,
 });
 const runtime = new Map(

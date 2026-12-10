@@ -77,7 +77,7 @@ cargo fmt --all --check
 git diff --check
 ```
 
-Rust binding tests regenerate TypeScript files; format changed bindings with Prettier before reviewing the final diff. Rebuild with `npm run package` only when application/catalog changes require a new artifact. The acceptance preparation itself does not alter the application version, protocol, schema or existing installer. Keep automation evidence distinct from the manual case ledger.
+Rust binding tests regenerate TypeScript files; format changed bindings with Prettier before reviewing the final diff. Rebuild with `npm run build:client` only when application/catalog changes require a new artifact. The acceptance preparation itself does not alter the application version, protocol, schema or existing installer. Keep automation evidence distinct from the manual case ledger.
 
 ## Private-group scope decision — 23 October 2026
 

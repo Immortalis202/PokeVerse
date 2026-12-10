@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { DESKTOP_SRC, PUBLIC } from "./paths.mjs";
 
 const root = new URL("../", import.meta.url);
 const sprites = JSON.parse(
-  readFileSync(new URL("src/item-sprites.json", root)),
+  readFileSync(new URL(`${DESKTOP_SRC}/item-sprites.json`, root)),
 );
 const coverage = JSON.parse(
-  readFileSync(new URL("public/compendium/items/coverage.json", root)),
+  readFileSync(new URL(`${PUBLIC}/compendium/items/coverage.json`, root)),
 );
 
 test("every mapped item sprite is bundled as a PNG with a source file page", () => {

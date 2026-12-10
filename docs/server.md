@@ -19,12 +19,17 @@ later batches; see [Current limits](#current-limits).
 ## Build and run
 
 ```sh
-cargo build --release -p pokeverse-server
-# binary: src-tauri/target/release/pokeverse-server
+npm run build:server
+# release/server/pokeverse-server and release/server/catalog.db
 ```
 
-The server needs the same `catalog.db` that the desktop build bundles
-(`npm run catalog` writes it to `src-tauri/resources/catalog.db`). Players
+`build:server` generates the catalog, builds only the server (no desktop
+app, Tauri or frontend) and collects the binary with the catalog it needs
+in `release/server/`; copy that folder to the server machine. Without Node,
+`cargo build --release -p pokeverse-server` builds just the binary
+(`target/release/pokeverse-server`), and the catalog comes from a checkout
+where `npm run catalog` ran (`resources/catalog.db`). The server needs the
+same catalog the desktop app bundles. Players
 must use the same **protocol, catalog and rules engine** as the server,
 otherwise the handshake is refused with a `version` error. Their application
 version may differ; the server logs it on every connection.

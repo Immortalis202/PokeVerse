@@ -36,8 +36,9 @@ No new GitHub repository or remote is required for this plan.
 
 `feat/authoritative-server` carries the **server** work only: batches 1–3
 (core extraction, standalone server, internet readiness, identities, sign-in
-and remote administration). It merges into `main` once batch 3 passes its
-acceptance step (3g).
+and remote administration), plus making the desktop app a client of it and
+the two-application layout (see [Target structure](#target-structure)). It
+merges into `main` once batch 3 passes its acceptance step (3g).
 
 **The campaign document is frozen on this branch.** Discarding finished
 battles was its last change. From here, the branch touches only a campaign's
@@ -87,20 +88,39 @@ document. Native and physical LAN/private-VPN acceptance remain separate work.
 
 ## Target structure
 
-Proposed organization; choose exact paths during extraction:
+Layout in place since 10 December 2026: **one repository, two
+applications** that share code but are built and versioned separately.
 
 ```text
-crates/
-  pokeverse-core/       Domain types, rules, transitions, validation
-  pokeverse-protocol/   Wire messages, API contracts, compatibility
-  pokeverse-server/     Headless startup, authority, persistence, API
 apps/
-  desktop/             Tauri shell, client cache, React UI
-  web/                 Browser entry point, browser cache, shared UI
-packages/
-  client/              Transport, authenticated sessions, subscriptions
-  ui/                  Shared React views where practical
+  server/              pokeverse-server: headless host, authority, accounts (v0.1.0)
+  desktop/             the client: React UI (src/, public/), Tauri shell (src-tauri/) (v0.102.0)
+crates/
+  core/                Domain types, rules, transitions, validation, local store
+  protocol/            Wire messages, compatibility constants
+  client/              Room client: joining, live views, reconnects, accounts
+rules/                 Rules data compiled into core
+resources/             Generated catalog shared by both apps (npm run catalog; untracked)
+scripts/               Catalog generation, audits, build helpers (paths.mjs)
+target/                Build output for both apps (untracked)
 ```
+
+- `npm run build:server` builds only the server and collects it with the
+  catalog in `release/server/`; `npm run build:client` builds only the
+  desktop app (Tauri). Neither compiles the other application: the server
+  does not depend on Tauri or the client crate, the desktop app does not
+  depend on the server crate.
+- Each application has its own version (`apps/server/Cargo.toml`;
+  `apps/desktop/src-tauri/Cargo.toml` with `tauri.conf.json` and
+  `package.json`). Shared crates use the workspace version. They interoperate
+  through the protocol, catalog and engine, not their version numbers. The
+  client reports the shared crates' version as its build in `Hello`.
+- A browser client (`apps/web`) or shared UI packages remain possible later.
+- Separate repositories were considered and not chosen: both applications
+  must use the identical rules engine and protocol, so a split would need a
+  third repository for the shared crates and coordinated releases for every
+  rule change. `git subtree split` can still extract an application with
+  its history if ownership or access ever needs to differ.
 
 Avoid moving every file at once. Establish package boundaries first; defer
 cosmetic directory moves until they make the migration easier to review.

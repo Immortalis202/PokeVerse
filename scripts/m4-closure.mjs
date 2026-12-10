@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import { compendiumDetail } from "./compendium-preview.mjs";
+import { CATALOG_DB, PUBLIC } from "./paths.mjs";
 
 const app = path.resolve(import.meta.dirname, "..");
 const read = (name) =>
@@ -19,7 +20,7 @@ assert.deepEqual(
 );
 const s01 = read("species-s01-closure");
 const assets = read("species-asset-review");
-const dbPath = path.join(app, "src-tauri/resources/catalog.db");
+const dbPath = path.join(app, CATALOG_DB);
 const db = new DatabaseSync(dbPath, { readOnly: true });
 const metadata = Object.fromEntries(
   db
@@ -58,7 +59,7 @@ for (const source of read("species-stat-json-review").source_files)
 for (const asset of assets.entries) {
   assert.equal(sha(readFileSync(path.join(app, asset.asset))), asset.sha256);
   assert.equal(
-    sha(readFileSync(path.join(app, "public/sprites", asset.image))),
+    sha(readFileSync(path.join(app, `${PUBLIC}/sprites`, asset.image))),
     asset.sha256,
   );
 }
@@ -79,7 +80,7 @@ for (const row of db
     detail = compendiumDetail(db, "species", row.id);
   assert.equal(detail.entry.AppId, row.id);
   assert.ok(
-    existsSync(path.join(app, "public/sprites", entry.Image)),
+    existsSync(path.join(app, `${PUBLIC}/sprites`, entry.Image)),
     `Missing sprite: ${row.id}`,
   );
   assert.equal(

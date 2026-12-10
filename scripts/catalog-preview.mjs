@@ -1,12 +1,13 @@
 import { compendiumDetail } from "./compendium-preview.mjs";
 import { createRequire } from "node:module";
+import { catalogDb } from "./paths.mjs";
 const require = createRequire(import.meta.url);
 export default function catalogPreview() {
   return {
     name: "catalog-preview",
     configureServer(server) {
       const { DatabaseSync } = require("node:sqlite");
-      const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+      const db = new DatabaseSync(catalogDb, {
         readOnly: true,
       });
       server.httpServer?.once("close", () => db.close());

@@ -18759,7 +18759,7 @@
         "batch": "source-correction",
         "reason": "Cure/sacrifice and chosen recipient are implemented. JSON Heal.WillPointCost says one Will, while printed MASTER 512 has no Will charge. Preserve current no-cost behavior; owned metadata correction is separate from new mechanics.",
         "evidence": [
-          "crates/pokeverse-core/src/combat/special.rs:effects",
+          "crates/core/src/combat/special.rs:effects",
           "rules/will-moves-review.json"
         ]
       },

@@ -12,7 +12,8 @@ import urllib.parse
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-OUT = ROOT / "public" / "compendium" / "items"
+DESKTOP = ROOT / "apps" / "desktop"
+OUT = DESKTOP / "public" / "compendium" / "items"
 OUT.mkdir(parents=True, exist_ok=True)
 HEADERS = {"User-Agent": "PokeVerse/1.0 (local compendium item sprite importer)"}
 ALIASES = {
@@ -63,12 +64,12 @@ for index, item in enumerate(items):
     print(f"Pages {index + 1}/{len(items)}: {name}", flush=True)
 
 manifest = {}
-manifest_path = ROOT / "src/item-sprites.json"
+manifest_path = DESKTOP / "src/item-sprites.json"
 previous = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
 missing = []
 for item in items:
     name = item["Name"]
-    if name in previous and (ROOT / "public" / previous[name]["src"].lstrip("/")).exists():
+    if name in previous and (DESKTOP / "public" / previous[name]["src"].lstrip("/")).exists():
         manifest[name] = previous[name]
         continue
     target = normalized(ALIASES.get(name, name).removesuffix(" (item)"))

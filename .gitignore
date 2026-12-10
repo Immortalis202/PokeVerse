@@ -1,10 +1,12 @@
 node_modules/
 dist/
-public/catalog.json
-public/sprites/
-src-tauri/resources/
-src-tauri/target/
-src-tauri/gen/
+# Generated: the shared catalog, build output and collected releases.
+/resources/
+/target/
+/release/
+apps/desktop/public/catalog.json
+apps/desktop/public/sprites/
+apps/desktop/src-tauri/gen/
 *.db
 *.db-wal
 *.db-shm

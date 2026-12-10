@@ -2718,7 +2718,7 @@ dependencies = [
 
 [[package]]
 name = "pokeverse-server"
-version = "0.102.0"
+version = "0.1.0"
 dependencies = [
  "axum",
  "futures-util",

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { compendiumDetail } from "./compendium-preview.mjs";
+import { catalogDb } from "./paths.mjs";
 
 test("Will move audit preserves exact source cards and manual boundaries", () => {
   const review = JSON.parse(
@@ -36,7 +37,7 @@ test("Will move audit preserves exact source cards and manual boundaries", () =>
   );
 });
 test("review evidence corrects owned catalog data and keeps source JSON unchanged", () => {
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -106,7 +107,7 @@ test("review evidence corrects owned catalog data and keeps source JSON unchange
   }
 });
 test("coverage and PDF fingerprints are preserved with a complete field-level queue", () => {
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -153,124 +154,124 @@ test("coverage and PDF fingerprints are preserved with a complete field-level qu
     );
     const tests =
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/completion_tests.rs",
+        "apps/server/src/combat_tests/completion_tests.rs",
         "utf8",
       ) +
-      readFileSync("crates/pokeverse-server/src/combat_tests.rs", "utf8") +
+      readFileSync("apps/server/src/combat_tests.rs", "utf8") +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/entry_hazard_tests.rs",
-        "utf8",
-      ) +
-      readFileSync(
-        "crates/pokeverse-server/src/combat_tests/damaging_stats_tests.rs",
+        "apps/server/src/combat_tests/entry_hazard_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/cure_protection_tests.rs",
+        "apps/server/src/combat_tests/damaging_stats_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/recurring_tests.rs",
+        "apps/server/src/combat_tests/cure_protection_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/compound_tests.rs",
+        "apps/server/src/combat_tests/recurring_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/chance_status_tests.rs",
+        "apps/server/src/combat_tests/compound_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/direct_status_tests.rs",
+        "apps/server/src/combat_tests/chance_status_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/will_tests.rs",
+        "apps/server/src/combat_tests/direct_status_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/house_tests.rs",
+        "apps/server/src/combat_tests/will_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/identity_tests.rs",
+        "apps/server/src/combat_tests/house_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/status_escalation_tests.rs",
+        "apps/server/src/combat_tests/identity_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/targeting_tests.rs",
+        "apps/server/src/combat_tests/status_escalation_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/ability_tests.rs",
+        "apps/server/src/combat_tests/targeting_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/ability_change_tests.rs",
+        "apps/server/src/combat_tests/ability_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/transfer_tests.rs",
+        "apps/server/src/combat_tests/ability_change_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/reviewed_tests.rs",
+        "apps/server/src/combat_tests/transfer_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/stat_channel_tests.rs",
+        "apps/server/src/combat_tests/reviewed_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/sequencing_tests.rs",
+        "apps/server/src/combat_tests/stat_channel_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/event_tests.rs",
+        "apps/server/src/combat_tests/sequencing_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/information_tests.rs",
+        "apps/server/src/combat_tests/event_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/standalone_tests.rs",
+        "apps/server/src/combat_tests/information_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/item_tests.rs",
+        "apps/server/src/combat_tests/standalone_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/item_completion_tests.rs",
+        "apps/server/src/combat_tests/item_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/field_tests.rs",
+        "apps/server/src/combat_tests/item_completion_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/environment_tests.rs",
+        "apps/server/src/combat_tests/field_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/extra_tests.rs",
+        "apps/server/src/combat_tests/environment_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/special_tests.rs",
+        "apps/server/src/combat_tests/extra_tests.rs",
         "utf8",
       ) +
       readFileSync(
-        "crates/pokeverse-server/src/combat_tests/tactics_tests.rs",
+        "apps/server/src/combat_tests/special_tests.rs",
         "utf8",
       ) +
-      readFileSync("crates/pokeverse-server/src/team_tests.rs", "utf8") +
-      readFileSync("crates/pokeverse-server/src/tests.rs", "utf8");
+      readFileSync(
+        "apps/server/src/combat_tests/tactics_tests.rs",
+        "utf8",
+      ) +
+      readFileSync("apps/server/src/team_tests.rs", "utf8") +
+      readFileSync("apps/server/src/tests.rs", "utf8");
     const coverage = JSON.parse(readFileSync("rules/coverage.json", "utf8"));
     for (const entry of coverage.entries)
       for (const fixture of entry.fixtures)
@@ -361,7 +362,7 @@ test("ability inventory exposes reviewed scopes and preserves manual boundaries"
     inventory.entries.find((e) => e.name === "Infiltrator").status,
     "automated",
   );
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -396,7 +397,7 @@ test("special move inventory has stable IDs, manual boundaries and a compatibili
   assert.equal(registry.entries["Max Guard"].status, "manual");
   assert.equal(registry.entries["Bide"].status, "automated");
   assert.deepEqual(registry.entries["Bide"].dependencies, []);
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -431,7 +432,7 @@ test("targeting registry is fingerprinted and catalog definitions preserve exact
   const inventory = JSON.parse(
     readFileSync("../outputs/rule-coverage/tactics-coverage.json", "utf8"),
   );
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -457,7 +458,7 @@ test("decoy corrections preserve source and excluded transformation moves remain
     readFileSync("../Pokerole-Data/v3.0/Moves/Substitute.json", "utf8"),
   );
   assert.equal(original.Attributes.SwitcherMove, true);
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -493,7 +494,7 @@ test("form mappings preserve exact supplied identities, source values and a comp
   );
   assert.equal(Object.keys(forms.mega).length, 47);
   assert.equal(Object.keys(forms.species).length, 129);
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -709,7 +710,7 @@ test("scene identity moves retain source fingerprints and the exact three execut
     "Doodle",
     "Core Enforcer",
   ]);
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {

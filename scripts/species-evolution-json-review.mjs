@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
+import { CATALOG_DB } from "./paths.mjs";
 
 const app = path.resolve(import.meta.dirname, "..");
 const read = (p) => JSON.parse(readFileSync(path.join(app, p), "utf8"));
@@ -68,7 +69,7 @@ for (const fix of review.user_evolution_exclusions ?? []) {
     target = expected.get(fix.target_id);
   target.Evolutions = target.Evolutions.filter((r) => r.From !== source.Name);
 }
-const db = new DatabaseSync(path.join(app, "src-tauri/resources/catalog.db"), {
+const db = new DatabaseSync(path.join(app, CATALOG_DB), {
   readOnly: true,
 });
 const runtime = new Map(

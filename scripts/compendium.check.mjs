@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { compendiumDetail } from "./compendium-preview.mjs";
+import { catalogDb } from "./paths.mjs";
 
 test("ability holders include exact forms and all roles once per species in dex order", () => {
   const db = new DatabaseSync(":memory:");
@@ -49,7 +50,7 @@ test("ability holders include exact forms and all roles once per species in dex 
   db.close();
 });
 test("compendium exposes direct branches, exact forms, learnset roles and metadata warnings", () => {
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {
@@ -148,7 +149,7 @@ test("missing and duplicate names never select arbitrary references; original me
 });
 
 test("JSON comparison clears stale species warnings without certifying PDF review or hiding changed data", () => {
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   let detail;

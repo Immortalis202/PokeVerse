@@ -113,7 +113,7 @@ const custom = {
     batch: "M2-E",
     reason:
       "Printed battlefield-wide Sleep cure and one-round lifecycle have no executable move effect; random-foe targeting is a separate requirement.",
-    evidence: ["crates/pokeverse-core/src/combat.rs:effects_inner_base"],
+    evidence: ["crates/core/src/combat.rs:effects_inner_base"],
   },
   "Wild Charge": {
     status: "missing-clause",
@@ -121,8 +121,8 @@ const custom = {
     reason:
       "Recoil route resolves, but special::chance has no Wild Charge entry: the printed one-die paralysis clause is not applied.",
     evidence: [
-      "crates/pokeverse-core/src/combat/special.rs:effects",
-      "crates/pokeverse-core/src/combat/special.rs:chance",
+      "crates/core/src/combat/special.rs:effects",
+      "crates/core/src/combat/special.rs:chance",
     ],
   },
   "Sparkling Aria": {
@@ -131,8 +131,8 @@ const custom = {
     reason:
       "Burned-target cure and Support conversion exist; the unburned-target effect phase falls through to manual_rule. Repair the normal damage/no-cure branch; do not reimplement the existing cure.",
     evidence: [
-      "crates/pokeverse-core/src/combat/special.rs:effects",
-      "crates/pokeverse-core/src/combat/special.rs:move_data",
+      "crates/core/src/combat/special.rs:effects",
+      "crates/core/src/combat/special.rs:move_data",
     ],
   },
   "Toxic Spikes": {
@@ -141,8 +141,8 @@ const custom = {
     reason:
       "Poison hazard entry resolution exists for Toxic Debris/GM field state, but the Toxic Spikes move has no install branch in field::move_effect.",
     evidence: [
-      "crates/pokeverse-core/src/combat/field.rs:move_effect",
-      "crates/pokeverse-core/src/combat/field.rs:toxic_debris",
+      "crates/core/src/combat/field.rs:move_effect",
+      "crates/core/src/combat/field.rs:toxic_debris",
     ],
   },
   Safeguard: {
@@ -151,8 +151,8 @@ const custom = {
     reason:
       "Safeguard is named only by Screen Cleaner cleanup. Neither its move installation nor its condition-immunity predicate is implemented; the effect resolver falls through.",
     evidence: [
-      "crates/pokeverse-core/src/combat/field.rs:move_effect",
-      "crates/pokeverse-core/src/combat/field.rs:screen_cleaner",
+      "crates/core/src/combat/field.rs:move_effect",
+      "crates/core/src/combat/field.rs:screen_cleaner",
     ],
   },
   "Healing Wish": {
@@ -161,7 +161,7 @@ const custom = {
     reason:
       "Cure/sacrifice and chosen recipient are implemented. JSON Heal.WillPointCost says one Will, while printed MASTER 512 has no Will charge. Preserve current no-cost behavior; owned metadata correction is separate from new mechanics.",
     evidence: [
-      "crates/pokeverse-core/src/combat/special.rs:effects",
+      "crates/core/src/combat/special.rs:effects",
       "rules/will-moves-review.json",
     ],
   },
