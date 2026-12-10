@@ -21,7 +21,7 @@ function DiceRoll({
   roll,
   queued,
   dismiss,
-  label = "Host-confirmed dice roll",
+  label = "Server-confirmed dice roll",
 }: {
   roll: DicePresentation;
   queued: number;
