@@ -441,7 +441,7 @@ async fn information_room_private_trainer_transport_receipts_stale_reconnect_and
         sync::{Arc, Mutex},
         time::Duration,
     };
-    async fn send(remote: &room::Remote, command: Command) -> Result<Campaign> {
+    async fn send(remote: &pokeverse_client::Remote, command: Command) -> Result<Campaign> {
         let (tx, rx) = tokio::sync::oneshot::channel();
         remote.sender.send((command, tx)).await.unwrap();
         tokio::time::timeout(Duration::from_secs(5), rx)
@@ -493,9 +493,10 @@ async fn information_room_private_trainer_transport_receipts_stale_reconnect_and
     };
     let mut remotes = Vec::new();
     for store in stores.iter().skip(1) {
-        let (r, w) = room::join(store.clone(), cat.clone(), req.clone(), Arc::new(|_, _| {}))
-            .await
-            .unwrap();
+        let (r, w) =
+            pokeverse_client::join(store.clone(), cat.clone(), req.clone(), Arc::new(|_, _| {}))
+                .await
+                .unwrap();
         if w.gm_id != store.lock().unwrap().player_id {
             assert!(!serde_json::to_string(&w).unwrap().contains("Solar Beam"));
         }
@@ -535,9 +536,10 @@ async fn information_room_private_trainer_transport_receipts_stale_reconnect_and
     }
     remotes.clear();
     for (i, store) in stores.iter().enumerate().skip(1) {
-        let (r, w) = room::join(store.clone(), cat.clone(), req.clone(), Arc::new(|_, _| {}))
-            .await
-            .unwrap();
+        let (r, w) =
+            pokeverse_client::join(store.clone(), cat.clone(), req.clone(), Arc::new(|_, _| {}))
+                .await
+                .unwrap();
         let messages = &w
             .battle
             .as_ref()

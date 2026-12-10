@@ -415,7 +415,7 @@ async fn offline_progression_reconnects_through_real_host_and_gm_approval() {
         address: hosted.info.address.replace("<host-ip>", "127.0.0.1"),
         token: hosted.info.token.clone(),
     };
-    let (client, _) = room::join(
+    let (client, _) = pokeverse_client::join(
         player_store.clone(),
         cat.clone(),
         join.clone(),
@@ -520,9 +520,10 @@ async fn offline_progression_reconnects_through_real_host_and_gm_approval() {
         .commit_workflow(&learn, &cat)
         .unwrap();
     assert_eq!(learned.xp, 25);
-    let (client, snapshot) = room::join(player_store.clone(), cat.clone(), join, notify)
-        .await
-        .unwrap();
+    let (client, snapshot) =
+        pokeverse_client::join(player_store.clone(), cat.clone(), join, notify)
+            .await
+            .unwrap();
     let action = player_store
         .lock()
         .unwrap()

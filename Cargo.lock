@@ -2664,6 +2664,7 @@ dependencies = [
 name = "pokeverse"
 version = "0.102.0"
 dependencies = [
+ "pokeverse-client",
  "pokeverse-core",
  "pokeverse-protocol",
  "pokeverse-server",
@@ -2673,6 +2674,23 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-single-instance",
  "tokio",
+]
+
+[[package]]
+name = "pokeverse-client"
+version = "0.102.0"
+dependencies = [
+ "futures-util",
+ "pokeverse-core",
+ "pokeverse-protocol",
+ "rusqlite",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-tungstenite",
+ "tracing",
 ]
 
 [[package]]
@@ -2705,11 +2723,11 @@ version = "0.102.0"
 dependencies = [
  "axum",
  "futures-util",
+ "pokeverse-client",
  "pokeverse-core",
  "pokeverse-protocol",
  "rand",
  "rusqlite",
- "rustls",
  "serde",
  "serde_json",
  "sha2",

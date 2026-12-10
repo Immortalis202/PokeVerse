@@ -665,9 +665,10 @@ async fn ability_owner_receipts_reconnect_and_gm_rollback_are_host_validated() {
         address: host.info.address.replace("<host-ip>", "127.0.0.1"),
         token: host.info.token.clone(),
     };
-    let (remote, snapshot) = room::join(ps.clone(), cat.clone(), request.clone(), notify.clone())
-        .await
-        .unwrap();
+    let (remote, snapshot) =
+        pokeverse_client::join(ps.clone(), cat.clone(), request.clone(), notify.clone())
+            .await
+            .unwrap();
     assert_eq!(
         snapshot
             .battle
@@ -699,9 +700,10 @@ async fn ability_owner_receipts_reconnect_and_gm_rollback_are_host_validated() {
         next.revision
     );
     remote.task.abort();
-    let (reconnected, snapshot) = room::join(ps, cat.clone(), request.clone(), notify.clone())
-        .await
-        .unwrap();
+    let (reconnected, snapshot) =
+        pokeverse_client::join(ps, cat.clone(), request.clone(), notify.clone())
+            .await
+            .unwrap();
     assert!(snapshot
         .battle
         .as_ref()
@@ -711,7 +713,9 @@ async fn ability_owner_receipts_reconnect_and_gm_rollback_are_host_validated() {
         .unwrap()
         .ability_events
         .is_empty());
-    let (gm, _) = room::join(gs, cat, request, notify).await.unwrap();
+    let (gm, _) = pokeverse_client::join(gs, cat, request, notify)
+        .await
+        .unwrap();
     let undo = Command {
         id: id(),
         expected_revision: next.revision,

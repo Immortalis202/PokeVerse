@@ -45,8 +45,12 @@ impl Client {
     fn player_id(&self) -> String {
         self.store.lock().unwrap().player_id.clone()
     }
-    async fn join(&self, service: &Service, token: &str) -> Result<(room::Remote, Campaign)> {
-        room::join(
+    async fn join(
+        &self,
+        service: &Service,
+        token: &str,
+    ) -> Result<(pokeverse_client::Remote, Campaign)> {
+        pokeverse_client::join(
             self.store.clone(),
             self.catalog.clone(),
             JoinRequest {
@@ -308,7 +312,7 @@ fn plain_websocket_is_limited_to_local_networks() {
         "ws://nas.lan:39231/room",
         "ws://box.home.arpa:39231/room",
     ] {
-        assert!(room::check_join_address(ok).is_ok(), "{ok}");
+        assert!(pokeverse_client::check_join_address(ok).is_ok(), "{ok}");
     }
     for bad in [
         "ws://pokeverse.example.com/room",
@@ -320,7 +324,10 @@ fn plain_websocket_is_limited_to_local_networks() {
         "wss://user@example.com/room",
     ] {
         assert_eq!(
-            room::check_join_address(bad).err().unwrap().code,
+            pokeverse_client::check_join_address(bad)
+                .err()
+                .unwrap()
+                .code,
             "address",
             "{bad}"
         );
@@ -755,7 +762,7 @@ async fn players_enrolled_before_the_upgrade_reconnect_unchanged() {
         .await
         .unwrap();
         let address = hosting.info.address.replace("<host-ip>", "127.0.0.1");
-        let (remote, _) = room::join(
+        let (remote, _) = pokeverse_client::join(
             player.store.clone(),
             player.catalog.clone(),
             JoinRequest {
@@ -918,7 +925,7 @@ async fn desktop_lan_rooms_never_create_server_account_tables() {
     .await
     .unwrap();
     let player = Client::new();
-    let (remote, _) = room::join(
+    let (remote, _) = pokeverse_client::join(
         player.store.clone(),
         player.catalog.clone(),
         JoinRequest {
@@ -1139,8 +1146,8 @@ impl Client {
         service: &Service,
         token: &str,
         notify: Notify,
-    ) -> Result<(room::Remote, Campaign)> {
-        room::join(
+    ) -> Result<(pokeverse_client::Remote, Campaign)> {
+        pokeverse_client::join(
             self.store.clone(),
             self.catalog.clone(),
             JoinRequest {
@@ -1151,8 +1158,12 @@ impl Client {
         )
         .await
     }
-    async fn open(&self, service: &Service, campaign_id: &str) -> Result<(room::Remote, Campaign)> {
-        room::open(
+    async fn open(
+        &self,
+        service: &Service,
+        campaign_id: &str,
+    ) -> Result<(pokeverse_client::Remote, Campaign)> {
+        pokeverse_client::open(
             self.store.clone(),
             self.catalog.clone(),
             Self::address(service),
@@ -1165,7 +1176,8 @@ impl Client {
         format!("ws://{}/room", service.address())
     }
     async fn account(&self, service: &Service, request: AccountRequest) -> Result<ServerMessage> {
-        room::account(&self.store, &self.catalog, &Self::address(service), request).await
+        pokeverse_client::account(&self.store, &self.catalog, &Self::address(service), request)
+            .await
     }
     async fn session(&self, service: &Service) -> pokeverse_protocol::AccountView {
         match self
@@ -1595,7 +1607,7 @@ async fn desktop_lan_rooms_refuse_account_requests() {
     .unwrap();
     let address = hosting.info.address.replace("<host-ip>", "127.0.0.1");
     let player = Client::new();
-    let (remote, _) = room::join(
+    let (remote, _) = pokeverse_client::join(
         player.store.clone(),
         player.catalog.clone(),
         JoinRequest {
@@ -1608,10 +1620,10 @@ async fn desktop_lan_rooms_refuse_account_requests() {
     .unwrap();
     remote.task.abort();
     // In a LAN room the install is itself.
-    let players = room::campaign_players(&player.store.lock().unwrap()).unwrap();
+    let players = pokeverse_client::campaign_players(&player.store.lock().unwrap()).unwrap();
     assert_eq!(players[&campaign.id], player.player_id());
     // A LAN room sends no device, so the client keeps no server session…
-    let signed_out = room::account(
+    let signed_out = pokeverse_client::account(
         &player.store,
         &player.catalog,
         &address,
@@ -1622,7 +1634,7 @@ async fn desktop_lan_rooms_refuse_account_requests() {
     .unwrap();
     assert_eq!(signed_out.code, "signed_out");
     // …and the room refuses account requests outright.
-    let refused = room::account(
+    let refused = pokeverse_client::account(
         &player.store,
         &player.catalog,
         &address,
@@ -2069,8 +2081,8 @@ async fn members_open_campaigns_by_id_and_installs_remember_who_they_are() {
     let (players, servers) = {
         let store = laptop.store.lock().unwrap();
         (
-            room::campaign_players(&store).unwrap(),
-            room::known_servers(&store).unwrap(),
+            pokeverse_client::campaign_players(&store).unwrap(),
+            pokeverse_client::known_servers(&store).unwrap(),
         )
     };
     assert_eq!(players[&official.campaign.id], phone.player_id());
@@ -2084,10 +2096,13 @@ async fn members_open_campaigns_by_id_and_installs_remember_who_they_are() {
     );
 
     // Forgetting the server is local: the sign-in goes, the device stays.
-    room::forget_server(&laptop.store.lock().unwrap(), &Client::address(&service)).unwrap();
-    assert!(room::known_servers(&laptop.store.lock().unwrap())
-        .unwrap()
-        .is_empty());
+    pokeverse_client::forget_server(&laptop.store.lock().unwrap(), &Client::address(&service))
+        .unwrap();
+    assert!(
+        pokeverse_client::known_servers(&laptop.store.lock().unwrap())
+            .unwrap()
+            .is_empty()
+    );
     assert_eq!(
         laptop
             .open(&service, &official.campaign.id)

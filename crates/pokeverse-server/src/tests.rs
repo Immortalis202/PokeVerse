@@ -377,7 +377,7 @@ async fn remote_damage_is_host_rolled_persisted_and_idempotent_after_rollback() 
     let mut host = room::start(shared.clone(), catalog.clone(), c.id, 0, notify.clone())
         .await
         .unwrap();
-    let (remote, _) = room::join(
+    let (remote, _) = pokeverse_client::join(
         player_store,
         catalog,
         JoinRequest {
@@ -1219,7 +1219,7 @@ async fn two_clients_reconnect_and_duplicate_commands_do_not_duplicate_rewards()
         address: address.clone(),
         token: hosted.info.token.clone(),
     };
-    let (remote, _) = room::join(
+    let (remote, _) = pokeverse_client::join(
         player_store.clone(),
         catalog.clone(),
         join_request.clone(),
@@ -1293,7 +1293,7 @@ async fn two_clients_reconnect_and_duplicate_commands_do_not_duplicate_rewards()
     );
     remote.task.abort();
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
-    let (reconnected, snapshot) = room::join(
+    let (reconnected, snapshot) = pokeverse_client::join(
         player_store.clone(),
         catalog.clone(),
         JoinRequest {
@@ -1399,7 +1399,7 @@ async fn host_automatically_accepts_player_accuracy_and_rollback_keeps_receipts_
         .unwrap();
     let player_store = Arc::new(Mutex::new(Store::open(player_dir.path()).unwrap()));
     let player = player_store.lock().unwrap().player_id.clone();
-    let (remote, _) = room::join(
+    let (remote, _) = pokeverse_client::join(
         player_store,
         catalog.clone(),
         JoinRequest {

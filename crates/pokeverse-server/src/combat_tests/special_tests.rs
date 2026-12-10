@@ -891,7 +891,7 @@ async fn special_room_host_validates_gm_parameters_receipts_stale_commands_and_r
         address: host.info.address.replace("<host-ip>", "127.0.0.1"),
         token: host.info.token.clone(),
     };
-    let (gm, _) = room::join(gs.clone(), cat.clone(), request.clone(), notify.clone())
+    let (gm, _) = pokeverse_client::join(gs.clone(), cat.clone(), request.clone(), notify.clone())
         .await
         .unwrap();
     let command = Command {
@@ -929,7 +929,9 @@ async fn special_room_host_validates_gm_parameters_receipts_stale_commands_and_r
     stale.id = id();
     assert!(host.host.apply(&gm_id, &stale).is_err());
     gm.task.abort();
-    let (client, snapshot) = room::join(gs, cat, request, notify).await.unwrap();
+    let (client, snapshot) = pokeverse_client::join(gs, cat, request, notify)
+        .await
+        .unwrap();
     assert_eq!(
         snapshot
             .battle

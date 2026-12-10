@@ -184,8 +184,13 @@ pub enum AdminRequest {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AdminReply {
     /// The server after the change (or unchanged, for `Overview`).
-    Overview { overview: AdminOverview },
-    RecoveryCode { code: String, expires_at: i64 },
+    Overview {
+        overview: AdminOverview,
+    },
+    RecoveryCode {
+        code: String,
+        expires_at: i64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

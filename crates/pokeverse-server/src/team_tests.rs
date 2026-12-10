@@ -411,13 +411,13 @@ async fn separate_gm_three_trainers_receipts_reconnect_and_persistence() {
     let mut remotes = vec![];
     for store in &stores[1..] {
         remotes.push(
-            room::join(store.clone(), cat.clone(), join.clone(), notify.clone())
+            pokeverse_client::join(store.clone(), cat.clone(), join.clone(), notify.clone())
                 .await
                 .unwrap()
                 .0,
         );
     }
-    async fn send(remote: &room::Remote, cmd: Command) -> Result<Campaign> {
+    async fn send(remote: &pokeverse_client::Remote, cmd: Command) -> Result<Campaign> {
         let (tx, rx) = tokio::sync::oneshot::channel();
         remote.sender.send((cmd, tx)).await.unwrap();
         tokio::time::timeout(std::time::Duration::from_secs(5), rx)
@@ -500,7 +500,7 @@ async fn separate_gm_three_trainers_receipts_reconnect_and_persistence() {
     .await
     .is_err());
     remotes[0].task.abort();
-    let (replacement, reconnected) = room::join(stores[1].clone(), cat, join, notify)
+    let (replacement, reconnected) = pokeverse_client::join(stores[1].clone(), cat, join, notify)
         .await
         .unwrap();
     assert_eq!(

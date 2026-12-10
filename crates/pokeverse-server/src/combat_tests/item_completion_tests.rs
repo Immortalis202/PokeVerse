@@ -796,7 +796,7 @@ async fn room_fixture(group: bool) {
         sync::{Arc, Mutex},
         time::Duration,
     };
-    async fn send(r: &room::Remote, c: Command) -> Result<Campaign> {
+    async fn send(r: &pokeverse_client::Remote, c: Command) -> Result<Campaign> {
         let (tx, rx) = tokio::sync::oneshot::channel();
         r.sender.send((c, tx)).await.unwrap();
         tokio::time::timeout(Duration::from_secs(5), rx)
@@ -842,7 +842,7 @@ async fn room_fixture(group: bool) {
         address: hosted.info.address.replace("<host-ip>", "127.0.0.1"),
         token: hosted.info.token.clone(),
     };
-    let (owner, _) = room::join(
+    let (owner, _) = pokeverse_client::join(
         stores[1].clone(),
         cat.clone(),
         request.clone(),
@@ -850,7 +850,7 @@ async fn room_fixture(group: bool) {
     )
     .await
     .unwrap();
-    let (gm, _) = room::join(
+    let (gm, _) = pokeverse_client::join(
         stores[2].clone(),
         cat.clone(),
         request.clone(),
@@ -858,7 +858,7 @@ async fn room_fixture(group: bool) {
     )
     .await
     .unwrap();
-    let (observer, view) = room::join(
+    let (observer, view) = pokeverse_client::join(
         stores[3].clone(),
         cat.clone(),
         request.clone(),
@@ -905,7 +905,7 @@ async fn room_fixture(group: bool) {
     assert_eq!(send(&owner, stale).await.unwrap_err().code, "stale");
     owner.task.abort();
     let _ = owner.task.await;
-    let (owner, reconnected) = room::join(
+    let (owner, reconnected) = pokeverse_client::join(
         stores[1].clone(),
         cat.clone(),
         request.clone(),

@@ -584,7 +584,7 @@ fn sequencing_parental_bond_set_damage_has_no_extra_roll_and_rollback_removes_bo
 
 #[tokio::test]
 async fn sequencing_room_distinct_owners_choose_copy_retry_reconnect_and_rollback() {
-    async fn send(remote: &room::Remote, cmd: Command) -> Campaign {
+    async fn send(remote: &pokeverse_client::Remote, cmd: Command) -> Campaign {
         let (tx, rx) = tokio::sync::oneshot::channel();
         remote.sender.send((cmd, tx)).await.unwrap();
         tokio::time::timeout(std::time::Duration::from_secs(5), rx)
@@ -628,14 +628,16 @@ async fn sequencing_room_distinct_owners_choose_copy_retry_reconnect_and_rollbac
         address: host.info.address.replace("<host-ip>", "127.0.0.1"),
         token: host.info.token.clone(),
     };
-    let (gm, _) = room::join(stores[1].clone(), cat.clone(), join.clone(), notify.clone())
-        .await
-        .unwrap();
-    let (owner, _) = room::join(stores[2].clone(), cat.clone(), join.clone(), notify.clone())
-        .await
-        .unwrap();
+    let (gm, _) =
+        pokeverse_client::join(stores[1].clone(), cat.clone(), join.clone(), notify.clone())
+            .await
+            .unwrap();
+    let (owner, _) =
+        pokeverse_client::join(stores[2].clone(), cat.clone(), join.clone(), notify.clone())
+            .await
+            .unwrap();
     let (dancer_owner, _) =
-        room::join(stores[3].clone(), cat.clone(), join.clone(), notify.clone())
+        pokeverse_client::join(stores[3].clone(), cat.clone(), join.clone(), notify.clone())
             .await
             .unwrap();
     let pick = Command {
@@ -690,7 +692,7 @@ async fn sequencing_room_distinct_owners_choose_copy_retry_reconnect_and_rollbac
     stale.id = id();
     assert!(host.host.apply(&ids[3], &stale).is_err());
     dancer_owner.task.abort();
-    let (dancer_owner, snapshot) = room::join(stores[3].clone(), cat, join, notify)
+    let (dancer_owner, snapshot) = pokeverse_client::join(stores[3].clone(), cat, join, notify)
         .await
         .unwrap();
     assert_eq!(

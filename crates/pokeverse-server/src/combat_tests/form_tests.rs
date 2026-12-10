@@ -739,7 +739,7 @@ async fn forms_room_owner_receipts_stale_reconnect_persistence_privacy_and_rollb
         sync::{Arc, Mutex},
         time::Duration,
     };
-    async fn send(remote: &room::Remote, command: Command) -> Result<Campaign> {
+    async fn send(remote: &pokeverse_client::Remote, command: Command) -> Result<Campaign> {
         let (tx, rx) = tokio::sync::oneshot::channel();
         remote.sender.send((command, tx)).await.unwrap();
         tokio::time::timeout(Duration::from_secs(5), rx)
@@ -800,7 +800,7 @@ async fn forms_room_owner_receipts_stale_reconnect_persistence_privacy_and_rollb
         address: hosted.info.address.replace("<host-ip>", "127.0.0.1"),
         token: hosted.info.token.clone(),
     };
-    let (owner, _) = room::join(
+    let (owner, _) = pokeverse_client::join(
         stores[1].clone(),
         cat.clone(),
         request.clone(),
@@ -808,7 +808,7 @@ async fn forms_room_owner_receipts_stale_reconnect_persistence_privacy_and_rollb
     )
     .await
     .unwrap();
-    let (gm, _) = room::join(
+    let (gm, _) = pokeverse_client::join(
         stores[2].clone(),
         cat.clone(),
         request.clone(),
@@ -816,7 +816,7 @@ async fn forms_room_owner_receipts_stale_reconnect_persistence_privacy_and_rollb
     )
     .await
     .unwrap();
-    let (observer, welcome) = room::join(
+    let (observer, welcome) = pokeverse_client::join(
         stores[3].clone(),
         cat.clone(),
         request.clone(),
@@ -853,9 +853,10 @@ async fn forms_room_owner_receipts_stale_reconnect_persistence_privacy_and_rollb
     assert_eq!(send(&owner, stale).await.unwrap_err().code, "stale");
     owner.task.abort();
     let _ = owner.task.await;
-    let (owner, reconnected) = room::join(stores[1].clone(), cat, request, Arc::new(|_, _| {}))
-        .await
-        .unwrap();
+    let (owner, reconnected) =
+        pokeverse_client::join(stores[1].clone(), cat, request, Arc::new(|_, _| {}))
+            .await
+            .unwrap();
     assert_eq!(forms::types(&reconnected, &a).unwrap(), vec!["Fire"]);
     let persisted = stores[0].lock().unwrap().campaigns().unwrap().remove(0);
     assert_eq!(forms::types(&persisted, &a).unwrap(), vec!["Fire"]);

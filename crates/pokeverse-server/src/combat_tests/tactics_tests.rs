@@ -843,10 +843,10 @@ async fn tactics_room_owner_replacement_is_host_validated_idempotent_stale_check
         address: host.info.address.replace("<host-ip>", "127.0.0.1"),
         token: host.info.token.clone(),
     };
-    let (gm, _) = room::join(gs, cat.clone(), join.clone(), notify.clone())
+    let (gm, _) = pokeverse_client::join(gs, cat.clone(), join.clone(), notify.clone())
         .await
         .unwrap();
-    let (owner, _) = room::join(ps.clone(), cat.clone(), join.clone(), notify.clone())
+    let (owner, _) = pokeverse_client::join(ps.clone(), cat.clone(), join.clone(), notify.clone())
         .await
         .unwrap();
     let command = Command {
@@ -872,7 +872,7 @@ async fn tactics_room_owner_replacement_is_host_validated_idempotent_stale_check
     stale.id = id();
     assert!(host.host.apply(&player_id, &stale).is_err());
     owner.task.abort();
-    let (owner, snapshot) = room::join(ps, cat, join, notify).await.unwrap();
+    let (owner, snapshot) = pokeverse_client::join(ps, cat, join, notify).await.unwrap();
     assert!(fighter(&snapshot, &reserve).deployed);
     assert!(f(&snapshot).tactics.switches.is_empty());
     assert_eq!(f(&snapshot).decoys.active[&a].hp, 2);

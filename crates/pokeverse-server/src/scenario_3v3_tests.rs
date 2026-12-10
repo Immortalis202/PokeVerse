@@ -174,7 +174,7 @@ fn fixture(owners: &[String; 4], variant: &str) -> (Campaign, Action) {
 
 struct Network {
     host: room::Hosting,
-    remotes: BTreeMap<usize, room::Remote>,
+    remotes: BTreeMap<usize, pokeverse_client::Remote>,
     stores: Vec<room::SharedStore>,
     join: JoinRequest,
     cat: Arc<Catalog>,
@@ -219,7 +219,7 @@ impl Network {
         let _ = remote.task.await;
         let (remote, snapshot) = tokio::time::timeout(
             Duration::from_secs(5),
-            room::join(
+            pokeverse_client::join(
                 self.stores[role].clone(),
                 self.cat.clone(),
                 self.join.clone(),
@@ -298,7 +298,7 @@ impl Driver {
             for (role, store) in stores.iter().enumerate().skip(1) {
                 let (remote, _) = tokio::time::timeout(
                     Duration::from_secs(5),
-                    room::join(
+                    pokeverse_client::join(
                         store.clone(),
                         cat.clone(),
                         join.clone(),

@@ -444,10 +444,10 @@ async fn remote_multi_target_damage_receipts_and_reconnect_preserve_shared_dice(
         address: host.info.address.replace("<host-ip>", "127.0.0.1"),
         token: host.info.token.clone(),
     };
-    let (gm, _) = room::join(gm_store, cat.clone(), request.clone(), notify.clone())
+    let (gm, _) = pokeverse_client::join(gm_store, cat.clone(), request.clone(), notify.clone())
         .await
         .unwrap();
-    let (remote, _) = room::join(
+    let (remote, _) = pokeverse_client::join(
         player_store.clone(),
         cat.clone(),
         request.clone(),
@@ -525,7 +525,7 @@ async fn remote_multi_target_damage_receipts_and_reconnect_preserve_shared_dice(
         accepted.revision
     );
     remote.task.abort();
-    let (reconnected, snapshot) = room::join(player_store, cat, request, notify)
+    let (reconnected, snapshot) = pokeverse_client::join(player_store, cat, request, notify)
         .await
         .unwrap();
     assert_eq!(

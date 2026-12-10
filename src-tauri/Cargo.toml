@@ -14,6 +14,7 @@ tauri-build = { version = "2", features = [] }
 pokeverse-core.workspace = true
 pokeverse-protocol.workspace = true
 pokeverse-server.workspace = true
+pokeverse-client.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-single-instance = "2"
 serde_json.workspace = true

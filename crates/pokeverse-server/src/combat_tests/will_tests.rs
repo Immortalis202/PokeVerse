@@ -429,9 +429,10 @@ async fn spite_room_retry_reconnect_persistence_and_rollback() {
         address: hosted.info.address.replace("<host-ip>", "127.0.0.1"),
         token: hosted.info.token.clone(),
     };
-    let (remote, _) = room::join(ps.clone(), cat.clone(), request.clone(), notify.clone())
-        .await
-        .unwrap();
+    let (remote, _) =
+        pokeverse_client::join(ps.clone(), cat.clone(), request.clone(), notify.clone())
+            .await
+            .unwrap();
     let cmd = Command {
         id: id(),
         expected_revision: c.revision,
@@ -451,7 +452,9 @@ async fn spite_room_retry_reconnect_persistence_and_rollback() {
         next.revision
     );
     remote.task.abort();
-    let (replacement, reconnected) = room::join(ps, cat, request, notify).await.unwrap();
+    let (replacement, reconnected) = pokeverse_client::join(ps, cat, request, notify)
+        .await
+        .unwrap();
     assert_eq!(target(&reconnected).will, 1);
     assert!(target(&reconnected).chance_cancelled);
     let saved = Store::open(hd.path())
@@ -505,9 +508,10 @@ async fn grudge_check_room_retry_reconnect_persistence_and_rollback() {
         address: hosted.info.address.replace("<host-ip>", "127.0.0.1"),
         token: hosted.info.token.clone(),
     };
-    let (remote, _) = room::join(ps.clone(), cat.clone(), request.clone(), notify.clone())
-        .await
-        .unwrap();
+    let (remote, _) =
+        pokeverse_client::join(ps.clone(), cat.clone(), request.clone(), notify.clone())
+            .await
+            .unwrap();
     let cmd = Command {
         id: id(),
         expected_revision: c.revision,
@@ -527,7 +531,9 @@ async fn grudge_check_room_retry_reconnect_persistence_and_rollback() {
         next.revision
     );
     remote.task.abort();
-    let (replacement, reconnected) = room::join(ps, cat, request, notify).await.unwrap();
+    let (replacement, reconnected) = pokeverse_client::join(ps, cat, request, notify)
+        .await
+        .unwrap();
     assert_eq!(reconnected.battle.as_ref().unwrap().combatants[1].hp, 0);
     assert!(target(&reconnected).chance_cancelled);
     let saved = Store::open(hd.path())

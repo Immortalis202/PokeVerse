@@ -544,7 +544,7 @@ async fn field_separate_host_gm_receipts_and_reconnect_preserve_environment() {
         address: host.info.address.replace("<host-ip>", "127.0.0.1"),
         token: host.info.token.clone(),
     };
-    let (gm, _) = room::join(gs.clone(), cat.clone(), request.clone(), notify.clone())
+    let (gm, _) = pokeverse_client::join(gs.clone(), cat.clone(), request.clone(), notify.clone())
         .await
         .unwrap();
     let command = Command {
@@ -569,7 +569,9 @@ async fn field_separate_host_gm_receipts_and_reconnect_preserve_environment() {
         next.revision
     );
     gm.task.abort();
-    let (reconnected, snapshot) = room::join(gs, cat, request, notify).await.unwrap();
+    let (reconnected, snapshot) = pokeverse_client::join(gs, cat, request, notify)
+        .await
+        .unwrap();
     assert_eq!(field::weather(&snapshot, None), Some(Weather::Rain));
     reconnected.task.abort();
     let _ = host.stop.take().unwrap().send(());

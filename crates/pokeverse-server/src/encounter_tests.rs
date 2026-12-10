@@ -488,7 +488,7 @@ async fn separate_host_and_gm_capture_reward_reconnect_and_offline_import() {
         address: host.info.address.replace("<host-ip>", "127.0.0.1"),
         token: host.info.token.clone(),
     };
-    let (remote, _) = room::join(
+    let (remote, _) = pokeverse_client::join(
         player_store.clone(),
         cat.clone(),
         join.clone(),
@@ -522,7 +522,7 @@ async fn separate_host_and_gm_capture_reward_reconnect_and_offline_import() {
         )
         .unwrap();
     assert!(host.host.snapshot().unwrap().training_encounters.is_empty());
-    async fn send(remote: &room::Remote, cmd: Command) -> Campaign {
+    async fn send(remote: &pokeverse_client::Remote, cmd: Command) -> Campaign {
         let (tx, rx) = tokio::sync::oneshot::channel();
         remote.sender.send((cmd, tx)).await.unwrap();
         tokio::time::timeout(std::time::Duration::from_secs(5), rx)
@@ -652,9 +652,10 @@ async fn separate_host_and_gm_capture_reward_reconnect_and_offline_import() {
     )
     .await;
     remote.task.abort();
-    let (remote, reconnected) = room::join(player_store.clone(), cat.clone(), join, notify)
-        .await
-        .unwrap();
+    let (remote, reconnected) =
+        pokeverse_client::join(player_store.clone(), cat.clone(), join, notify)
+            .await
+            .unwrap();
     assert_eq!(reconnected.training_encounters[0].status, "resolved");
     let repeated = send(&remote, command).await;
     assert_eq!(repeated.revision, done.revision);

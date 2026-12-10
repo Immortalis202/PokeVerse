@@ -465,7 +465,7 @@ fn events_dancer_preserves_individual_source_results_without_collapsing_to_last_
 
 #[tokio::test]
 async fn events_room_pressure_entry_retry_reconnect_persistence_and_rollback() {
-    async fn send(remote: &room::Remote, command: Command) -> Campaign {
+    async fn send(remote: &pokeverse_client::Remote, command: Command) -> Campaign {
         let (tx, rx) = tokio::sync::oneshot::channel();
         remote.sender.send((command, tx)).await.unwrap();
         tokio::time::timeout(std::time::Duration::from_secs(5), rx)
@@ -521,12 +521,14 @@ async fn events_room_pressure_entry_retry_reconnect_persistence_and_rollback() {
         address: host.info.address.replace("<host-ip>", "127.0.0.1"),
         token: host.info.token.clone(),
     };
-    let (gm, _) = room::join(stores[1].clone(), cat.clone(), join.clone(), notify.clone())
-        .await
-        .unwrap();
-    let (owner, _) = room::join(stores[2].clone(), cat.clone(), join.clone(), notify.clone())
-        .await
-        .unwrap();
+    let (gm, _) =
+        pokeverse_client::join(stores[1].clone(), cat.clone(), join.clone(), notify.clone())
+            .await
+            .unwrap();
+    let (owner, _) =
+        pokeverse_client::join(stores[2].clone(), cat.clone(), join.clone(), notify.clone())
+            .await
+            .unwrap();
     let enter = Command {
         id: id(),
         expected_revision: c.revision,
@@ -560,7 +562,7 @@ async fn events_room_pressure_entry_retry_reconnect_persistence_and_rollback() {
     stale.id = id();
     assert!(host.host.apply(&ids[2], &stale).is_err());
     owner.task.abort();
-    let (owner, snapshot) = room::join(stores[2].clone(), cat, join, notify)
+    let (owner, snapshot) = pokeverse_client::join(stores[2].clone(), cat, join, notify)
         .await
         .unwrap();
     assert_eq!(

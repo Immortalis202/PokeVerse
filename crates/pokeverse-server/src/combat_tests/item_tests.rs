@@ -1319,7 +1319,7 @@ async fn items_frisk_room_views_remain_private_on_welcome_broadcast_receipt_and_
         .await
         .unwrap()
     }
-    async fn send(remote: &room::Remote, command: Command) -> Campaign {
+    async fn send(remote: &pokeverse_client::Remote, command: Command) -> Campaign {
         let (tx, rx) = tokio::sync::oneshot::channel();
         remote.sender.send((command, tx)).await.unwrap();
         tokio::time::timeout(Duration::from_secs(5), rx)
@@ -1364,7 +1364,7 @@ async fn items_frisk_room_views_remain_private_on_welcome_broadcast_receipt_and_
         token: hosted.info.token.clone(),
     };
     let (owner_tx, mut owner_rx) = tokio::sync::mpsc::unbounded_channel();
-    let (owner, welcome) = room::join(
+    let (owner, welcome) = pokeverse_client::join(
         stores[1].clone(),
         cat.clone(),
         request.clone(),
@@ -1376,7 +1376,7 @@ async fn items_frisk_room_views_remain_private_on_welcome_broadcast_receipt_and_
         .unwrap()
         .contains("Oran Berry"));
     let (observer_tx, mut observer_rx) = tokio::sync::mpsc::unbounded_channel();
-    let (observer, welcome) = room::join(
+    let (observer, welcome) = pokeverse_client::join(
         stores[2].clone(),
         cat.clone(),
         request.clone(),
@@ -1387,7 +1387,7 @@ async fn items_frisk_room_views_remain_private_on_welcome_broadcast_receipt_and_
     assert!(!serde_json::to_string(&welcome)
         .unwrap()
         .contains("Oran Berry"));
-    let (gm, _) = room::join(
+    let (gm, _) = pokeverse_client::join(
         stores[3].clone(),
         cat.clone(),
         request.clone(),
@@ -1444,9 +1444,10 @@ async fn items_frisk_room_views_remain_private_on_welcome_broadcast_receipt_and_
     })
     .await
     .unwrap();
-    let (rejoined, snapshot) = room::join(stores[1].clone(), cat, request, Arc::new(|_, _| {}))
-        .await
-        .unwrap();
+    let (rejoined, snapshot) =
+        pokeverse_client::join(stores[1].clone(), cat, request, Arc::new(|_, _| {}))
+            .await
+            .unwrap();
     assert_eq!(
         snapshot
             .battle

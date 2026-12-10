@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/pokeverse-client",
     "crates/pokeverse-core",
     "crates/pokeverse-protocol",
     "crates/pokeverse-server",
@@ -13,6 +14,7 @@ version = "0.102.0"
 edition = "2021"
 
 [workspace.dependencies]
+pokeverse-client = { path = "crates/pokeverse-client" }
 pokeverse-core = { path = "crates/pokeverse-core" }
 pokeverse-protocol = { path = "crates/pokeverse-protocol" }
 pokeverse-server = { path = "crates/pokeverse-server" }

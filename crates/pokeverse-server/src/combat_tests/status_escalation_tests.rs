@@ -326,9 +326,10 @@ async fn status_escalation_room_retry_reconnect_persistence_and_rollback() {
         address: hosted.info.address.replace("<host-ip>", "127.0.0.1"),
         token: hosted.info.token.clone(),
     };
-    let (remote, _) = room::join(ps.clone(), cat.clone(), request.clone(), notify.clone())
-        .await
-        .unwrap();
+    let (remote, _) =
+        pokeverse_client::join(ps.clone(), cat.clone(), request.clone(), notify.clone())
+            .await
+            .unwrap();
     let cmd = Command {
         id: id(),
         expected_revision: c.revision,
@@ -351,7 +352,9 @@ async fn status_escalation_room_retry_reconnect_persistence_and_rollback() {
         1
     );
     remote.task.abort();
-    let (replacement, reconnected) = room::join(ps, cat, request, notify).await.unwrap();
+    let (replacement, reconnected) = pokeverse_client::join(ps, cat, request, notify)
+        .await
+        .unwrap();
     assert_eq!(p(&reconnected, &a).runtime.statuses[0].elapsed_rounds, 1);
     let saved = Store::open(hd.path())
         .unwrap()

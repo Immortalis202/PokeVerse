@@ -234,7 +234,7 @@ fn provenance_sheer_force_suppresses_chance_but_retains_recoil_attribute() {
 
 #[tokio::test]
 async fn provenance_room_owner_choice_retry_reconnect_persistence_and_gm_rollback() {
-    async fn send(remote: &room::Remote, command: Command) -> Campaign {
+    async fn send(remote: &pokeverse_client::Remote, command: Command) -> Campaign {
         let (tx, rx) = tokio::sync::oneshot::channel();
         remote.sender.send((command, tx)).await.unwrap();
         tokio::time::timeout(std::time::Duration::from_secs(5), rx)
@@ -281,12 +281,14 @@ async fn provenance_room_owner_choice_retry_reconnect_persistence_and_gm_rollbac
         address: host.info.address.replace("<host-ip>", "127.0.0.1"),
         token: host.info.token.clone(),
     };
-    let (gm, _) = room::join(stores[1].clone(), cat.clone(), join.clone(), notify.clone())
-        .await
-        .unwrap();
-    let (owner, _) = room::join(stores[2].clone(), cat.clone(), join.clone(), notify.clone())
-        .await
-        .unwrap();
+    let (gm, _) =
+        pokeverse_client::join(stores[1].clone(), cat.clone(), join.clone(), notify.clone())
+            .await
+            .unwrap();
+    let (owner, _) =
+        pokeverse_client::join(stores[2].clone(), cat.clone(), join.clone(), notify.clone())
+            .await
+            .unwrap();
     let before = serde_json::to_value(&c.battle).unwrap();
     let choose = Command {
         id: id(),
@@ -308,7 +310,7 @@ async fn provenance_room_owner_choice_retry_reconnect_persistence_and_gm_rollbac
     stale.id = id();
     assert!(host.host.apply(&ids[2], &stale).is_err());
     owner.task.abort();
-    let (owner, snapshot) = room::join(stores[2].clone(), cat, join, notify)
+    let (owner, snapshot) = pokeverse_client::join(stores[2].clone(), cat, join, notify)
         .await
         .unwrap();
     assert_eq!(

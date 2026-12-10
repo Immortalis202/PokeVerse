@@ -702,7 +702,7 @@ async fn standalone_room_gm_rulings_owner_permissions_retry_reconnect_and_rollba
         sync::{Arc, Mutex},
         time::Duration,
     };
-    async fn send(remote: &room::Remote, cmd: Command) -> Result<Campaign> {
+    async fn send(remote: &pokeverse_client::Remote, cmd: Command) -> Result<Campaign> {
         let (tx, rx) = tokio::sync::oneshot::channel();
         remote.sender.send((cmd, tx)).await.unwrap();
         tokio::time::timeout(Duration::from_secs(5), rx)
@@ -740,7 +740,7 @@ async fn standalone_room_gm_rulings_owner_permissions_retry_reconnect_and_rollba
         address: hosted.info.address.replace("<host-ip>", "127.0.0.1"),
         token: hosted.info.token.clone(),
     };
-    let (owner, _) = room::join(
+    let (owner, _) = pokeverse_client::join(
         stores[1].clone(),
         cat.clone(),
         request.clone(),
@@ -748,7 +748,7 @@ async fn standalone_room_gm_rulings_owner_permissions_retry_reconnect_and_rollba
     )
     .await
     .unwrap();
-    let (gm, _) = room::join(
+    let (gm, _) = pokeverse_client::join(
         stores[2].clone(),
         cat.clone(),
         request.clone(),
@@ -756,7 +756,7 @@ async fn standalone_room_gm_rulings_owner_permissions_retry_reconnect_and_rollba
     )
     .await
     .unwrap();
-    let (observer, _) = room::join(
+    let (observer, _) = pokeverse_client::join(
         stores[3].clone(),
         cat.clone(),
         request.clone(),
@@ -784,9 +784,10 @@ async fn standalone_room_gm_rulings_owner_permissions_retry_reconnect_and_rollba
     assert_eq!(send(&gm, stale).await.unwrap_err().code, "stale");
     owner.task.abort();
     let _ = owner.task.await;
-    let (owner, reconnected) = room::join(stores[1].clone(), cat, request, Arc::new(|_, _| {}))
-        .await
-        .unwrap();
+    let (owner, reconnected) =
+        pokeverse_client::join(stores[1].clone(), cat, request, Arc::new(|_, _| {}))
+            .await
+            .unwrap();
     assert_eq!(standalone::torrent_choice(&reconnected), Some(1));
     assert_eq!(
         standalone::torrent_choice(&stores[0].lock().unwrap().campaigns().unwrap().remove(0)),

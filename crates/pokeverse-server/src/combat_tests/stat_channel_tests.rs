@@ -392,12 +392,13 @@ async fn stat_channels_room_costar_owner_retry_reconnect_persistence_and_gm_roll
         address: host.info.address.replace("<host-ip>", "127.0.0.1"),
         token: host.info.token.clone(),
     };
-    let (gm, _) = room::join(gs, cat.clone(), join.clone(), notify.clone())
+    let (gm, _) = pokeverse_client::join(gs, cat.clone(), join.clone(), notify.clone())
         .await
         .unwrap();
-    let (owner, entry) = room::join(os.clone(), cat.clone(), join.clone(), notify.clone())
-        .await
-        .unwrap();
+    let (owner, entry) =
+        pokeverse_client::join(os.clone(), cat.clone(), join.clone(), notify.clone())
+            .await
+            .unwrap();
     assert_eq!(
         entry
             .battle
@@ -433,7 +434,7 @@ async fn stat_channels_room_costar_owner_retry_reconnect_persistence_and_gm_roll
     stale.id = id();
     assert!(host.host.apply(&owner_id, &stale).is_err());
     owner.task.abort();
-    let (owner, snapshot) = room::join(os, cat, join, notify).await.unwrap();
+    let (owner, snapshot) = pokeverse_client::join(os, cat, join, notify).await.unwrap();
     assert_eq!(
         serde_json::to_value(
             &snapshot

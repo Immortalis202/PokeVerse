@@ -359,10 +359,11 @@ async fn identity_moves_room_receipts_reconnect_and_rollback_preserve_scene_chan
             address: hosted.info.address.replace("<host-ip>", "127.0.0.1"),
             token: hosted.info.token.clone(),
         };
-        let (remote, _) = room::join(ps.clone(), cat.clone(), request.clone(), notify.clone())
-            .await
-            .unwrap();
-        async fn send(r: &room::Remote, cmd: Command) -> Campaign {
+        let (remote, _) =
+            pokeverse_client::join(ps.clone(), cat.clone(), request.clone(), notify.clone())
+                .await
+                .unwrap();
+        async fn send(r: &pokeverse_client::Remote, cmd: Command) -> Campaign {
             let (tx, rx) = tokio::sync::oneshot::channel();
             r.sender.send((cmd, tx)).await.unwrap();
             tokio::time::timeout(std::time::Duration::from_secs(5), rx)
@@ -392,8 +393,9 @@ async fn identity_moves_room_receipts_reconnect_and_rollback_preserve_scene_chan
         let recipient = if name == "Doodle" { &a } else { &t };
         assert_eq!(p(&next, recipient).selected_ability, expected);
         remote.task.abort();
-        let (replacement, reconnected) =
-            room::join(ps.clone(), cat, request, notify).await.unwrap();
+        let (replacement, reconnected) = pokeverse_client::join(ps.clone(), cat, request, notify)
+            .await
+            .unwrap();
         assert_eq!(p(&reconnected, recipient).selected_ability, expected);
         let saved = Store::open(hd.path())
             .unwrap()

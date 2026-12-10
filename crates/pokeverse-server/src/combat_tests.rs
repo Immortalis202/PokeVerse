@@ -871,10 +871,12 @@ async fn separate_host_gm_and_player_preserve_core_state_and_receipts() {
         address: host.info.address.replace("<host-ip>", "127.0.0.1"),
         token: host.info.token.clone(),
     };
-    let (gm_remote, _) = room::join(gs, cat.clone(), request.clone(), notify.clone())
+    let (gm_remote, _) = pokeverse_client::join(gs, cat.clone(), request.clone(), notify.clone())
         .await
         .unwrap();
-    let (remote, _) = room::join(ps, cat, request, notify).await.unwrap();
+    let (remote, _) = pokeverse_client::join(ps, cat, request, notify)
+        .await
+        .unwrap();
     let status = Command {
         id: id(),
         expected_revision: 7,

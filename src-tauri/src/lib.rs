@@ -11,7 +11,7 @@ use tauri::{Emitter, Manager, State};
 enum Session {
     Idle,
     Host(room::Hosting),
-    Remote(room::Remote),
+    Remote(pokeverse_client::Remote),
 }
 #[tauri::command]
 fn encounter_habitats(state: State<AppState>) -> Result<Vec<serde_json::Value>> {
@@ -244,7 +244,7 @@ fn search_catalog(
 fn list_campaigns(state: State<AppState>) -> Result<Vec<Campaign>> {
     let store = room::lock(&state.store)?;
     // Each campaign is shown as the player this install acts as there.
-    let players = room::campaign_players(&store)?;
+    let players = pokeverse_client::campaign_players(&store)?;
     Ok(store
         .available_campaigns()?
         .iter()
@@ -254,15 +254,15 @@ fn list_campaigns(state: State<AppState>) -> Result<Vec<Campaign>> {
 /// The player this install acts as in each campaign it has joined.
 #[tauri::command]
 fn campaign_players(state: State<AppState>) -> Result<BTreeMap<String, String>> {
-    room::campaign_players(&*room::lock(&state.store)?)
+    pokeverse_client::campaign_players(&*room::lock(&state.store)?)
 }
 #[tauri::command]
 fn list_servers(state: State<AppState>) -> Result<Vec<KnownServer>> {
-    room::known_servers(&*room::lock(&state.store)?)
+    pokeverse_client::known_servers(&*room::lock(&state.store)?)
 }
 #[tauri::command]
 fn forget_server(state: State<AppState>, address: String) -> Result<()> {
-    room::forget_server(&*room::lock(&state.store)?, &address)
+    pokeverse_client::forget_server(&*room::lock(&state.store)?, &address)
 }
 #[tauri::command]
 async fn server_account(
@@ -270,7 +270,7 @@ async fn server_account(
     address: String,
     request: AccountRequest,
 ) -> Result<ServerMessage> {
-    room::account(&state.store, &state.catalog, &address, request).await
+    pokeverse_client::account(&state.store, &state.catalog, &address, request).await
 }
 #[tauri::command]
 fn create_campaign(state: State<AppState>, name: String) -> Result<Campaign> {
@@ -327,7 +327,7 @@ async fn join_room(
     if !matches!(*session, Session::Idle) {
         return Err(AppError::new("session", "Leave the current room first"));
     }
-    let (remote, c) = room::join(
+    let (remote, c) = pokeverse_client::join(
         state.store.clone(),
         state.catalog.clone(),
         request,
@@ -348,7 +348,7 @@ async fn open_server_campaign(
     if !matches!(*session, Session::Idle) {
         return Err(AppError::new("session", "Leave the current room first"));
     }
-    let (remote, c) = room::open(
+    let (remote, c) = pokeverse_client::open(
         state.store.clone(),
         state.catalog.clone(),
         address,

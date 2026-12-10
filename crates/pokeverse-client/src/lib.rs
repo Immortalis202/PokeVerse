@@ -1,0 +1,591 @@
+//! PokeVerse room client: joins campaigns on a server (or a LAN room),
+//! keeps the campaign view current from patches, reconnects, and sends
+//! account requests. It shares only the core engine and the wire protocol
+//! with the server.
+use futures_util::{SinkExt, StreamExt};
+pub use pokeverse_core::shared::{lock, Notify, SharedStore};
+use pokeverse_core::{catalog::Catalog, model::*, store::Store};
+use pokeverse_protocol::*;
+use rusqlite::{params, OptionalExtension};
+use sha2::{Digest, Sha256};
+use std::{collections::BTreeMap, net::IpAddr, sync::Arc, time::Duration};
+use tokio::sync::{mpsc, oneshot};
+use tokio_tungstenite::{connect_async, tungstenite::Message as ClientMessage};
+
+fn hash(s: &str) -> String {
+    format!("{:x}", Sha256::digest(s.as_bytes()))
+}
+
+#[derive(Clone)]
+pub struct CommandSender(mpsc::Sender<(RoomCommand, oneshot::Sender<Result<Campaign>>)>);
+
+impl CommandSender {
+    pub async fn send(
+        &self,
+        (command, reply): (impl Into<RoomCommand>, oneshot::Sender<Result<Campaign>>),
+    ) -> std::result::Result<
+        (),
+        mpsc::error::SendError<(RoomCommand, oneshot::Sender<Result<Campaign>>)>,
+    > {
+        self.0.send((command.into(), reply)).await
+    }
+}
+
+pub struct Remote {
+    pub sender: CommandSender,
+    pub task: tokio::task::JoinHandle<()>,
+}
+/// Joins a campaign with its join token (an invitation, or a desktop LAN
+/// room's token).
+pub async fn join(
+    store: SharedStore,
+    catalog: Arc<Catalog>,
+    request: JoinRequest,
+    notify: Notify,
+) -> Result<(Remote, Campaign)> {
+    connect_room(store, catalog, request, None, notify).await
+}
+
+/// Opens a campaign the account signed in at `address` already belongs to,
+/// without a token.
+pub async fn open(
+    store: SharedStore,
+    catalog: Arc<Catalog>,
+    address: String,
+    campaign_id: String,
+    notify: Notify,
+) -> Result<(Remote, Campaign)> {
+    if server_session(&*lock(&store)?, &address)?.is_none() {
+        return Err(signed_out());
+    }
+    let request = JoinRequest {
+        address,
+        token: String::new(),
+    };
+    connect_room(store, catalog, request, Some(campaign_id), notify).await
+}
+
+fn signed_out() -> AppError {
+    AppError::new(
+        "signed_out",
+        "Join a campaign on this server or pair this device first",
+    )
+}
+
+async fn connect_room(
+    store: SharedStore,
+    catalog: Arc<Catalog>,
+    request: JoinRequest,
+    campaign_id: Option<String>,
+    notify: Notify,
+) -> Result<(Remote, Campaign)> {
+    check_join_address(&request.address)?;
+    // Pin ring for wss:// joins. rustls 0.23.48 deprecates it only for lacking
+    // post-quantum key exchange; aws-lc-rs adds that but needs native build
+    // tools that the Windows packaging machine has not been checked for.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let player_id = lock(&store)?.player_id.clone();
+    let credentials: Vec<(String, String)> = {
+        let s = lock(&store)?;
+        let mut q = s
+            .library
+            .prepare("SELECT campaign_id,credential FROM credentials")?;
+        let rows = q
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        rows
+    };
+    // The persistent room token identifies the campaign even if its LAN/VPN address changes.
+    let previous = lock(&store)?
+        .library
+        .query_row(
+            "SELECT value FROM metadata WHERE key=?1",
+            [format!("room-token:{}", hash(&request.token))],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?;
+    let credential = previous.and_then(|cid| {
+        credentials
+            .iter()
+            .find(|(id, _)| *id == cid)
+            .map(|(_, c)| c.clone())
+    });
+    // A server's device sign-in covers all of the account's campaigns and
+    // may belong to another identity than this install's (after pairing).
+    let session = server_session(&*lock(&store)?, &request.address)?;
+    let (player_id, credential) = match session {
+        Some(session) => (session.player_id, Some(session.credential)),
+        None => (player_id, credential),
+    };
+    let mut hello = Hello {
+        player_id,
+        token: request.token.clone(),
+        campaign_id,
+        credential,
+        request: None,
+        protocol: PROTOCOL,
+        build_version: env!("CARGO_PKG_VERSION").into(),
+        catalog_hash: catalog.hash.clone(),
+        engine: ENGINE.into(),
+    };
+    let (mut socket, campaign, new_credential, device_id) =
+        connect(&request.address, &hello).await?;
+    hello.credential = Some(new_credential.clone());
+    {
+        let s = lock(&store)?;
+        s.cache_campaign(&campaign)?;
+        if device_id.is_some() {
+            save_server_session(
+                &s,
+                &request.address,
+                &ServerSession {
+                    player_id: hello.player_id.clone(),
+                    credential: new_credential.clone(),
+                },
+            )?;
+        }
+        s.library.execute("INSERT INTO credentials VALUES (?1,?2) ON CONFLICT(campaign_id) DO UPDATE SET credential=excluded.credential",params![campaign.id,new_credential])?;
+        if !request.token.is_empty() {
+            s.library.execute("INSERT INTO metadata VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![format!("room-token:{}",hash(&request.token)),campaign.id])?;
+        }
+        // Who this install is in the campaign: its own identity, or after
+        // pairing the account's. Cached views are filtered for that player.
+        s.library.execute("INSERT INTO metadata VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![format!("{CAMPAIGN_PLAYER}{}",campaign.id),hello.player_id])?;
+    }
+    let (sender, mut receiver) =
+        mpsc::channel::<(RoomCommand, oneshot::Sender<Result<Campaign>>)>(32);
+    let mut current = campaign.clone();
+    let task = tokio::spawn(async move {
+        // `current` is the view this client holds; server patches apply to it.
+        let mut pending = BTreeMap::<String, oneshot::Sender<Result<Campaign>>>::new();
+        let mut heartbeat = tokio::time::interval(Duration::from_secs(20));
+        let mut last_seen = std::time::Instant::now();
+        // Set when the server withdraws access (the close follows): then
+        // reconnecting would only undo a removal or fail.
+        let mut withdrawn: Option<AppError> = None;
+        loop {
+            let disconnected = tokio::select! {
+                request=receiver.recv()=>match request {
+                    Some((cmd,response))=>{
+                        let text=serde_json::to_string(&cmd).unwrap_or_default();
+                        match pending.entry(cmd.command.id.clone()) {
+                            std::collections::btree_map::Entry::Occupied(_)=>{let _=response.send(Err(AppError::new("pending","This command is already pending")));false},
+                            std::collections::btree_map::Entry::Vacant(entry)=>{entry.insert(response);socket.send(ClientMessage::Text(text.into())).await.is_err()}
+                        }
+                    },None=>break
+                },
+                incoming=socket.next()=>match incoming {
+                    Some(Ok(ClientMessage::Text(text)))=>{
+                        last_seen=std::time::Instant::now();
+                        match serde_json::from_str::<ServerMessage>(&text) {
+                            // Out of step with the server: reconnect for a full view.
+                            Ok(message)=>{
+                                                if let ServerMessage::Error{command_id:None,error}=&message {
+                                    if matches!(error.code.as_str(),"removed"|"revoked") {withdrawn=Some(error.clone());}
+                                }
+                                !receive(message,&mut current,&mut pending,&store,&notify)
+                            },
+                            Err(_)=>false
+                        }
+                    },
+                    Some(Ok(ClientMessage::Ping(data)))=>{last_seen=std::time::Instant::now();socket.send(ClientMessage::Pong(data)).await.is_err()},
+                    Some(Ok(ClientMessage::Pong(_)))=>{last_seen=std::time::Instant::now();false},
+                    Some(Ok(ClientMessage::Close(_)))|None|Some(Err(_))=>true,
+                    _=>false
+                },
+                _=heartbeat.tick()=>last_seen.elapsed()>Duration::from_secs(65) || socket.send(ClientMessage::Ping(vec![].into())).await.is_err()
+            };
+            if disconnected {
+                for (_, p) in std::mem::take(&mut pending) {
+                    let _=p.send(Err(AppError::new("disconnected","Room disconnected; state retained. Retry the same command ID after reconnect.")));
+                }
+                if let Some(error) = withdrawn.take() {
+                    notify(
+                        "room-status",
+                        serde_json::json!({"connected":false,"message":error.message,"code":error.code}),
+                    );
+                    return;
+                }
+                notify(
+                    "room-status",
+                    serde_json::json!({"connected":false,"message":"Host unavailable; battle paused. Reconnecting…"}),
+                );
+                let mut delay = 2;
+                loop {
+                    tokio::time::sleep(Duration::from_secs(delay)).await;
+                    match connect(&request.address, &hello).await {
+                        Ok((new_socket, campaign, _, _)) => {
+                            if let Err(e) = lock(&store).and_then(|s| s.cache_campaign(&campaign)) {
+                                pokeverse_core::diagnostics::record(&e.code);
+                            }
+                            current = campaign.clone();
+                            socket = new_socket;
+                            last_seen = std::time::Instant::now();
+                            notify(
+                                "room-message",
+                                serde_json::to_value(ServerMessage::Snapshot { campaign })
+                                    .unwrap_or_default(),
+                            );
+                            notify(
+                                "room-status",
+                                serde_json::json!({"connected":true,"message":"Reconnected"}),
+                            );
+                            break;
+                        }
+                        Err(e) => {
+                            // A signed-out device or a removed member cannot
+                            // get back in by retrying; the code tells the
+                            // interface that reconnecting stopped.
+                            let ended = matches!(e.code.as_str(), "revoked" | "not_member");
+                            notify(
+                                "room-status",
+                                if ended {
+                                    serde_json::json!({"connected":false,"message":e.message,"code":e.code})
+                                } else {
+                                    serde_json::json!({"connected":false,"message":e.message})
+                                },
+                            );
+                            if ended {
+                                return;
+                            }
+                            delay = (delay * 2).min(30);
+                        }
+                    }
+                }
+            }
+        }
+    });
+    Ok((
+        Remote {
+            sender: CommandSender(sender),
+            task,
+        },
+        campaign,
+    ))
+}
+/// `wss://` reaches servers anywhere; plain `ws://` is accepted only for
+/// local-network hosts, so tokens and credentials never cross the internet
+/// unencrypted.
+pub fn check_join_address(address: &str) -> Result<()> {
+    let refuse = || {
+        AppError::new(
+            "address",
+            "Use wss://your-server/room for internet servers, or ws://host-ip:port/room on your local network",
+        )
+    };
+    let (secure, rest) = if let Some(rest) = address.strip_prefix("wss://") {
+        (true, rest)
+    } else if let Some(rest) = address.strip_prefix("ws://") {
+        (false, rest)
+    } else {
+        return Err(refuse());
+    };
+    let authority = rest.split('/').next().unwrap_or_default();
+    if !address.ends_with("/room") || authority.is_empty() || authority.contains('@') {
+        return Err(refuse());
+    }
+    if secure {
+        return Ok(());
+    }
+    let host = match authority.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or_default(),
+        None => authority
+            .rsplit_once(':')
+            .map_or(authority, |(host, _)| host),
+    }
+    .to_ascii_lowercase();
+    let local = match host.parse::<IpAddr>() {
+        Ok(IpAddr::V4(ip)) => {
+            ip.is_loopback()
+                || ip.is_private()
+                || ip.is_link_local()
+                // Carrier-grade NAT range used by overlay VPNs such as Tailscale.
+                || (ip.octets()[0] == 100 && (64..128).contains(&ip.octets()[1]))
+        }
+        Ok(IpAddr::V6(ip)) => {
+            ip.is_loopback()
+                || (ip.segments()[0] & 0xfe00) == 0xfc00
+                || (ip.segments()[0] & 0xffc0) == 0xfe80
+        }
+        Err(_) => {
+            host == "localhost"
+                || !host.contains('.')
+                || [".local", ".lan", ".home.arpa", ".internal"]
+                    .iter()
+                    .any(|suffix| host.ends_with(suffix))
+        }
+    };
+    if local {
+        Ok(())
+    } else {
+        Err(AppError::new(
+            "address",
+            "Internet servers need wss:// (encrypted); plain ws:// is only for your local network",
+        ))
+    }
+}
+
+type Pending = BTreeMap<String, oneshot::Sender<Result<Campaign>>>;
+
+/// Applies one server message to the client's view, settles pending commands
+/// and forwards a full-campaign message to the interface, which never sees
+/// patches. Returns false when the client must resynchronize.
+fn receive(
+    message: ServerMessage,
+    current: &mut Campaign,
+    pending: &mut Pending,
+    store: &SharedStore,
+    notify: &Notify,
+) -> bool {
+    let local = match message {
+        ServerMessage::Patch {
+            base_revision,
+            revision,
+            patch,
+        } => match pokeverse_protocol::apply(current, base_revision, revision, &patch) {
+            Ok(next) => {
+                *current = next;
+                ServerMessage::Snapshot {
+                    campaign: current.clone(),
+                }
+            }
+            Err(e) => {
+                tracing::warn!(code = %e.code, "campaign update out of step: {}", e.message);
+                return false;
+            }
+        },
+        ServerMessage::Snapshot { campaign } => {
+            *current = campaign;
+            ServerMessage::Snapshot {
+                campaign: current.clone(),
+            }
+        }
+        ServerMessage::Accepted {
+            command_id,
+            campaign,
+        } => {
+            *current = campaign;
+            if let Some(reply) = pending.remove(&command_id) {
+                let _ = reply.send(Ok(current.clone()));
+            }
+            ServerMessage::Accepted {
+                command_id,
+                campaign: current.clone(),
+            }
+        }
+        ServerMessage::Acknowledged {
+            command_id,
+            revision,
+        } => {
+            // The server sends a command's effects before acknowledging it.
+            if current.revision < revision {
+                return false;
+            }
+            if let Some(reply) = pending.remove(&command_id) {
+                let _ = reply.send(Ok(current.clone()));
+            }
+            ServerMessage::Accepted {
+                command_id,
+                campaign: current.clone(),
+            }
+        }
+        ServerMessage::Error {
+            command_id: Some(command_id),
+            error,
+        } => {
+            if let Some(reply) = pending.remove(&command_id) {
+                let _ = reply.send(Err(error.clone()));
+            }
+            ServerMessage::Error {
+                command_id: Some(command_id),
+                error,
+            }
+        }
+        other => other,
+    };
+    if matches!(
+        local,
+        ServerMessage::Snapshot { .. } | ServerMessage::Accepted { .. }
+    ) {
+        if let Err(e) = lock(store).and_then(|s| s.cache_campaign(current)) {
+            pokeverse_core::diagnostics::record(&e.code);
+        }
+    }
+    if let Ok(value) = serde_json::to_value(local) {
+        notify("room-message", value);
+    }
+    true
+}
+
+type Socket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+/// Sends `hello` and returns the server's first reply; an `Error` reply
+/// becomes `Err`.
+async fn handshake(address: &str, hello: &Hello) -> Result<(Socket, ServerMessage)> {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let (mut socket, _) = connect_async(address)
+            .await
+            .map_err(|e| AppError::new("connection", e.to_string()))?;
+        socket
+            .send(ClientMessage::Text(serde_json::to_string(hello)?.into()))
+            .await
+            .map_err(|e| AppError::new("connection", e.to_string()))?;
+        match socket.next().await {
+            Some(Ok(ClientMessage::Text(text))) => {
+                match serde_json::from_str::<ServerMessage>(&text)? {
+                    ServerMessage::Error { error, .. } => Err(error),
+                    reply => Ok((socket, reply)),
+                }
+            }
+            _ => Err(AppError::new("connection", "Host closed the handshake")),
+        }
+    })
+    .await
+    .map_err(|_| AppError::new("timeout", "Host did not respond within 10 seconds"))?
+}
+
+async fn connect(
+    address: &str,
+    hello: &Hello,
+) -> Result<(Socket, Campaign, String, Option<String>)> {
+    match handshake(address, hello).await? {
+        (
+            socket,
+            ServerMessage::Welcome {
+                campaign,
+                credential,
+                device_id,
+            },
+        ) => Ok((socket, campaign, credential, device_id)),
+        _ => Err(AppError::new("format", "Unexpected handshake response")),
+    }
+}
+
+/// How this install signs in to one server: the account's identity and this
+/// device's credential. Kept per server address in the library metadata.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+struct ServerSession {
+    player_id: String,
+    credential: String,
+}
+fn server_session_key(address: &str) -> String {
+    format!("server-session:{address}")
+}
+fn server_session(store: &Store, address: &str) -> Result<Option<ServerSession>> {
+    let text = store
+        .library
+        .query_row(
+            "SELECT value FROM metadata WHERE key=?1",
+            [server_session_key(address)],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()?;
+    Ok(text.and_then(|t| serde_json::from_str(&t).ok()))
+}
+fn save_server_session(store: &Store, address: &str, session: &ServerSession) -> Result<()> {
+    store.library.execute(
+        "INSERT INTO metadata VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        params![server_session_key(address), serde_json::to_string(session)?],
+    )?;
+    Ok(())
+}
+
+const CAMPAIGN_PLAYER: &str = "campaign-player:";
+
+/// The player this install acts as in each campaign it has joined, by
+/// campaign ID. Campaigns it hosts or never joined are absent: there it is
+/// its own identity.
+pub fn campaign_players(store: &Store) -> Result<BTreeMap<String, String>> {
+    let mut query = store
+        .library
+        .prepare("SELECT key,value FROM metadata WHERE key LIKE 'campaign-player:%'")?;
+    let rows = query
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(key, player)| Some((key.strip_prefix(CAMPAIGN_PLAYER)?.to_owned(), player)))
+        .collect())
+}
+
+/// Servers this install is signed in to, by address.
+pub fn known_servers(store: &Store) -> Result<Vec<KnownServer>> {
+    let mut query = store
+        .library
+        .prepare("SELECT key,value FROM metadata WHERE key LIKE 'server-session:%' ORDER BY key")?;
+    let rows = query
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(key, value)| {
+            let session: ServerSession = serde_json::from_str(&value).ok()?;
+            Some(KnownServer {
+                address: key.strip_prefix("server-session:")?.to_owned(),
+                player_id: session.player_id,
+            })
+        })
+        .collect())
+}
+
+/// Deletes this install's sign-in for `address`. The device stays valid on
+/// the server until revoked there.
+pub fn forget_server(store: &Store, address: &str) -> Result<()> {
+    store.library.execute(
+        "DELETE FROM metadata WHERE key=?1",
+        [server_session_key(address)],
+    )?;
+    Ok(())
+}
+
+/// Sends one account request to the server at `address`, signed in with
+/// this install's saved device session. Redeeming a pairing code needs no
+/// session and replaces it with the paired account's.
+pub async fn account(
+    store: &SharedStore,
+    catalog: &Catalog,
+    address: &str,
+    request: AccountRequest,
+) -> Result<ServerMessage> {
+    check_join_address(address)?;
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let (player_id, credential) = {
+        let s = lock(store)?;
+        match (server_session(&s, address)?, &request) {
+            (_, AccountRequest::RedeemPairingCode { .. }) => (s.player_id.clone(), None),
+            (Some(session), _) => (session.player_id, Some(session.credential)),
+            (None, _) => return Err(signed_out()),
+        }
+    };
+    let hello = Hello {
+        player_id,
+        token: String::new(),
+        campaign_id: None,
+        credential,
+        request: Some(request),
+        protocol: PROTOCOL,
+        build_version: env!("CARGO_PKG_VERSION").into(),
+        catalog_hash: catalog.hash.clone(),
+        engine: ENGINE.into(),
+    };
+    let (mut socket, reply) = handshake(address, &hello).await?;
+    let _ = socket.close(None).await;
+    if let ServerMessage::Paired {
+        player_id,
+        credential,
+        ..
+    } = &reply
+    {
+        save_server_session(
+            &*lock(store)?,
+            address,
+            &ServerSession {
+                player_id: player_id.clone(),
+                credential: credential.clone(),
+            },
+        )?;
+    }
+    Ok(reply)
+}
