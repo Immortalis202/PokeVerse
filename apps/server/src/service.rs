@@ -76,6 +76,13 @@ impl DataDir {
         })
     }
 
+    /// The data directory this value holds the lock of.
+    pub fn store_directory(&self) -> PathBuf {
+        room::lock(&self.store)
+            .map(|store| store.directory.clone())
+            .unwrap_or_default()
+    }
+
     /// The identity that hosts this server's campaigns. It is never a player.
     pub fn server_id(&self) -> &str {
         &self.authority.server_id
@@ -180,37 +187,8 @@ impl DataDir {
 
     /// Writes a backup and keeps only the newest `keep` generated backups.
     pub fn backup(&self, keep: usize) -> Result<PathBuf> {
-        backup(&self.store, keep)
+        self.authority.backup(keep)
     }
-}
-
-fn backup(store: &SharedStore, keep: usize) -> Result<PathBuf> {
-    let (path, directory) = {
-        let store = room::lock(store)?;
-        (
-            PathBuf::from(store.backup()?),
-            store.directory.join("backups"),
-        )
-    };
-    prune_backups(&directory, keep.max(1))?;
-    Ok(path)
-}
-
-fn prune_backups(directory: &Path, keep: usize) -> Result<()> {
-    let mut generated = vec![];
-    for entry in std::fs::read_dir(directory)? {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        // Only directories created by Store::backup are eligible for removal.
-        if entry.file_type()?.is_dir() && uuid::Uuid::parse_str(&name).is_ok() {
-            generated.push((entry.metadata()?.modified()?, entry.path()));
-        }
-    }
-    generated.sort_by(|a, b| b.0.cmp(&a.0));
-    for (_, path) in generated.into_iter().skip(keep) {
-        std::fs::remove_dir_all(path)?;
-    }
-    Ok(())
 }
 
 /// A running server. Dropping it without `shutdown` aborts nothing gracefully.
@@ -219,6 +197,9 @@ pub struct Service {
     rooms: Arc<Rooms>,
     served: Served,
     backups: Option<tokio::task::JoinHandle<()>>,
+    /// The local admin socket's task (`crate::local`).
+    #[cfg(unix)]
+    admin: Option<tokio::task::JoinHandle<()>>,
 }
 
 impl Service {
@@ -228,31 +209,15 @@ impl Service {
             Rooms::with_policy(data.catalog.clone(), config.policy.clone())
                 .with_server(data.authority().clone(), log_updates()),
         );
-        for hosted in data.campaigns()? {
-            let campaign = &hosted.campaign;
-            let result = room::check_hostable(campaign, data.server_id()).and_then(|()| {
-                let host = room::open_host(
-                    data.store.clone(),
-                    data.catalog.clone(),
-                    campaign.id.clone(),
-                    log_updates(),
-                    true,
-                )?;
-                rooms.insert(host.clone())?;
-                for token in data.retired_tokens(&campaign.id)? {
-                    rooms.insert_retired(host.clone(), token)?;
-                }
-                Ok(())
-            });
-            match result {
-                Ok(()) => {
-                    tracing::info!(campaign = %campaign.id, name = %campaign.name, revision = campaign.revision, "hosting campaign")
-                }
-                Err(e) => {
-                    tracing::warn!(campaign = %campaign.id, name = %campaign.name, code = %e.code, "campaign not hosted: {}", e.message)
-                }
+        host_all(&data, &rooms, &log_updates());
+        #[cfg(unix)]
+        let admin = match crate::local::listen(&config.data_dir, rooms.clone()) {
+            Ok(task) => Some(task),
+            Err(e) => {
+                tracing::warn!(code = %e.code, "admin socket unavailable; administration needs the server stopped: {}", e.message);
+                None
             }
-        }
+        };
         let listener = tokio::net::TcpListener::bind(config.listen).await?;
         let served = room::serve(listener, rooms.clone())?;
         if !served.address.ip().is_loopback() && config.policy.trusted_proxies.is_empty() {
@@ -271,15 +236,15 @@ impl Service {
             served.address
         );
         let backups = config.backup_interval.map(|every| {
-            let store = data.store.clone();
+            let authority = data.authority().clone();
             let keep = config.keep_backups;
             tokio::spawn(async move {
                 let mut ticks = tokio::time::interval(every);
                 ticks.tick().await;
                 loop {
                     ticks.tick().await;
-                    let store = store.clone();
-                    match tokio::task::spawn_blocking(move || backup(&store, keep)).await {
+                    let authority = authority.clone();
+                    match tokio::task::spawn_blocking(move || authority.backup(keep)).await {
                         Ok(Ok(path)) => tracing::info!(path = %path.display(), "backup written"),
                         Ok(Err(e)) => {
                             tracing::error!(code = %e.code, "backup failed: {}", e.message)
@@ -294,6 +259,8 @@ impl Service {
             rooms,
             served,
             backups,
+            #[cfg(unix)]
+            admin,
         })
     }
 
@@ -315,6 +282,11 @@ impl Service {
         if let Some(backups) = self.backups {
             backups.abort();
         }
+        #[cfg(unix)]
+        if let Some(admin) = self.admin {
+            admin.abort();
+            let _ = std::fs::remove_file(crate::local::socket_path(&self.data.store_directory()));
+        }
         self.rooms.disconnect_all();
         let _ = self.served.stop.send(());
         if tokio::time::timeout(Duration::from_secs(10), self.served.task)
@@ -324,6 +296,43 @@ impl Service {
             tracing::warn!("listener did not stop within 10 seconds");
         }
         tracing::info!("PokeVerse server stopped");
+    }
+}
+
+/// Hosts every campaign of the data directory in `rooms`, with its retired
+/// tokens; a campaign this build cannot host is logged and skipped.
+pub(crate) fn host_all(data: &DataDir, rooms: &Rooms, notify: &Notify) {
+    let campaigns = match data.campaigns() {
+        Ok(campaigns) => campaigns,
+        Err(e) => {
+            tracing::error!(code = %e.code, "cannot list campaigns: {}", e.message);
+            return;
+        }
+    };
+    for hosted in campaigns {
+        let campaign = &hosted.campaign;
+        let result = room::check_hostable(campaign, data.server_id()).and_then(|()| {
+            let host = room::open_host(
+                data.store.clone(),
+                data.catalog.clone(),
+                campaign.id.clone(),
+                notify.clone(),
+                true,
+            )?;
+            rooms.insert(host.clone())?;
+            for token in data.retired_tokens(&campaign.id)? {
+                rooms.insert_retired(host.clone(), token)?;
+            }
+            Ok(())
+        });
+        match result {
+            Ok(()) => {
+                tracing::info!(campaign = %campaign.id, name = %campaign.name, revision = campaign.revision, "hosting campaign")
+            }
+            Err(e) => {
+                tracing::warn!(campaign = %campaign.id, name = %campaign.name, code = %e.code, "campaign not hosted: {}", e.message)
+            }
+        }
     }
 }
 

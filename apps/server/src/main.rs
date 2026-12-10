@@ -1,10 +1,14 @@
 //! `pokeverse-server`: headless host for any number of PokeVerse campaigns.
 use pokeverse_core::model::AppError;
+use pokeverse_protocol::{AdminReply, AdminRequest};
 use pokeverse_server::{
+    accounts::CLI_ACTOR,
+    local,
     room::Policy,
-    service::{Config, DataDir, Service, DEFAULT_PORT},
+    service::{Config, Service, DEFAULT_PORT},
 };
 use std::{
+    collections::HashMap,
     net::{IpAddr, SocketAddr},
     path::PathBuf,
     process::ExitCode,
@@ -35,8 +39,9 @@ Commands:
   admin-log                       Show the latest 50 administration entries
   backup                          Write a backup of the server databases
 
-Administration commands need the server to be stopped: they take the same
-exclusive data-directory lock.
+Administration commands act on the running server at once, through its
+admin socket (<data-dir>/admin.sock, usable only by the server's own user;
+Unix only), or on the data directory when no server is running.
 
 Options:
   --data-dir <DIR>                 [env POKEVERSE_DATA_DIR] default ./pokeverse-data
@@ -150,81 +155,129 @@ fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
     Ok((task, config))
 }
 
-fn admin(task: Task, config: &Config) -> Result<(), AppError> {
-    let data = DataDir::open(&config.data_dir, &config.catalog)?;
-    match task {
-        Task::CreateCampaign(name) => {
-            let hosted = data.create_campaign(&name)?;
-            println!("campaign {}", hosted.campaign.id);
-            println!("name     {}", hosted.campaign.name);
-            println!("token    {}", hosted.token);
-        }
-        Task::ImportCampaign(file) => {
-            let text = std::fs::read_to_string(&file).map_err(|e| {
+/// The administration request a command stands for.
+fn request(task: &Task, config: &Config) -> Result<AdminRequest, AppError> {
+    Ok(match task {
+        Task::CreateCampaign(name) => AdminRequest::CreateCampaign { name: name.clone() },
+        Task::ImportCampaign(file) => AdminRequest::ImportCampaign {
+            text: std::fs::read_to_string(file).map_err(|e| {
                 AppError::new("missing", format!("Cannot read {}: {e}", file.display()))
-            })?;
-            let hosted = data.import_campaign(&text)?;
-            let c = &hosted.campaign;
+            })?,
+        },
+        Task::ListCampaigns | Task::ListAccounts | Task::AdminLog => AdminRequest::Overview,
+        Task::AssignGm(campaign, player) => AdminRequest::AssignGm {
+            campaign_id: campaign.clone(),
+            player_id: player.clone(),
+        },
+        Task::RotateToken(campaign) => AdminRequest::RotateToken {
+            campaign_id: campaign.clone(),
+        },
+        Task::RemoveMember(campaign, player) => AdminRequest::RemoveMember {
+            campaign_id: campaign.clone(),
+            player_id: player.clone(),
+        },
+        Task::RevokeDevice(device) => AdminRequest::RevokeDevice {
+            device_id: device.clone(),
+        },
+        Task::RecoveryCode(player) => AdminRequest::CreateRecoveryCode {
+            player_id: player.clone(),
+        },
+        Task::GrantAdmin(player) => AdminRequest::GrantAdmin {
+            player_id: player.clone(),
+        },
+        Task::RevokeAdmin(player) => AdminRequest::RevokeAdmin {
+            player_id: player.clone(),
+        },
+        Task::Backup => AdminRequest::Backup {
+            keep: u32::try_from(config.keep_backups).unwrap_or(u32::MAX),
+        },
+        Task::Serve => unreachable!("serve is not an administration command"),
+    })
+}
+
+/// Runs an administration command: on the running server through its admin
+/// socket, or on the data directory when no server is running.
+fn admin(task: Task, config: &Config) -> Result<(), AppError> {
+    let reply = local::administer(config, CLI_ACTOR, &request(&task, config)?)?;
+    let unexpected = || AppError::new("format", "Unexpected reply from the server");
+    let overview = |reply: AdminReply| match reply {
+        AdminReply::Overview { overview } => Ok(overview),
+        _ => Err(unexpected()),
+    };
+    match task {
+        Task::CreateCampaign(_) | Task::ImportCampaign(_) => {
+            let AdminReply::Created { campaign: c } = reply else {
+                return Err(unexpected());
+            };
             println!("campaign {}", c.id);
             println!("name     {}", c.name);
-            println!("token    {}", hosted.token);
-            println!("revision {}", c.revision);
-            println!("gm       {}", c.gm_id);
-            println!(
-                "Players join with this token from the same app install they played on, \
-                 so their characters stay theirs. Start the server to host it."
-            );
+            println!("token    {}", c.token);
+            if matches!(task, Task::ImportCampaign(_)) {
+                println!("revision {}", c.revision);
+                println!("gm       {}", c.gm_id.as_deref().unwrap_or("(none)"));
+                println!(
+                    "Players join with this token from the same app install they played on, \
+                     so their characters stay theirs."
+                );
+            }
         }
         Task::ListCampaigns => {
-            println!("server identity {}", data.server_id());
-            let names: std::collections::HashMap<String, String> = data
-                .accounts()?
-                .into_iter()
-                .filter_map(|a| Some((a.player_id, a.display_name?)))
+            let overview = overview(reply)?;
+            let names: HashMap<&str, &str> = overview
+                .accounts
+                .iter()
+                .filter_map(|a| Some((a.player_id.as_str(), a.display_name.as_deref()?)))
                 .collect();
             let named = |id: &str| match names.get(id) {
                 Some(name) => format!("{id}  {name}"),
                 None => id.to_owned(),
             };
-            for hosted in data.campaigns()? {
-                let c = &hosted.campaign;
-                let gm = if c.gm_id == data.server_id() {
-                    "(server: no GM appointed)".to_owned()
-                } else {
-                    named(&c.gm_id)
-                };
+            println!("server identity {}", overview.server_id);
+            for c in &overview.campaigns {
                 println!();
                 println!("campaign {}", c.id);
                 println!("name     {}", c.name);
-                println!("token    {}", hosted.token);
-                let retired = data.retired_tokens(&c.id)?.len();
-                if retired > 0 {
-                    println!("retired  {retired} older token(s), members only");
+                println!("token    {}", c.token);
+                if c.retired_tokens > 0 {
+                    println!("retired  {} older token(s), members only", c.retired_tokens);
                 }
                 println!("engine   {}  revision {}", c.engine, c.revision);
-                println!("gm       {gm}");
-                for member in data.members(&c.id)? {
-                    println!("member   {}", named(&member));
+                if !c.hosted {
+                    println!("hosted   no: this build cannot host its rules engine");
+                }
+                match &c.gm_id {
+                    Some(gm) => println!("gm       {}", named(gm)),
+                    None => println!("gm       (server: no GM appointed)"),
+                }
+                for member in &c.members {
+                    println!("member   {}", named(member));
                 }
             }
         }
         Task::AssignGm(campaign, player) => {
-            let c = data.assign_gm(&campaign, &player)?;
-            println!(
-                "{} is now GM of {} (revision {})",
-                c.gm_id, c.name, c.revision
-            );
+            let overview = overview(reply)?;
+            let c = overview
+                .campaigns
+                .iter()
+                .find(|c| c.id == campaign)
+                .ok_or_else(unexpected)?;
+            println!("{player} is now GM of {} (revision {})", c.name, c.revision);
         }
         Task::RotateToken(campaign) => {
-            println!("token    {}", data.rotate_token(&campaign)?);
+            let overview = overview(reply)?;
+            let c = overview
+                .campaigns
+                .iter()
+                .find(|c| c.id == campaign)
+                .ok_or_else(unexpected)?;
+            println!("token    {}", c.token);
             println!("Existing members reconnect as before; share the new token with new players.");
         }
         Task::RemoveMember(campaign, player) => {
-            data.remove_member(&campaign, &player)?;
             println!("{player} can no longer connect to {campaign}.");
         }
         Task::ListAccounts => {
-            for account in data.accounts()? {
+            for account in overview(reply)?.accounts {
                 println!();
                 println!("account  {}", account.player_id);
                 if let Some(name) = &account.display_name {
@@ -250,26 +303,19 @@ fn admin(task: Task, config: &Config) -> Result<(), AppError> {
                 }
             }
         }
-        Task::RevokeDevice(device) => {
-            data.revoke_device(&device)?;
-            println!("Device {device} is signed out.");
-        }
-        Task::RecoveryCode(player) => {
-            let (code, expires_at) = data.recovery_code(&player)?;
+        Task::RevokeDevice(device) => println!("Device {device} is signed out."),
+        Task::RecoveryCode(_) => {
+            let AdminReply::RecoveryCode { code, expires_at } = reply else {
+                return Err(unexpected());
+            };
             println!("code     {code}");
             println!("expires  {}", when(expires_at));
             println!("Redeem it on the player's new device like a pairing code.");
         }
-        Task::GrantAdmin(player) => {
-            data.grant_admin(&player)?;
-            println!("{player} is now a server admin.");
-        }
-        Task::RevokeAdmin(player) => {
-            data.revoke_admin(&player)?;
-            println!("{player} is no longer a server admin.");
-        }
+        Task::GrantAdmin(player) => println!("{player} is now a server admin."),
+        Task::RevokeAdmin(player) => println!("{player} is no longer a server admin."),
         Task::AdminLog => {
-            for entry in data.admin_log(50)? {
+            for entry in overview(reply)?.log {
                 println!(
                     "{}  {:<16} {:<16} {} {}",
                     when(entry.at),
@@ -280,7 +326,12 @@ fn admin(task: Task, config: &Config) -> Result<(), AppError> {
                 );
             }
         }
-        Task::Backup => println!("{}", data.backup(config.keep_backups)?.display()),
+        Task::Backup => {
+            let AdminReply::Backup { path } = reply else {
+                return Err(unexpected());
+            };
+            println!("{path}");
+        }
         Task::Serve => unreachable!("serve is not an administration command"),
     }
     Ok(())

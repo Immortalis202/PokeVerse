@@ -148,10 +148,10 @@ ReadWritePaths=/var/lib/pokeverse
 WantedBy=multi-user.target
 ```
 
-To run administration commands, use the same user and environment:
-`systemctl stop pokeverse`, then
-`sudo -u pokeverse env POKEVERSE_DATA_DIR=/var/lib/pokeverse POKEVERSE_CATALOG=/opt/pokeverse/catalog.db /opt/pokeverse/pokeverse-server list-campaigns`,
-then `systemctl start pokeverse`.
+To run administration commands, use the same user and environment; the
+server keeps running:
+`sudo -u pokeverse env POKEVERSE_DATA_DIR=/var/lib/pokeverse POKEVERSE_CATALOG=/opt/pokeverse/catalog.db /opt/pokeverse/pokeverse-server list-campaigns`.
+See [Administration](#administration).
 
 ## Campaign setup
 
@@ -159,11 +159,10 @@ then `systemctl start pokeverse`.
    campaign is hosted by the server's own identity, never by a player.
 2. Each player, including the future GM, joins once from the desktop app
    with the server address and that token.
-3. Stop the server and run `list-campaigns` to see the members' player IDs,
-   then `assign-gm <CAMPAIGN> <PLAYER>`. The appointment is stored as an
-   ordinary host command in campaign history.
-4. Start the server again. Players reconnect with their saved credential,
-   and the GM now administers the campaign from their desktop app.
+3. Run `list-campaigns` to see the members' player IDs (and display
+   names), then `assign-gm <CAMPAIGN> <PLAYER>`. The appointment is stored
+   as an ordinary host command in campaign history, and connected players
+   see it at once.
 
 To bring over a campaign hosted from a desktop app, use `import-campaign`
 instead of `create-campaign`; see
@@ -172,9 +171,24 @@ instead of `create-campaign`; see
 Each campaign keeps its own tokens, members, GM and history. Joining one
 campaign gives no access to another.
 
-Administration commands (everything except `serve`) take the same
-exclusive lock on the data directory as `serve`, so they refuse to run while
-it runs.
+## Administration
+
+Administration happens on the server machine only: the app has no admin
+screens, and the server refuses administration requests from player
+connections. Every command except `serve` works whether or not the server
+is running:
+
+- **Server running:** the command goes through the server's admin socket,
+  `<data-dir>/admin.sock`, and takes effect at once. New and imported
+  campaigns are hosted immediately, a rotated token stops admitting new
+  players, connected players see a new GM, and removed members and revoked
+  devices are disconnected. Only the server's own user can open the socket
+  (permissions 0600), so run commands as that user (`sudo -u pokeverse …`).
+  The administration log records the actor as `server-cli`.
+- **Server stopped:** the command takes the data directory's lock and runs
+  the same logic in-process.
+- On Windows there is no admin socket, so commands need the server stopped
+  there; while it runs they are refused with `locked`.
 
 ## Moving a campaign from a desktop app
 
@@ -185,11 +199,11 @@ app, and can move to a server:
 1. On the computer that hosted it: Room → **Move a campaign to a server**
    → choose the campaign → **Export campaign**. The file holds every
    player's private details; hand it only to the server's administrator.
-2. On the server (stopped): `pokeverse-server import-campaign <FILE>`. It
-   keeps the campaign's ID, history and GM, makes the server its host, and
-   prints a new join token. A campaign already on the server, or one whose
-   rules engine this build cannot host, is refused.
-3. Start the server. Each player joins with the new token **from the same
+2. On the server: `pokeverse-server import-campaign <FILE>`. It keeps the
+   campaign's ID, history and GM, makes the server its host (at once if it
+   is running), and prints a new join token. A campaign already on the
+   server, or one whose rules engine this build cannot host, is refused.
+3. Each player joins with the new token **from the same
    app install they played on**: they keep their player identity, so
    their characters in the campaign stay theirs, and the former GM is
    still GM.
@@ -255,16 +269,10 @@ account's ID is the player ID shown in `list-campaigns`.
   only. Someone who knows an existing player's ID but not their device
   credential cannot join as them.
 
-Administration happens on the server machine only: the app has no admin
-screens, and the server refuses administration requests from connections.
-The commands below need the server stopped. A server-local channel, so a
-CLI or TUI can act while it runs (hosting new campaigns and disconnecting
-removed players at once), is planned.
-
 A **recovery code** is a pairing code that an administrator issues for a
 player who lost every device. It lasts 24 hours.
 
-Administration commands (server stopped):
+Account commands (see [Administration](#administration)):
 
 - `list-accounts` shows each account with its campaigns, its devices (with
   last-seen or revoked times) and whether it is a server admin.
@@ -276,9 +284,9 @@ Administration commands (server stopped):
   administrators. The player must have joined at least once. The role
   grants nothing remotely; it is kept for server-local tooling.
 - `admin-log` shows the latest 50 administration entries. Every
-  `create-campaign`, `assign-gm`, `rotate-token`, `remove-member`,
-  `grant-admin`, `revoke-admin`, `revoke-device` and `recovery-code` is
-  recorded with time, actor, target and details. The actor is `server-cli`.
+  `create-campaign`, `import-campaign`, `assign-gm`, `rotate-token`,
+  `remove-member`, `grant-admin`, `revoke-admin`, `revoke-device` and
+  `recovery-code` is recorded with time, actor, target and details. The actor is `server-cli`.
   Device pairings and revocations made by players are recorded too, with
   the player as the actor.
 
@@ -309,8 +317,9 @@ leftover `library.db-wal`, `library.db-shm`, `campaigns.db-wal` and
   rules engine. The application version may differ, so interface-only
   updates need no coordinated upgrade. Releases that change rules or the
   protocol still require everyone to update together.
-- Administration needs the server stopped until the server-local channel
-  exists. Google sign-in is deferred.
+- Administration is command-line only on the server machine; a TUI can use
+  the same admin socket later. On Windows it needs the server stopped.
+  Google sign-in is deferred.
 - An install paired to another account plays as that account in the
   server's campaigns, but its own characters cannot be brought into them
   until characters move to the server (batch 4).

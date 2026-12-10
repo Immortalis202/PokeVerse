@@ -652,19 +652,39 @@ impl Rooms {
         let server = self.server.as_ref().ok_or_else(unsupported)?;
         let authority = &server.authority;
         let store = &authority.store;
+        // A new campaign is hosted at once and returned on its own.
+        let host_new = |hosted: crate::admin::HostedCampaign| -> Result<AdminReply> {
+            let host = open_host(
+                store.clone(),
+                authority.catalog.clone(),
+                hosted.campaign.id.clone(),
+                server.notify.clone(),
+                true,
+            )?;
+            self.insert(host)?;
+            tracing::info!(actor, campaign = %hosted.campaign.id, name = %hosted.campaign.name, "hosting campaign");
+            let campaign = self
+                .overview(authority)?
+                .campaigns
+                .into_iter()
+                .find(|c| c.id == hosted.campaign.id)
+                .ok_or_else(|| AppError::new("missing", "Campaign not found"))?;
+            Ok(AdminReply::Created { campaign })
+        };
         match request {
             AdminRequest::Overview => {}
             AdminRequest::CreateCampaign { name } => {
-                let hosted = authority.create_campaign(actor, name)?;
-                let host = open_host(
-                    store.clone(),
-                    authority.catalog.clone(),
-                    hosted.campaign.id.clone(),
-                    server.notify.clone(),
-                    true,
-                )?;
-                self.insert(host)?;
-                tracing::info!(campaign = %hosted.campaign.id, name = %hosted.campaign.name, "hosting campaign");
+                return host_new(authority.create_campaign(actor, name)?)
+            }
+            AdminRequest::ImportCampaign { text } => {
+                return host_new(authority.import_campaign(actor, text)?)
+            }
+            AdminRequest::Backup { keep } => {
+                let path = authority.backup(*keep as usize)?;
+                tracing::info!(actor, path = %path.display(), "backup written");
+                return Ok(AdminReply::Backup {
+                    path: path.display().to_string(),
+                });
             }
             AdminRequest::RotateToken { campaign_id } => {
                 let (token, _) = authority.rotate_token(actor, campaign_id)?;
@@ -694,16 +714,7 @@ impl Rooms {
                 accounts::grant_admin(&mut lock(store)?.campaigns, actor, player_id)?
             }
             AdminRequest::RevokeAdmin { player_id } => {
-                let mut store = lock(store)?;
-                if accounts::is_admin(&store.campaigns, player_id)?
-                    && accounts::admin_count(&store.campaigns)? <= 1
-                {
-                    return Err(AppError::new(
-                        "validation",
-                        "Keep at least one server administrator; grant another first",
-                    ));
-                }
-                accounts::revoke_admin(&mut store.campaigns, actor, player_id)?;
+                accounts::revoke_admin(&mut lock(store)?.campaigns, actor, player_id)?
             }
             AdminRequest::RevokeDevice { device_id } => {
                 self.revoke_device(actor, None, device_id)?
@@ -718,11 +729,18 @@ impl Rooms {
         if !matches!(request, AdminRequest::Overview) {
             tracing::info!(actor, ?request, "administration");
         }
+        Ok(AdminReply::Overview {
+            overview: self.overview(authority)?,
+        })
+    }
+    /// The overview, with `hosted` telling which campaigns this listener
+    /// actually serves.
+    fn overview(&self, authority: &crate::admin::Authority) -> Result<AdminOverview> {
         let mut overview = authority.overview(50)?;
         for campaign in &mut overview.campaigns {
             campaign.hosted = self.hosted(&campaign.id).is_some();
         }
-        Ok(AdminReply::Overview { overview })
+        Ok(overview)
     }
     /// Answers an account request on a server with accounts.
     fn account(&self, hello: &Hello, request: &AccountRequest) -> Result<ServerMessage> {

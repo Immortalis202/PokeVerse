@@ -542,9 +542,20 @@ tokens, GMs, members, accounts, recovery codes) is done on the server
 machine, through the CLI or a future TUI. Consequences:
 
 - The public listener no longer accepts administration requests (protocol
-  108). The 3e logic with live effects stays as `Rooms::administer`, for
-  a server-local channel; reaching it is follow-up work. That channel lets
-  a CLI/TUI act while the server runs, without stopping it.
+  108). The 3e logic with live effects stays as `Rooms::administer`.
+- **Local admin channel (done, 10 December 2026).** `apps/server/src/local.rs`
+  serves `<data-dir>/admin.sock` (Unix, permissions 0600): one
+  `AdminEnvelope` JSON line in (actor `server-<tool>` plus an
+  `AdminRequest`), one `AdminResponse` line out, applied by
+  `Rooms::administer` on the running server. Every CLI admin command goes
+  through it when the server runs, and otherwise runs the same requests
+  in-process on the data directory (`local::administer`, `local::offline`,
+  sharing `service::host_all`). `import-campaign` and `backup` became admin
+  requests too; create and import reply with the new campaign. The socket
+  is removed on shutdown and a stale one replaced on start. The
+  last-administrator safeguard is gone: with local-only administration
+  there is nothing to lock out. Windows has no socket, so administration
+  there needs the server stopped. A TUI can use the same socket.
 - The server-administrator role (`grant-admin`) currently grants nothing
   remotely. It stays recorded for that local tooling.
 

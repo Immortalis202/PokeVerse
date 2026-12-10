@@ -553,18 +553,6 @@ pub fn grant_admin(db: &mut Connection, actor: &str, player_id: &str) -> Result<
     Ok(())
 }
 
-pub fn is_admin(db: &Connection, player_id: &str) -> Result<bool> {
-    Ok(db.query_row(
-        "SELECT EXISTS(SELECT 1 FROM server_admins WHERE player_id=?1)",
-        [player_id],
-        |r| r.get(0),
-    )?)
-}
-
-pub fn admin_count(db: &Connection) -> Result<i64> {
-    Ok(db.query_row("SELECT count(*) FROM server_admins", [], |r| r.get(0))?)
-}
-
 pub fn revoke_admin(db: &mut Connection, actor: &str, player_id: &str) -> Result<()> {
     let tx = db.transaction()?;
     let revoked = tx.execute("DELETE FROM server_admins WHERE player_id=?1", [player_id])?;

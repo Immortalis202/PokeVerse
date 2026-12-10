@@ -135,22 +135,22 @@ pub enum AccountRequest {
     SetDisplayName { name: String },
 }
 
-/// Server administration for tools on the server machine (a CLI or TUI on
-/// a local-only channel). Never accepted from a room connection. Every
-/// change takes effect on the running server and is logged.
+/// Server administration for tools on the server machine: the CLI, or a
+/// TUI, through the server's local admin socket (or in-process when the
+/// server is stopped). Never accepted from a room connection. Every change
+/// takes effect on the running server and is logged.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AdminRequest {
     /// Campaigns, accounts and the latest log entries, changing nothing.
     Overview,
-    /// Creates and starts hosting a campaign.
-    CreateCampaign {
-        name: String,
-    },
+    /// Creates and starts hosting a campaign. Replies `Created`.
+    CreateCampaign { name: String },
+    /// Hosts a campaign exported from a desktop app (the export file's
+    /// text). Replies `Created`.
+    ImportCampaign { text: String },
     /// Issues a new join token; old tokens then admit existing members only.
-    RotateToken {
-        campaign_id: String,
-    },
+    RotateToken { campaign_id: String },
     /// Appoints a member as GM, recorded as a host command in the campaign.
     AssignGm {
         campaign_id: String,
@@ -161,22 +161,32 @@ pub enum AdminRequest {
         campaign_id: String,
         player_id: String,
     },
-    GrantAdmin {
-        player_id: String,
-    },
-    /// Refused for the last administrator.
-    RevokeAdmin {
-        player_id: String,
-    },
+    GrantAdmin { player_id: String },
+    RevokeAdmin { player_id: String },
     /// Signs out any device, including an account's last one.
-    RevokeDevice {
-        device_id: String,
-    },
+    RevokeDevice { device_id: String },
     /// A pairing code valid for 24 hours, for a player who lost every
     /// device. It replaces the account's unused pairing code.
-    CreateRecoveryCode {
-        player_id: String,
-    },
+    CreateRecoveryCode { player_id: String },
+    /// Writes a backup now, keeping the newest `keep` generated backups.
+    /// Replies `Backup`.
+    Backup { keep: u32 },
+}
+
+/// One request on the local admin socket: who is acting (recorded in the
+/// administration log, such as `server-cli` or `server-tui`) and what.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminEnvelope {
+    pub actor: String,
+    pub request: AdminRequest,
+}
+
+/// The answer to an [`AdminEnvelope`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "status", rename_all = "snake_case")]
+pub enum AdminResponse {
+    Ok { reply: AdminReply },
+    Error { error: AppError },
 }
 
 /// The result of an [`AdminRequest`].
@@ -184,17 +194,18 @@ pub enum AdminRequest {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AdminReply {
     /// The server after the change (or unchanged, for `Overview`).
-    Overview {
-        overview: AdminOverview,
-    },
-    RecoveryCode {
-        code: String,
-        expires_at: i64,
-    },
+    Overview { overview: AdminOverview },
+    /// The campaign just created or imported, now hosted.
+    Created { campaign: AdminCampaign },
+    RecoveryCode { code: String, expires_at: i64 },
+    /// Where the backup was written.
+    Backup { path: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdminOverview {
+    /// The identity that hosts this server's campaigns (never a player).
+    pub server_id: String,
     pub campaigns: Vec<AdminCampaign>,
     pub accounts: Vec<AdminAccount>,
     /// The latest entries, oldest first.

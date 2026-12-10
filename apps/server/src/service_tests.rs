@@ -1728,18 +1728,17 @@ async fn administration_takes_effect_on_the_running_server() {
         .any(|a| a.admin && a.player_id == admin.player_id()));
 
     // A new campaign is hosted at once.
-    let overview = admin_overview(
+    let AdminReply::Created { campaign: testing } = administer(
         &service,
         AdminRequest::CreateCampaign {
             name: "Testing".into(),
         },
     )
-    .await;
-    let testing = overview
-        .campaigns
-        .iter()
-        .find(|c| c.name == "Testing")
-        .unwrap();
+    .await
+    .unwrap() else {
+        panic!("expected Created")
+    };
+    assert_eq!(testing.name, "Testing");
     assert!(testing.hosted);
     let (remote, c) = Client::new().join(&service, &testing.token).await.unwrap();
     assert_eq!(c.id, testing.id);
@@ -1987,18 +1986,11 @@ async fn recovery_codes_devices_and_administrators_are_managed_on_the_server() {
         "missing"
     );
 
-    // The last administrator cannot step down; with a second one they can.
+    // Administration is local-only, so the role carries no lockout risk:
+    // any administrator, the last included, can be revoked.
     let step_down = AdminRequest::RevokeAdmin {
         player_id: admin.player_id(),
     };
-    assert_eq!(
-        administer(&service, step_down.clone())
-            .await
-            .err()
-            .unwrap()
-            .code,
-        "validation"
-    );
     admin_overview(
         &service,
         AdminRequest::GrantAdmin {
@@ -2015,15 +2007,23 @@ async fn recovery_codes_devices_and_administrators_are_managed_on_the_server() {
         .map(|a| a.player_id)
         .collect();
     assert_eq!(admins, vec![player.player_id()]);
-    let log = admin_overview(&service, AdminRequest::Overview).await.log;
-    let actions: Vec<_> = log.iter().map(|e| e.action.as_str()).collect();
+    let overview = admin_overview(
+        &service,
+        AdminRequest::RevokeAdmin {
+            player_id: player.player_id(),
+        },
+    )
+    .await;
+    assert!(overview.accounts.iter().all(|a| !a.admin));
+    let actions: Vec<_> = overview.log.iter().map(|e| e.action.as_str()).collect();
     assert_eq!(
-        &actions[actions.len() - 5..],
+        &actions[actions.len() - 6..],
         [
             "revoke_device",
             "recovery_code",
             "pair_device",
             "grant_admin",
+            "revoke_admin",
             "revoke_admin"
         ]
     );
@@ -2216,5 +2216,195 @@ async fn desktop_hosted_campaigns_move_to_a_server_with_their_players() {
     assert_eq!(joined.revision, 7);
     assert_eq!(joined.gm_id, host.player_id());
     remote.task.abort();
+    service.shutdown().await;
+}
+
+// ---- The local admin channel. ----
+
+/// One raw line on the admin socket and the server's answer.
+#[cfg(unix)]
+fn raw_admin(socket: &Path, line: &str) -> pokeverse_protocol::AdminResponse {
+    use std::io::{BufRead, BufReader, Write};
+    let mut stream = std::os::unix::net::UnixStream::connect(socket).unwrap();
+    stream.write_all(line.as_bytes()).unwrap();
+    let mut answer = String::new();
+    BufReader::new(&stream).read_line(&mut answer).unwrap();
+    serde_json::from_str(&answer).unwrap()
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn the_admin_socket_acts_on_the_running_server() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_data, config, official, service) = serve_one(Policy::default()).await;
+    let socket = crate::local::socket_path(&config.data_dir);
+    let mode = std::fs::metadata(&socket).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600, "only the server's user may administer");
+    // The CLI's path, run off the async threads as the real CLI would.
+    let run = |request: AdminRequest| {
+        let config = config.clone();
+        async move {
+            tokio::task::spawn_blocking(move || {
+                crate::local::administer(&config, "server-cli", &request)
+            })
+            .await
+            .unwrap()
+        }
+    };
+
+    // A campaign created while the server runs is joinable at once.
+    let AdminReply::Created { campaign } = run(AdminRequest::CreateCampaign {
+        name: "Live".into(),
+    })
+    .await
+    .unwrap() else {
+        panic!("expected Created")
+    };
+    assert!(campaign.hosted);
+    Client::new()
+        .join(&service, &campaign.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+
+    // Removing a member disconnects them at once.
+    let player_id = id();
+    let (mut player, _, _) = connect_raw(
+        &service,
+        &Hello {
+            player_id: player_id.clone(),
+            ..hello(&official.token)
+        },
+    )
+    .await;
+    run(AdminRequest::RemoveMember {
+        campaign_id: official.campaign.id.clone(),
+        player_id,
+    })
+    .await
+    .unwrap();
+    assert_eq!(
+        refusal(&next_message(&mut player).await.unwrap().0),
+        "removed"
+    );
+
+    // Backups and imports work without stopping the server.
+    let AdminReply::Backup { path } = run(AdminRequest::Backup { keep: 2 }).await.unwrap() else {
+        panic!("expected Backup")
+    };
+    assert!(Path::new(&path).join("campaigns.db").exists());
+    let host = Client::new();
+    let old = Campaign::new(
+        "Old table".into(),
+        host.player_id(),
+        Catalog::bundled().unwrap().hash,
+    );
+    host.store.lock().unwrap().put_campaign(&old).unwrap();
+    let text = host
+        .store
+        .lock()
+        .unwrap()
+        .export_hosted_campaign(&old.id)
+        .unwrap();
+    let AdminReply::Created { campaign: imported } =
+        run(AdminRequest::ImportCampaign { text }).await.unwrap()
+    else {
+        panic!("expected Created")
+    };
+    let (remote, joined) = host.join(&service, &imported.token).await.unwrap();
+    assert_eq!(joined.gm_id, host.player_id());
+    remote.task.abort();
+
+    // Only server-side tools may act, and only with well-formed requests.
+    assert_eq!(
+        crate::local::administer(&config, "player", &AdminRequest::Overview)
+            .err()
+            .unwrap()
+            .code,
+        "validation"
+    );
+    let (forged, malformed) = {
+        let socket = socket.clone();
+        tokio::task::spawn_blocking(move || {
+            (
+                raw_admin(
+                    &socket,
+                    "{\"actor\":\"someone\",\"request\":{\"type\":\"overview\"}}\n",
+                ),
+                raw_admin(&socket, "not json\n"),
+            )
+        })
+        .await
+        .unwrap()
+    };
+    for (response, code) in [(forged, "validation"), (malformed, "format")] {
+        match response {
+            pokeverse_protocol::AdminResponse::Error { error } => assert_eq!(error.code, code),
+            other => panic!("{other:?}"),
+        }
+    }
+    let AdminReply::Overview { overview } = run(AdminRequest::Overview).await.unwrap() else {
+        panic!("expected Overview")
+    };
+    let actors: std::collections::BTreeSet<_> =
+        overview.log.iter().map(|e| e.actor.as_str()).collect();
+    assert_eq!(actors.into_iter().collect::<Vec<_>>(), vec!["server-cli"]);
+
+    // Once the server stops, the socket is gone and commands run in-process.
+    service.shutdown().await;
+    assert!(!socket.exists());
+    let AdminReply::Overview { overview } = run(AdminRequest::Overview).await.unwrap() else {
+        panic!("expected Overview")
+    };
+    assert_eq!(overview.campaigns.len(), 3);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn admin_commands_without_a_running_server_run_in_process() {
+    let data = tempfile::tempdir().unwrap();
+    let config = config(data.path());
+    std::fs::create_dir_all(&config.data_dir).unwrap();
+    // A socket left by a server that was killed accepts no connection.
+    drop(
+        std::os::unix::net::UnixListener::bind(crate::local::socket_path(&config.data_dir))
+            .unwrap(),
+    );
+    let AdminReply::Created { campaign } = crate::local::administer(
+        &config,
+        "server-cli",
+        &AdminRequest::CreateCampaign {
+            name: "Offline".into(),
+        },
+    )
+    .unwrap() else {
+        panic!("expected Created")
+    };
+    assert!(campaign.hosted);
+
+    // While something holds the data directory without a socket, commands
+    // say so instead of waiting.
+    {
+        let _held = DataDir::open(&config.data_dir, &config.catalog).unwrap();
+        assert_eq!(
+            crate::local::administer(&config, "server-cli", &AdminRequest::Overview)
+                .err()
+                .unwrap()
+                .code,
+            "locked"
+        );
+    }
+
+    // The server replaces the stale socket and hosts the campaign.
+    let service = Service::start(&config).await.unwrap();
+    Client::new()
+        .join(&service, &campaign.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
     service.shutdown().await;
 }

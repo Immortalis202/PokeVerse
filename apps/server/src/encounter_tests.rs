@@ -777,8 +777,7 @@ fn capture_generation_catalog_bounds_audit() {
     let local = tempfile::tempdir().unwrap();
     let path = local.path().join("catalog.db");
     std::fs::copy(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../resources/catalog.db"),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/catalog.db"),
         &path,
     )
     .unwrap();

@@ -6,6 +6,7 @@
 //! connect through the `pokeverse-client` crate.
 pub mod accounts;
 pub mod admin;
+pub mod local;
 pub mod room;
 pub mod service;
 #[cfg(test)]

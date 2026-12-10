@@ -11,7 +11,10 @@ use pokeverse_protocol::{
     AdminAccount, AdminCampaign, AdminLogEntry, AdminOverview, Command, DeviceView,
 };
 use rusqlite::params;
-use std::sync::Arc;
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
 
 /// A campaign owned by this server together with its join token.
 #[derive(Debug, Clone)]
@@ -248,9 +251,40 @@ impl Authority {
             })
             .collect();
         Ok(AdminOverview {
+            server_id: self.server_id.clone(),
             campaigns,
             accounts,
             log,
         })
     }
+
+    /// Writes a backup and keeps only the newest `keep` generated backups.
+    pub fn backup(&self, keep: usize) -> Result<PathBuf> {
+        let (path, directory) = {
+            let store = room::lock(&self.store)?;
+            (
+                PathBuf::from(store.backup()?),
+                store.directory.join("backups"),
+            )
+        };
+        prune_backups(&directory, keep.max(1))?;
+        Ok(path)
+    }
+}
+
+fn prune_backups(directory: &Path, keep: usize) -> Result<()> {
+    let mut generated = vec![];
+    for entry in std::fs::read_dir(directory)? {
+        let entry = entry?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        // Only directories created by Store::backup are eligible for removal.
+        if entry.file_type()?.is_dir() && uuid::Uuid::parse_str(&name).is_ok() {
+            generated.push((entry.metadata()?.modified()?, entry.path()));
+        }
+    }
+    generated.sort_by(|a, b| b.0.cmp(&a.0));
+    for (_, path) in generated.into_iter().skip(keep) {
+        std::fs::remove_dir_all(path)?;
+    }
+    Ok(())
 }
