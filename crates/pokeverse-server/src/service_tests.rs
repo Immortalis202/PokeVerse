@@ -1117,7 +1117,50 @@ async fn serve_two() -> (tempfile::TempDir, HostedCampaign, HostedCampaign, Serv
     let service = Service::start(&config).await.unwrap();
     (data, official, testing, service)
 }
+/// A notify that records every `room-status` payload.
+fn statuses() -> (Notify, Arc<Mutex<Vec<serde_json::Value>>>) {
+    let seen = Arc::new(Mutex::new(vec![]));
+    let sink = seen.clone();
+    let notify: Notify = Arc::new(move |event, value| {
+        if event == "room-status" {
+            sink.lock().unwrap().push(value);
+        }
+    });
+    (notify, seen)
+}
+fn last_code(seen: &Mutex<Vec<serde_json::Value>>) -> Option<String> {
+    seen.lock().unwrap().last()?["code"]
+        .as_str()
+        .map(str::to_owned)
+}
 impl Client {
+    async fn join_notified(
+        &self,
+        service: &Service,
+        token: &str,
+        notify: Notify,
+    ) -> Result<(room::Remote, Campaign)> {
+        room::join(
+            self.store.clone(),
+            self.catalog.clone(),
+            JoinRequest {
+                address: Self::address(service),
+                token: token.into(),
+            },
+            notify,
+        )
+        .await
+    }
+    async fn open(&self, service: &Service, campaign_id: &str) -> Result<(room::Remote, Campaign)> {
+        room::open(
+            self.store.clone(),
+            self.catalog.clone(),
+            Self::address(service),
+            campaign_id.into(),
+            quiet(),
+        )
+        .await
+    }
     fn address(service: &Service) -> String {
         format!("ws://{}/room", service.address())
     }
@@ -1460,7 +1503,11 @@ async fn a_revoked_desktop_client_stops_reconnecting() {
     else {
         panic!("expected Paired")
     };
-    let (remote, _) = laptop.join(&service, &testing.token).await.unwrap();
+    let (notify, seen) = statuses();
+    let (remote, _) = laptop
+        .join_notified(&service, &testing.token, notify)
+        .await
+        .unwrap();
     phone
         .account(
             &service,
@@ -1470,11 +1517,12 @@ async fn a_revoked_desktop_client_stops_reconnecting() {
         )
         .await
         .unwrap();
-    // The first retry comes after two seconds; it is refused and the task ends.
+    // The client stops at once and tells the interface why.
     tokio::time::timeout(std::time::Duration::from_secs(8), remote.task)
         .await
         .expect("the client gives up once its device is signed out")
         .unwrap();
+    assert_eq!(last_code(&seen).as_deref(), Some("revoked"));
     service.shutdown().await;
 }
 
@@ -1559,6 +1607,9 @@ async fn desktop_lan_rooms_refuse_account_requests() {
     .await
     .unwrap();
     remote.task.abort();
+    // In a LAN room the install is itself.
+    let players = room::campaign_players(&player.store.lock().unwrap()).unwrap();
+    assert_eq!(players[&campaign.id], player.player_id());
     // A LAN room sends no device, so the client keeps no server session…
     let signed_out = room::account(
         &player.store,
@@ -1823,7 +1874,11 @@ async fn administration_takes_effect_on_the_running_server() {
 async fn a_removed_desktop_client_stops_reconnecting() {
     let (_data, official, service, _admin) = serve_with_admin().await;
     let player = Client::new();
-    let (remote, _) = player.join(&service, &official.token).await.unwrap();
+    let (notify, seen) = statuses();
+    let (remote, _) = player
+        .join_notified(&service, &official.token, notify)
+        .await
+        .unwrap();
     admin_overview(
         &service,
         AdminRequest::RemoveMember {
@@ -1836,6 +1891,7 @@ async fn a_removed_desktop_client_stops_reconnecting() {
         .await
         .expect("the client gives up once it is no longer a member")
         .unwrap();
+    assert_eq!(last_code(&seen).as_deref(), Some("removed"));
     service.shutdown().await;
 }
 
@@ -1968,4 +2024,125 @@ fn the_command_line_issues_recovery_codes() {
     let config = config(data.path());
     let dir = DataDir::open(&config.data_dir, &config.catalog).unwrap();
     assert_eq!(dir.recovery_code(&id()).err().unwrap().code, "missing");
+}
+
+// ---- Desktop plumbing for the player screens (batch 3f). ----
+
+#[tokio::test]
+async fn members_open_campaigns_by_id_and_installs_remember_who_they_are() {
+    let (_data, official, testing, service) = serve_two().await;
+    let (phone, laptop) = (Client::new(), Client::new());
+    phone
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    // Opening by ID needs a sign-in on that server.
+    assert_eq!(
+        laptop
+            .open(&service, &official.campaign.id)
+            .await
+            .err()
+            .unwrap()
+            .code,
+        "signed_out"
+    );
+    let code = phone.pairing_code(&service).await;
+    laptop.account(&service, redeem(&code)).await.unwrap();
+    let (remote, campaign) = laptop.open(&service, &official.campaign.id).await.unwrap();
+    assert_eq!(campaign.id, official.campaign.id);
+    remote.task.abort();
+    // A campaign the account never joined is not opened by ID.
+    assert_eq!(
+        laptop
+            .open(&service, &testing.campaign.id)
+            .await
+            .err()
+            .unwrap()
+            .code,
+        "not_member"
+    );
+
+    // The laptop remembers that it is the phone's player there and on the server.
+    let (players, servers) = {
+        let store = laptop.store.lock().unwrap();
+        (
+            room::campaign_players(&store).unwrap(),
+            room::known_servers(&store).unwrap(),
+        )
+    };
+    assert_eq!(players[&official.campaign.id], phone.player_id());
+    assert_ne!(phone.player_id(), laptop.player_id());
+    assert_eq!(
+        servers,
+        vec![pokeverse_protocol::KnownServer {
+            address: Client::address(&service),
+            player_id: phone.player_id(),
+        }]
+    );
+
+    // Forgetting the server is local: the sign-in goes, the device stays.
+    room::forget_server(&laptop.store.lock().unwrap(), &Client::address(&service)).unwrap();
+    assert!(room::known_servers(&laptop.store.lock().unwrap())
+        .unwrap()
+        .is_empty());
+    assert_eq!(
+        laptop
+            .open(&service, &official.campaign.id)
+            .await
+            .err()
+            .unwrap()
+            .code,
+        "signed_out"
+    );
+    assert_eq!(phone.session(&service).await.devices.len(), 2);
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn players_set_display_names_that_the_server_shows() {
+    let (_data, official, _testing, service) = serve_two().await;
+    let player = Client::new();
+    player
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    let rename = |name: &str| AccountRequest::SetDisplayName { name: name.into() };
+    let ServerMessage::Account { account } =
+        player.account(&service, rename("  Ash  ")).await.unwrap()
+    else {
+        panic!("expected Account")
+    };
+    assert_eq!(account.display_name.as_deref(), Some("Ash"));
+    let stored = |service: &Service| {
+        service
+            .data()
+            .accounts()
+            .unwrap()
+            .into_iter()
+            .find(|a| a.player_id == player.player_id())
+            .unwrap()
+            .display_name
+    };
+    assert_eq!(stored(&service).as_deref(), Some("Ash"));
+    for bad in ["x".repeat(41), "Ash\nKetchum".into()] {
+        assert_eq!(
+            player
+                .account(&service, rename(&bad))
+                .await
+                .err()
+                .unwrap()
+                .code,
+            "validation"
+        );
+    }
+    assert_eq!(stored(&service).as_deref(), Some("Ash"));
+    player.account(&service, rename("")).await.unwrap();
+    assert_eq!(stored(&service), None);
+    service.shutdown().await;
 }

@@ -10,7 +10,7 @@ use ts_rs::TS;
 /// handshake, server messages, commands/actions or the campaign snapshot.
 /// Rule changes bump the engine version instead. Peers must match exactly;
 /// the application build version is informational only.
-pub const PROTOCOL: u32 = 108;
+pub const PROTOCOL: u32 = 109;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../src/bindings/")]
@@ -130,6 +130,9 @@ pub enum AccountRequest {
     RedeemPairingCode { code: String, device_name: String },
     /// Signs out one of this account's devices and disconnects it at once.
     RevokeDevice { device_id: String },
+    /// Sets the name the server shows for this account (up to 40
+    /// characters); an empty name clears it.
+    SetDisplayName { name: String },
 }
 
 /// Server administration for tools on the server machine (a CLI or TUI on
@@ -274,6 +277,14 @@ pub struct RoomInfo {
 pub struct JoinRequest {
     pub address: String,
     pub token: String,
+}
+
+/// A server this install is signed in to, and the player it acts as there.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../src/bindings/")]
+pub struct KnownServer {
+    pub address: String,
+    pub player_id: String,
 }
 
 /// Message carrying the change from `previous` (the view last sent at

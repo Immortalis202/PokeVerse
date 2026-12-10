@@ -213,6 +213,22 @@ pub fn sign_in(db: &Connection, player_id: &str, credential: &str) -> Result<Str
     Ok(device_id)
 }
 
+/// Sets or, with an empty `name`, clears the account's display name.
+pub fn set_display_name(db: &Connection, player_id: &str, name: &str) -> Result<()> {
+    let name = name.trim();
+    if name.chars().count() > 40 || name.chars().any(char::is_control) {
+        return Err(AppError::new(
+            "validation",
+            "Use a display name of up to 40 characters",
+        ));
+    }
+    db.execute(
+        "UPDATE accounts SET display_name=?2 WHERE player_id=?1",
+        params![player_id, (!name.is_empty()).then_some(name)],
+    )?;
+    Ok(())
+}
+
 pub fn has_account(db: &Connection, player_id: &str) -> Result<bool> {
     Ok(db.query_row(
         "SELECT EXISTS(SELECT 1 FROM accounts WHERE player_id=?1)",

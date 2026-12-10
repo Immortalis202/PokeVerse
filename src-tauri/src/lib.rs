@@ -1,7 +1,9 @@
 //! Tauri desktop shell: adapts window commands and events onto the shared
 //! engine (`pokeverse_core`) and the embedded room host (`pokeverse_server`).
 use pokeverse_core::{catalog, combat, creation, diagnostics, encounter, model::*, privacy, store};
-use pokeverse_protocol::{JoinRequest, RoomCommand, RoomInfo};
+use pokeverse_protocol::{
+    AccountRequest, JoinRequest, KnownServer, RoomCommand, RoomInfo, ServerMessage,
+};
 use pokeverse_server::room;
 use std::{collections::BTreeMap, sync::Arc};
 use tauri::{Emitter, Manager, State};
@@ -241,11 +243,34 @@ fn search_catalog(
 #[tauri::command]
 fn list_campaigns(state: State<AppState>) -> Result<Vec<Campaign>> {
     let store = room::lock(&state.store)?;
+    // Each campaign is shown as the player this install acts as there.
+    let players = room::campaign_players(&store)?;
     Ok(store
         .available_campaigns()?
         .iter()
-        .map(|c| privacy::for_player(c, &store.player_id))
+        .map(|c| privacy::for_player(c, players.get(&c.id).unwrap_or(&store.player_id)))
         .collect())
+}
+/// The player this install acts as in each campaign it has joined.
+#[tauri::command]
+fn campaign_players(state: State<AppState>) -> Result<BTreeMap<String, String>> {
+    room::campaign_players(&*room::lock(&state.store)?)
+}
+#[tauri::command]
+fn list_servers(state: State<AppState>) -> Result<Vec<KnownServer>> {
+    room::known_servers(&*room::lock(&state.store)?)
+}
+#[tauri::command]
+fn forget_server(state: State<AppState>, address: String) -> Result<()> {
+    room::forget_server(&*room::lock(&state.store)?, &address)
+}
+#[tauri::command]
+async fn server_account(
+    state: State<'_, AppState>,
+    address: String,
+    request: AccountRequest,
+) -> Result<ServerMessage> {
+    room::account(&state.store, &state.catalog, &address, request).await
 }
 #[tauri::command]
 fn create_campaign(state: State<AppState>, name: String) -> Result<Campaign> {
@@ -306,6 +331,28 @@ async fn join_room(
         state.store.clone(),
         state.catalog.clone(),
         request,
+        notify(app),
+    )
+    .await?;
+    *session = Session::Remote(remote);
+    Ok(c)
+}
+#[tauri::command]
+async fn open_server_campaign(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    address: String,
+    campaign_id: String,
+) -> Result<Campaign> {
+    let mut session = state.session.lock().await;
+    if !matches!(*session, Session::Idle) {
+        return Err(AppError::new("session", "Leave the current room first"));
+    }
+    let (remote, c) = room::open(
+        state.store.clone(),
+        state.catalog.clone(),
+        address,
+        campaign_id,
         notify(app),
     )
     .await?;
@@ -489,6 +536,11 @@ pub fn run() {
             compendium_detail,
             search_catalog,
             list_campaigns,
+            campaign_players,
+            list_servers,
+            forget_server,
+            server_account,
+            open_server_campaign,
             create_campaign,
             host_room,
             join_room,

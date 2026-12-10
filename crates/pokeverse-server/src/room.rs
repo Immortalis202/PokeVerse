@@ -776,6 +776,9 @@ impl Rooms {
                 )?;
                 return Ok(ServerMessage::PairingCode { code, expires_at });
             }
+            AccountRequest::SetDisplayName { name } => {
+                crate::accounts::set_display_name(&lock(store)?.campaigns, &hello.player_id, name)?;
+            }
             AccountRequest::RevokeDevice { device_id: target } => {
                 self.revoke_device(&hello.player_id, Some(&hello.player_id), target)?;
                 tracing::info!(player = %hello.player_id, device = %target, "device revoked");
@@ -1343,10 +1346,48 @@ pub struct Remote {
     pub sender: CommandSender,
     pub task: tokio::task::JoinHandle<()>,
 }
+/// Joins a campaign with its join token (an invitation, or a desktop LAN
+/// room's token).
 pub async fn join(
     store: SharedStore,
     catalog: Arc<Catalog>,
     request: JoinRequest,
+    notify: Notify,
+) -> Result<(Remote, Campaign)> {
+    connect_room(store, catalog, request, None, notify).await
+}
+
+/// Opens a campaign the account signed in at `address` already belongs to,
+/// without a token.
+pub async fn open(
+    store: SharedStore,
+    catalog: Arc<Catalog>,
+    address: String,
+    campaign_id: String,
+    notify: Notify,
+) -> Result<(Remote, Campaign)> {
+    if server_session(&*lock(&store)?, &address)?.is_none() {
+        return Err(signed_out());
+    }
+    let request = JoinRequest {
+        address,
+        token: String::new(),
+    };
+    connect_room(store, catalog, request, Some(campaign_id), notify).await
+}
+
+fn signed_out() -> AppError {
+    AppError::new(
+        "signed_out",
+        "Join a campaign on this server or pair this device first",
+    )
+}
+
+async fn connect_room(
+    store: SharedStore,
+    catalog: Arc<Catalog>,
+    request: JoinRequest,
+    campaign_id: Option<String>,
     notify: Notify,
 ) -> Result<(Remote, Campaign)> {
     check_join_address(&request.address)?;
@@ -1391,7 +1432,7 @@ pub async fn join(
     let mut hello = Hello {
         player_id,
         token: request.token.clone(),
-        campaign_id: None,
+        campaign_id,
         credential,
         request: None,
         protocol: PROTOCOL,
@@ -1416,7 +1457,12 @@ pub async fn join(
             )?;
         }
         s.library.execute("INSERT INTO credentials VALUES (?1,?2) ON CONFLICT(campaign_id) DO UPDATE SET credential=excluded.credential",params![campaign.id,new_credential])?;
-        s.library.execute("INSERT INTO metadata VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![format!("room-token:{}",hash(&request.token)),campaign.id])?;
+        if !request.token.is_empty() {
+            s.library.execute("INSERT INTO metadata VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![format!("room-token:{}",hash(&request.token)),campaign.id])?;
+        }
+        // Who this install is in the campaign: its own identity, or after
+        // pairing the account's. Cached views are filtered for that player.
+        s.library.execute("INSERT INTO metadata VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",params![format!("{CAMPAIGN_PLAYER}{}",campaign.id),hello.player_id])?;
     }
     let (sender, mut receiver) =
         mpsc::channel::<(RoomCommand, oneshot::Sender<Result<Campaign>>)>(32);
@@ -1428,7 +1474,7 @@ pub async fn join(
         let mut last_seen = std::time::Instant::now();
         // Set when the server withdraws access (the close follows): then
         // reconnecting would only undo a removal or fail.
-        let mut withdrawn: Option<String> = None;
+        let mut withdrawn: Option<AppError> = None;
         loop {
             let disconnected = tokio::select! {
                 request=receiver.recv()=>match request {
@@ -1447,7 +1493,7 @@ pub async fn join(
                             // Out of step with the server: reconnect for a full view.
                             Ok(message)=>{
                                                 if let ServerMessage::Error{command_id:None,error}=&message {
-                                    if matches!(error.code.as_str(),"removed"|"revoked") {withdrawn=Some(error.message.clone());}
+                                    if matches!(error.code.as_str(),"removed"|"revoked") {withdrawn=Some(error.clone());}
                                 }
                                 !receive(message,&mut current,&mut pending,&store,&notify)
                             },
@@ -1465,10 +1511,10 @@ pub async fn join(
                 for (_, p) in std::mem::take(&mut pending) {
                     let _=p.send(Err(AppError::new("disconnected","Room disconnected; state retained. Retry the same command ID after reconnect.")));
                 }
-                if let Some(message) = withdrawn.take() {
+                if let Some(error) = withdrawn.take() {
                     notify(
                         "room-status",
-                        serde_json::json!({"connected":false,"message":message}),
+                        serde_json::json!({"connected":false,"message":error.message,"code":error.code}),
                     );
                     return;
                 }
@@ -1499,13 +1545,19 @@ pub async fn join(
                             break;
                         }
                         Err(e) => {
+                            // A signed-out device or a removed member cannot
+                            // get back in by retrying; the code tells the
+                            // interface that reconnecting stopped.
+                            let ended = matches!(e.code.as_str(), "revoked" | "not_member");
                             notify(
                                 "room-status",
-                                serde_json::json!({"connected":false,"message":e.message}),
+                                if ended {
+                                    serde_json::json!({"connected":false,"message":e.message,"code":e.code})
+                                } else {
+                                    serde_json::json!({"connected":false,"message":e.message})
+                                },
                             );
-                            // A signed-out device or a removed member cannot
-                            // get back in by retrying.
-                            if matches!(e.code.as_str(), "revoked" | "not_member") {
+                            if ended {
                                 return;
                             }
                             delay = (delay * 2).min(30);
@@ -1750,6 +1802,54 @@ fn save_server_session(store: &Store, address: &str, session: &ServerSession) ->
     Ok(())
 }
 
+const CAMPAIGN_PLAYER: &str = "campaign-player:";
+
+/// The player this install acts as in each campaign it has joined, by
+/// campaign ID. Campaigns it hosts or never joined are absent: there it is
+/// its own identity.
+pub fn campaign_players(store: &Store) -> Result<BTreeMap<String, String>> {
+    let mut query = store
+        .library
+        .prepare("SELECT key,value FROM metadata WHERE key LIKE 'campaign-player:%'")?;
+    let rows = query
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(key, player)| Some((key.strip_prefix(CAMPAIGN_PLAYER)?.to_owned(), player)))
+        .collect())
+}
+
+/// Servers this install is signed in to, by address.
+pub fn known_servers(store: &Store) -> Result<Vec<KnownServer>> {
+    let mut query = store
+        .library
+        .prepare("SELECT key,value FROM metadata WHERE key LIKE 'server-session:%' ORDER BY key")?;
+    let rows = query
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(key, value)| {
+            let session: ServerSession = serde_json::from_str(&value).ok()?;
+            Some(KnownServer {
+                address: key.strip_prefix("server-session:")?.to_owned(),
+                player_id: session.player_id,
+            })
+        })
+        .collect())
+}
+
+/// Deletes this install's sign-in for `address`. The device stays valid on
+/// the server until revoked there.
+pub fn forget_server(store: &Store, address: &str) -> Result<()> {
+    store.library.execute(
+        "DELETE FROM metadata WHERE key=?1",
+        [server_session_key(address)],
+    )?;
+    Ok(())
+}
+
 /// Sends one account request to the server at `address`, signed in with
 /// this install's saved device session. Redeeming a pairing code needs no
 /// session and replaces it with the paired account's.
@@ -1767,12 +1867,7 @@ pub async fn account(
         match (server_session(&s, address)?, &request) {
             (_, AccountRequest::RedeemPairingCode { .. }) => (s.player_id.clone(), None),
             (Some(session), _) => (session.player_id, Some(session.credential)),
-            (None, _) => {
-                return Err(AppError::new(
-                    "signed_out",
-                    "Join a campaign on this server or pair this device first",
-                ))
-            }
+            (None, _) => return Err(signed_out()),
         }
     };
     let hello = Hello {

@@ -221,6 +221,9 @@ account's ID is the player ID shown in `list-campaigns`.
   the last one. A revoked device is disconnected at once and cannot sign in
   again; pair it again to restore it. For a lost device, an administrator
   can run `revoke-device <DEVICE>` (device IDs are in `list-accounts`).
+- **Display names.** Players can set a name for their account from the
+  app (up to 40 characters). `list-campaigns` and `list-accounts` show it
+  next to the player ID.
 - **No identity without its device.** A join token admits a new player
   only. Someone who knows an existing player's ID but not their device
   credential cannot join as them.

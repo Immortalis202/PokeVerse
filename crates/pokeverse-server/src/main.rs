@@ -157,12 +157,21 @@ fn admin(task: Task, config: &Config) -> Result<(), AppError> {
         }
         Task::ListCampaigns => {
             println!("server identity {}", data.server_id());
+            let names: std::collections::HashMap<String, String> = data
+                .accounts()?
+                .into_iter()
+                .filter_map(|a| Some((a.player_id, a.display_name?)))
+                .collect();
+            let named = |id: &str| match names.get(id) {
+                Some(name) => format!("{id}  {name}"),
+                None => id.to_owned(),
+            };
             for hosted in data.campaigns()? {
                 let c = &hosted.campaign;
                 let gm = if c.gm_id == data.server_id() {
-                    "(server: no GM appointed)"
+                    "(server: no GM appointed)".to_owned()
                 } else {
-                    &c.gm_id
+                    named(&c.gm_id)
                 };
                 println!();
                 println!("campaign {}", c.id);
@@ -175,7 +184,7 @@ fn admin(task: Task, config: &Config) -> Result<(), AppError> {
                 println!("engine   {}  revision {}", c.engine, c.revision);
                 println!("gm       {gm}");
                 for member in data.members(&c.id)? {
-                    println!("member   {member}");
+                    println!("member   {}", named(&member));
                 }
             }
         }

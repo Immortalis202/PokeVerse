@@ -7,4 +7,5 @@ export type AccountRequest =
   | { type: "session" }
   | { type: "create_pairing_code" }
   | { type: "redeem_pairing_code"; code: string; device_name: string }
-  | { type: "revoke_device"; device_id: string };
+  | { type: "revoke_device"; device_id: string }
+  | { type: "set_display_name"; name: string };
