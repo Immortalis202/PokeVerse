@@ -1,6 +1,6 @@
 # Complete item and ability roadmap
 
-Audited 22 October 2026 against the current worktree, `rules/ability-coverage.json`, `src-tauri/src/combat/items.rs`, and all supplied `Pokerole-Data/v3.0/Abilities` and `Items` cards. This document supersedes stale dependency wording in the older backlog; it does not change runtime registry statuses.
+Audited 22 October 2026 against the current worktree, `rules/ability-coverage.json`, `crates/pokeverse-core/src/combat/items.rs`, and all supplied `Pokerole-Data/v3.0/Abilities` and `Items` cards. This document supersedes stale dependency wording in the older backlog; it does not change runtime registry statuses.
 
 **Delivery state:** application 0.30.0 / engine 0.23.0-core / protocol 31 delivers milestone 6. All earlier batches remain enabled; saved encounters retain historical rules. See [item and medicine rules](battle-item-completion.md).
 
@@ -396,4 +396,4 @@ Statuses describe battle effects only. Other inventory/creation/progression uses
 - `item-roadmap.csv`: one row for each of the 236 source items, with catalog identity, category/pocket, battle status, work and printed description.
 - Completion must update the assessment and runtime registry together. Preserve explicit manual choices where the supplied rules require GM discretion; do not equate those with missing host validation.
 - This inventory covers the supplied catalog, not hypothetical items missing from it. Booster Energy, typed memory discs and Ogerpon masks are not present as supplied item definitions; their existence in other games is not authority to invent Pokerole effects. RKS System and Embody Aspect therefore need reviewed identity/input metadata in the transformation batch.
-- Main code: `src-tauri/src/combat/items.rs` (staged items), `combat/abilities.rs` and sibling modules (battle abilities), `combat/sequencing.rs` (sequencing), `src/HeldItemControls.tsx` (item decisions), `src-tauri/src/privacy.rs` (projections). Runtime registry: `rules/ability-coverage.json`.
+- Main code: `crates/pokeverse-core/src/combat/items.rs` (staged items), `combat/abilities.rs` and sibling modules (battle abilities), `combat/sequencing.rs` (sequencing), `src/HeldItemControls.tsx` (item decisions), `crates/pokeverse-core/src/privacy.rs` (projections). Runtime registry: `rules/ability-coverage.json`.

@@ -88,7 +88,7 @@ Battle-only corrections can change attributes, skills and maximum HP, and affect
 
 Pokémon XP migrates one-to-one to Training Points exactly once, preserving original balances and original sheets in migration history. Trainer XP remains legacy data; trainer rank advancement requires GM-confirmed achievements. Migrated/imported/copied characters require guided review and cannot enter strict battles until accepted. Automated training-session earnings remain outside this milestone.
 
-Creation and progression use `src-tauri/src/creation.rs` for previews, commits and host replay. Prices come from reviewed manual fixtures in `rules/manual-fixtures.json`. The correction layer in `rules/catalog-corrections.json` compares PDF vector dots and rank icons; `rules/catalog-reviewed.json` records visual reviews. Ambiguous forms, overprinted PDF text, missing references and unresolved prerequisites remain visible and require adjudication. Source files are never rewritten.
+Creation and progression use `crates/pokeverse-core/src/creation.rs` for previews, commits and host replay. Prices come from reviewed manual fixtures in `rules/manual-fixtures.json`. The correction layer in `rules/catalog-corrections.json` compares PDF vector dots and rank icons; `rules/catalog-reviewed.json` records visual reviews. Ambiguous forms, overprinted PDF text, missing references and unresolved prerequisites remain visible and require adjudication. Source files are never rewritten.
 
 ## Storage and recovery
 
@@ -99,6 +99,8 @@ Use Settings → Create backup before experimenting with real campaign data. Res
 The host's campaign database owns the accepted battle state. Campaign host ownership is independent from the appointed GM and persists across role changes and restarts. Only the host can appoint an authenticated campaign member as GM, including a member who joined in a prior session, or reclaim the role. Changes take effect immediately, including during a battle. The host is an ordinary player when someone else is GM; battle management and rewards require the current GM. If the host disappears, shared play pauses while personal editing remains available. Rehost the same campaign at the same address and port to reconnect. Room tokens persist across host restarts. There is no automatic host migration. Older campaigns infer their original host from the old GM field until the first appointment pins the host explicitly.
 
 ## Architecture
+
+The Rust code is a Cargo workspace. `crates/pokeverse-core` holds the rules engine, domain model and storage with no Tauri or network runtime; `crates/pokeverse-protocol` holds the room wire messages; `crates/pokeverse-server` holds the authoritative room (validation, persistence, WebSocket transport), the engine/room test suites and the headless `pokeverse-server` binary that hosts several campaigns on one port ([server guide](docs/server.md)); `src-tauri` is the desktop shell that adapts Tauri commands onto those crates. See [the authoritative server migration](docs/AUTHORITATIVE-SERVER-MIGRATION.md).
 
 React calls typed Tauri commands. Rust owns database writes, the rules boundary, the room server, and the remote WebSocket connection. Axum runs the host server on Tokio; a per-store mutex serializes campaign mutations. Each accepted command atomically persists the campaign and receipt before broadcasting a snapshot. Stale revisions are rejected; retries use the original command ID.
 

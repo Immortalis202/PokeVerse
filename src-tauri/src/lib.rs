@@ -1,23 +1,8 @@
-pub mod battle;
-pub mod catalog;
-pub mod combat;
-pub mod creation;
-pub mod diagnostics;
-pub mod encounter;
-pub mod model;
-pub mod points;
-pub mod privacy;
-pub mod room;
-pub mod rules;
-pub mod store;
-pub mod sync;
-pub mod teams;
-#[cfg(test)]
-mod tests;
-#[cfg(test)]
-mod workflow_tests;
-
-use model::*;
+//! Tauri desktop shell: adapts window commands and events onto the shared
+//! engine (`pokeverse_core`) and the embedded room host (`pokeverse_server`).
+use pokeverse_core::{catalog, combat, creation, diagnostics, encounter, model::*, privacy, store};
+use pokeverse_protocol::{JoinRequest, RoomCommand, RoomInfo};
+use pokeverse_server::room;
 use std::{collections::BTreeMap, sync::Arc};
 use tauri::{Emitter, Manager, State};
 
@@ -186,8 +171,8 @@ fn preview_battle_action(
     state: State<AppState>,
     campaign: Campaign,
     action: Action,
-) -> Result<crate::combat::ActionPreview> {
-    crate::combat::preview(&campaign, &action, &state.catalog)
+) -> Result<combat::ActionPreview> {
+    combat::preview(&campaign, &action, &state.catalog)
 }
 #[tauri::command]
 fn preview_point_transfer(
@@ -293,95 +278,7 @@ async fn host_room(
             .into_iter()
             .find(|c| c.id == campaign_id)
             .ok_or_else(|| AppError::new("missing", "Unknown campaign"))?;
-        if c.host_id() != store.player_id
-            || ![
-                ENGINE,
-                SCENE_OPS_ENGINE,
-                ITEM_OPS_ENGINE,
-                FIELD_OPS_ENGINE,
-                TRIGGER_OPS_ENGINE,
-                DELAYED_OPS_ENGINE,
-                ALLIED_OPS_ENGINE,
-                INITIATIVE_OPS_ENGINE,
-                CONDITION_OPS_ENGINE,
-                DAMAGE_OPS_ENGINE,
-                TYPE_OPS_ENGINE,
-                STAT_OPS_ENGINE,
-                JUDGMENT_ENGINE,
-                METRONOME_ENGINE,
-                HOLD_HANDS_ENGINE,
-                ORDER_UP_ENGINE,
-                CRASH_MOVES_ENGINE,
-                ELECTRIFY_ENGINE,
-                NORMAL_ELECTRIC_ENGINE,
-                MAGNET_RISE_ENGINE,
-                MAGIC_POWDER_ENGINE,
-                EXPLOSION_MOVES_ENGINE,
-                FALSE_SWIPE_ENGINE,
-                FICKLE_BEAM_ENGINE,
-                TELEKINESIS_MOVES_ENGINE,
-                DETECTION_MOVES_ENGINE,
-                STAT_RESET_MOVES_ENGINE,
-                SHELTER_ENGINE,
-                DRAGON_CHEER_ENGINE,
-                LASER_FOCUS_ENGINE,
-                CHARGE_MOVE_ENGINE,
-                SELF_AUXILIARY_MOVES_ENGINE,
-                TAR_SHOT_ENGINE,
-                SPORT_FIELDS_ENGINE,
-                AURA_WHEEL_ENGINE,
-                FIRST_IMPRESSION_ENGINE,
-                TERRAIN_REACTION_ENGINE,
-                SPIDER_WEB_ENGINE,
-                BATTLEFIELD_SUPPORT_ENGINE,
-                PARTNER_MOVES_ENGINE,
-                EXISTING_MOVE_COMPLETION_ENGINE,
-                RANGE_IMMUNITY_MOVES_ENGINE,
-                BYPASS_ATTACKS_ENGINE,
-                MOVE_HISTORY_ENGINE,
-                MOVE_RESTRICTIONS_ENGINE,
-                COST_STAT_MOVES_ENGINE,
-                CONTEXT_DAMAGE_MOVES_ENGINE,
-                FIELD_CLEANSE_MOVES_ENGINE,
-                STACK_STAT_MOVES_ENGINE,
-                ACCURACY_LOSS_MOVES_ENGINE,
-                DAMAGE_RULE_ATTACKS_ENGINE,
-                SUPPORT_STAT_MOVES_ENGINE,
-                REMAINING_STAT_ATTACKS_ENGINE,
-                ORDINARY_ATTACKS_ENGINE,
-                ONGOING_EXCEPTIONS_ENGINE,
-                ONGOING_MOVES_ENGINE,
-                BASIC_BLOCK_ENGINE,
-                ENTRY_HAZARDS_ENGINE,
-                DAMAGING_STATS_ENGINE,
-                BATTLEFIELD_REVIEW_ENGINE,
-                CURE_PROTECTION_ENGINE,
-                RECURRING_STATUS_ENGINE,
-                COMPOUND_STATUS_ENGINE,
-                CHANCE_STATUS_ENGINE,
-                DIRECT_STATUS_ENGINE,
-                WILL_ENGINE,
-                SPITE_ENGINE,
-                STATUS_ENGINE,
-                IDENTITY_ENGINE,
-                ENVIRONMENT_ENGINE,
-                GROUP_RULES_ENGINE,
-                ITEM_COMPLETION_ENGINE,
-                INTERACTION_ENGINE,
-                STANDALONE_ENGINE,
-                INFORMATION_ENGINE,
-                FORM_ENGINE,
-                ITEM_ENGINE,
-                EVENT_ENGINE,
-                LEGACY_ENGINE,
-            ]
-            .contains(&c.engine.as_str())
-        {
-            return Err(AppError::new(
-                "version",
-                "Only the campaign host can host this campaign with a supported rules engine",
-            ));
-        }
+        room::check_hostable(&c, &store.player_id)?;
     }
     let hosting = room::start(
         state.store.clone(),

@@ -1,0 +1,3 @@
+[build]
+# Keep build output where the Tauri bundle paths and existing caches expect it.
+target-dir = "src-tauri/target"

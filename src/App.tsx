@@ -90,7 +90,7 @@ export default function App() {
   const [campaignName, setCampaignName] = useState("");
   const [campaignId, setCampaignId] = useState("");
   const [port, setPort] = useState(39231);
-  const [address, setAddress] = useState("ws://192.168.1.10:39231/room");
+  const [address, setAddress] = useState("");
   const [token, setToken] = useState("");
   const [selection, setSelection] = useState<string[]>([]);
   const [resolutions, setResolutions] = useState<Record<string, string>>({});
@@ -722,7 +722,7 @@ export default function App() {
                   <p>
                     {campaign
                       ? `Campaign revision ${campaign.revision} · ${(campaign.host_id || campaign.gm_id) === library.player_id ? "Host · " : ""}${campaign.gm_id === library.player_id ? "You are the GM" : "You are a player"}`
-                      : "Host on your computer or join your group over LAN / private VPN."}
+                      : "Host on your computer, or join your group's server or host."}
                   </p>
                 </div>
                 {campaign && (
@@ -830,11 +830,14 @@ export default function App() {
                     <Users size={26} />
                     <h2>Join your group</h2>
                     <p className="muted">
-                      Ask the host for their LAN/VPN address and access token.
+                      Ask your GM for the server address and the campaign's join
+                      token. Internet servers use wss://; plain ws:// only works
+                      on your local network.
                     </p>
                     <label>
-                      Host address
+                      Server address
                       <input
+                        placeholder="wss://your-server.example/room"
                         value={address}
                         onChange={(e) => setAddress(e.target.value)}
                       />
@@ -1397,7 +1400,7 @@ export default function App() {
                   </div>
                   <div className="list-row">
                     <span>Transport</span>
-                    <strong>LAN / private VPN</strong>
+                    <strong>Encrypted server (wss) or local host (ws)</strong>
                   </div>
                   <div className="list-row">
                     <span>Storage</span>

@@ -1,7 +1,8 @@
 # Authoritative server migration
 
-Planning baseline: 8 December 2026. This document describes proposed work;
-it does not indicate that the migration has been implemented.
+Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction),
+2 (standalone server) and 2b (internet readiness) are complete; see
+[Progress](#progress). Later batches remain proposed work.
 
 ## Objective
 
@@ -156,20 +157,214 @@ extraction; introduce authority changes explicitly in later batches.
    changes, private snapshots, rollback, and backup restoration. Record actual
    native/LAN/private-VPN results separately from automated loopback tests.
 
+## Progress
+
+### Batch 1: core and protocol extraction (complete)
+
+The Rust code is now a Cargo workspace rooted at the repository. Mechanics,
+versions and wire formats are unchanged.
+
+| Crate                       | Contents                                                                                                                                               | Runtime dependencies                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| `crates/pokeverse-core`     | `model`, `catalog` (+ compendium), `rules`, `creation`, `points`, `teams`, `encounter`, `battle`, `combat/`, `privacy`, `diagnostics`, `sync`, `store` | serde, rusqlite, uuid, sha2, ts-rs; no Tauri, Tokio or Axum |
+| `crates/pokeverse-protocol` | `PROTOCOL`, `Command`, `RoomCommand`, `Hello`, `ServerMessage`, `RoomInfo`, `JoinRequest`                                                              | core, serde, ts-rs                                          |
+| `crates/pokeverse-server`   | Library only: `room` (authority pipeline, receipts, WebSocket host/client) and the engine/room integration test suites                                 | core, protocol, Tokio, Axum, tungstenite                    |
+| `src-tauri` (`pokeverse`)   | Tauri commands, window events, profile lock and app startup; embeds `pokeverse-server` for LAN hosting                                                 | Tauri plus the three crates                                 |
+
+Notes for later batches:
+
+- `store` and `sync` stay in core for now because the desktop library and the
+  room host share them. Batches 3–4 split authoritative storage from the
+  per-client cache.
+- The existing scenario tests drive the engine through `room` over loopback
+  WebSocket, so they live in `pokeverse-server`. Core keeps its own unit tests.
+- Test-only hooks in core (`Catalog::bundled`, `Catalog::replace_for_test`,
+  `Store::open`, `combat::audit_effect_route`) are compiled with
+  `#[cfg(any(test, feature = "test-support"))]`. Only the server's
+  dev-dependency enables `test-support`, so release builds still exclude them.
+  The deterministic room dice hook remains `#[cfg(test)]` inside the server.
+- Core items that were `pub(crate)` became `pub` so the server tests can reach
+  them across the crate boundary. Narrow this API once the server has a stable
+  surface.
+- All crates share `workspace.package.version`, because the room handshake
+  compares `CARGO_PKG_VERSION`. Bump the version in the root `Cargo.toml`
+  (plus `package.json` and `src-tauri/tauri.conf.json`).
+- `.cargo/config.toml` keeps the build output in `src-tauri/target`, so
+  bundle paths and existing caches are unchanged.
+- TypeScript bindings still generate into `src/bindings/`. Their content
+  matches the previous output exactly.
+
+Verification (Linux, 8 December 2026): with a 64 MiB test stack, the full
+workspace suite gave the same per-test results before and after the move:
+1,076 passed, 10 failed, 2 ignored. The only change was the module path of the
+five moved protocol binding-export tests. The ten failures are habitat encounter
+tests that need the external `outputs/habitat-review` data, which is a stub on
+this machine. With the default stack, the debug build overflows in the 3v3
+scenarios both before and after the move. No app package was built, and the
+desktop app was not launched.
+
+### Batch 2: standalone server (complete)
+
+Decision (8 December 2026): the server hosts **multiple active campaigns**
+from the first release, for example an official campaign and a private test
+campaign.
+
+- One listener serves every campaign at `/room`. The existing handshake
+  already carries the campaign's room token, so `room::Rooms` routes each
+  connection by token. Wire format and protocol number are unchanged, and
+  current desktop clients join with **Join room**. Compatibility is checked
+  before the token, so a mismatched build still gets the `version` error.
+- `room::open_host`, `room::serve` and `room::room_token` are reusable. The
+  desktop `room::start` is now a one-campaign registry with the same API.
+  The hostable-engine list moved from the Tauri shell to
+  `room::check_hostable`; the list itself is unchanged.
+- `service::DataDir` takes an exclusive OS lock on `<data-dir>/server.lock`
+  and opens the catalog and store. The store's own identity hosts the
+  server's campaigns, so no player is the host.
+- `service::Service` hosts every hostable campaign owned by the server,
+  writes periodic backups with retention, and shuts down gracefully.
+- The `pokeverse-server` binary provides `serve`, `create-campaign`,
+  `list-campaigns`, `assign-gm` and `backup`. Options come from flags or
+  environment variables, and logging uses `tracing` with `RUST_LOG`. See
+  [the server guide](server.md).
+- Administration is offline: admin commands need the data-directory lock.
+  A GM is appointed by `assign-gm` after the player has joined once. Batch 3
+  replaces this with authenticated remote roles.
+
+Acceptance tests (`crates/pokeverse-server/src/service_tests.rs`):
+
+- Two campaigns are served on one listener; one player joins both; an
+  unknown token is refused; a second instance is refused by the lock.
+- Offline GM appointment validates membership. After a restart the saved
+  credential still admits the player, a GM command is accepted, and after
+  another restart it reloads with its event while the other campaign is
+  untouched.
+- A command retried with the same ID after a restart is not applied twice.
+- Backups are written and pruned to the retention limit without touching
+  folders that were not generated.
+
+The full workspace suite passed 1,080 tests with the same 10 habitat-data
+failures as batch 1. The debug binary was smoke-tested on Linux: admin
+commands, serving two campaigns, lock refusal while serving and SIGTERM
+shutdown. A real desktop client was not connected to it, and LAN/VPN use was
+not tested.
+
+### Batch 2b: internet readiness (complete)
+
+Deployment decision (8 December 2026): a home server reached through a
+purchased domain with dynamic DNS. nginx terminates TLS with a Let's
+Encrypt certificate and forwards `/room` to `pokeverse-server` on loopback.
+Changes, one per assessment item:
+
+1. **Encryption.** Joins accept `wss://` through rustls with the Web PKI
+   roots (`ring` backend). Plain `ws://` is refused unless the host is
+   loopback, a private, CGNAT or link-local address, or a local name
+   (`localhost`, single label, `.local`, `.lan`, `.home.arpa`,
+   `.internal`). The server's default listen address is now
+   `127.0.0.1:39231`, and it warns when it listens more widely without a
+   trusted proxy. Desktop LAN hosting is unchanged.
+2. **Invites.** `rotate-token` issues a new join token. Earlier tokens
+   (table `retired_tokens`) admit existing members only. `remove-member`
+   revokes a credential and refuses to remove the GM. Campaigns stop
+   enrolling at 32 members; this also applies to desktop-hosted rooms.
+3. **Floods.** `room::Policy` sets a 5 s handshake timeout, at most 64
+   handshakes in progress and 24 connections per client address. Ten
+   failed handshakes per address in 10 minutes cause a lockout; version
+   mismatches and full rooms are not counted. Connections are refused with
+   HTTP 429. Each connection may send bursts of 20 commands, refilled at 5
+   per second; rate-limited commands are not applied and retry safely
+   under the same ID. The client address comes from `X-Forwarded-For` only
+   when the peer is a configured `--trusted-proxy`. Connections and
+   refusals are logged with that address.
+4. **Isolation.** `Store::campaign(id)` loads only the campaign a command
+   or snapshot needs.
+
+Item 5 (exact build matching) remains open.
+
+Tests in `service_tests.rs` cover:
+
+- the address rules and trusted-proxy address resolution;
+- rotated tokens (old token reconnects a member, refuses a newcomer, new
+  token enrolls), which survive a restart;
+- member removal and GM protection;
+- the member limit;
+- failure lockout, with version mismatches exempt;
+- the per-address connection cap and the handshake timeout;
+- command rate limiting with a safe retry.
+
+The full workspace suite passed 1,088 tests with the same 10 habitat-data
+failures. In a one-off check, `wss://` completed a TLS handshake with a
+public server (example.com answered HTTP 404) and rejected an untrusted
+certificate (`self-signed.badssl.com`: `UnknownIssuer`). nginx, the router,
+dynamic DNS and Let's Encrypt have not been tested; they need acceptance on
+the real homelab.
+
+## Public internet assessment
+
+Decision (8 December 2026): the server will be reached over the **public
+internet**, not a LAN or private VPN. Assessed against the code after
+batch 2: **not safe to expose yet.** Required changes, in order:
+
+1. **No encryption (blocker).** Room tokens, reconnect credentials and
+   GM-private state travel in cleartext. The build contains no TLS library,
+   and `room::join` rejects any address that is not `ws://…/room`. Required:
+   `wss://` on the client (rustls with web PKI roots) and TLS on the server,
+   either at a reverse proxy or built in. Plain `ws://` stays available only
+   for desktop LAN hosting and loopback tests.
+2. **The join token is a permanent open invitation (blocker).** Anyone who
+   obtains a token can join as a new player at any time. Every new identity
+   adds a permanent member row, with no cap. Tokens cannot be rotated and
+   members cannot be removed. Required now: token rotation, member removal
+   and a member cap. Batch 3 replaces shared tokens with per-player invites
+   and accounts.
+3. **No flood resistance (blocker).** Unauthenticated connections are
+   unlimited, and each may wait 10 s for a handshake. There are no per-IP
+   limits and no command rate limit, and the server never sees or logs
+   client addresses. Required: cap pending handshakes, shorten the
+   handshake timeout, add per-address connection/handshake limits and a
+   per-connection command rate limit, and log refusals with the client
+   address (trusting `X-Forwarded-For` only from a configured proxy).
+4. **Cross-campaign interference.** Every command and snapshot deserializes
+   **all** stored campaigns under one global store lock. A busy or abused
+   test campaign therefore slows the official one, and the cost grows with
+   history. Required: load the one campaign by ID.
+5. **Exact build matching.** Every player must update at the same moment as
+   the server. This is not a security risk, but it is impractical across
+   the internet; prioritize separating protocol compatibility from the
+   application build.
+
+Already adequate: tokens (UUIDv4, 122 random bits) and credentials (two
+UUIDv4) cannot be brute-forced, and credentials are stored as hashes. The
+token travels in the first message, not the URL, so proxies do not log it.
+There is no cookie or ambient authentication, so cross-site WebSocket
+hijacking does not apply. Every command is re-validated and every outgoing
+message is filtered per player. Messages are capped at 512 KiB and
+campaigns at 8 simultaneous players. Administration is offline CLI only,
+so there is no remote admin surface; keep it that way until batch 3 adds
+authenticated roles.
+
+Operations: expose only TCP 443, bind the server to loopback behind the
+TLS proxy, run it as an unprivileged service, copy backups off the machine
+(they currently sit on the same disk), and keep the OS and proxy updated.
+
+Items 1–4 become **batch 2b (internet readiness)** and must ship before the
+server is exposed. Batch 3 then builds per-player invites and multi-device
+accounts on top of that encrypted, rate-limited transport.
+
 ## API and deployment decisions before implementation
 
 - Confirm whether offline editing is needed or read-only offline views suffice.
 - Choose the first supported clients: adapting desktop first limits simultaneous
   changes; web support must be an explicit deliverable if required immediately.
-- Decide single-campaign versus multiple-campaign operation for the first release.
+- ~~Decide single-campaign versus multiple-campaign operation for the first
+  release.~~ Decided: multiple campaigns (batch 2).
 - Define player enrollment, authentication, session revocation, and recovery
   across devices. The current room token/reconnect mechanism is not by itself a
   complete multi-device identity design.
 - Define API/protocol compatibility separately from UI build numbers, retaining
   explicit engine/catalog requirements and historical campaign handling.
-- Choose private LAN/VPN deployment or public access. Public access requires a
-  reviewed authenticated HTTPS/WSS deployment; the existing plain WebSocket room
-  transport is intended for private networks.
+- ~~Choose private LAN/VPN deployment or public access.~~ Decided: public
+  internet; see [Public internet assessment](#public-internet-assessment).
 - Define authoritative backup/restore ownership and how clients refresh caches
   after a restore without resubmitting operations against the wrong history.
 

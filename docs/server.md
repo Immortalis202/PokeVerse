@@ -1,0 +1,228 @@
+# Headless server
+
+`pokeverse-server` hosts any number of campaigns on one port with no
+desktop window. Players connect from the desktop app with **Join room**,
+using the server address and a campaign's join token. The server keeps
+running when the GM closes their app.
+
+The server speaks plain WebSocket and listens on loopback by default. For
+internet access, put a TLS reverse proxy in front of it; players then join
+with `wss://your-domain/room`. The desktop app refuses plain `ws://` for
+anything except local-network addresses. See
+[Internet deployment](#internet-deployment-nginx--lets-encrypt).
+
+This covers batches 2 and 2b of the
+[authoritative server migration](AUTHORITATIVE-SERVER-MIGRATION.md).
+Identities, remote administration and server-side character writes are
+later batches; see [Current limits](#current-limits).
+
+## Build and run
+
+```sh
+cargo build --release -p pokeverse-server
+# binary: src-tauri/target/release/pokeverse-server
+```
+
+The server needs the same `catalog.db` that the desktop build bundles
+(`npm run catalog` writes it to `src-tauri/resources/catalog.db`). Players
+must run the **same application version**, catalog and rules engine as the
+server; otherwise the handshake is refused with a `version` error.
+
+```sh
+export POKEVERSE_DATA_DIR=/var/lib/pokeverse
+export POKEVERSE_CATALOG=/opt/pokeverse/catalog.db
+pokeverse-server create-campaign "Official"
+pokeverse-server create-campaign "Testing"
+pokeverse-server list-campaigns
+pokeverse-server serve --trusted-proxy 127.0.0.1
+```
+
+| Option                          | Environment                 | Default           |
+| ------------------------------- | --------------------------- | ----------------- |
+| `--data-dir <DIR>`              | `POKEVERSE_DATA_DIR`        | `pokeverse-data`  |
+| `--catalog <FILE>`              | `POKEVERSE_CATALOG`         | `catalog.db`      |
+| `--listen <ADDR:PORT>`          | `POKEVERSE_LISTEN`          | `127.0.0.1:39231` |
+| `--trusted-proxy <IP>`          | `POKEVERSE_TRUSTED_PROXIES` | none              |
+| `--backup-interval-minutes <N>` | none                        | `360` (0 = off)   |
+| `--keep-backups <N>`            | none                        | `28`              |
+
+Logging uses `RUST_LOG` (default `info`). Startup logs each hosted campaign,
+the listen address, trusted proxies, catalog hash and engine. The server
+also logs every connection and refusal with the client address, and every
+accepted command (campaign, revision, actor, command ID). Ctrl-C or SIGTERM
+disconnects players, stops the listener and releases the data directory.
+Accepted commands are already committed to SQLite before players receive an
+acknowledgement, so a shutdown loses no accepted command.
+
+## Internet deployment (nginx + Let's Encrypt)
+
+The intended setup is a home server reached through a domain name and
+dynamic DNS. nginx terminates TLS with a Let's Encrypt certificate and
+forwards `/room` to `pokeverse-server` on loopback.
+
+```text
+player ──wss://pokeverse.example.com/room──▶ router :443 ──▶ nginx (TLS)
+                                                    └─▶ http://127.0.0.1:39231/room
+```
+
+1. **DNS.** Point `pokeverse.example.com` at your home address and keep it
+   updated with your dynamic DNS client (`ddclient`, your registrar's
+   updater or the router's built-in DDNS).
+2. **Router.** Forward TCP 443 to the nginx machine. Forward TCP 80 only if
+   you use HTTP-01 certificate renewal. **Never forward 39231.**
+3. **Certificate.** `certbot --nginx -d pokeverse.example.com` (HTTP-01 needs
+   port 80 reachable). If your ISP blocks port 80, use a DNS-01 plugin for
+   your registrar instead. certbot's timer renews the certificate.
+4. **nginx site:**
+
+   ```nginx
+   map $http_upgrade $connection_upgrade {
+       default upgrade;
+       ''      close;
+   }
+
+   server {
+       listen 443 ssl;
+       server_name pokeverse.example.com;
+       ssl_certificate     /etc/letsencrypt/live/pokeverse.example.com/fullchain.pem;
+       ssl_certificate_key /etc/letsencrypt/live/pokeverse.example.com/privkey.pem;
+
+       location = /room {
+           proxy_pass http://127.0.0.1:39231;
+           proxy_http_version 1.1;
+           proxy_set_header Upgrade $http_upgrade;
+           proxy_set_header Connection $connection_upgrade;
+           proxy_set_header Host $host;
+           # Overwrite rather than append: clients cannot inject addresses.
+           proxy_set_header X-Forwarded-For $remote_addr;
+           proxy_read_timeout 120s;
+           proxy_send_timeout 120s;
+       }
+
+       location / {
+           return 404;
+       }
+   }
+   ```
+
+   The server pings every 20 seconds, so a 120-second proxy timeout never
+   cuts off an idle player.
+
+5. **Run the server** with `--trusted-proxy 127.0.0.1` so that limits and
+   logs use the real client address from `X-Forwarded-For`. If nginx runs
+   on another machine, listen on this machine's LAN address, trust the nginx
+   machine's IP, and firewall port 39231 so only that IP can reach it.
+6. **Players** join with `wss://pokeverse.example.com/room` and the
+   campaign's join token. The app checks the certificate against the public
+   Web PKI roots, so a self-signed certificate is refused.
+
+Example systemd unit (`/etc/systemd/system/pokeverse.service`):
+
+```ini
+[Unit]
+Description=PokeVerse server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pokeverse
+Environment=POKEVERSE_DATA_DIR=/var/lib/pokeverse
+Environment=POKEVERSE_CATALOG=/opt/pokeverse/catalog.db
+Environment=POKEVERSE_LISTEN=127.0.0.1:39231
+Environment=POKEVERSE_TRUSTED_PROXIES=127.0.0.1
+ExecStart=/opt/pokeverse/pokeverse-server serve
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/pokeverse
+
+[Install]
+WantedBy=multi-user.target
+```
+
+To run administration commands, use the same user and environment:
+`systemctl stop pokeverse`, then
+`sudo -u pokeverse env POKEVERSE_DATA_DIR=/var/lib/pokeverse POKEVERSE_CATALOG=/opt/pokeverse/catalog.db /opt/pokeverse/pokeverse-server list-campaigns`,
+then `systemctl start pokeverse`.
+
+## Campaign setup
+
+1. `create-campaign <NAME>` prints the campaign ID and join token. The
+   campaign is hosted by the server's own identity, never by a player.
+2. Each player, including the future GM, joins once from the desktop app
+   with the server address and that token.
+3. Stop the server and run `list-campaigns` to see the members' player IDs,
+   then `assign-gm <CAMPAIGN> <PLAYER>`. The appointment is stored as an
+   ordinary host command in campaign history.
+4. Start the server again. Players reconnect with their saved credential,
+   and the GM now administers the campaign from their desktop app.
+
+Each campaign keeps its own tokens, members, GM and history. Joining one
+campaign gives no access to another.
+
+Administration commands (`create-campaign`, `list-campaigns`, `assign-gm`,
+`rotate-token`, `remove-member`, `backup`) take the same exclusive lock on
+the data directory as `serve`, so they refuse to run while it runs.
+
+## Managing access
+
+A join token works like an invitation link: whoever has it can enroll as a
+new player until the campaign reaches 32 members.
+
+- **Token leaked or the group is complete:** run `rotate-token <CAMPAIGN>`.
+  Existing members keep reconnecting with the token they already saved, but
+  nobody new can enroll with it. New players need the new token. `list-campaigns` shows how many retired
+  tokens remain members-only.
+- **Removing a player:** run `remove-member <CAMPAIGN> <PLAYER>`. That revokes
+  their reconnect credential; their characters stay in the campaign. Run
+  `rotate-token` as well if they still know the current token, otherwise
+  they could enroll again as a new player. Appoint another GM before
+  removing the current GM.
+
+Built-in limits, per listener:
+
+| Limit                               | Value                             |
+| ----------------------------------- | --------------------------------- |
+| Time to complete a handshake        | 5 s                               |
+| Handshakes in progress              | 64                                |
+| Open connections per client address | 24                                |
+| Failed handshakes before a lockout  | 10 per address, locked for 10 min |
+| Simultaneous players per campaign   | 8                                 |
+| Members per campaign                | 32                                |
+| Commands per connection             | bursts of 20, then 5 per second   |
+| Message size                        | 512 KiB                           |
+
+A failed handshake means a wrong token, a wrong or missing credential, a
+malformed message or a timeout. Version mismatches and full rooms are not
+counted, so an outdated app cannot lock out a household. A refused
+connection receives HTTP 429. A command over the rate limit is refused with
+`rate_limited` and **not** applied; retry the same command ID.
+
+## Backups
+
+The server writes a backup every `--backup-interval-minutes` to
+`<data-dir>/backups/<id>/` (`library.db`, `campaigns.db`). It keeps the
+newest `--keep-backups` and deletes older generated backups. Other folders
+in `backups/` are never deleted. `backup` writes one immediately. Copy the
+backups off the machine regularly (for example with `restic` or `rsync`):
+they sit on the same disk as the live data.
+
+To restore, stop the server and keep a copy of the current files. Then copy
+the backup's two files over the ones in the data directory, and delete any
+leftover `library.db-wal`, `library.db-shm`, `campaigns.db-wal` and
+`campaigns.db-shm` beside them.
+
+## Current limits
+
+- Every player must run exactly the server's application version. Plan
+  updates so everyone upgrades together.
+- Administration is offline and command-line only. Remote server
+  administration and multi-device player identities are batch 3. A player's
+  access is tied to the device that enrolled.
+- Characters, progression and point transfers are still committed in each
+  player's local library and synchronized into campaigns as before. Batch 4
+  moves those writes to the server.
+- Campaigns hosted from a desktop app are not imported. Data migration is
+  batch 6.
