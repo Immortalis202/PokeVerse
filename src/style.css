@@ -832,6 +832,27 @@ main {
   border-radius: 5px;
   margin-bottom: 8px;
 }
+.server-access {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.server-access h2 svg {
+  vertical-align: -3px;
+}
+.server-card details {
+  margin-top: 12px;
+}
+.server-card .pairing {
+  margin-top: 12px;
+}
+.server-card code {
+  background: var(--surface-inset);
+  padding: 6px 10px;
+  border-radius: 5px;
+  font-size: 1.1rem;
+  letter-spacing: 0.08em;
+}
 .list-row {
   display: flex;
   align-items: center;

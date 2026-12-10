@@ -2,9 +2,9 @@
 
 Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction),
 2 (standalone server), 2b (internet readiness), 3a (version compatibility),
-3b (account storage), 3c (device sign-in) and 3e (remote administration) are
-complete; 3d (Google sign-in) is deferred. See [Progress](#progress). Later
-batches remain proposed work.
+3b (account storage), 3c (device sign-in), 3e (administration logic, now
+server-local) and 3f (player screens) are complete; 3d (Google sign-in) is
+deferred. See [Progress](#progress). Later batches remain proposed work.
 
 ## Objective
 
@@ -351,7 +351,7 @@ Steps, each its own commit:
 | 3c   | Device sign-in, pairing codes, revocation with immediate disconnect, campaign list per account; protocol bump (complete)                          |
 | 3d   | Google OpenID Connect routes (`/auth/start`, `/auth/callback`), invite gating, login-attempt limits (deferred, see below)                         |
 | 3e   | Remote administration for server admins (campaigns, tokens, GMs, members, accounts, recovery codes) with an audit log (complete)                  |
-| 3f   | Desktop, player screens only: signed-in servers and their campaigns, joining, pairing, devices, display names (see decisions below)               |
+| 3f   | Desktop, player screens only: signed-in servers and their campaigns, joining, pairing, devices, display names (complete)                          |
 | 3g   | Acceptance tests (two devices on one account, revocation, role checks, privacy, upgrade of existing credentials, fake identity provider) and docs |
 
 **3d deferred (9 December 2026).** Google sign-in waits until a Google
@@ -549,6 +549,42 @@ machine, through the CLI or a future TUI. Consequences:
   pairing this device, LAN hosting and opening offline.
 - **Not in 3f:** admin screens, Google sign-in (deferred) and campaign
   changes.
+
+**3f outcome (protocol 109).**
+
+- **Room page.** "My servers" shows a card per signed-in server (from
+  `list_servers`). Each card asks the server for the account (`Session`)
+  and lists its campaigns with the GM role and an **Open** button
+  (`open_server_campaign`, no token). "Account & devices" covers the
+  display name, the devices (this device marked; others can be signed out
+  after a second click, never the last active one), a pairing code with a
+  countdown and copy button, and forgetting the server on this install
+  (also two clicks, explaining that the device stays valid). "Pair this
+  device" redeems a code and warns when it switches this install's
+  account on that server. The LAN host and invitation panels stay, with
+  wording updated for servers.
+- **Acting identity.** `me` (from `campaign_players`, else the install's
+  ID) replaces the install's ID in the toolbar roles, the campaign header,
+  the roster, HP visibility, workflows, training encounters, battle and GM
+  rewards. New sheets, dice preferences and LAN hosting keep the install's
+  own ID. On a paired install, "Bring your sheets" is replaced by an
+  explanation.
+- **Withdrawn access.** When reconnecting stops (`revoked`, `removed`,
+  `not_member`), the connection notice explains why and what to do
+  instead of "Host unavailable".
+- **Code.** `src/ServerAccess.tsx` (presentational `ServerCard` and
+  `PairDevice`, plus a container doing the account requests) and small
+  `App.tsx`, `api.ts` and stylesheet changes. Admin data types are not
+  exported to the app.
+- **Tests (9 new, vitest static render).** Campaign list and GM role,
+  "this device" and sign-out availability, the last device kept, the
+  paired-identity note, the pairing code countdown and expiry, guidance for
+  a signed-out device, the pairing form, and the withdrawn-access messages.
+- **Known limits.** On a paired install, the outcome-pull buttons in
+  workflows and training encounters do nothing for the account's
+  characters: pulling only imports sheets the install owns. A server card
+  reloads its account when the Room page opens or on Refresh, not live.
+  Native-app and real-network checks are manual.
 
 ### Campaign updates as patches (protocol 105, complete)
 

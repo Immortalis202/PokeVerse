@@ -43,6 +43,8 @@ import WorkflowRoom from "./WorkflowRoom";
 import TrainingEncounters from "./TrainingEncounters";
 import ThemeSettings from "./ThemeSettings";
 import { WorkspaceRail, WorkspaceToolbar } from "./WorkspaceChrome";
+import ServerAccess, { withdrawnNotice } from "./ServerAccess";
+import type { KnownServer } from "./bindings/KnownServer";
 import type { WorkflowRequest } from "./bindings/WorkflowRequest";
 
 export default function App() {
@@ -76,6 +78,13 @@ export default function App() {
     setConnected(live);
   };
   const [connectionMessage, setConnectionMessage] = useState("");
+  // Why reconnecting stopped (`revoked`, `removed`, `not_member`), if it did.
+  const [roomEnded, setRoomEnded] = useState<string | null>(null);
+  const [servers, setServers] = useState<KnownServer[]>([]);
+  // The player this install acts as in each campaign it joined.
+  const [campaignPlayers, setCampaignPlayers] = useState<
+    Record<string, string>
+  >({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
   const [toast, setToast] = useState("");
@@ -108,6 +117,10 @@ export default function App() {
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0, left: 0 });
   }, [page]);
+  // Who this install is in the open campaign: its own identity, or the
+  // account's on a server it was paired to. The library stays its own.
+  const me = (campaign && campaignPlayers[campaign.id]) || library.player_id;
+  const pairedHere = me !== library.player_id;
   const trainers = library.sheets.filter(
     (s) => s.kind === "trainer" && (showArchived || !s.archived),
   );
@@ -135,14 +148,18 @@ export default function App() {
     }
   };
   const refresh = async () => {
-    const [l, cs, ds] = await Promise.all([
+    const [l, cs, ds, ss, ps] = await Promise.all([
       api.library(),
       api.campaigns(),
       api.drafts(),
+      api.servers(),
+      api.campaignPlayers(),
     ]);
     setLibrary(l);
     setCampaigns(cs);
     setDrafts(ds);
+    setServers(ss);
+    setCampaignPlayers(ps);
   };
   async function run(work: () => Promise<void>) {
     setBusy(true);
@@ -165,13 +182,17 @@ export default function App() {
         api.campaigns(),
         call<string[]>("list_backups"),
         api.drafts(),
+        api.servers(),
+        api.campaignPlayers(),
       ])
-        .then(([c, l, cs, bs, ds]) => {
+        .then(([c, l, cs, bs, ds, ss, ps]) => {
           setCatalog(c);
           setLibrary(l);
           setCampaigns(cs);
           setBackups(bs);
           setDrafts(ds);
+          setServers(ss);
+          setCampaignPlayers(ps);
         })
         .catch((e) => setError(errorOf(e)));
     } else
@@ -186,11 +207,14 @@ export default function App() {
             if ("campaign" in m) setRoom(m.campaign);
             if (m.type === "error" && !m.command_id) setError(m.error);
           }),
-          listen<{ connected: boolean; message: string }>(
+          listen<{ connected: boolean; message: string; code?: string }>(
             "room-status",
             (event) => {
               setRoomConnection(event.payload.connected);
               setConnectionMessage(event.payload.message);
+              setRoomEnded(
+                event.payload.connected ? null : (event.payload.code ?? null),
+              );
             },
           ),
         ]
@@ -310,7 +334,7 @@ export default function App() {
             offlinePreparation={offlinePreparation}
             page={page}
             campaign={campaign}
-            playerId={library.player_id}
+            playerId={me}
             connected={connected}
             avatar={trainer?.name[0]?.toUpperCase() ?? "P"}
           />
@@ -371,7 +395,8 @@ export default function App() {
               <WifiOff size={16} />
               {offlinePreparation
                 ? "Preparing offline; battle is paused."
-                : connectionMessage || "Host unavailable; battle is paused."}
+                : (withdrawnNotice(roomEnded) ??
+                  (connectionMessage || "Host unavailable; battle is paused."))}
             </div>
           )}
           {pending && campaign && (
@@ -717,12 +742,12 @@ export default function App() {
             <>
               <div className="page-head">
                 <div>
-                  <span className="eyebrow">ONE HOST · ONE SHARED STORY</span>
+                  <span className="eyebrow">ONE SHARED STORY</span>
                   <h1>{campaign ? campaign.name : "Gather your party."}</h1>
                   <p>
                     {campaign
-                      ? `Campaign revision ${campaign.revision} · ${(campaign.host_id || campaign.gm_id) === library.player_id ? "Host · " : ""}${campaign.gm_id === library.player_id ? "You are the GM" : "You are a player"}`
-                      : "Host on your computer, or join your group's server or host."}
+                      ? `Campaign revision ${campaign.revision} · ${(campaign.host_id || campaign.gm_id) === me ? "Host · " : ""}${campaign.gm_id === me ? "You are the GM" : "You are a player"}`
+                      : "Open a campaign on your server, join with an invitation, or host on your computer."}
                   </p>
                 </div>
                 {campaign && (
@@ -731,6 +756,7 @@ export default function App() {
                     onClick={() =>
                       run(async () => {
                         await api.leave();
+                        setRoomEnded(null);
                         setCampaign(null);
                         campaignRef.current = null;
                         setRoomInfo(null);
@@ -745,117 +771,22 @@ export default function App() {
                 )}
               </div>
               {!campaign ? (
-                <div className="two-columns">
-                  <div className="panel">
-                    <Radio size={26} />
-                    <h2>Host a room</h2>
-                    <p className="muted">
-                      Your computer keeps the campaign and validates all
-                      actions. You can appoint another player as the GM.
-                    </p>
-                    <label>
-                      New campaign name
-                      <input
-                        value={campaignName}
-                        onChange={(e) => setCampaignName(e.target.value)}
-                        placeholder="The Kanto expedition"
-                        maxLength={100}
-                      />
-                    </label>
-                    <button
-                      disabled={busy || !campaignName.trim()}
-                      onClick={() =>
+                <>
+                  {desktop && (
+                    <ServerAccess
+                      servers={servers}
+                      localPlayerId={library.player_id}
+                      busy={busy}
+                      notify={setToast}
+                      onServersChanged={refresh}
+                      onOpen={(address, campaignId) =>
                         run(async () => {
-                          const c = await api.createCampaign(campaignName);
+                          const c = await api.openServerCampaign(
+                            address,
+                            campaignId,
+                          );
                           await refresh();
-                          setCampaignId(c.id);
-                          setCampaignName("");
-                        })
-                      }
-                    >
-                      <Plus size={16} /> Create campaign
-                    </button>
-                    <label>
-                      Campaign
-                      <select
-                        value={campaignId}
-                        onChange={(e) => setCampaignId(e.target.value)}
-                      >
-                        <option value="">Select campaign</option>
-                        {campaigns
-                          .filter(
-                            (c) => (c.host_id || c.gm_id) === library.player_id,
-                          )
-                          .map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name} · revision {c.revision}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                    <details>
-                      <summary>Host options</summary>
-                      <label>
-                        Port
-                        <input
-                          type="number"
-                          min={1024}
-                          max={65535}
-                          value={port}
-                          onChange={(e) => setPort(Number(e.target.value))}
-                        />
-                      </label>
-                    </details>
-                    <button
-                      className="primary"
-                      disabled={busy || !campaignId}
-                      onClick={() =>
-                        run(async () => {
-                          const info = await api.host(campaignId, port);
-                          setRoomInfo(info);
-                          setInviteHost("");
-                          const c = campaigns.find((c) => c.id === campaignId)!;
-                          setRoom(c);
-                          setOfflinePreparation(false);
-                          setRoomConnection(true);
-                          loadPending(c.id);
-                          setSelection([]);
-                        })
-                      }
-                    >
-                      Start hosting <ArrowUpRight size={16} />
-                    </button>
-                  </div>
-                  <div className="panel">
-                    <Users size={26} />
-                    <h2>Join your group</h2>
-                    <p className="muted">
-                      Ask your GM for the server address and the campaign's join
-                      token. Internet servers use wss://; plain ws:// only works
-                      on your local network.
-                    </p>
-                    <label>
-                      Server address
-                      <input
-                        placeholder="wss://your-server.example/room"
-                        value={address}
-                        onChange={(e) => setAddress(e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      Room access token
-                      <input
-                        value={token}
-                        onChange={(e) => setToken(e.target.value)}
-                        autoComplete="off"
-                      />
-                    </label>
-                    <button
-                      className="primary"
-                      disabled={busy || !address || !token}
-                      onClick={() =>
-                        run(async () => {
-                          const c = await api.join(address, token);
+                          setRoomEnded(null);
                           setRoom(c);
                           setOfflinePreparation(false);
                           setRoomConnection(true);
@@ -864,47 +795,176 @@ export default function App() {
                           setSelection([]);
                         })
                       }
-                    >
-                      Join room <ArrowUpRight size={16} />
-                    </button>
-                    <p className="notice">
-                      No cloud account required. The host must allow this app
-                      through Windows Firewall on the private network. Public
-                      internet hosting is outside v1.
-                    </p>
-                  </div>
-                  <div className="panel">
-                    {" "}
-                    <label>
-                      Open campaign offline
-                      <select
-                        value=""
-                        onChange={(e) => {
-                          const cached = campaigns.find(
-                            (c) => c.id === e.target.value,
-                          );
-                          if (cached) {
-                            setOfflinePreparation(true);
-                            setRoom(cached);
-                            setRoomConnection(false);
-                            setRoomInfo(null);
-                            setSelection([]);
-                            loadPending(cached.id);
-                          }
-                        }}
+                    />
+                  )}
+                  <div className="two-columns">
+                    <div className="panel">
+                      <Radio size={26} />
+                      <h2>Host on this computer</h2>
+                      <p className="muted">
+                        For a local network or VPN: your computer keeps the
+                        campaign and validates all actions while it runs. You
+                        can appoint another player as the GM.
+                      </p>
+                      <label>
+                        New campaign name
+                        <input
+                          value={campaignName}
+                          onChange={(e) => setCampaignName(e.target.value)}
+                          placeholder="The Kanto expedition"
+                          maxLength={100}
+                        />
+                      </label>
+                      <button
+                        disabled={busy || !campaignName.trim()}
+                        onClick={() =>
+                          run(async () => {
+                            const c = await api.createCampaign(campaignName);
+                            await refresh();
+                            setCampaignId(c.id);
+                            setCampaignName("");
+                          })
+                        }
                       >
-                        <option value="">
-                          Open a saved campaign without connecting…
-                        </option>
-                        {campaigns.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name} · revision {c.revision}
+                        <Plus size={16} /> Create campaign
+                      </button>
+                      <label>
+                        Campaign
+                        <select
+                          value={campaignId}
+                          onChange={(e) => setCampaignId(e.target.value)}
+                        >
+                          <option value="">Select campaign</option>
+                          {campaigns
+                            .filter(
+                              (c) =>
+                                (c.host_id || c.gm_id) === library.player_id,
+                            )
+                            .map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.name} · revision {c.revision}
+                              </option>
+                            ))}
+                        </select>
+                      </label>
+                      <details>
+                        <summary>Host options</summary>
+                        <label>
+                          Port
+                          <input
+                            type="number"
+                            min={1024}
+                            max={65535}
+                            value={port}
+                            onChange={(e) => setPort(Number(e.target.value))}
+                          />
+                        </label>
+                      </details>
+                      <button
+                        className="primary"
+                        disabled={busy || !campaignId}
+                        onClick={() =>
+                          run(async () => {
+                            const info = await api.host(campaignId, port);
+                            setRoomInfo(info);
+                            setInviteHost("");
+                            const c = campaigns.find(
+                              (c) => c.id === campaignId,
+                            )!;
+                            setRoom(c);
+                            setOfflinePreparation(false);
+                            setRoomConnection(true);
+                            loadPending(c.id);
+                            setSelection([]);
+                          })
+                        }
+                      >
+                        Start hosting <ArrowUpRight size={16} />
+                      </button>
+                    </div>
+                    <div className="panel">
+                      <Users size={26} />
+                      <h2>Join with an invitation</h2>
+                      <p className="muted">
+                        Ask your GM for the server address and the campaign's
+                        join token. Internet servers use wss://; plain ws://
+                        only works on your local network. After joining once,
+                        the campaign appears under My servers.
+                      </p>
+                      <label>
+                        Server address
+                        <input
+                          placeholder="wss://your-server.example/room"
+                          value={address}
+                          onChange={(e) => setAddress(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        Room access token
+                        <input
+                          value={token}
+                          onChange={(e) => setToken(e.target.value)}
+                          autoComplete="off"
+                        />
+                      </label>
+                      <button
+                        className="primary"
+                        disabled={busy || !address || !token}
+                        onClick={() =>
+                          run(async () => {
+                            const c = await api.join(address, token);
+                            await refresh();
+                            setRoomEnded(null);
+                            setRoom(c);
+                            setOfflinePreparation(false);
+                            setRoomConnection(true);
+                            setRoomInfo(null);
+                            loadPending(c.id);
+                            setSelection([]);
+                          })
+                        }
+                      >
+                        Join room <ArrowUpRight size={16} />
+                      </button>
+                      <p className="notice">
+                        No cloud account required: joining signs this device in
+                        to the server. For a room hosted on a computer, the host
+                        must allow this app through its firewall.
+                      </p>
+                    </div>
+                    <div className="panel">
+                      {" "}
+                      <label>
+                        Open campaign offline
+                        <select
+                          value=""
+                          onChange={(e) => {
+                            const cached = campaigns.find(
+                              (c) => c.id === e.target.value,
+                            );
+                            if (cached) {
+                              setOfflinePreparation(true);
+                              setRoom(cached);
+                              setRoomConnection(false);
+                              setRoomInfo(null);
+                              setSelection([]);
+                              loadPending(cached.id);
+                            }
+                          }}
+                        >
+                          <option value="">
+                            Open a saved campaign without connecting…
                           </option>
-                        ))}
-                      </select>
-                    </label>
+                          {campaigns.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name} · revision {c.revision}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
                   </div>
-                </div>
+                </>
               ) : (
                 <>
                   <div className="panel">
@@ -919,14 +979,12 @@ export default function App() {
                         <div>
                           <strong>{s.name}</strong>
                           <small>
-                            {s.owner_id === library.player_id
-                              ? "Your sheet"
-                              : "Other player"}{" "}
+                            {s.owner_id === me ? "Your sheet" : "Other player"}{" "}
                             · {s.kind} · {s.rank}
                           </small>
                         </div>
                         <span>
-                          {canViewBattleHp(campaign, library.player_id, s)
+                          {canViewBattleHp(campaign, me, s)
                             ? `HP ${s.hp}/${s.max_hp} · `
                             : ""}
                           TP{" "}
@@ -1000,86 +1058,103 @@ export default function App() {
                       </div>
                     </div>
                   )}
-                  <div className="panel">
-                    <div className="section-head">
-                      <div>
-                        <h2>Bring your sheets</h2>
-                        <p className="muted">
-                          Valid player changes are trusted. Active combatants
-                          stay frozen until battle ends.
-                        </p>
-                      </div>
-                      <button
-                        onClick={() =>
-                          setSelection(
-                            library.sheets
-                              .filter((s) => !s.archived)
-                              .map((s) => s.id),
-                          )
-                        }
-                      >
-                        Select all active
-                      </button>
+                  {pairedHere ? (
+                    <div className="panel">
+                      <h2>Bring your sheets</h2>
+                      <p className="notice">
+                        This install is paired to another account on this
+                        server, and its own characters belong to this install.
+                        Bring characters into the campaign from the device that
+                        created them. Moving characters to the server comes in a
+                        later update.
+                      </p>
                     </div>
-                    {library.sheets
-                      .filter((s) => !s.archived)
-                      .map((s) => (
-                        <div className="list-row" key={s.id}>
-                          <label className="checkbox">
-                            <input
-                              type="checkbox"
-                              checked={selection.includes(s.id)}
-                              onChange={() =>
-                                setSelection((ids) =>
-                                  ids.includes(s.id)
-                                    ? ids.filter((x) => x !== s.id)
-                                    : [...ids, s.id],
-                                )
-                              }
-                            />
-                            {s.name} <span className="muted">{s.kind}</span>
-                          </label>
-                          <span className="pill">
-                            {campaign.sheets[s.id]
-                              ? "In campaign"
-                              : "Personal only"}
-                          </span>
+                  ) : (
+                    <div className="panel">
+                      <div className="section-head">
+                        <div>
+                          <h2>Bring your sheets</h2>
+                          <p className="muted">
+                            Valid player changes are trusted. Active combatants
+                            stay frozen until battle ends.
+                          </p>
                         </div>
-                      ))}
-                    <div className="inline">
-                      <button
-                        className="primary"
-                        disabled={
-                          busy || !connected || !!pending || !selection.length
-                        }
-                        onClick={() => syncSheets()}
-                      >
-                        <RefreshCw size={16} /> Reconcile selected sheets
-                      </button>
-                      <button
-                        disabled={busy || !selection.length}
-                        onClick={() =>
-                          run(async () => {
-                            await api.accept(campaign, selection, resolutions);
-                            await refresh();
-                            setToast(
-                              "Campaign outcomes pulled into the personal library.",
-                            );
-                          })
-                        }
-                      >
-                        Pull campaign outcomes
-                      </button>
+                        <button
+                          onClick={() =>
+                            setSelection(
+                              library.sheets
+                                .filter((s) => !s.archived)
+                                .map((s) => s.id),
+                            )
+                          }
+                        >
+                          Select all active
+                        </button>
+                      </div>
+                      {library.sheets
+                        .filter((s) => !s.archived)
+                        .map((s) => (
+                          <div className="list-row" key={s.id}>
+                            <label className="checkbox">
+                              <input
+                                type="checkbox"
+                                checked={selection.includes(s.id)}
+                                onChange={() =>
+                                  setSelection((ids) =>
+                                    ids.includes(s.id)
+                                      ? ids.filter((x) => x !== s.id)
+                                      : [...ids, s.id],
+                                  )
+                                }
+                              />
+                              {s.name} <span className="muted">{s.kind}</span>
+                            </label>
+                            <span className="pill">
+                              {campaign.sheets[s.id]
+                                ? "In campaign"
+                                : "Personal only"}
+                            </span>
+                          </div>
+                        ))}
+                      <div className="inline">
+                        <button
+                          className="primary"
+                          disabled={
+                            busy || !connected || !!pending || !selection.length
+                          }
+                          onClick={() => syncSheets()}
+                        >
+                          <RefreshCw size={16} /> Reconcile selected sheets
+                        </button>
+                        <button
+                          disabled={busy || !selection.length}
+                          onClick={() =>
+                            run(async () => {
+                              await api.accept(
+                                campaign,
+                                selection,
+                                resolutions,
+                              );
+                              await refresh();
+                              setToast(
+                                "Campaign outcomes pulled into the personal library.",
+                              );
+                            })
+                          }
+                        >
+                          Pull campaign outcomes
+                        </button>
+                      </div>
+                      <p className="muted">
+                        Include the trainer with new Pokémon. Duplicate a
+                        trainer and squad before using them in another campaign.
+                      </p>
                     </div>
-                    <p className="muted">
-                      Include the trainer with new Pokémon. Duplicate a trainer
-                      and squad before using them in another campaign.
-                    </p>
-                  </div>
+                  )}
                   <WorkflowRoom
                     campaign={campaign}
                     drafts={drafts}
-                    playerId={library.player_id}
+                    playerId={me}
                     disabled={busy || !connected || !!pending}
                     execute={execute}
                     pull={async (ids) => {
@@ -1098,7 +1173,7 @@ export default function App() {
                         execute={execute}
                       />
                     )}
-                  {campaign.gm_id === library.player_id && (
+                  {campaign.gm_id === me && (
                     <div className="panel">
                       <h3>Campaign rewards</h3>
                       <div className="form-grid">
@@ -1170,7 +1245,7 @@ export default function App() {
             <TrainingEncounters
               campaign={campaign}
               catalog={catalog}
-              playerId={library.player_id}
+              playerId={me}
               execute={execute}
               connected={connected}
               busy={busy || !!pending}
@@ -1189,7 +1264,7 @@ export default function App() {
             <BattleView
               error={error}
               campaign={campaign}
-              playerId={library.player_id}
+              playerId={me}
               catalog={catalog}
               execute={execute}
               disabled={busy || !connected || !!pending}

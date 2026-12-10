@@ -8,6 +8,9 @@ import type { SaveRequest } from "./bindings/SaveRequest";
 import type { Campaign } from "./bindings/Campaign";
 import type { Command } from "./bindings/Command";
 import type { RoomInfo } from "./bindings/RoomInfo";
+import type { KnownServer } from "./bindings/KnownServer";
+import type { AccountRequest } from "./bindings/AccountRequest";
+import type { ServerMessage } from "./bindings/ServerMessage";
 import type { SyncSheet } from "./bindings/SyncSheet";
 import type { AppError } from "./bindings/AppError";
 import type {
@@ -146,6 +149,17 @@ export const api = {
   join: (address: string, token: string) =>
     call<Campaign>("join_room", { request: { address, token } }),
   leave: () => call<void>("leave_room"),
+  /** Servers this install is signed in to. */
+  servers: () => call<KnownServer[]>("list_servers"),
+  /** Drops this install's sign-in; the device stays valid on the server. */
+  forgetServer: (address: string) => call<void>("forget_server", { address }),
+  serverAccount: (address: string, request: AccountRequest) =>
+    call<ServerMessage>("server_account", { address, request }),
+  /** Opens a campaign the signed-in account belongs to, without a token. */
+  openServerCampaign: (address: string, campaignId: string) =>
+    call<Campaign>("open_server_campaign", { address, campaignId }),
+  /** The player this install acts as in each joined campaign. */
+  campaignPlayers: () => call<Record<string, string>>("campaign_players"),
   command: (
     command: Command & {
       dice_appearance?: import("./diceAppearance").DiceAppearance | null;

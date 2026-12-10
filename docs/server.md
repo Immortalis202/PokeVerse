@@ -215,8 +215,8 @@ account's ID is the player ID shown in `list-campaigns`.
 - **More devices by pairing.** A signed-in device creates a pairing code
   (`XXXX-XXXX`, valid for ten minutes, single use). Redeeming it on another
   install adds that install to the same account and player. Creating a new
-  code cancels the previous one. The desktop screens for this arrive in a
-  later step; the protocol and server support it now.
+  code cancels the previous one. In the app: Room page, the server's card,
+  Account & devices to create a code; Pair this device to enter it.
 - **Signing out a device.** A player can revoke their own devices except
   the last one. A revoked device is disconnected at once and cannot sign in
   again; pair it again to restore it. For a lost device, an administrator
@@ -283,8 +283,10 @@ leftover `library.db-wal`, `library.db-shm`, `campaigns.db-wal` and
   updates need no coordinated upgrade. Releases that change rules or the
   protocol still require everyone to update together.
 - Administration needs the server stopped until the server-local channel
-  exists. The desktop screens for pairing, devices and the account's
-  campaign list are a later step. Google sign-in is deferred.
+  exists. Google sign-in is deferred.
+- An install paired to another account plays as that account in the
+  server's campaigns, but its own characters cannot be brought into them
+  until characters move to the server (batch 4).
 - An install remembers its sign-in per server address. Joining the same
   server under a different address needs pairing, or a token of a campaign
   it already joined.
