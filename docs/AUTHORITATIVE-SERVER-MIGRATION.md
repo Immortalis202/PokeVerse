@@ -4,8 +4,8 @@ Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction),
 2 (standalone server), 2b (internet readiness) and 3 (identities, devices,
 server-local administration, player screens, a client-only desktop app and
 the two-application layout) are complete; 3d (Google sign-in) is deferred.
-See [Progress](#progress). Next: merge into `main`, then batch 4 on its own
-branch (see [Branch scope](#branch-scope-decided-9-december-2026)).
+See [Progress](#progress). Batch 4 is in progress on
+`feat/server-characters` (see [Branch scope](#branch-scope-decided-9-december-2026)).
 
 ## Objective
 
@@ -146,16 +146,14 @@ Offline official mutations are never accepted locally.
 | Catalog and sprites                             | Available from locally stored, versioned resources                    |
 | Characters and campaign history                 | Last permitted server snapshot, with last-sync status                 |
 | GM/private information                          | Cache only what that authenticated user was permitted to receive      |
-| Character, progression, encounter preparation   | Optional local drafts, clearly marked unofficial                      |
+| Character, progression, encounter preparation   | Read-only; every change requires the server                           |
 | Point spending, rewards, official sheet changes | Require server acceptance                                             |
 | Battles and dice                                | Require the server; animations display confirmed results              |
 | Reconnect                                       | Authenticate, refresh permitted state, then resolve pending proposals |
 
-Offline drafting remains an open product decision. The minimum implementation
-can make cached official data read-only. If editing is retained, store proposed
-operations with their base revision and stable operation IDs, not authoritative
-replacement sheets. Revalidate against current server state and report conflicts.
-Never silently promote a local preview or overwrite a newer official sheet.
+Decided (11 December 2026): **no offline editing.** Cached official data is
+read-only; there are no offline drafts. Never present a local preview as
+official or overwrite a newer official sheet.
 
 Do not automatically replay time-sensitive battle commands after reconnect.
 Check receipt/status and current state first. Preserve command IDs when retrying
@@ -745,6 +743,62 @@ belong to the campaign branch after the merge (see
   history. Long campaigns need it paged: recent events and battles first,
   older ones on request. That changes how the interface reads history, so
   it belongs with the client work in batch 5.
+
+### Batch 4: characters on the server (in progress)
+
+Branch `feat/server-characters`, from `main` after batches 1–3. It merges
+into `main` only once batch 4 is coherent (after 4d at the earliest): in
+between, characters exist both on the server and in local libraries.
+
+Decisions (11 December 2026):
+
+- **Characters belong to a campaign.** A trainer and its Pokémon live on
+  the server inside one campaign, owned by a player. Using a character in
+  another campaign means copying it, as today.
+- **No offline editing.** Every change is an operation the server accepts;
+  see [Offline contract](#offline-contract).
+- **Offline, the app is read-only.** The compendium and the last-seen
+  campaigns and characters stay viewable; every change needs the server.
+- **GM opponents are campaign characters owned by the GM,** with the same
+  privacy rules as player characters.
+- **Existing local characters.** Characters already in a campaign: the
+  server's copy becomes official; players do one last "Bring your sheets"
+  first, to include offline progress. Characters only on a computer: the
+  app offers a one-time "Move to campaign" for each.
+- **Storage stays SQLite,** but the campaign stops being one JSON document
+  rewritten on every command. It is split into records with their own
+  lifecycles, keeping JSON for the rule-heavy structures (sheets, battles),
+  which the engine already reads through serde with compatibility rules:
+
+  | Table                | One row per               | Contents                                         |
+  | -------------------- | ------------------------- | ------------------------------------------------ |
+  | `characters`         | trainer or Pokémon        | campaign, owner, revision, sheet (JSON)          |
+  | `character_ops`      | accepted character change | progression and point history                    |
+  | `campaigns`          | campaign                  | name, GM, rules profile, pins, proposals (small) |
+  | `battles`            | battle                    | campaign, own revision, battle state (JSON)      |
+  | `battle_checkpoints` | rollback step             | capped at 20, deleted when the battle ends       |
+  | `events`             | accepted command          | append-only history, paged to clients            |
+  | existing tables      |                           | receipts, members, tokens, accounts, admin log   |
+
+  The server moves to one database file with versioned migrations, like
+  the account schema.
+
+- **Engine interface.** About 770 engine functions take the whole
+  `Campaign`. At first the server assembles that view from the tables,
+  runs the engine unchanged, and writes the changed rows back. The
+  interface narrows step by step, the battle first.
+
+Steps, each its own commit:
+
+| Step | Scope                                                                                                                                       |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 4a   | Storage split: characters and events leave the campaign document for their own tables; the engine still sees one assembled campaign         |
+| 4b   | Character creation, editing and progression as server operations in a campaign; the Library page reads the player's characters per campaign |
+| 4c   | Point transfers, inventory, captures and rewards on the server; linked operations atomic                                                    |
+| 4d   | Sync and merge removed ("Bring your sheets", pulling outcomes, baselines); final sync and "Move to campaign"; GM opponents as GM characters |
+| 4e   | The battle as its own record and revision, with its checkpoints                                                                             |
+| 4f   | History paging                                                                                                                              |
+| 4g   | Offline read-only behaviour, acceptance tests and docs                                                                                      |
 
 ## Public internet assessment
 
