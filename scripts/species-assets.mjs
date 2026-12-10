@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { PUBLIC } from "./paths.mjs";
 
 // Build input only: reference images are bundled locally, never fetched by the app.
 export async function prepareSpeciesAssets(catalog, review, { app, source }) {
@@ -12,7 +13,7 @@ export async function prepareSpeciesAssets(catalog, review, { app, source }) {
   const species = new Map(catalog.species.map((entry) => [entry.AppId, entry]));
   const ids = new Set(),
     images = new Set();
-  await mkdir(path.join(app, "public/sprites"), { recursive: true });
+  await mkdir(path.join(app, `${PUBLIC}/sprites`), { recursive: true });
   for (const asset of review.entries) {
     const entry = species.get(asset.id);
     if (
@@ -47,7 +48,7 @@ export async function prepareSpeciesAssets(catalog, review, { app, source }) {
     images.add(asset.image);
     await copyFile(
       path.join(app, asset.asset),
-      path.join(app, "public/sprites", asset.image),
+      path.join(app, `${PUBLIC}/sprites`, asset.image),
     );
     entry.Image = asset.image;
     entry.AssetReview = {
@@ -68,7 +69,7 @@ export async function prepareSpeciesAssets(catalog, review, { app, source }) {
     try {
       await copyFile(
         path.join(source, "images/BoxSprites", entry.Image),
-        path.join(app, "public/sprites", entry.Image),
+        path.join(app, `${PUBLIC}/sprites`, entry.Image),
       );
     } catch (error) {
       if (error.code !== "ENOENT") throw error;

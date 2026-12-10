@@ -2,12 +2,13 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
+import { CATALOG_DB } from "./paths.mjs";
 
 const app = path.resolve(import.meta.dirname, "..");
 const read = (p) => JSON.parse(readFileSync(path.join(app, p), "utf8"));
 const evolution = read("rules/species-evolution-json-review.json");
 const prices = read("rules/manual-fixtures.json");
-const db = new DatabaseSync(path.join(app, "src-tauri/resources/catalog.db"), {
+const db = new DatabaseSync(path.join(app, CATALOG_DB), {
   readOnly: true,
 });
 const hash = JSON.parse(

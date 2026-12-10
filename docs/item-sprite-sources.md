@@ -1,7 +1,7 @@
 # Compendium item sprites
 
 Item artwork is bundled locally in `public/compendium/items` for offline use.
-`src/item-sprites.json` records the exact Bulbagarden Archives file page and
+`apps/desktop/src/item-sprites.json` records the exact Bulbagarden Archives file page and
 original dimensions for each matched catalog name. `coverage.json` in the asset
 directory records unmatched names, which display the category's backpack icon.
 

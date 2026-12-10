@@ -9,6 +9,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { DESKTOP } from "./paths.mjs";
 
 const workspace = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -19,11 +20,11 @@ const readJson = (file) =>
 const hash = (file) =>
   createHash("sha256").update(readFileSync(file)).digest("hex");
 const version = readJson("package.json").version;
-if (readJson("src-tauri/tauri.conf.json").version !== version)
+if (readJson(`${DESKTOP}/src-tauri/tauri.conf.json`).version !== version)
   throw new Error("Package and Tauri versions disagree");
 if (process.platform !== "win32")
   throw new Error("Prepare this Windows acceptance lab on Windows");
-const release = path.join(workspace, "src-tauri/target/release");
+const release = path.join(workspace, "target/release");
 const files = {
   executable: path.join(release, "pokeverse.exe"),
   catalog: path.join(release, "resources/catalog.db"),

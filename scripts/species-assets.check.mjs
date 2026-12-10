@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFile, mkdir, mkdtemp, copyFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { prepareSpeciesAssets } from "./species-assets.mjs";
+import { CATALOG_DB, PUBLIC } from "./paths.mjs";
 
 const app = path.resolve(import.meta.dirname, "..");
 const read = async (file) =>
@@ -21,7 +22,7 @@ test("M4-A01 covers all 168 exact baseline identities with verified offline imag
   assert.equal(new Set(review.entries.map((a) => a.image)).size, 168);
   assert.equal(review.visual_review.count, 168);
   const db = new DatabaseSync(
-    path.join(app, "src-tauri/resources/catalog.db"),
+    path.join(app, CATALOG_DB),
     { readOnly: true },
   );
   try {
@@ -40,7 +41,7 @@ test("M4-A01 covers all 168 exact baseline identities with verified offline imag
       assert.equal(entry.Image, asset.image);
       assert.equal(summary.Image, asset.image);
       assert.equal(entry.AssetReview.sha256, asset.sha256);
-      for (const filename of [asset.asset, `public/sprites/${asset.image}`]) {
+      for (const filename of [asset.asset, `${PUBLIC}/sprites/${asset.image}`]) {
         const bytes = await readFile(path.join(app, filename));
         assert.equal(sha(bytes), asset.sha256, filename);
         assert.equal(bytes.readUInt32BE(16), asset.width);
@@ -130,11 +131,11 @@ test("M4-A01 populates a fresh output and refuses corrupted files, changed ident
     assert.equal(built.species[0].Image, asset.image);
     assert.equal(built.species[1].Image, "base.png");
     assert.equal(
-      sha(await readFile(path.join(folder, "public/sprites/base.png"))),
+      sha(await readFile(path.join(folder, `${PUBLIC}/sprites/base.png`))),
       asset.sha256,
     );
     assert.equal(
-      sha(await readFile(path.join(folder, "public/sprites", asset.image))),
+      sha(await readFile(path.join(folder, `${PUBLIC}/sprites`, asset.image))),
       asset.sha256,
     );
     for (const change of [

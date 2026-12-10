@@ -1,0 +1,838 @@
+# Authoritative server migration
+
+Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction),
+2 (standalone server), 2b (internet readiness) and 3 (identities, devices,
+server-local administration, player screens, a client-only desktop app and
+the two-application layout) are complete; 3d (Google sign-in) is deferred.
+See [Progress](#progress). Next: merge into `main`, then batch 4 on its own
+branch (see [Branch scope](#branch-scope-decided-9-december-2026)).
+
+## Objective
+
+Run PokeVerse as a separate, headless Rust server with multiple independent
+clients. The server is the sole authority for official characters, progression,
+inventories, rewards, campaigns, battles, permissions, and accepted history.
+Clients retain offline reference material and permitted cached views.
+
+The GM connects as an authenticated client. The server continues running when
+the GM closes the application. Server administration and campaign GM permissions
+are separate roles.
+
+## Repository and branch decision
+
+Use the existing repository, `git@github.com:Immortalis202/PokeVerse.git`, on
+`feat/authoritative-server`. Keep the server, shared engine, protocol, and clients
+in one repository initially, with separate packages and executable targets.
+
+This preserves Git history and allows each migration batch to update the engine,
+protocol, clients, and tests atomically. Separate executables do not require
+separate repositories. A second repository would add coordination and shared
+package distribution work during the period when these boundaries change most.
+
+Consider extracting a repository later only if components need independent
+maintainers, access controls, or release ownership. Preserve history if doing so.
+No new GitHub repository or remote is required for this plan.
+
+### Branch scope (decided 9 December 2026)
+
+`feat/authoritative-server` carries the **server** work only: batches 1–3
+(core extraction, standalone server, internet readiness, identities, sign-in
+and remote administration), plus making the desktop app a client of it and
+the two-application layout (see [Target structure](#target-structure)). It
+merges into `main` once batch 3 passes its acceptance step (3g).
+
+**The campaign document is frozen on this branch.** Discarding finished
+battles was its last change. From here, the branch touches only a campaign's
+outer details (ID, name, members, GM, tokens), never what the campaign holds
+or how commands change it. Because the protocol number must already match,
+the later redesign only needs a protocol bump; nothing here has to stay
+backward compatible with it.
+
+The campaign redesign gets its own branch after the merge:
+
+- Server-side character, progression and point-transfer writes (batch 4),
+  replacing the local library plus sync merge.
+- The battle as its own document, with its own revision and subscriptions
+  (stage 2 below).
+- History paging.
+- Importing desktop-hosted campaigns (batch 6), which waits for the final
+  campaign shape.
+
+## Verified starting point
+
+Source inspected on 7 December, with version constants rechecked on 8 December:
+application `0.102.0`, engine `0.94.0-core`, protocol `104`, database schema `4`.
+Some existing README and backlog version summaries are stale; use source
+constants when establishing the implementation baseline.
+
+| Area                    | Existing implementation                                                                                 | Migration implication                                                              |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Campaign commands       | `src-tauri/src/room.rs`: host validation, dice, revision checks, transactional saves, command receipts  | Reuse the authority pipeline                                                       |
+| Rules                   | `battle.rs`, `combat.rs`, `combat/`, `creation.rs`, `points.rs`, `rules.rs`, `teams.rs`, `encounter.rs` | Extract reusable Rust modules without changing mechanics                           |
+| Transport               | Axum WebSocket `/room`, reconnect credentials, snapshots                                                | Existing transport is a starting point for the standalone service                  |
+| Privacy                 | `src-tauri/src/privacy.rs` and command authorization                                                    | Preserve filtering on every server response and event                              |
+| Storage                 | `src-tauri/src/store.rs`: local `library.db`, `campaigns.db`, local player identity                     | Separate authoritative storage from per-client cache and identity                  |
+| Local writes            | Tauri commands commit sheets, workflows, and point transfers locally                                    | Route official writes through server validation                                    |
+| Offline synchronization | `src-tauri/src/sync.rs` and store/battle integration reconcile local and campaign edits                 | Replace independent official edits with drafts/proposals or read-only cached views |
+| Frontend                | `src/api.ts` uses Tauri invocation; `src/App.tsx` listens to Tauri room events                          | Introduce a transport-independent client API and subscriptions                     |
+| Browser                 | Development catalog API exists; full application operations require Tauri                               | A complete web client still requires implementation                                |
+| Startup                 | `src-tauri/src/lib.rs` initializes Tauri resources and local application storage                        | Add server startup independent of the desktop runtime                              |
+| Compatibility           | Handshake requires matching build, protocol, catalog, and engine                                        | Define API compatibility separately from client application version                |
+
+The store currently combines local player state and hosting state. The host
+identity also has special privileges and cannot join as a remote player.
+Extracting a server executable alone does not resolve these assumptions.
+
+Existing source includes engine and localhost WebSocket scenario tests covering
+receipts, reconnect, rollback, and ownership. Tests were not run for this planning
+document. Native and physical LAN/private-VPN acceptance remain separate work.
+
+## Target structure
+
+Layout in place since 10 December 2026: **one repository, two
+applications** that share code but are built and versioned separately.
+
+```text
+apps/
+  server/              pokeverse-server: headless host, authority, accounts (v0.1.0)
+  desktop/             the client: React UI (src/, public/), Tauri shell (src-tauri/) (v0.102.0)
+crates/
+  core/                Domain types, rules, transitions, validation, local store
+  protocol/            Wire messages, compatibility constants
+  client/              Room client: joining, live views, reconnects, accounts
+rules/                 Rules data compiled into core
+resources/             Generated catalog shared by both apps (npm run catalog; untracked)
+scripts/               Catalog generation, audits, build helpers (paths.mjs)
+target/                Build output for both apps (untracked)
+```
+
+- `npm run build:server` builds only the server and collects it with the
+  catalog in `release/server/`; `npm run build:client` builds only the
+  desktop app (Tauri). Neither compiles the other application: the server
+  does not depend on Tauri or the client crate, the desktop app does not
+  depend on the server crate.
+- Each application has its own version (`apps/server/Cargo.toml`;
+  `apps/desktop/src-tauri/Cargo.toml` with `tauri.conf.json` and
+  `package.json`). Shared crates use the workspace version. They interoperate
+  through the protocol, catalog and engine, not their version numbers. The
+  client reports the shared crates' version as its build in `Hello`.
+- A browser client (`apps/web`) or shared UI packages remain possible later.
+- Separate repositories were considered and not chosen: both applications
+  must use the identical rules engine and protocol, so a split would need a
+  third repository for the shared crates and coordinated releases for every
+  rule change. `git subtree split` can still extract an application with
+  its history if ownership or access ever needs to differ.
+
+Avoid moving every file at once. Establish package boundaries first; defer
+cosmetic directory moves until they make the migration easier to review.
+
+Keep Rust as the canonical implementation of game rules. Clients may calculate
+provisional previews using shared code where practical or request server
+previews; every accepted mutation is recalculated and authorized on the server.
+An offline view does not require bundling the entire rules engine in every client.
+
+Start with one server process and persistent local storage. SQLite can remain
+the starting database; this plan does not require a database replacement or
+microservices. Explicitly decide whether the first release serves one active
+campaign or multiple active campaigns before designing routing and session state.
+
+## Offline contract
+
+Required: offline reference browsing and viewing previously synchronized data.
+Offline official mutations are never accepted locally.
+
+| Activity                                        | Disconnected behavior                                                 |
+| ----------------------------------------------- | --------------------------------------------------------------------- |
+| Catalog and sprites                             | Available from locally stored, versioned resources                    |
+| Characters and campaign history                 | Last permitted server snapshot, with last-sync status                 |
+| GM/private information                          | Cache only what that authenticated user was permitted to receive      |
+| Character, progression, encounter preparation   | Optional local drafts, clearly marked unofficial                      |
+| Point spending, rewards, official sheet changes | Require server acceptance                                             |
+| Battles and dice                                | Require the server; animations display confirmed results              |
+| Reconnect                                       | Authenticate, refresh permitted state, then resolve pending proposals |
+
+Offline drafting remains an open product decision. The minimum implementation
+can make cached official data read-only. If editing is retained, store proposed
+operations with their base revision and stable operation IDs, not authoritative
+replacement sheets. Revalidate against current server state and report conflicts.
+Never silently promote a local preview or overwrite a newer official sheet.
+
+Do not automatically replay time-sensitive battle commands after reconnect.
+Check receipt/status and current state first. Preserve command IDs when retrying
+an uncertain command so a lost acknowledgement cannot duplicate its effects.
+
+A disconnected cache can reflect previously granted permissions. Apply cache
+refresh/purge rules on logout, account changes, and observed permission changes;
+do not promise immediate remote revocation while a device is offline.
+
+## Implementation batches
+
+Complete and commit one batch at a time. Preserve existing behavior during
+extraction; introduce authority changes explicitly in later batches.
+
+1. **Extract the core and protocol.** Remove Tauri dependencies from reusable
+   domain modules. Preserve engine versions, catalog provenance, deterministic
+   test hooks, historical gates, serialization, and existing tests. Acceptance:
+   core tests run without desktop startup and the desktop adapter still works.
+2. **Add the standalone server.** Configure data directory, catalog location,
+   listen address, port, shutdown, logging, and backups. Acceptance: a headless
+   test starts the service, commits a command, restarts, and reloads the result.
+3. **Establish server identities and roles.** Support one player on multiple
+   devices; separate service administration, campaign membership, ownership, and
+   GM permissions. Replace assumptions about the local host player. Acceptance:
+   an authorized remote GM can administer a campaign and unauthorized clients
+   cannot impersonate users or access private state.
+4. **Centralize all official writes.** Cover character creation and editing,
+   progression, trainer/Pokemon point transfers, inventory, captures, rewards,
+   and campaign/battle operations. Ensure linked operations stay atomic.
+   Acceptance: modifying a client database cannot modify official server state;
+   each accepted operation is authorized, validated, persistent, and retry-safe.
+5. **Adapt clients and offline views.** Introduce common request/subscription
+   interfaces; implement network adapters, authenticated cache partitioning,
+   connection status, and explicit stale/offline states. Acceptance: desktop and
+   browser clients observe the same accepted revisions, and permitted cached
+   views remain usable without a connection.
+6. **Migrate existing data.** Back up source databases; import campaigns and
+   libraries with identity/ownership mapping and a reviewable conflict report.
+   Preserve IDs where valid, progression, receipts, historical engine/catalog
+   references, battle history, and recovery data. Define a cutover after which
+   old local databases cannot continue writing official state. Acceptance:
+   repeated imports do not duplicate data, migration can be rehearsed on copies,
+   and restoring the pre-cutover backups is documented.
+7. **Verify the complete workflow and document operations.** Test separate
+   clients, server restart, dropped acknowledgements, stale proposals, role
+   changes, private snapshots, rollback, and backup restoration. Record actual
+   native/LAN/private-VPN results separately from automated loopback tests.
+
+## Progress
+
+### Batch 1: core and protocol extraction (complete)
+
+The Rust code is now a Cargo workspace rooted at the repository. Mechanics,
+versions and wire formats are unchanged.
+
+| Crate                       | Contents                                                                                                                                               | Runtime dependencies                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| `crates/pokeverse-core`     | `model`, `catalog` (+ compendium), `rules`, `creation`, `points`, `teams`, `encounter`, `battle`, `combat/`, `privacy`, `diagnostics`, `sync`, `store` | serde, rusqlite, uuid, sha2, ts-rs; no Tauri, Tokio or Axum |
+| `crates/pokeverse-protocol` | `PROTOCOL`, `Command`, `RoomCommand`, `Hello`, `ServerMessage`, `RoomInfo`, `JoinRequest`                                                              | core, serde, ts-rs                                          |
+| `crates/pokeverse-server`   | Library only: `room` (authority pipeline, receipts, WebSocket host/client) and the engine/room integration test suites                                 | core, protocol, Tokio, Axum, tungstenite                    |
+| `src-tauri` (`pokeverse`)   | Tauri commands, window events, profile lock and app startup; embeds `pokeverse-server` for LAN hosting                                                 | Tauri plus the three crates                                 |
+
+Notes for later batches:
+
+- `store` and `sync` stay in core for now because the desktop library and the
+  room host share them. Batches 3–4 split authoritative storage from the
+  per-client cache.
+- The existing scenario tests drive the engine through `room` over loopback
+  WebSocket, so they live in `pokeverse-server`. Core keeps its own unit tests.
+- Test-only hooks in core (`Catalog::bundled`, `Catalog::replace_for_test`,
+  `Store::open`, `combat::audit_effect_route`) are compiled with
+  `#[cfg(any(test, feature = "test-support"))]`. Only the server's
+  dev-dependency enables `test-support`, so release builds still exclude them.
+  The deterministic room dice hook remains `#[cfg(test)]` inside the server.
+- Core items that were `pub(crate)` became `pub` so the server tests can reach
+  them across the crate boundary. Narrow this API once the server has a stable
+  surface.
+- All crates share `workspace.package.version`, because the room handshake
+  compares `CARGO_PKG_VERSION`. Bump the version in the root `Cargo.toml`
+  (plus `package.json` and `src-tauri/tauri.conf.json`).
+- `.cargo/config.toml` keeps the build output in `src-tauri/target`, so
+  bundle paths and existing caches are unchanged.
+- TypeScript bindings still generate into `src/bindings/`. Their content
+  matches the previous output exactly.
+
+Verification (Linux, 8 December 2026): with a 64 MiB test stack, the full
+workspace suite gave the same per-test results before and after the move:
+1,076 passed, 10 failed, 2 ignored. The only change was the module path of the
+five moved protocol binding-export tests. The ten failures are habitat encounter
+tests that need the external `outputs/habitat-review` data, which is a stub on
+this machine. With the default stack, the debug build overflows in the 3v3
+scenarios both before and after the move. No app package was built, and the
+desktop app was not launched.
+
+### Batch 2: standalone server (complete)
+
+Decision (8 December 2026): the server hosts **multiple active campaigns**
+from the first release, for example an official campaign and a private test
+campaign.
+
+- One listener serves every campaign at `/room`. The existing handshake
+  already carries the campaign's room token, so `room::Rooms` routes each
+  connection by token. Wire format and protocol number are unchanged, and
+  current desktop clients join with **Join room**. Compatibility is checked
+  before the token, so a mismatched build still gets the `version` error.
+- `room::open_host`, `room::serve` and `room::room_token` are reusable. The
+  desktop `room::start` is now a one-campaign registry with the same API.
+  The hostable-engine list moved from the Tauri shell to
+  `room::check_hostable`; the list itself is unchanged.
+- `service::DataDir` takes an exclusive OS lock on `<data-dir>/server.lock`
+  and opens the catalog and store. The store's own identity hosts the
+  server's campaigns, so no player is the host.
+- `service::Service` hosts every hostable campaign owned by the server,
+  writes periodic backups with retention, and shuts down gracefully.
+- The `pokeverse-server` binary provides `serve`, `create-campaign`,
+  `list-campaigns`, `assign-gm` and `backup`. Options come from flags or
+  environment variables, and logging uses `tracing` with `RUST_LOG`. See
+  [the server guide](server.md).
+- Administration is offline: admin commands need the data-directory lock.
+  A GM is appointed by `assign-gm` after the player has joined once. Batch 3
+  replaces this with authenticated remote roles.
+
+Acceptance tests (`crates/pokeverse-server/src/service_tests.rs`):
+
+- Two campaigns are served on one listener; one player joins both; an
+  unknown token is refused; a second instance is refused by the lock.
+- Offline GM appointment validates membership. After a restart the saved
+  credential still admits the player, a GM command is accepted, and after
+  another restart it reloads with its event while the other campaign is
+  untouched.
+- A command retried with the same ID after a restart is not applied twice.
+- Backups are written and pruned to the retention limit without touching
+  folders that were not generated.
+
+The full workspace suite passed 1,080 tests with the same 10 habitat-data
+failures as batch 1. The debug binary was smoke-tested on Linux: admin
+commands, serving two campaigns, lock refusal while serving and SIGTERM
+shutdown. A real desktop client was not connected to it, and LAN/VPN use was
+not tested.
+
+### Batch 2b: internet readiness (complete)
+
+Deployment decision (8 December 2026): a home server reached through a
+purchased domain with dynamic DNS. nginx terminates TLS with a Let's
+Encrypt certificate and forwards `/room` to `pokeverse-server` on loopback.
+Changes, one per assessment item:
+
+1. **Encryption.** Joins accept `wss://` through rustls with the Web PKI
+   roots (`ring` backend). Plain `ws://` is refused unless the host is
+   loopback, a private, CGNAT or link-local address, or a local name
+   (`localhost`, single label, `.local`, `.lan`, `.home.arpa`,
+   `.internal`). The server's default listen address is now
+   `127.0.0.1:39231`, and it warns when it listens more widely without a
+   trusted proxy. Desktop LAN hosting is unchanged.
+2. **Invites.** `rotate-token` issues a new join token. Earlier tokens
+   (table `retired_tokens`) admit existing members only. `remove-member`
+   revokes a credential and refuses to remove the GM. Campaigns stop
+   enrolling at 32 members; this also applies to desktop-hosted rooms.
+3. **Floods.** `room::Policy` sets a 5 s handshake timeout, at most 64
+   handshakes in progress and 24 connections per client address. Ten
+   failed handshakes per address in 10 minutes cause a lockout; version
+   mismatches and full rooms are not counted. Connections are refused with
+   HTTP 429. Each connection may send bursts of 20 commands, refilled at 5
+   per second; rate-limited commands are not applied and retry safely
+   under the same ID. The client address comes from `X-Forwarded-For` only
+   when the peer is a configured `--trusted-proxy`. Connections and
+   refusals are logged with that address.
+4. **Isolation.** `Store::campaign(id)` loads only the campaign a command
+   or snapshot needs.
+
+Item 5 (exact build matching) is resolved by batch 3a.
+
+Tests in `service_tests.rs` cover:
+
+- the address rules and trusted-proxy address resolution;
+- rotated tokens (old token reconnects a member, refuses a newcomer, new
+  token enrolls), which survive a restart;
+- member removal and GM protection;
+- the member limit;
+- failure lockout, with version mismatches exempt;
+- the per-address connection cap and the handshake timeout;
+- command rate limiting with a safe retry.
+
+The full workspace suite passed 1,088 tests with the same 10 habitat-data
+failures. In a one-off check, `wss://` completed a TLS handshake with a
+public server (example.com answered HTTP 404) and rejected an untrusted
+certificate (`self-signed.badssl.com`: `UnknownIssuer`). nginx, the router,
+dynamic DNS and Let's Encrypt have not been tested; they need acceptance on
+the real homelab.
+
+### Batch 3: identities, sign-in and administration (complete; 3d deferred)
+
+Decisions (9 December 2026):
+
+- **Identity model.** A person's `player_id` stays the identity throughout
+  the engine (ownership, GM checks, privacy). Accounts let several devices
+  prove they own that `player_id`, so campaign data needs no rewrite.
+- **Sign-in:** Google only for now, through OpenID Connect handled by the
+  server (authorization code flow, a confidential client whose secret stays
+  on the server, redirect `https://<domain>/auth/callback`). The app opens
+  the system browser and collects the result with a one-time login request.
+  Identities are keyed by issuer and subject, never by email.
+- **Invite required.** A Google sign-in creates an account only together
+  with a valid invite (a campaign join token or an admin invite).
+- **Pairing codes stay** as a second way to add a device, alongside
+  admin-issued recovery codes.
+
+Steps, each its own commit:
+
+| Step | Scope                                                                                                                                 |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| 3a   | Version compatibility: protocol, catalog and engine must match; the application build is informational (complete)                     |
+| 3b   | Server accounts, devices, Google identities, admins and audit log; existing per-campaign credentials become device credentials        |
+| 3c   | Device sign-in, pairing codes, revocation with immediate disconnect, campaign list per account; protocol bump (complete)              |
+| 3d   | Google OpenID Connect routes (`/auth/start`, `/auth/callback`), invite gating, login-attempt limits (deferred, see below)             |
+| 3e   | Remote administration for server admins (campaigns, tokens, GMs, members, accounts, recovery codes) with an audit log (complete)      |
+| 3f   | Desktop, player screens only: signed-in servers and their campaigns, joining, pairing, devices, display names (complete)              |
+| 3g   | Acceptance: end-to-end test (two devices on one account, revocation, role checks, privacy, restart) and a manual checklist (complete) |
+
+**3d deferred (9 December 2026).** Google sign-in waits until a Google
+OAuth client exists for the server's domain. Nothing else depends on it:
+join tokens, device credentials and pairing (3c) cover enrollment and new
+devices, and 3e–3g proceed without it. No placeholder routes or buttons are
+added. The `identities` table from 3b stays reserved for it, and adding it
+later is a protocol bump.
+
+**3a outcome.** `check_compatible` now requires matching `PROTOCOL`,
+catalog hash and `ENGINE`; `build_version` is only logged. The rule for
+`PROTOCOL` is documented at its definition: bump it for any change to what
+crosses a room, and bump `ENGINE` for rule changes, as the project already
+does. A test confirms that another application build is admitted and that a
+protocol, engine or catalog mismatch is still refused. This resolves item 5
+of the public internet assessment.
+
+**3b outcome.**
+
+- **Schema.** `crates/pokeverse-server/src/accounts.rs` versions the
+  server's tables in `campaigns.db` through `server_meta`, schema 1:
+  `accounts`, `devices`, `identities` (ready for Google in 3d),
+  `server_admins`, `admin_log`, and `retired_tokens`, which moved here from
+  2b. The tables sit in the same file so enrollment is one transaction and
+  existing backups include them. Only `DataDir::open` creates them;
+  desktop LAN rooms never do.
+- **Upgrade.** Existing members become accounts. Each member credential hash
+  is copied into a device named "Joined <campaign>". The upgrade runs once.
+  A data directory written by a newer schema is refused.
+- **Enrollment.** On servers (hosts opened with `accounts = true`),
+  `members`, the account and the device are inserted in one transaction.
+  Reconnecting updates the device's last-seen time. Authentication is
+  otherwise unchanged: it still checks the per-campaign `members`
+  credential. 3c switches it to device credentials.
+- **Administration.** `list-accounts`, `grant-admin`, `revoke-admin` and
+  `admin-log` were added. `create-campaign`, `assign-gm`, `rotate-token` and
+  `remove-member` now write audit entries with actor `server-cli`.
+- **Tests (7 new).**
+  - The upgrade copies hashes without duplicating them on reopen.
+  - A newer schema is refused.
+  - A player enrolled before the upgrade reconnects, and their device is
+    marked seen.
+  - Enrollment creates all three records, or none when the device write
+    fails.
+  - Admin grant and revoke are validated, and the audit log keeps order and
+    details.
+  - Desktop LAN rooms never get the tables.
+
+**3c outcome (protocol 106).**
+
+- **Device sign-in.** On servers, the `Hello` credential is a device
+  credential. It proves the account (`accounts::sign_in`), and the account's
+  membership admits it to a campaign. The per-campaign `members` hash is no
+  longer checked on servers; desktop LAN rooms still use it. A signed-in
+  device joins another campaign with that campaign's token, without
+  becoming a new device.
+- **Impersonation closed.** Before 3c, anyone who knew a player ID and a
+  join token could enroll in another campaign under that ID, and 3b then
+  added a device to that player's account. A handshake without a credential
+  is now refused when the player ID already has an account.
+- **Campaign IDs as routes.** `Hello.campaign_id` (with an empty token)
+  reaches a campaign the account already belongs to. It never enrolls
+  anyone, so tokens are only invitations now.
+- **Account requests.** `Hello.request` asks for something instead of
+  joining a campaign. The server answers on the same connection and closes
+  it: `Session` (the account, its campaigns with a GM flag, and its devices),
+  `CreatePairingCode`, `RedeemPairingCode` and `RevokeDevice`. Desktop LAN
+  rooms refuse them with `unsupported`.
+- **Pairing codes.** A code has eight characters from a 32-symbol alphabet
+  and is shown as `XXXX-XXXX`; typing ignores case, dashes and spaces. It
+  lasts ten minutes and is single-use. Each account has at most one unused
+  code, and only its hash is stored (schema 2, table `pairing_codes`).
+  Redeeming needs no credential. A wrong or expired code counts towards the
+  address lockout like any failed sign-in.
+- **Revocation.** `RevokeDevice` revokes a device of the caller's own
+  account. It refuses the last active device, so players cannot lock
+  themselves out. The CLI's `revoke-device` may revoke any device. A
+  revoked device's open connections receive a `revoked` error and close at
+  once. Its later attempts are refused with `revoked`, which does not
+  count towards the lockout. The desktop client stops reconnecting when it
+  sees `revoked`.
+- **Audit log.** Pairing (actor: the player) and revocation (actor: the
+  player or `server-cli`) are recorded.
+- **Client.** `room::join` saves a per-address server session (account
+  player ID plus device credential) in the library metadata when a
+  `Welcome` carries a `device_id`. Later joins on that address sign in with
+  it, so a paired install acts as the account's player there.
+  `room::account` sends account requests; redeeming a pairing code replaces
+  the address's session. The interface does not use either yet (3f).
+- **Tests (7 new).**
+  - One device signs in to two campaigns.
+  - Campaign-ID routing needs membership and a credential.
+  - Impersonation is refused.
+  - Pairing: replacing, relaxed typing, single use, expiry and name
+    validation.
+  - Live revocation: an immediate close, refusals that do not count, a
+    foreign device, the last device.
+  - A desktop client gives up after it is revoked.
+  - CLI revocation and the audit log.
+  - LAN rooms refuse account requests.
+
+Known limits after 3c:
+
+- A server session is keyed by the exact address string. Joining the same
+  server under another address needs a known campaign's token, or pairing.
+- One player still has at most one live connection per campaign, so two
+  devices of the same account cannot open the same campaign at once.
+- The desktop interface uses its install's own player ID to decide "my
+  characters". A paired install acts as the account's player on the server,
+  but its local library is still its own (batch 4).
+
+**3e outcome (protocol 107).**
+
+- **One administration path.** `admin::Authority` holds the server's
+  campaign operations: create, rotate token, assign GM, remove member and
+  overview. Each records its actor. The command-line tool calls it as
+  `server-cli`, and remote administrators as their player ID. `DataDir`
+  only adds the data-directory lock.
+- **Remote requests.** `AccountRequest::Admin` carries an `AdminRequest`
+  from a signed-in device whose account is a server administrator; others
+  get `permission`. The requests are `Overview` (campaigns with tokens,
+  retired-token count, GM, members and a hosted flag; accounts with
+  devices; the latest 50 log entries), `CreateCampaign`, `RotateToken`,
+  `AssignGm`, `RemoveMember`, `GrantAdmin`, `RevokeAdmin`, `RevokeDevice`
+  and `CreateRecoveryCode`. Every change replies with a fresh overview,
+  except recovery codes, which reply with a `PairingCode`.
+- **Live effects.**
+  - A created campaign is hosted at once.
+  - A rotated token is rerouted at once: the old token stays as a
+    members-only route.
+  - A GM appointment goes through the live host, so connected players
+    receive it.
+  - A removed member is disconnected with `removed`.
+  - A revoked device is disconnected with `revoked`, including an account's
+    last device.
+- **Safeguards.** Remote administrators cannot revoke the last
+  administrator. The first administrator is still granted on the server
+  machine (`grant-admin`).
+- **Recovery codes.** These are pairing codes issued by an administrator
+  for a player who lost every device. They last 24 hours, replace the
+  account's unused code and are redeemed like any pairing code. The
+  command-line tool has `recovery-code <PLAYER>`.
+- **Membership refusals.** A valid device whose account is not a member
+  (for example after removal, or with a retired token) is refused with
+  `not_member`, which does not count towards the address lockout. The
+  desktop client stops reconnecting on `revoked`, `removed` and
+  `not_member`. Previously a kicked client reconnected with the still-valid
+  current token and silently rejoined.
+- **Graceful close.** The server sent a farewell error and dropped the
+  socket at once. When the client still had unread data in flight (for
+  example its first heartbeat), the kernel reset the connection and the
+  client lost the error. The server now releases the player's slot, sends
+  a close frame and reads until the client's close arrives (at most two
+  seconds). This also applies to shutdown and to account replies.
+- **Tests (4 new).**
+  - Remote overview, creation, rotation, GM appointment seen by a connected
+    player, removal with an immediate close and `not_member` afterwards,
+    and actors in the log.
+  - A removed desktop client stops reconnecting.
+  - Revoking a last device, a recovery code redeemed on a new install, the
+    last-administrator safeguard, and the log.
+  - Recovery codes from the command-line tool.
+  - The removed-member test now expects `not_member`.
+
+**Administration stays on the server (decided 9 December 2026).** The
+desktop app gets player screens only. Managing the server (campaigns,
+tokens, GMs, members, accounts, recovery codes) is done on the server
+machine, through the CLI or a future TUI. Consequences:
+
+- The public listener no longer accepts administration requests (protocol
+  108). The 3e logic with live effects stays as `Rooms::administer`.
+- **Local admin channel (done, 10 December 2026).** `apps/server/src/local.rs`
+  serves `<data-dir>/admin.sock` (Unix, permissions 0600): one
+  `AdminEnvelope` JSON line in (actor `server-<tool>` plus an
+  `AdminRequest`), one `AdminResponse` line out, applied by
+  `Rooms::administer` on the running server. Every CLI admin command goes
+  through it when the server runs, and otherwise runs the same requests
+  in-process on the data directory (`local::administer`, `local::offline`,
+  sharing `service::host_all`). `import-campaign` and `backup` became admin
+  requests too; create and import reply with the new campaign. The socket
+  is removed on shutdown and a stale one replaced on start. The
+  last-administrator safeguard is gone: with local-only administration
+  there is nothing to lock out. Windows has no socket, so administration
+  there needs the server stopped. A TUI can use the same socket.
+- The server-administrator role (`grant-admin`) currently grants nothing
+  remotely. It stays recorded for that local tooling.
+
+**3f scope and decisions (9 December 2026).**
+
+- **Acting identity.** The app saves which player it acted as in each
+  campaign. The campaign screens (Room, Battle, roster, toolbar) and
+  cached offline views use that player; the Library keeps the install's
+  own ID. A paired install therefore plays as the account's player. Its
+  own local characters cannot be brought into server campaigns (the server
+  accepts characters only from their owner); the screen says so until
+  batch 4.
+- **App commands.** `list_servers`, `forget_server` (local only),
+  `server_account` (player requests only) and `join_room` by campaign ID.
+  The reconnect status carries a reason when access ends (`revoked`,
+  `removed`, `not_member`).
+- **Display names** (protocol 109). Players set one from the app. It is
+  stored on the account and shown by `list-campaigns` and `list-accounts`.
+- **Room page.** A card per signed-in server: its campaigns with an Open
+  button, and "Account & devices" (name, devices, pairing code, revoke,
+  forget this server). The page also keeps joining with an invitation,
+  pairing this device, LAN hosting and opening offline.
+- **Not in 3f:** admin screens, Google sign-in (deferred) and campaign
+  changes.
+
+**3f outcome (protocol 109).**
+
+- **Room page.** "My servers" shows a card per signed-in server (from
+  `list_servers`). Each card asks the server for the account (`Session`)
+  and lists its campaigns with the GM role and an **Open** button
+  (`open_server_campaign`, no token). "Account & devices" covers the
+  display name, the devices (this device marked; others can be signed out
+  after a second click, never the last active one), a pairing code with a
+  countdown and copy button, and forgetting the server on this install
+  (also two clicks, explaining that the device stays valid). "Pair this
+  device" redeems a code and warns when it switches this install's
+  account on that server. The LAN host and invitation panels stay, with
+  wording updated for servers.
+- **Acting identity.** `me` (from `campaign_players`, else the install's
+  ID) replaces the install's ID in the toolbar roles, the campaign header,
+  the roster, HP visibility, workflows, training encounters, battle and GM
+  rewards. New sheets, dice preferences and LAN hosting keep the install's
+  own ID. On a paired install, "Bring your sheets" is replaced by an
+  explanation.
+- **Withdrawn access.** When reconnecting stops (`revoked`, `removed`,
+  `not_member`), the connection notice explains why and what to do
+  instead of "Host unavailable".
+- **Code.** `src/ServerAccess.tsx` (presentational `ServerCard` and
+  `PairDevice`, plus a container doing the account requests) and small
+  `App.tsx`, `api.ts` and stylesheet changes. Admin data types are not
+  exported to the app.
+- **Tests (9 new, vitest static render).** Campaign list and GM role,
+  "this device" and sign-out availability, the last device kept, the
+  paired-identity note, the pairing code countdown and expiry, guidance for
+  a signed-out device, the pairing form, and the withdrawn-access messages.
+- **Known limits.** On a paired install, the outcome-pull buttons in
+  workflows and training encounters do nothing for the account's
+  characters: pulling only imports sheets the install owns. A server card
+  reloads its account when the Room page opens or on Refresh, not live.
+  Native-app and real-network checks are manual.
+
+**The desktop app is a client only (decided 10 December 2026).** The
+server is a separate program and the only host; the app connects to it and
+hosts nothing.
+
+- `pokeverse-client` holds the client half of the old `room` module
+  (joining, the patch-applying view, reconnects, account requests,
+  sessions). The app depends on core, protocol and client, never on
+  `pokeverse-server`.
+- The app no longer creates or hosts campaigns, lists members or appoints
+  GMs: `host_room`, `create_campaign`, `room_members`, the host session,
+  the "Host on this computer" panel and the GM picker are gone. Campaigns
+  are created, and GMs appointed, on the server.
+- A local-network game means running `pokeverse-server` on a computer on
+  that network, the GM's included.
+- The single-campaign host without accounts survives only as the server
+  test suite's loopback harness (`room::start`, test builds only).
+  Converting those tests to the headless service is optional follow-up.
+- Campaigns already hosted from a desktop app stay viewable offline. The
+  app exports them to a file, and `pokeverse-server import-campaign`
+  brings them to a server (pulled forward from batch 6).
+- Characters still live in each install's library until batch 4, so the
+  app is client-only for campaigns now, and for characters after batch 4.
+
+**3g outcome (batch 3 complete).**
+
+- **End-to-end test.** `batch_3_acceptance_server_admin_and_clients_end_to_end`
+  (`apps/server/src/service_tests.rs`) runs the final shape over loopback:
+  - A running headless server, administered through the admin socket
+    (actor `server-cli`): create a campaign, appoint the GM.
+  - Three installs accept the invitation through `pokeverse-client`.
+  - Role checks: a player's GM-only command is refused with `permission`;
+    the GM's is accepted.
+  - Privacy: a player's trainer equipment reaches the owner and the owner's
+    paired laptop, never another player.
+  - Revocation: signing out the laptop disconnects it, and it stops
+    reconnecting.
+  - Restart: the campaign, GM and trainer reload, the revoked device stays
+    refused, and the log lists exactly the four administrative actions.
+  - Stable over five consecutive runs of the service suite.
+- **Already covered by earlier steps:** upgrading pre-account credentials
+  (3b), pairing edge cases (3c), the admin channel (local admin socket),
+  campaign import, and the screens (3f). The fake identity provider is
+  dropped with Google sign-in (3d, deferred).
+- **Manual checklist.** [Server and client acceptance](server-acceptance.md)
+  covers what tests cannot: the two builds, server installation and the
+  admin socket's permissions, local-network and internet joins (TLS
+  refusals included), the desktop account and device screens, live
+  administration with connected players, moving a desktop-hosted campaign,
+  restart and backup restore. No result is recorded yet.
+
+### Campaign updates as patches (protocol 105, complete)
+
+Before this change, every accepted command rewrote the campaign and sent the
+**whole** privacy-filtered campaign to every connection. The commander even
+received it twice, once as `Accepted` and once as the broadcast `Snapshot`.
+Size grows with history, so long campaigns would get steadily slower.
+
+- **Server.** Each connection remembers the view it last received and sends
+  an RFC 6902 JSON Patch to the next view (`ServerMessage::Patch`). It falls
+  back to `Snapshot` when a patch would not be smaller. A command's result
+  goes to its sender as one patch followed by `Acknowledged`; the later
+  broadcast of the same revision is skipped. Patches are computed between
+  two views of the same player, so they cannot carry data that player may
+  not see.
+- **Diff.** `pokeverse_protocol::diff` handles capped histories: when a list
+  drops its oldest entries (battle rollback checkpoints are capped at 20),
+  the lists are aligned on the first surviving entry instead of being
+  rewritten position by position.
+- **Client.** `room::join` applies patches to its copy and checks base and
+  resulting revisions. It still hands full `Snapshot`/`Accepted` messages to
+  the interface, so the frontend did not change. On any mismatch it
+  reconnects and starts again from a fresh `Welcome`. Pending commands then
+  fail as "disconnected" and are safe to retry with the same ID.
+- **Measured** on the full 3v3 gym battle over WebSocket (276 updates, with
+  campaigns up to 779 KB): 8.0 MB sent instead of 148 MB, 19 times less;
+  about 29 KB per update and at most 67 KB.
+- **Tests.**
+  - Every existing room, privacy, reconnect and 3v3 WebSocket test now runs
+    through patches.
+  - A wire-level test checks that the sender gets a patch then an
+    acknowledgement with no duplicate.
+  - Another player's patches rebuild exactly their private view, and are
+    under a third of a snapshot.
+  - Protocol unit tests cover diff round trips (including pointer escaping
+    and capped histories), the snapshot fallback and resync errors.
+
+Decision (9 December 2026): **finished battles are not kept.**
+
+- **During a battle,** rollback works as before: up to 20 checkpoints.
+- **When no battle is active after a command** (any way a battle ends,
+  including inside Run Away or Hold Hands), `battle::transition` discards
+  the rollback checkpoints and `finished_battles`. Ending a battle can
+  therefore no longer be rolled back.
+- **The just-ended battle** stays readable in `battle` until the next one
+  starts, so end-of-battle results remain visible.
+- **Existing archives** disappear with a campaign's next accepted command.
+- **Engine version:** not bumped. No rule outcome changes; only retention
+  and the "undo the end" option do.
+- **Tests:** the tests that rolled back an ended battle or read the archive
+  now assert that ending is final and read the ended battle from `battle`;
+  their end-of-battle persistence checks are unchanged.
+
+The full separation of the battle from the campaign is planned in stage 2
+below.
+
+Follow-ups, not yet done. All three change the campaign document, so they
+belong to the campaign branch after the merge (see
+[Branch scope](#branch-scope-decided-9-december-2026)):
+
+- **Battle as its own document (stage 2, with batch 4).** The active battle
+  is about 21 KB; the campaign carried it plus up to 20 full checkpoint
+  copies and history. A battle should be its own record with its own
+  revision. Its inputs would be the participating trainers and Pokémon
+  (snapshots of their sheets), the field and GM rulings. Its output, at the
+  end, would be resource changes written back to the sheets. Battle
+  commands would then not touch the campaign, and players would subscribe
+  only to battles they take part in. About 770 engine functions take the
+  whole `Campaign`, and combat reads campaign sheets in about 100 places,
+  so this belongs with batch 4, which moves sheet writes to the server.
+- **Rollback checkpoints.** Most remaining bytes are new rollback
+  checkpoints: each command saves a full copy of the battle (about 21 KB),
+  which the client already holds. An RFC 6902 `copy` from the existing
+  battle would remove most of that, but needs care with operation order.
+- **History paging.** A `Welcome` (and every reconnect) still sends the full
+  history. Long campaigns need it paged: recent events and battles first,
+  older ones on request. That changes how the interface reads history, so
+  it belongs with the client work in batch 5.
+
+## Public internet assessment
+
+Decision (8 December 2026): the server will be reached over the **public
+internet**, not a LAN or private VPN. Assessed against the code after
+batch 2: **not safe to expose yet.** Required changes, in order:
+
+1. **No encryption (blocker).** Room tokens, reconnect credentials and
+   GM-private state travel in cleartext. The build contains no TLS library,
+   and `room::join` rejects any address that is not `ws://…/room`. Required:
+   `wss://` on the client (rustls with web PKI roots) and TLS on the server,
+   either at a reverse proxy or built in. Plain `ws://` stays available only
+   for desktop LAN hosting and loopback tests.
+2. **The join token is a permanent open invitation (blocker).** Anyone who
+   obtains a token can join as a new player at any time. Every new identity
+   adds a permanent member row, with no cap. Tokens cannot be rotated and
+   members cannot be removed. Required now: token rotation, member removal
+   and a member cap. Batch 3 replaces shared tokens with per-player invites
+   and accounts.
+3. **No flood resistance (blocker).** Unauthenticated connections are
+   unlimited, and each may wait 10 s for a handshake. There are no per-IP
+   limits and no command rate limit, and the server never sees or logs
+   client addresses. Required: cap pending handshakes, shorten the
+   handshake timeout, add per-address connection/handshake limits and a
+   per-connection command rate limit, and log refusals with the client
+   address (trusting `X-Forwarded-For` only from a configured proxy).
+4. **Cross-campaign interference.** Every command and snapshot deserializes
+   **all** stored campaigns under one global store lock. A busy or abused
+   test campaign therefore slows the official one, and the cost grows with
+   history. Required: load the one campaign by ID.
+5. **Exact build matching.** Every player must update at the same moment as
+   the server. This is not a security risk, but it is impractical across
+   the internet; prioritize separating protocol compatibility from the
+   application build.
+
+Already adequate: tokens (UUIDv4, 122 random bits) and credentials (two
+UUIDv4) cannot be brute-forced, and credentials are stored as hashes. The
+token travels in the first message, not the URL, so proxies do not log it.
+There is no cookie or ambient authentication, so cross-site WebSocket
+hijacking does not apply. Every command is re-validated and every outgoing
+message is filtered per player. Messages are capped at 512 KiB and
+campaigns at 8 simultaneous players. Administration is offline CLI only,
+so there is no remote admin surface; keep it that way until batch 3 adds
+authenticated roles.
+
+Operations: expose only TCP 443, bind the server to loopback behind the
+TLS proxy, run it as an unprivileged service, copy backups off the machine
+(they currently sit on the same disk), and keep the OS and proxy updated.
+
+Items 1–4 become **batch 2b (internet readiness)** and must ship before the
+server is exposed. Batch 3 then builds per-player invites and multi-device
+accounts on top of that encrypted, rate-limited transport.
+
+## API and deployment decisions before implementation
+
+- Confirm whether offline editing is needed or read-only offline views suffice.
+- Choose the first supported clients: adapting desktop first limits simultaneous
+  changes; web support must be an explicit deliverable if required immediately.
+- ~~Decide single-campaign versus multiple-campaign operation for the first
+  release.~~ Decided: multiple campaigns (batch 2).
+- Define player enrollment, authentication, session revocation, and recovery
+  across devices. The current room token/reconnect mechanism is not by itself a
+  complete multi-device identity design.
+- Define API/protocol compatibility separately from UI build numbers, retaining
+  explicit engine/catalog requirements and historical campaign handling.
+- ~~Choose private LAN/VPN deployment or public access.~~ Decided: public
+  internet; see [Public internet assessment](#public-internet-assessment).
+- Define authoritative backup/restore ownership and how clients refresh caches
+  after a restore without resubmitting operations against the wrong history.
+
+## Constraints and completion evidence
+
+- Preserve existing rule exclusions, user rulings, privacy boundaries, and
+  historical engine behavior. This migration does not expand rules coverage.
+- Do not infer native, physical-network, or packaged-app acceptance from unit
+  tests or browser mocks.
+- Follow `AGENTS.md`: relevant automated checks and a commit per completed
+  implementation batch; no app packages, installers, WSL builds, or Clippy unless
+  explicitly requested.
+- No implementation, data migration, remote creation, or deployment is completed
+  by adding this document.
+
+## Starter prompt for a later implementation session
+
+> Read AGENTS.md and docs/AUTHORITATIVE-SERVER-MIGRATION.md on
+> feat/authoritative-server. Recheck the checkout and report drift from the
+> baseline. Begin batch 1: extract reusable Rust core/protocol boundaries while
+> preserving current behavior. Keep the desktop adapter working, run relevant
+> automated checks, and commit the completed batch. Do not build application
+> packages or migrate live data. Resolve the product decisions above before
+> implementing behavior that depends on them.

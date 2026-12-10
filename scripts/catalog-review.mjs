@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile, mkdir, writeFile, access } from "node:fs/promises";
 import path from "node:path";
+import { PUBLIC } from "./paths.mjs";
 export async function auditCatalog(catalog, { root, app, reviewed }) {
   const sources = {};
   for (const name of ["RULING", "POKEDEX MASTER"]) {
@@ -402,7 +403,7 @@ export async function auditCatalog(catalog, { root, app, reviewed }) {
         });
       if (kind === "species" && entry.Image) {
         try {
-          await access(path.join(app, "public/sprites", entry.Image));
+          await access(path.join(app, `${PUBLIC}/sprites`, entry.Image));
         } catch {
           issues.push({
             kind,

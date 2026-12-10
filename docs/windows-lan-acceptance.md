@@ -70,14 +70,14 @@ Run catalog generation before Rust tests, with all profile apps closed. Catalog 
 ```powershell
 npm run catalog
 npm test
-cargo test --manifest-path src-tauri/Cargo.toml --lib -- --test-threads=4
-cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+cargo test --workspace --lib -- --test-threads=4
+cargo clippy --workspace --all-targets -- -D warnings
 npx tsc --noEmit
-cargo fmt --manifest-path src-tauri/Cargo.toml --check
+cargo fmt --all --check
 git diff --check
 ```
 
-Rust binding tests regenerate TypeScript files; format changed bindings with Prettier before reviewing the final diff. Rebuild with `npm run package` only when application/catalog changes require a new artifact. The acceptance preparation itself does not alter the application version, protocol, schema or existing installer. Keep automation evidence distinct from the manual case ledger.
+Rust binding tests regenerate TypeScript files; format changed bindings with Prettier before reviewing the final diff. Rebuild with `npm run build:client` only when application/catalog changes require a new artifact. The acceptance preparation itself does not alter the application version, protocol, schema or existing installer. Keep automation evidence distinct from the manual case ledger.
 
 ## Private-group scope decision — 23 October 2026
 

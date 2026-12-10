@@ -1,0 +1,40 @@
+[workspace]
+resolver = "2"
+# Two applications share one workspace: apps/server (the headless server)
+# and apps/desktop (the desktop client). crates/ holds what both use: the
+# rules engine (core), the wire protocol and the room client.
+members = [
+    "apps/desktop/src-tauri",
+    "apps/server",
+    "crates/client",
+    "crates/core",
+    "crates/protocol",
+]
+
+[workspace.package]
+# Version of the shared crates. Each application keeps its own version;
+# compatibility between them is the protocol, catalog and rules engine.
+version = "0.102.0"
+edition = "2021"
+
+[workspace.dependencies]
+pokeverse-client = { path = "crates/client" }
+pokeverse-core = { path = "crates/core" }
+pokeverse-protocol = { path = "crates/protocol" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+json-patch = "4"
+rusqlite = { version = "0.38", features = ["bundled", "backup"] }
+tokio = { version = "1", features = ["full"] }
+axum = { version = "0.8", features = ["ws"] }
+tokio-tungstenite = { version = "0.29", features = ["rustls-tls-webpki-roots"] }
+# TLS for wss:// joins; ring avoids the CMake/NASM toolchain aws-lc-rs needs on Windows.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+futures-util = "0.3"
+uuid = { version = "1", features = ["v4", "serde"] }
+rand = "0.9"
+ts-rs = { version = "11", features = ["serde-json-impl"] }
+sha2 = "0.10"
+tempfile = "3"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

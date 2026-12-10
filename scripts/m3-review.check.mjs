@@ -62,7 +62,7 @@ test("M3 completion keeps explicit decisions and release compatibility review", 
   );
   // This is the M3 delivery snapshot; later move batches keep that engine valid.
   assert.ok(
-    readFileSync("src-tauri/src/model.rs", "utf8").includes(
+    readFileSync("crates/core/src/model.rs", "utf8").includes(
       `= "${review.engine}";`,
     ),
   );

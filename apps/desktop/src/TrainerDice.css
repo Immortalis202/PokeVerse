@@ -1,0 +1,107 @@
+.trainer-dice {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 40;
+}
+.trainer-dice-launch {
+  border-radius: 30px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  padding: 14px;
+  box-shadow: 0 6px 24px #0005;
+}
+.trainer-dice-launch > span {
+  max-width: 0;
+  opacity: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  transition:
+    max-width 0.15s,
+    opacity 0.15s;
+}
+.trainer-dice-launch:hover > span,
+.trainer-dice-launch:focus-visible > span {
+  max-width: 100px;
+  opacity: 1;
+}
+.trainer-dice-panel {
+  position: absolute;
+  bottom: 72px;
+  right: 0;
+  width: min(510px, calc(100vw - 32px));
+  max-height: calc(100dvh - 130px);
+  overflow: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+  box-shadow: 0 12px 40px #0008;
+}
+.trainer-dice-panel header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.trainer-dice-panel header h3 {
+  margin: 0;
+}
+.trainer-dice-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.trainer-dice-options fieldset {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+.trainer-dice-options fieldset:last-child {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 18px;
+}
+.trainer-dice-options legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.trainer-dice-options label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+}
+.trainer-dice-options label span {
+  flex: 1;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.trainer-dice-options input {
+  width: auto;
+}
+.trainer-dice-formula {
+  overflow-wrap: anywhere;
+}
+.trainer-dice-panel > .primary {
+  width: 100%;
+}
+@media (hover: none) {
+  .trainer-dice-launch > span {
+    max-width: 100px;
+    opacity: 1;
+  }
+}
+@media (max-width: 440px) {
+  .trainer-dice {
+    right: 12px;
+    bottom: 12px;
+  }
+  .trainer-dice-options label {
+    font-size: 12px;
+    gap: 5px;
+  }
+}

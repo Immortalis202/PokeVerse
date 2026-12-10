@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import catalogPreview from "./catalog-preview.mjs";
+import { catalogDb } from "./paths.mjs";
 
 test("browser preview serves summaries, queried pages and selected details", () => {
   let handler, close;
@@ -104,7 +105,7 @@ test("browser preview serves summaries, queried pages and selected details", () 
 });
 
 test("SQLite full records preserve the corrected catalog fingerprint", () => {
-  const db = new DatabaseSync("src-tauri/resources/catalog.db", {
+  const db = new DatabaseSync(catalogDb, {
     readOnly: true,
   });
   try {

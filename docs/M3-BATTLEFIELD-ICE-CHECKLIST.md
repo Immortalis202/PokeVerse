@@ -25,7 +25,7 @@ Sunny at night follows the user's explicit 30 October ruling. Snow Special Defen
 
 - [x] **retained-existing** — Ordinary Physical and Special attacks retain 5 HP, Defense 2 and Special Defense 2, successful super-effective breaking, action costs, and Pokemon HP isolation.
 
-**Code:** `src-tauri/src/combat.rs::ice_attack`, `src-tauri/src/combat.rs::ice_damage_pool`.
+**Code:** `crates/core/src/combat.rs::ice_attack`, `crates/core/src/combat.rs::ice_damage_pool`.
 
 **Regression references:** `frozen_subject_can_break_ice_at_round_end_without_losing_its_hp`, `special_charge_defense_is_temporary_and_matcha_can_break_its_own_ice`.
 
@@ -35,7 +35,7 @@ Sunny at night follows the user's explicit 30 October ruling. Snow Special Defen
 
 - [x] **verified-existing** — Focused tests verify Snow 7 HP and physical Defense 3, compared with ordinary 5 HP and Defense 2.
 
-**Code:** `src-tauri/src/combat.rs::ice_damage_pool`, `src-tauri/src/combat.rs::Ice block damage`.
+**Code:** `crates/core/src/combat.rs::ice_damage_pool`, `crates/core/src/combat.rs::Ice block damage`.
 
 **Regression references:** `field_all_weather_bonuses_and_move_failures`, `m3_snow_ice_category_pools_and_live_suppression`, `m3_snow_block_hp_uses_live_weather_without_resetting_damage_or_pokemon_hp`.
 
@@ -45,7 +45,7 @@ Sunny at night follows the user's explicit 30 October ruling. Snow Special Defen
 
 - [x] **implemented** — Read the printed attributes narrowly: Snow raises Defense to 3; Special Defense remains 2. This is a recorded interpretation of RULING 85/89, not a claim that page 89 names Special Defense. Historical encounters retain the shared 3 subtraction.
 
-**Code:** `src-tauri/src/combat.rs::ice_damage_pool`.
+**Code:** `crates/core/src/combat.rs::ice_damage_pool`.
 
 **Regression references:** `m3_snow_ice_category_pools_and_live_suppression`.
 
@@ -55,7 +55,7 @@ Sunny at night follows the user's explicit 30 October ruling. Snow Special Defen
 
 - [x] **retained-gm-ruling** — Each of Sonic Boom (fixed 1), Dragon Rage (fixed 2), Seismic Toss (rank dice, super-effective Fight), Night Shade (rank dice), and Super Fang (remaining-HP dice) remains an explicit atomic manual_rule for ice. The cards specify Pokemon targets, not object formulas. GM must record object damage/removal, including the Seismic Toss instant-break decision, and any action/cost adjudication; unsupported attempts spend nothing. No object HP conversion is invented.
 
-**Code:** `src-tauri/src/combat.rs::ice_attack`, `src-tauri/src/combat/special.rs::resolve_formula`.
+**Code:** `crates/core/src/combat.rs::ice_attack`, `crates/core/src/combat/special.rs::resolve_formula`.
 
 **Regression references:** `m3_named_nonordinary_ice_formulas_remain_atomic_gm_rulings`.
 
@@ -65,7 +65,7 @@ Sunny at night follows the user's explicit 30 October ruling. Snow Special Defen
 
 - [x] **retained-reviewed-policy** — Retain live target-effective weather for each damage resolution, with cumulative damage unchanged: Snow 7 HP, otherwise 5; no automatic removal solely on a weather change. Air Lock and target Cloud Nine remove Snow benefits without deleting weather. Snow starting/ending changes the next pool/threshold. This timing policy is local and explicit because source does not settle snapshot semantics.
 
-**Code:** `src-tauri/src/combat.rs::ice_damage_pool`, `src-tauri/src/combat.rs::Ice block damage`, `src-tauri/src/combat/field.rs::weather`.
+**Code:** `crates/core/src/combat.rs::ice_damage_pool`, `crates/core/src/combat.rs::Ice block damage`, `crates/core/src/combat/field.rs::weather`.
 
 **Regression references:** `m3_snow_ice_category_pools_and_live_suppression`, `m3_snow_block_hp_uses_live_weather_without_resetting_damage_or_pokemon_hp`.
 
@@ -75,7 +75,7 @@ Sunny at night follows the user's explicit 30 October ruling. Snow Special Defen
 
 - [x] **implemented-user-ruling** — User ruling on 30 October 2026: move/ability Sunny can activate at night and persists for its effective duration/source lifetime. Night suppresses natural Sunny only; current-engine natural Sunny setup/environment at night is rejected. Sunny Day remains four rounds, Drought lasts with its source; reachable-sunlight/indoor restrictions and historical encounters remain unchanged.
 
-**Code:** `src-tauri/src/combat/field.rs::validate_setup`, `src-tauri/src/combat/field.rs::guard_move`, `src-tauri/src/combat/field.rs::set_weather`, `src-tauri/src/combat/field.rs::FieldCommand::Night`.
+**Code:** `crates/core/src/combat/field.rs::validate_setup`, `crates/core/src/combat/field.rs::guard_move`, `crates/core/src/combat/field.rs::set_weather`, `crates/core/src/combat/field.rs::FieldCommand::Night`.
 
 **Regression references:** `environment_rejects_invalid_setup_unauthorized_starts_and_historical_engines_atomically`, `environment_moonlight_uses_live_night_with_explicit_overrides_and_historical_fallback`, `m3_sunny_move_at_night_retains_duration_and_natural_weather_stays_dark`, `m3_drought_at_night_survives_night_change_and_suppression`, `m3_sunny_natural_setup_and_environment_reject_night_atomically`.
 
@@ -85,7 +85,7 @@ Sunny at night follows the user's explicit 30 October ruling. Snow Special Defen
 
 - [x] **verified-existing** — Retain move replacement, equal-weather ability handling, Will contests/tied rerolls, source departure, natural fallback, duration expiry and extreme-weather guards; existing regressions rerun.
 
-**Code:** `src-tauri/src/combat/field.rs::set_weather`, `src-tauri/src/combat/field.rs::weather-contest`, `src-tauri/src/combat/field.rs::lifecycle`, `src-tauri/src/combat/field.rs::expire`.
+**Code:** `crates/core/src/combat/field.rs::set_weather`, `crates/core/src/combat/field.rs::weather-contest`, `crates/core/src/combat/field.rs::lifecycle`, `crates/core/src/combat/field.rs::expire`.
 
 **Regression references:** `field_weather_ability_contest_suppression_departure_and_reconnect`, `field_shared_attack_freezes_weather_when_its_source_faints`, `field_round_end_events_complete_before_expiry_and_ticks_are_once`.
 
@@ -95,7 +95,7 @@ Sunny at night follows the user's explicit 30 October ruling. Snow Special Defen
 
 - [x] **verified-existing** — Retain Air Lock global suppression and Cloud Nine holder-only exemption, preserving source records; focused night/Snow checks supplement existing entry/exit regressions.
 
-**Code:** `src-tauri/src/combat/field.rs::weather`, `src-tauri/src/combat/field.rs::set_weather`.
+**Code:** `crates/core/src/combat/field.rs::weather`, `crates/core/src/combat/field.rs::set_weather`.
 
 **Regression references:** `field_weather_ability_contest_suppression_departure_and_reconnect`, `m3_drought_at_night_survives_night_change_and_suppression`, `m3_snow_ice_category_pools_and_live_suppression`.
 
@@ -105,7 +105,7 @@ Sunny at night follows the user's explicit 30 October ruling. Snow Special Defen
 
 - [x] **implemented-with-gm-ruling** — Preserve disjoint scoped terrains when applying entry-ability winners; consider overlap when collecting contenders and Seed Sower conflicts. Overlapping different move terrains and move/Surge/Seed Sower precedence retain explicit GM rulings. Ability Will contests retain tied rerolls as the existing local policy. An accepted replacement removes whole overlapping records; GM must split/remove broad records explicitly for partial coexistence. No universal last-cast rule is adopted.
 
-**Code:** `src-tauri/src/combat/field.rs::move_effect`, `src-tauri/src/combat/field.rs::terrain-contest`, `src-tauri/src/combat/field.rs::terrain-ruling`, `src-tauri/src/combat/field.rs::apply_terrain`, `src-tauri/src/combat/field.rs::seed_sower`.
+**Code:** `crates/core/src/combat/field.rs::move_effect`, `crates/core/src/combat/field.rs::terrain-contest`, `crates/core/src/combat/field.rs::terrain-ruling`, `crates/core/src/combat/field.rs::apply_terrain`, `crates/core/src/combat/field.rs::seed_sower`.
 
 **Regression references:** `environment_entry_abilities_resolve_against_preexisting_conditions`, `field_terrain_healing_is_capped_and_expiry_does_not_repeat`, `m3_disjoint_terrain_entry_preserves_other_side_and_overlap_requests_ruling`.
 
@@ -115,7 +115,7 @@ Sunny at night follows the user's explicit 30 October ruling. Snow Special Defen
 
 - [x] **verified-existing** — Retain nonstacking screens, bypass, cleanup and Safeguard integrations; existing combination and cleanup regressions rerun.
 
-**Code:** `src-tauri/src/combat/field.rs::force_field_bypass`, `src-tauri/src/combat/field.rs::screen_cleaner`.
+**Code:** `crates/core/src/combat/field.rs::force_field_bypass`, `crates/core/src/combat/field.rs::screen_cleaner`.
 
 **Regression references:** `field_barriers_do_not_stack_and_require_snow_for_veil`, `cure_protection_defog_removes_safeguard_and_toxic_spikes`.
 
@@ -125,7 +125,7 @@ Sunny at night follows the user's explicit 30 October ruling. Snow Special Defen
 
 - [x] **implemented** — Perish Song bypasses Magic Guard in newly started reviewed encounters, as explicitly required by MASTER 554. Historical encounters retain immunity; other indirect damage and Wonder Guard paths are unchanged.
 
-**Code:** `src-tauri/src/combat/recurring.rs::pub fn end_round`, `src-tauri/src/combat/special.rs::pub(super) fn indirect`.
+**Code:** `crates/core/src/combat/recurring.rs::pub fn end_round`, `crates/core/src/combat/special.rs::pub(super) fn indirect`.
 
 **Regression references:** `recurring_perish_indirect_immunity_and_nonstacking_are_preserved`, `m3_perish_song_bypasses_magic_guard_only_in_reviewed_encounters`.
 
@@ -135,7 +135,7 @@ Sunny at night follows the user's explicit 30 October ruling. Snow Special Defen
 
 - [x] **retained-gm-parameter** — Printed Healing Pits reference is Heal 1; UI defaults to 1. Existing positive configurable amount, one-action cost and depletion remain. Other amounts are GM variants.
 
-**Code:** `src-tauri/src/combat/field.rs::FieldCommand::HealingPit`, `src/BattlefieldControls.tsx::[parameter, setParameter]`.
+**Code:** `crates/core/src/combat/field.rs::FieldCommand::HealingPit`, `src/BattlefieldControls.tsx::[parameter, setParameter]`.
 
 **Verification:** source/code review; no new runtime behavior for this retained GM parameter.
 
@@ -145,7 +145,7 @@ Sunny at night follows the user's explicit 30 October ruling. Snow Special Defen
 
 - [x] **retained-gm-parameter** — High Poles uses Dexterity + Athletic at round end, 2 damage on failure, and an explicit positive GM difficulty because the source omits difficulty.
 
-**Code:** `src-tauri/src/combat/field.rs::high-poles`, `src-tauri/src/combat/field.rs::FieldCommand::Preset`.
+**Code:** `crates/core/src/combat/field.rs::high-poles`, `crates/core/src/combat/field.rs::FieldCommand::Preset`.
 
 **Regression references:** `field_arena_permissions_typing_and_reaction_restrictions`.
 
@@ -155,7 +155,7 @@ Sunny at night follows the user's explicit 30 October ruling. Snow Special Defen
 
 - [x] **retained-gm-ruling** — Torn World targeting remains explicit GM adjudication; source gives no sampling distribution/legality policy. Ordinary targeting stays blocked until adjudicated.
 
-**Code:** `src-tauri/src/combat/field.rs::guard_move`.
+**Code:** `crates/core/src/combat/field.rs::guard_move`.
 
 **Verification:** source/code review; no new runtime behavior for this retained GM parameter.
 
@@ -165,7 +165,7 @@ Sunny at night follows the user's explicit 30 October ruling. Snow Special Defen
 
 - [x] **retained-gm-ruling** — Cemetery encounter hooks remain implemented; Run Away narrative escape bonus remains storyteller discretion.
 
-**Code:** `src-tauri/src/combat/field.rs::cemetery`, `src-tauri/src/combat/extra.rs::Run Away`.
+**Code:** `crates/core/src/combat/field.rs::cemetery`, `crates/core/src/combat/extra.rs::Run Away`.
 
 **Verification:** source/code review; no new runtime behavior for this retained GM parameter.
 
@@ -175,7 +175,7 @@ Sunny at night follows the user's explicit 30 October ruling. Snow Special Defen
 
 - [x] **verified-existing** — Retain exposure-relative underwater clocks, pending Chance/falling checks, events-before-expiry ordering and once-per-round ticks. Existing scoped checks rerun; trainer damage/narrative simulation remain excluded.
 
-**Code:** `src-tauri/src/combat/field.rs::underwater`, `src-tauri/src/combat/field.rs::end`, `src-tauri/src/combat/field.rs::expire`.
+**Code:** `crates/core/src/combat/field.rs::underwater`, `crates/core/src/combat/field.rs::end`, `crates/core/src/combat/field.rs::expire`.
 
 **Regression references:** `field_round_end_events_complete_before_expiry_and_ticks_are_once`, `field_round_checks_are_host_rolled_owned_choices_and_idempotent`.
 

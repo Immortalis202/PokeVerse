@@ -8,7 +8,7 @@ New battles automate [Burn and Poison escalation](docs/battle-status-escalation.
 
 Current unfinished features and verification gaps: [remaining work](docs/REMAINING-WORK.md). Milestone 7: [Windows/LAN acceptance kit and manual cases](docs/windows-lan-acceptance.md) (manual acceptance pending).
 
-Windows desktop workspace for Pokerole 3.0. Built with Tauri 2, React/TypeScript, and Rust. Each installation keeps its library locally and can host a persistent campaign over LAN or a private VPN.
+Windows desktop workspace for Pokerole 3.0. Built with Tauri 2, React/TypeScript, and Rust. Each installation keeps its library locally; campaigns live on a PokeVerse server ([server guide](docs/server.md)), which the desktop app connects to as a client.
 
 The default Nocturne workspace uses RodeoPokemon's dark purple palette, a compact navigation rail and a toolbar with campaign, connection and separate host/GM status. Creation, progression, training encounters and battles retain their existing workflows. Version 0.34.0 uses protocol 35 and retains database schema 4; all room clients must use matching builds.
 
@@ -26,13 +26,16 @@ npm.cmd run desktop
 The existing `../Pokerole-Data` directory must remain available when generating the catalog. The built application bundles its catalog and sprites and does not need that directory or the internet at runtime. Application-owned supplemental species images are tracked in `assets/species` and verified/copied during catalog generation; image sources and credits are recorded in [the M4-A01 review](docs/M4-A01-SPECIES-ASSETS-CHECKLIST.md).
 
 ```powershell
-npm.cmd run build
+npm.cmd run build:ui      # frontend only: catalog, TypeScript, Vite
 npm.cmd test
 npm.cmd run test:rust
-npm.cmd run package
+npm.cmd run build:client  # the desktop app and its Windows installer
+npm.cmd run build:server  # the headless server, collected in release/server/
 ```
 
-The Windows NSIS installer is emitted under `src-tauri/target/release/bundle/nsis/`. It is configured to include the offline WebView2 installer; the packaging machine must download that installer on its first build. The installer is unsigned unless you configure signing for distribution.
+The repository holds two applications: `apps/desktop` (the client: React UI in `src/`, Tauri shell in `src-tauri/`) and `apps/server` (the headless server). They share `crates/core` (rules engine), `crates/protocol` and `crates/client`, the `rules/` data and the generated catalog in `resources/`. Each build compiles only its own application.
+
+The Windows NSIS installer is emitted under `target/release/bundle/nsis/`. It is configured to include the offline WebView2 installer; the packaging machine must download that installer on its first build. The installer is unsigned unless you configure signing for distribution.
 
 Linux x86-64: [build, installation and Windows/Linux room connection](docs/linux-build.md).
 
@@ -40,9 +43,9 @@ Linux x86-64: [build, installation and Windows/Linux room connection](docs/linux
 
 1. Create a trainer in Library, then create its Pokémon through the guided steps. Defaults are a Rookie teen trainer, matching starter rank, Happiness/Loyalty 2, and zero Training Points. Preview shows baselines, allocations, modifiers, unused points and derived resources.
 2. Progress offline through named operations. Rust calculates budgets, prices and resulting sheets. Save narrative permissions or unsupported catalog details as drafts; submit them in Room for a recorded GM decision. Accepted Training Points can be spent offline without a server. The GM awards the trainer pool; use Library�s **Training Point pool** to review and distribute points one-for-one to that trainer�s Pok�mon offline. Linked transfers and dependent purchases synchronize together. See [Training Points](docs/training-points.md).
-3. In Room, create a campaign and start hosting. Share the displayed port, your LAN/private-VPN IPv4 address, and access token. Other players join using `ws://HOST-IP:39231/room`.
-4. Allow the app through Windows Firewall on the **private** network if Windows requests it. The app does not change firewall settings. Do not expose this unencrypted v1 transport to the public internet.
-5. The host can use Room → Choose the game master → Refresh members to appoint a joined player, or retain/reclaim the GM role. Hosting and validation always stay on the host computer. Synchronize the trainer before proposing a captured Pokémon or opponent. The host replays legal offline operations; conflicting progression branches must be reconciled as a whole.
+3. Run `pokeverse-server` and create the campaign there (`pokeverse-server create-campaign "Name"`), which prints its join token. For a game on your local network, run it on any computer there, the GM's included, with `--listen 0.0.0.0:39231` and allow that port through its firewall; players then use `ws://SERVER-IP:39231/room`. For the internet, put it behind a TLS proxy and use `wss://`; see the [server guide](docs/server.md).
+4. Each player uses Room → **Join with an invitation** with the server address and the join token. Afterwards the campaign appears under **My servers** and opens without the token.
+5. Appoint the GM on the server with `assign-gm` once they have joined. The server validates every action and rolls the dice; the app only displays confirmed results. Synchronize the trainer before proposing a captured Pokémon or opponent. The host replays legal offline operations; conflicting progression branches must be reconciled as a whole.
 6. In Battle, the GM registers the full Pokémon roster, assigns sides, sets active slots (default three per side), and marks the starters. Reserves remain registered without acting or being targeted. Roll initiative, select a learned move, and use automatic accuracy. After resolving reactions, roll automatic damage; the host computes dice and updates HP. Owners or the GM can switch with their trainer's conscious reserves, including replacements for fainted Pokémon. See [registered battle teams](docs/battle-teams.md).
 7. End the battle, issue rewards, and reconcile sheets or pull campaign outcomes. Registered Pokémon, including reserves, cannot import sheet edits mid-battle.
 
@@ -88,7 +91,7 @@ Battle-only corrections can change attributes, skills and maximum HP, and affect
 
 Pokémon XP migrates one-to-one to Training Points exactly once, preserving original balances and original sheets in migration history. Trainer XP remains legacy data; trainer rank advancement requires GM-confirmed achievements. Migrated/imported/copied characters require guided review and cannot enter strict battles until accepted. Automated training-session earnings remain outside this milestone.
 
-Creation and progression use `src-tauri/src/creation.rs` for previews, commits and host replay. Prices come from reviewed manual fixtures in `rules/manual-fixtures.json`. The correction layer in `rules/catalog-corrections.json` compares PDF vector dots and rank icons; `rules/catalog-reviewed.json` records visual reviews. Ambiguous forms, overprinted PDF text, missing references and unresolved prerequisites remain visible and require adjudication. Source files are never rewritten.
+Creation and progression use `crates/core/src/creation.rs` for previews, commits and host replay. Prices come from reviewed manual fixtures in `rules/manual-fixtures.json`. The correction layer in `rules/catalog-corrections.json` compares PDF vector dots and rank icons; `rules/catalog-reviewed.json` records visual reviews. Ambiguous forms, overprinted PDF text, missing references and unresolved prerequisites remain visible and require adjudication. Source files are never rewritten.
 
 ## Storage and recovery
 
@@ -100,9 +103,11 @@ The host's campaign database owns the accepted battle state. Campaign host owner
 
 ## Architecture
 
+The Rust code is a Cargo workspace. `crates/core` holds the rules engine, domain model and storage with no Tauri or network runtime; `crates/protocol` holds the room wire messages; `apps/server` holds the authoritative room (validation, persistence, WebSocket transport), the engine/room test suites and the headless `pokeverse-server` binary that hosts several campaigns on one port ([server guide](docs/server.md)); `crates/client` holds the room client (joining, live campaign views, reconnects, account requests); `apps/desktop/src-tauri` is the desktop shell, a client only, that adapts Tauri commands onto core and the client. The app never depends on the server crate. See [the authoritative server migration](docs/AUTHORITATIVE-SERVER-MIGRATION.md).
+
 React calls typed Tauri commands. Rust owns database writes, the rules boundary, the room server, and the remote WebSocket connection. Axum runs the host server on Tokio; a per-store mutex serializes campaign mutations. Each accepted command atomically persists the campaign and receipt before broadcasting a snapshot. Stale revisions are rejected; retries use the original command ID.
 
-Rust/Serde models generate TypeScript contracts through `ts-rs` during `npm run bindings` or Rust tests. Library and campaign databases are separate. Synchronization uses the last accepted baseline; descriptive changes merge independently. Mechanical progression, point balances and inventory purchases form one conflict group, with host replay of operation provenance. Protocol 11 requires the same application version, corrected catalog and rules engine.
+Rust/Serde models generate TypeScript contracts through `ts-rs` during `npm run bindings` or Rust tests. Library and campaign databases are separate. Synchronization uses the last accepted baseline; descriptive changes merge independently. Mechanical progression, point balances and inventory purchases form one conflict group, with host replay of operation provenance. Rooms require the same protocol number, catalog and rules engine; the application version may differ.
 
 Normal installations use a single-instance guard. For isolated portable installations or QA, place a `portable-data` directory beside the executable: that installation stores its databases there. Separate portable directories can run simultaneously; an exclusive Windows file lock prevents two processes opening the same profile. Portable mode needs WebView2 already installed.
 

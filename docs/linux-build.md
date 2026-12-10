@@ -18,16 +18,16 @@ If using the AppImage instead, make it executable and run it from its own folder
 
 Install Node.js 24, Rust and the Linux system dependencies listed in the [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/). The build used Ubuntu packages `build-essential`, `pkg-config`, `curl`, `ca-certificates`, `xz-utils`, `rustc`, `cargo`, `libgtk-3-dev`, `libwebkit2gtk-4.1-dev`, `libssl-dev`, `libxdo-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `patchelf` and `file`.
 
-With `src-tauri/resources/catalog.db` and `public/sprites/` already generated from the matching source checkout:
+With `resources/catalog.db` and `apps/desktop/public/sprites/` already generated from the matching source checkout:
 
 ```bash
 npm ci
-npm run package:linux -- --ci
+npm run build:client:linux -- --ci
 ```
 
 `tauri.linux.conf.json` selects Debian/AppImage targets and compiles the frontend using those prepared assets. It does not regenerate the source/PDF catalog during packaging. If building from a fresh source checkout, generate the catalog first with `npm run catalog` using the documented sibling `Pokerole-Data` directory. Do not copy Windows `node_modules` or Rust target files into a Linux build tree.
 
-Outputs are under `src-tauri/target/release/bundle/deb/` and `src-tauri/target/release/bundle/appimage/`. For headless AppImage packaging, `APPIMAGE_EXTRACT_AND_RUN=1` allows build helpers to run without a FUSE mount. The normal Windows configuration retains its NSIS target.
+Outputs are under `target/release/bundle/deb/` and `target/release/bundle/appimage/`. For headless AppImage packaging, `APPIMAGE_EXTRACT_AND_RUN=1` allows build helpers to run without a FUSE mount. The normal Windows configuration retains its NSIS target.
 
 See [Debian packaging](https://v2.tauri.app/distribute/debian/) and [AppImage limitations](https://v2.tauri.app/distribute/appimage/) for platform packaging requirements.
 

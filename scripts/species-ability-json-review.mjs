@@ -2,13 +2,14 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
+import { CATALOG_DB } from "./paths.mjs";
 
 const app = path.resolve(import.meta.dirname, "..");
 const source = path.resolve(app, "../Pokerole-Data/v3.0/Pokedex");
 const manual = JSON.parse(
   readFileSync(path.join(app, "rules/catalog-reviewed.json")),
 );
-const db = new DatabaseSync(path.join(app, "src-tauri/resources/catalog.db"), {
+const db = new DatabaseSync(path.join(app, CATALOG_DB), {
   readOnly: true,
 });
 const runtime = new Map(

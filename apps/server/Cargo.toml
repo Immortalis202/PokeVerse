@@ -1,0 +1,30 @@
+[package]
+name = "pokeverse-server"
+description = "PokeVerse headless server: hosts campaigns, validates every command, persists results"
+# The server's own release version, independent of the desktop app's.
+version = "0.1.0"
+edition.workspace = true
+
+[dependencies]
+pokeverse-core.workspace = true
+pokeverse-protocol.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+rusqlite.workspace = true
+tokio.workspace = true
+axum.workspace = true
+rand.workspace = true
+sha2.workspace = true
+uuid.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+# The test suite's players connect through the real client, and some
+# tests speak the wire protocol directly.
+pokeverse-client.workspace = true
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
+pokeverse-core = { workspace = true, features = ["test-support"] }
+tempfile.workspace = true
+ts-rs.workspace = true

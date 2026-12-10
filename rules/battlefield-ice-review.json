@@ -179,21 +179,21 @@
       "next_step": "Closed for M3; retain the documented ruling/parameter where applicable.",
       "code": [
         {
-          "path": "src-tauri/src/combat.rs",
+          "path": "crates/core/src/combat.rs",
           "symbol": "ice_attack"
         },
         {
-          "path": "src-tauri/src/combat.rs",
+          "path": "crates/core/src/combat.rs",
           "symbol": "ice_damage_pool"
         }
       ],
       "existing_fixtures": [
         {
-          "path": "src-tauri/src/combat_tests.rs",
+          "path": "apps/server/src/combat_tests.rs",
           "name": "frozen_subject_can_break_ice_at_round_end_without_losing_its_hp"
         },
         {
-          "path": "src-tauri/src/combat_tests/special_tests.rs",
+          "path": "apps/server/src/combat_tests/special_tests.rs",
           "name": "special_charge_defense_is_temporary_and_matcha_can_break_its_own_ice"
         }
       ],
@@ -213,25 +213,25 @@
       "next_step": "Closed for M3; retain the documented ruling/parameter where applicable.",
       "code": [
         {
-          "path": "src-tauri/src/combat.rs",
+          "path": "crates/core/src/combat.rs",
           "symbol": "ice_damage_pool"
         },
         {
-          "path": "src-tauri/src/combat.rs",
+          "path": "crates/core/src/combat.rs",
           "symbol": "Ice block damage"
         }
       ],
       "existing_fixtures": [
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "field_all_weather_bonuses_and_move_failures"
         },
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "m3_snow_ice_category_pools_and_live_suppression"
         },
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "m3_snow_block_hp_uses_live_weather_without_resetting_damage_or_pokemon_hp"
         }
       ],
@@ -251,13 +251,13 @@
       "next_step": "Closed for M3; retain the documented ruling/parameter where applicable.",
       "code": [
         {
-          "path": "src-tauri/src/combat.rs",
+          "path": "crates/core/src/combat.rs",
           "symbol": "ice_damage_pool"
         }
       ],
       "existing_fixtures": [
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "m3_snow_ice_category_pools_and_live_suppression"
         }
       ],
@@ -292,17 +292,17 @@
       "next_step": "Closed for M3; retain the documented ruling/parameter where applicable.",
       "code": [
         {
-          "path": "src-tauri/src/combat.rs",
+          "path": "crates/core/src/combat.rs",
           "symbol": "ice_attack"
         },
         {
-          "path": "src-tauri/src/combat/special.rs",
+          "path": "crates/core/src/combat/special.rs",
           "symbol": "resolve_formula"
         }
       ],
       "existing_fixtures": [
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "m3_named_nonordinary_ice_formulas_remain_atomic_gm_rulings"
         }
       ],
@@ -328,25 +328,25 @@
       "next_step": "Closed for M3; retain the documented ruling/parameter where applicable.",
       "code": [
         {
-          "path": "src-tauri/src/combat.rs",
+          "path": "crates/core/src/combat.rs",
           "symbol": "ice_damage_pool"
         },
         {
-          "path": "src-tauri/src/combat.rs",
+          "path": "crates/core/src/combat.rs",
           "symbol": "Ice block damage"
         },
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "weather"
         }
       ],
       "existing_fixtures": [
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "m3_snow_ice_category_pools_and_live_suppression"
         },
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "m3_snow_block_hp_uses_live_weather_without_resetting_damage_or_pokemon_hp"
         }
       ],
@@ -366,41 +366,41 @@
       "next_step": "Closed for M3; retain the documented ruling/parameter where applicable.",
       "code": [
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "validate_setup"
         },
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "guard_move"
         },
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "set_weather"
         },
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "FieldCommand::Night"
         }
       ],
       "existing_fixtures": [
         {
-          "path": "src-tauri/src/combat_tests/environment_tests.rs",
+          "path": "apps/server/src/combat_tests/environment_tests.rs",
           "name": "environment_rejects_invalid_setup_unauthorized_starts_and_historical_engines_atomically"
         },
         {
-          "path": "src-tauri/src/combat_tests/environment_tests.rs",
+          "path": "apps/server/src/combat_tests/environment_tests.rs",
           "name": "environment_moonlight_uses_live_night_with_explicit_overrides_and_historical_fallback"
         },
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "m3_sunny_move_at_night_retains_duration_and_natural_weather_stays_dark"
         },
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "m3_drought_at_night_survives_night_change_and_suppression"
         },
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "m3_sunny_natural_setup_and_environment_reject_night_atomically"
         }
       ],
@@ -426,33 +426,33 @@
       "next_step": "Closed for M3; retain the documented ruling/parameter where applicable.",
       "code": [
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "set_weather"
         },
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "weather-contest"
         },
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "lifecycle"
         },
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "expire"
         }
       ],
       "existing_fixtures": [
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "field_weather_ability_contest_suppression_departure_and_reconnect"
         },
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "field_shared_attack_freezes_weather_when_its_source_faints"
         },
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "field_round_end_events_complete_before_expiry_and_ticks_are_once"
         }
       ],
@@ -478,25 +478,25 @@
       "next_step": "Closed for M3; retain the documented ruling/parameter where applicable.",
       "code": [
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "weather"
         },
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "set_weather"
         }
       ],
       "existing_fixtures": [
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "field_weather_ability_contest_suppression_departure_and_reconnect"
         },
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "m3_drought_at_night_survives_night_change_and_suppression"
         },
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "m3_snow_ice_category_pools_and_live_suppression"
         }
       ],
@@ -542,37 +542,37 @@
       "next_step": "Closed for M3; retain the documented ruling/parameter where applicable.",
       "code": [
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "move_effect"
         },
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "terrain-contest"
         },
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "terrain-ruling"
         },
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "apply_terrain"
         },
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "seed_sower"
         }
       ],
       "existing_fixtures": [
         {
-          "path": "src-tauri/src/combat_tests/environment_tests.rs",
+          "path": "apps/server/src/combat_tests/environment_tests.rs",
           "name": "environment_entry_abilities_resolve_against_preexisting_conditions"
         },
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "field_terrain_healing_is_capped_and_expiry_does_not_repeat"
         },
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "m3_disjoint_terrain_entry_preserves_other_side_and_overlap_requests_ruling"
         }
       ],
@@ -592,21 +592,21 @@
       "next_step": "Closed for M3; retain the documented ruling/parameter where applicable.",
       "code": [
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "force_field_bypass"
         },
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "screen_cleaner"
         }
       ],
       "existing_fixtures": [
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "field_barriers_do_not_stack_and_require_snow_for_veil"
         },
         {
-          "path": "src-tauri/src/combat_tests/cure_protection_tests.rs",
+          "path": "apps/server/src/combat_tests/cure_protection_tests.rs",
           "name": "cure_protection_defog_removes_safeguard_and_toxic_spikes"
         }
       ],
@@ -629,21 +629,21 @@
       "next_step": "Closed for M3; retain the documented ruling/parameter where applicable.",
       "code": [
         {
-          "path": "src-tauri/src/combat/recurring.rs",
+          "path": "crates/core/src/combat/recurring.rs",
           "symbol": "pub fn end_round"
         },
         {
-          "path": "src-tauri/src/combat/special.rs",
+          "path": "crates/core/src/combat/special.rs",
           "symbol": "pub(super) fn indirect"
         }
       ],
       "existing_fixtures": [
         {
-          "path": "src-tauri/src/combat_tests/recurring_tests.rs",
+          "path": "apps/server/src/combat_tests/recurring_tests.rs",
           "name": "recurring_perish_indirect_immunity_and_nonstacking_are_preserved"
         },
         {
-          "path": "src-tauri/src/combat_tests/recurring_tests.rs",
+          "path": "apps/server/src/combat_tests/recurring_tests.rs",
           "name": "m3_perish_song_bypasses_magic_guard_only_in_reviewed_encounters"
         }
       ],
@@ -663,11 +663,11 @@
       "next_step": "Closed for M3; retain the documented ruling/parameter where applicable.",
       "code": [
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "FieldCommand::HealingPit"
         },
         {
-          "path": "src/BattlefieldControls.tsx",
+          "path": "apps/desktop/src/BattlefieldControls.tsx",
           "symbol": "[parameter, setParameter]"
         }
       ],
@@ -688,17 +688,17 @@
       "next_step": "Closed for M3; retain the documented ruling/parameter where applicable.",
       "code": [
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "high-poles"
         },
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "FieldCommand::Preset"
         }
       ],
       "existing_fixtures": [
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "field_arena_permissions_typing_and_reaction_restrictions"
         }
       ],
@@ -718,7 +718,7 @@
       "next_step": "Closed for M3; retain the documented ruling/parameter where applicable.",
       "code": [
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "guard_move"
         }
       ],
@@ -742,11 +742,11 @@
       "next_step": "Closed for M3; retain the documented ruling/parameter where applicable.",
       "code": [
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "cemetery"
         },
         {
-          "path": "src-tauri/src/combat/extra.rs",
+          "path": "crates/core/src/combat/extra.rs",
           "symbol": "Run Away"
         }
       ],
@@ -767,25 +767,25 @@
       "next_step": "Closed for M3; retain the documented ruling/parameter where applicable.",
       "code": [
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "underwater"
         },
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "end"
         },
         {
-          "path": "src-tauri/src/combat/field.rs",
+          "path": "crates/core/src/combat/field.rs",
           "symbol": "expire"
         }
       ],
       "existing_fixtures": [
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "field_round_end_events_complete_before_expiry_and_ticks_are_once"
         },
         {
-          "path": "src-tauri/src/combat_tests/field_tests.rs",
+          "path": "apps/server/src/combat_tests/field_tests.rs",
           "name": "field_round_checks_are_host_rolled_owned_choices_and_idempotent"
         }
       ],

@@ -3,6 +3,7 @@ import { unlink } from "node:fs/promises";
 import { readdir, readFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { CATALOG_DB, PUBLIC, RESOURCES } from "./paths.mjs";
 const root = path.resolve(import.meta.dirname, "../..");
 const app = path.join(root, "PokeVerse");
 const source = path.join(root, "Pokerole-Data");
@@ -193,10 +194,10 @@ catalog.source_hash = sourceHash;
 catalog.hash = createHash("sha256")
   .update(JSON.stringify(catalog))
   .digest("hex");
-await mkdir(path.join(app, "public/sprites"), { recursive: true });
-await mkdir(path.join(app, "src-tauri/resources"), { recursive: true });
+await mkdir(path.join(app, `${PUBLIC}/sprites`), { recursive: true });
+await mkdir(path.join(app, RESOURCES), { recursive: true });
 // JSON is a build input only; the shipped reference catalog is read-only SQLite.
-const dbPath = path.join(app, "src-tauri/resources/catalog.db");
+const dbPath = path.join(app, CATALOG_DB);
 const temporary = `${dbPath}.tmp`;
 await unlink(temporary).catch((e) => {
   if (e.code !== "ENOENT") throw e;
@@ -336,8 +337,8 @@ await unlink(dbPath).catch((e) => {
 });
 await (await import("node:fs/promises")).rename(temporary, dbPath);
 for (const obsolete of [
-  "public/catalog.json",
-  "src-tauri/resources/catalog.json",
+  `${PUBLIC}/catalog.json`,
+  `${RESOURCES}/catalog.json`,
 ])
   await unlink(path.join(app, obsolete)).catch((e) => {
     if (e.code !== "ENOENT") throw e;
