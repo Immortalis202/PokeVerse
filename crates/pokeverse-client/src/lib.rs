@@ -209,7 +209,7 @@ async fn connect_room(
                 }
                 notify(
                     "room-status",
-                    serde_json::json!({"connected":false,"message":"Host unavailable; battle paused. Reconnecting…"}),
+                    serde_json::json!({"connected":false,"message":"Server unavailable; battle paused. Reconnecting…"}),
                 );
                 let mut delay = 2;
                 loop {
@@ -438,11 +438,11 @@ async fn handshake(address: &str, hello: &Hello) -> Result<(Socket, ServerMessag
                     reply => Ok((socket, reply)),
                 }
             }
-            _ => Err(AppError::new("connection", "Host closed the handshake")),
+            _ => Err(AppError::new("connection", "Server closed the handshake")),
         }
     })
     .await
-    .map_err(|_| AppError::new("timeout", "Host did not respond within 10 seconds"))?
+    .map_err(|_| AppError::new("timeout", "Server did not respond within 10 seconds"))?
 }
 
 async fn connect(

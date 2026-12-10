@@ -348,38 +348,24 @@ impl Host {
         Ok(())
     }
 }
+/// One campaign on its own loopback listener, without accounts: the test
+/// suite's room host. The product hosts campaigns only through the headless
+/// service (`crate::service`); the desktop app is a client.
+#[cfg(test)]
 pub struct Hosting {
     pub host: Arc<Host>,
     pub info: RoomInfo,
     pub stop: Option<oneshot::Sender<()>>,
 }
-pub async fn start(
-    store: SharedStore,
-    catalog: Arc<Catalog>,
-    campaign_id: String,
-    port: u16,
-    notify: Notify,
-) -> Result<Hosting> {
-    start_bound(store, catalog, campaign_id, port, notify, "0.0.0.0").await
-}
 #[cfg(test)]
-pub(crate) async fn start_loopback(
-    store: SharedStore,
-    catalog: Arc<Catalog>,
-    campaign_id: String,
-    notify: Notify,
-) -> Result<Hosting> {
-    start_bound(store, catalog, campaign_id, 0, notify, "127.0.0.1").await
-}
-async fn start_bound(
+pub(crate) async fn start(
     store: SharedStore,
     catalog: Arc<Catalog>,
     campaign_id: String,
     port: u16,
     notify: Notify,
-    bind: &str,
 ) -> Result<Hosting> {
-    let listener = tokio::net::TcpListener::bind((bind, port)).await?;
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
     let host = open_host(store, catalog.clone(), campaign_id.clone(), notify, false)?;
     let rooms = Arc::new(Rooms::new(catalog));
     rooms.insert(host.clone())?;
@@ -393,6 +379,15 @@ async fn start_bound(
         host,
         stop: Some(served.stop),
     })
+}
+#[cfg(test)]
+pub(crate) async fn start_loopback(
+    store: SharedStore,
+    catalog: Arc<Catalog>,
+    campaign_id: String,
+    notify: Notify,
+) -> Result<Hosting> {
+    start(store, catalog, campaign_id, 0, notify).await
 }
 
 /// Returns the persistent join token of a campaign, creating it on first use.

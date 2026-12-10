@@ -9,7 +9,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   Users,
-  Radio,
   Swords,
   History,
   Plus,
@@ -32,13 +31,11 @@ import type { Campaign } from "./bindings/Campaign";
 import type { Action } from "./bindings/Action";
 import type { Command } from "./bindings/Command";
 import type { AppError } from "./bindings/AppError";
-import type { RoomInfo } from "./bindings/RoomInfo";
 import type { ServerMessage } from "./bindings/ServerMessage";
 import { cloneTrainer, genderLabel, newSheet, sheetValues } from "./sheets";
 import SheetEditor from "./SheetEditor";
 import CatalogView from "./CatalogView";
 import BattleView from "./BattleView";
-import GmAssignment from "./GmAssignment";
 import WorkflowRoom from "./WorkflowRoom";
 import TrainingEncounters from "./TrainingEncounters";
 import ThemeSettings from "./ThemeSettings";
@@ -57,9 +54,7 @@ export default function App() {
   });
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
-  const [roomInfo, setRoomInfo] = useState<RoomInfo | null>(null);
   const [offlinePreparation, setOfflinePreparation] = useState(false);
-  const [inviteHost, setInviteHost] = useState("");
   const [historySheet, setHistorySheet] = useState("");
   const [connected, setConnected] = useState(false);
   const diceCursor = useRef(new DiceEventCursor());
@@ -96,9 +91,6 @@ export default function App() {
   const [trainerId, setTrainerId] = useState("");
   const [search, setSearch] = useState("");
   const [showArchived, setShowArchived] = useState(false);
-  const [campaignName, setCampaignName] = useState("");
-  const [campaignId, setCampaignId] = useState("");
-  const [port, setPort] = useState(39231);
   const [address, setAddress] = useState("");
   const [token, setToken] = useState("");
   const [selection, setSelection] = useState<string[]>([]);
@@ -396,7 +388,8 @@ export default function App() {
               {offlinePreparation
                 ? "Preparing offline; battle is paused."
                 : (withdrawnNotice(roomEnded) ??
-                  (connectionMessage || "Host unavailable; battle is paused."))}
+                  (connectionMessage ||
+                    "Server unavailable; battle is paused."))}
             </div>
           )}
           {pending && campaign && (
@@ -747,7 +740,7 @@ export default function App() {
                   <p>
                     {campaign
                       ? `Campaign revision ${campaign.revision} · ${(campaign.host_id || campaign.gm_id) === me ? "Host · " : ""}${campaign.gm_id === me ? "You are the GM" : "You are a player"}`
-                      : "Open a campaign on your server, join with an invitation, or host on your computer."}
+                      : "Open a campaign on your server, or join one with an invitation."}
                   </p>
                 </div>
                 {campaign && (
@@ -759,7 +752,6 @@ export default function App() {
                         setRoomEnded(null);
                         setCampaign(null);
                         campaignRef.current = null;
-                        setRoomInfo(null);
                         setRoomConnection(false);
                         setPending(null);
                         await refresh();
@@ -790,7 +782,6 @@ export default function App() {
                           setRoom(c);
                           setOfflinePreparation(false);
                           setRoomConnection(true);
-                          setRoomInfo(null);
                           loadPending(c.id);
                           setSelection([]);
                         })
@@ -798,90 +789,6 @@ export default function App() {
                     />
                   )}
                   <div className="two-columns">
-                    <div className="panel">
-                      <Radio size={26} />
-                      <h2>Host on this computer</h2>
-                      <p className="muted">
-                        For a local network or VPN: your computer keeps the
-                        campaign and validates all actions while it runs. You
-                        can appoint another player as the GM.
-                      </p>
-                      <label>
-                        New campaign name
-                        <input
-                          value={campaignName}
-                          onChange={(e) => setCampaignName(e.target.value)}
-                          placeholder="The Kanto expedition"
-                          maxLength={100}
-                        />
-                      </label>
-                      <button
-                        disabled={busy || !campaignName.trim()}
-                        onClick={() =>
-                          run(async () => {
-                            const c = await api.createCampaign(campaignName);
-                            await refresh();
-                            setCampaignId(c.id);
-                            setCampaignName("");
-                          })
-                        }
-                      >
-                        <Plus size={16} /> Create campaign
-                      </button>
-                      <label>
-                        Campaign
-                        <select
-                          value={campaignId}
-                          onChange={(e) => setCampaignId(e.target.value)}
-                        >
-                          <option value="">Select campaign</option>
-                          {campaigns
-                            .filter(
-                              (c) =>
-                                (c.host_id || c.gm_id) === library.player_id,
-                            )
-                            .map((c) => (
-                              <option key={c.id} value={c.id}>
-                                {c.name} · revision {c.revision}
-                              </option>
-                            ))}
-                        </select>
-                      </label>
-                      <details>
-                        <summary>Host options</summary>
-                        <label>
-                          Port
-                          <input
-                            type="number"
-                            min={1024}
-                            max={65535}
-                            value={port}
-                            onChange={(e) => setPort(Number(e.target.value))}
-                          />
-                        </label>
-                      </details>
-                      <button
-                        className="primary"
-                        disabled={busy || !campaignId}
-                        onClick={() =>
-                          run(async () => {
-                            const info = await api.host(campaignId, port);
-                            setRoomInfo(info);
-                            setInviteHost("");
-                            const c = campaigns.find(
-                              (c) => c.id === campaignId,
-                            )!;
-                            setRoom(c);
-                            setOfflinePreparation(false);
-                            setRoomConnection(true);
-                            loadPending(c.id);
-                            setSelection([]);
-                          })
-                        }
-                      >
-                        Start hosting <ArrowUpRight size={16} />
-                      </button>
-                    </div>
                     <div className="panel">
                       <Users size={26} />
                       <h2>Join with an invitation</h2>
@@ -918,7 +825,6 @@ export default function App() {
                             setRoom(c);
                             setOfflinePreparation(false);
                             setRoomConnection(true);
-                            setRoomInfo(null);
                             loadPending(c.id);
                             setSelection([]);
                           })
@@ -946,7 +852,6 @@ export default function App() {
                               setOfflinePreparation(true);
                               setRoom(cached);
                               setRoomConnection(false);
-                              setRoomInfo(null);
                               setSelection([]);
                               loadPending(cached.id);
                             }
@@ -997,67 +902,6 @@ export default function App() {
                       Open battle control <Swords size={16} />
                     </button>
                   </div>
-                  {roomInfo && (
-                    <div className="panel room-share">
-                      <div>
-                        <span className="eyebrow">SHARE WITH YOUR GROUP</span>
-                        <h3>Room access</h3>
-                        <label>
-                          Host LAN or VPN IPv4 address
-                          <input
-                            placeholder="192.168.1.10"
-                            value={inviteHost}
-                            onChange={(event) =>
-                              setInviteHost(event.target.value.trim())
-                            }
-                          />
-                        </label>
-                        <code>
-                          {roomInfo.address.replace(
-                            "<host-ip>",
-                            inviteHost || "<host-ip>",
-                          )}
-                        </code>
-                        <button
-                          disabled={
-                            !/^\d{1,3}(\.\d{1,3}){3}$/.test(inviteHost) ||
-                            inviteHost
-                              .split(".")
-                              .some((part) => Number(part) > 255)
-                          }
-                          onClick={() =>
-                            run(async () => {
-                              await navigator.clipboard.writeText(
-                                roomInfo.address.replace(
-                                  "<host-ip>",
-                                  inviteHost,
-                                ),
-                              );
-                              setToast("Room address copied.");
-                            })
-                          }
-                        >
-                          <Copy size={15} /> Copy address
-                        </button>
-                      </div>
-                      <div>
-                        <small>Access token</small>
-                        <code>{roomInfo.token}</code>
-                        <button
-                          onClick={() =>
-                            run(async () => {
-                              await navigator.clipboard.writeText(
-                                roomInfo.token,
-                              );
-                              setToast("Room token copied.");
-                            })
-                          }
-                        >
-                          <Copy size={15} /> Copy token
-                        </button>
-                      </div>
-                    </div>
-                  )}
                   {pairedHere ? (
                     <div className="panel">
                       <h2>Bring your sheets</h2>
@@ -1164,15 +1008,6 @@ export default function App() {
                       });
                     }}
                   />
-                  {roomInfo &&
-                    (campaign.host_id || campaign.gm_id) ===
-                      library.player_id && (
-                      <GmAssignment
-                        campaign={campaign}
-                        disabled={busy || !connected || !!pending}
-                        execute={execute}
-                      />
-                    )}
                   {campaign.gm_id === me && (
                     <div className="panel">
                       <h3>Campaign rewards</h3>

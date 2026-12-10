@@ -905,7 +905,7 @@ async fn admins_are_granted_to_existing_accounts_and_every_admin_action_is_logge
 }
 
 #[tokio::test]
-async fn desktop_lan_rooms_never_create_server_account_tables() {
+async fn account_less_rooms_never_create_server_account_tables() {
     let data = tempfile::tempdir().unwrap();
     let store = Store::open(data.path()).unwrap();
     let campaign = Campaign::new(
@@ -1588,7 +1588,7 @@ async fn administrators_revoke_any_device_and_device_changes_are_logged() {
 }
 
 #[tokio::test]
-async fn desktop_lan_rooms_refuse_account_requests() {
+async fn account_less_rooms_refuse_account_requests() {
     let data = tempfile::tempdir().unwrap();
     let mut store = Store::open(data.path()).unwrap();
     let campaign = Campaign::new(

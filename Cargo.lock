@@ -2667,7 +2667,6 @@ dependencies = [
  "pokeverse-client",
  "pokeverse-core",
  "pokeverse-protocol",
- "pokeverse-server",
  "rusqlite",
  "serde_json",
  "tauri",

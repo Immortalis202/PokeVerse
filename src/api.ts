@@ -7,7 +7,6 @@ import type { Sheet } from "./bindings/Sheet";
 import type { SaveRequest } from "./bindings/SaveRequest";
 import type { Campaign } from "./bindings/Campaign";
 import type { Command } from "./bindings/Command";
-import type { RoomInfo } from "./bindings/RoomInfo";
 import type { KnownServer } from "./bindings/KnownServer";
 import type { AccountRequest } from "./bindings/AccountRequest";
 import type { ServerMessage } from "./bindings/ServerMessage";
@@ -143,9 +142,6 @@ export const api = {
     }),
   save: (request: SaveRequest) => call<Sheet>("save_sheet", { request }),
   campaigns: () => call<Campaign[]>("list_campaigns"),
-  createCampaign: (name: string) => call<Campaign>("create_campaign", { name }),
-  host: (campaignId: string, port: number) =>
-    call<RoomInfo>("host_room", { campaignId, port }),
   join: (address: string, token: string) =>
     call<Campaign>("join_room", { request: { address, token } }),
   leave: () => call<void>("leave_room"),

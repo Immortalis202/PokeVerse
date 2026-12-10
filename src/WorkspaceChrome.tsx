@@ -152,7 +152,7 @@ export function WorkspaceToolbar({
               ? "Connected"
               : offlinePreparation
                 ? "Preparing offline"
-                : "Host unavailable"
+                : "Server unavailable"
             : "Offline ready"}
         </span>
         <div className="avatar" aria-hidden="true">

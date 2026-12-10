@@ -2,8 +2,8 @@
 //! persists accepted results and serves clients over WebSocket.
 //!
 //! The `pokeverse-server` binary uses `service` to host many campaigns
-//! headlessly. The desktop shell still embeds `room` to host one LAN
-//! campaign; clients connect through the `pokeverse-client` crate.
+//! headlessly; it is the only host. Clients, including the desktop app,
+//! connect through the `pokeverse-client` crate.
 pub mod accounts;
 pub mod admin;
 pub mod room;

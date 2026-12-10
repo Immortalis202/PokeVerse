@@ -1,17 +1,15 @@
-//! Tauri desktop shell: adapts window commands and events onto the shared
-//! engine (`pokeverse_core`) and the embedded room host (`pokeverse_server`).
+//! Tauri desktop shell, a client only: the local library and previews run
+//! on the shared engine (`pokeverse_core`); campaigns live on a PokeVerse
+//! server, reached through `pokeverse_client`. The app hosts nothing.
+use pokeverse_client as client;
 use pokeverse_core::{catalog, combat, creation, diagnostics, encounter, model::*, privacy, store};
-use pokeverse_protocol::{
-    AccountRequest, JoinRequest, KnownServer, RoomCommand, RoomInfo, ServerMessage,
-};
-use pokeverse_server::room;
+use pokeverse_protocol::{AccountRequest, JoinRequest, KnownServer, RoomCommand, ServerMessage};
 use std::{collections::BTreeMap, sync::Arc};
 use tauri::{Emitter, Manager, State};
 
 enum Session {
     Idle,
-    Host(room::Hosting),
-    Remote(pokeverse_client::Remote),
+    Remote(client::Remote),
 }
 #[tauri::command]
 fn encounter_habitats(state: State<AppState>) -> Result<Vec<serde_json::Value>> {
@@ -55,7 +53,7 @@ fn generate_encounter(
 }
 #[tauri::command]
 fn encounter_drafts(state: State<AppState>) -> Result<Vec<encounter::TrainingEncounter>> {
-    let store = room::lock(&state.store)?;
+    let store = client::lock(&state.store)?;
     let mut stmt = store
         .library
         .prepare("SELECT data FROM encounter_drafts ORDER BY rowid DESC")?;
@@ -72,7 +70,7 @@ fn save_encounter_draft(
     campaign: Campaign,
     encounter: encounter::TrainingEncounter,
 ) -> Result<()> {
-    let store = room::lock(&state.store)?;
+    let store = client::lock(&state.store)?;
     if campaign.gm_id != store.player_id || campaign.id != encounter.campaign_id {
         return Err(AppError::new(
             "permission",
@@ -85,7 +83,7 @@ fn save_encounter_draft(
 }
 #[tauri::command]
 fn delete_encounter_draft(state: State<AppState>, encounter_id: String) -> Result<()> {
-    room::lock(&state.store)?
+    client::lock(&state.store)?
         .library
         .execute("DELETE FROM encounter_drafts WHERE id=?1", [encounter_id])?;
     Ok(())
@@ -99,7 +97,7 @@ fn preview_capture(
     trainer_id: String,
     edited: Option<WorkflowRequest>,
 ) -> Result<encounter::CapturePreview> {
-    if campaign.gm_id != room::lock(&state.store)?.player_id {
+    if campaign.gm_id != client::lock(&state.store)?.player_id {
         return Err(AppError::new(
             "permission",
             "Only the GM can preview captures",
@@ -124,12 +122,12 @@ fn preview_capture(
     )
 }
 pub struct AppState {
-    store: room::SharedStore,
+    store: client::SharedStore,
     catalog: Arc<catalog::Catalog>,
     session: tokio::sync::Mutex<Session>,
     _profile_lock: std::fs::File,
 }
-fn notify(app: tauri::AppHandle) -> room::Notify {
+fn notify(app: tauri::AppHandle) -> client::Notify {
     Arc::new(move |event, value| {
         let _ = app.emit(event, value);
     })
@@ -137,11 +135,11 @@ fn notify(app: tauri::AppHandle) -> room::Notify {
 
 #[tauri::command]
 fn get_library(state: State<AppState>) -> Result<Library> {
-    room::lock(&state.store)?.library()
+    client::lock(&state.store)?.library()
 }
 #[tauri::command]
 fn save_sheet(state: State<AppState>, request: SaveRequest) -> Result<Sheet> {
-    let mut store = room::lock(&state.store)?;
+    let mut store = client::lock(&state.store)?;
     if store.sheet(&request.sheet.id)?.is_none() && request.sheet.workflow.is_none() {
         return Err(AppError::new(
             "workflow_required",
@@ -152,7 +150,7 @@ fn save_sheet(state: State<AppState>, request: SaveRequest) -> Result<Sheet> {
 }
 #[tauri::command]
 fn preview_workflow(state: State<AppState>, request: WorkflowRequest) -> Result<WorkflowPreview> {
-    room::lock(&state.store)?.preview_workflow(&request, &state.catalog)
+    client::lock(&state.store)?.preview_workflow(&request, &state.catalog)
 }
 #[tauri::command]
 fn preview_campaign_workflow(
@@ -181,7 +179,7 @@ fn preview_point_transfer(
     state: State<AppState>,
     request: PointTransferRequest,
 ) -> Result<PointTransferResult> {
-    let store = room::lock(&state.store)?;
+    let store = client::lock(&state.store)?;
     store.preview_point_transfer(&request, &state.catalog)
 }
 #[tauri::command]
@@ -189,23 +187,23 @@ fn commit_point_transfer(
     state: State<AppState>,
     request: PointTransferRequest,
 ) -> Result<PointTransferResult> {
-    room::lock(&state.store)?.commit_point_transfer(&request, &state.catalog)
+    client::lock(&state.store)?.commit_point_transfer(&request, &state.catalog)
 }
 #[tauri::command]
 fn commit_workflow(state: State<AppState>, request: WorkflowRequest) -> Result<Sheet> {
-    room::lock(&state.store)?.commit_workflow(&request, &state.catalog)
+    client::lock(&state.store)?.commit_workflow(&request, &state.catalog)
 }
 #[tauri::command]
 fn save_workflow_draft(state: State<AppState>, request: WorkflowRequest) -> Result<()> {
-    room::lock(&state.store)?.save_workflow_draft(&request)
+    client::lock(&state.store)?.save_workflow_draft(&request)
 }
 #[tauri::command]
 fn list_workflow_drafts(state: State<AppState>) -> Result<Vec<WorkflowRequest>> {
-    room::lock(&state.store)?.workflow_drafts()
+    client::lock(&state.store)?.workflow_drafts()
 }
 #[tauri::command]
 fn delete_workflow_draft(state: State<AppState>, operation_id: String) -> Result<()> {
-    room::lock(&state.store)?
+    client::lock(&state.store)?
         .library
         .execute("DELETE FROM workflow_drafts WHERE id=?1", [operation_id])?;
     Ok(())
@@ -242,9 +240,9 @@ fn search_catalog(
 }
 #[tauri::command]
 fn list_campaigns(state: State<AppState>) -> Result<Vec<Campaign>> {
-    let store = room::lock(&state.store)?;
+    let store = client::lock(&state.store)?;
     // Each campaign is shown as the player this install acts as there.
-    let players = pokeverse_client::campaign_players(&store)?;
+    let players = client::campaign_players(&store)?;
     Ok(store
         .available_campaigns()?
         .iter()
@@ -254,15 +252,15 @@ fn list_campaigns(state: State<AppState>) -> Result<Vec<Campaign>> {
 /// The player this install acts as in each campaign it has joined.
 #[tauri::command]
 fn campaign_players(state: State<AppState>) -> Result<BTreeMap<String, String>> {
-    pokeverse_client::campaign_players(&*room::lock(&state.store)?)
+    client::campaign_players(&*client::lock(&state.store)?)
 }
 #[tauri::command]
 fn list_servers(state: State<AppState>) -> Result<Vec<KnownServer>> {
-    pokeverse_client::known_servers(&*room::lock(&state.store)?)
+    client::known_servers(&*client::lock(&state.store)?)
 }
 #[tauri::command]
 fn forget_server(state: State<AppState>, address: String) -> Result<()> {
-    pokeverse_client::forget_server(&*room::lock(&state.store)?, &address)
+    client::forget_server(&*client::lock(&state.store)?, &address)
 }
 #[tauri::command]
 async fn server_account(
@@ -270,52 +268,7 @@ async fn server_account(
     address: String,
     request: AccountRequest,
 ) -> Result<ServerMessage> {
-    pokeverse_client::account(&state.store, &state.catalog, &address, request).await
-}
-#[tauri::command]
-fn create_campaign(state: State<AppState>, name: String) -> Result<Campaign> {
-    if name.trim().is_empty() || name.len() > 100 {
-        return Err(AppError::new(
-            "validation",
-            "Enter a campaign name (up to 100 characters)",
-        ));
-    }
-    let mut store = room::lock(&state.store)?;
-    let c = Campaign::new(name, store.player_id.clone(), state.catalog.hash.clone());
-    store.put_campaign(&c)?;
-    Ok(c)
-}
-#[tauri::command]
-async fn host_room(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    campaign_id: String,
-    port: u16,
-) -> Result<RoomInfo> {
-    let mut session = state.session.lock().await;
-    if !matches!(*session, Session::Idle) {
-        return Err(AppError::new("session", "Leave the current room first"));
-    }
-    {
-        let store = room::lock(&state.store)?;
-        let c = store
-            .campaigns()?
-            .into_iter()
-            .find(|c| c.id == campaign_id)
-            .ok_or_else(|| AppError::new("missing", "Unknown campaign"))?;
-        room::check_hostable(&c, &store.player_id)?;
-    }
-    let hosting = room::start(
-        state.store.clone(),
-        state.catalog.clone(),
-        campaign_id,
-        port,
-        notify(app),
-    )
-    .await?;
-    let info = hosting.info.clone();
-    *session = Session::Host(hosting);
-    Ok(info)
+    client::account(&state.store, &state.catalog, &address, request).await
 }
 #[tauri::command]
 async fn join_room(
@@ -327,7 +280,7 @@ async fn join_room(
     if !matches!(*session, Session::Idle) {
         return Err(AppError::new("session", "Leave the current room first"));
     }
-    let (remote, c) = pokeverse_client::join(
+    let (remote, c) = client::join(
         state.store.clone(),
         state.catalog.clone(),
         request,
@@ -348,7 +301,7 @@ async fn open_server_campaign(
     if !matches!(*session, Session::Idle) {
         return Err(AppError::new("session", "Leave the current room first"));
     }
-    let (remote, c) = pokeverse_client::open(
+    let (remote, c) = client::open(
         state.store.clone(),
         state.catalog.clone(),
         address,
@@ -363,39 +316,15 @@ async fn open_server_campaign(
 async fn leave_room(state: State<'_, AppState>) -> Result<()> {
     let mut session = state.session.lock().await;
     match std::mem::replace(&mut *session, Session::Idle) {
-        Session::Host(mut hosting) => {
-            let _ = hosting.host.shutdown.send(true);
-            if let Some(stop) = hosting.stop.take() {
-                let _ = stop.send(());
-            }
-        }
         Session::Remote(remote) => remote.task.abort(),
         Session::Idle => {}
     }
     Ok(())
 }
 #[tauri::command]
-async fn room_members(state: State<'_, AppState>) -> Result<Vec<String>> {
-    let session = state.session.lock().await;
-    match &*session {
-        Session::Host(hosting) => hosting.host.members(),
-        _ => Err(AppError::new(
-            "permission",
-            "Only the host can list GM candidates",
-        )),
-    }
-}
-#[tauri::command]
 async fn room_command(state: State<'_, AppState>, command: RoomCommand) -> Result<Campaign> {
     let session = state.session.lock().await;
     match &*session {
-        Session::Host(hosting) => {
-            let player = room::lock(&state.store)?.player_id.clone();
-            hosting
-                .host
-                .apply_with_appearance(&player, &command.command, command.dice_appearance.as_ref())
-                .map(|c| privacy::for_player(&c, &player))
-        }
         Session::Remote(remote) => {
             let sender = remote.sender.clone();
             drop(session);
@@ -414,7 +343,7 @@ async fn room_command(state: State<'_, AppState>, command: RoomCommand) -> Resul
                 })?
                 .map_err(|_| AppError::new("disconnected", "Connection stopped"))?
         }
-        Session::Idle => Err(AppError::new("session", "Join or host a room first")),
+        Session::Idle => Err(AppError::new("session", "Open or join a campaign first")),
     }
 }
 #[tauri::command]
@@ -424,7 +353,7 @@ fn prepare_sync(
     campaign_id: String,
     resolutions: BTreeMap<String, String>,
 ) -> Result<Vec<SyncSheet>> {
-    room::lock(&state.store)?.sync_payload(&sheet_ids, &campaign_id, resolutions)
+    client::lock(&state.store)?.sync_payload(&sheet_ids, &campaign_id, resolutions)
 }
 #[tauri::command]
 fn accept_campaign(
@@ -433,12 +362,12 @@ fn accept_campaign(
     sheet_ids: Vec<String>,
     resolutions: BTreeMap<String, String>,
 ) -> Result<()> {
-    room::lock(&state.store)?.accept_campaign(&campaign, &sheet_ids, &resolutions, &state.catalog)
+    client::lock(&state.store)?.accept_campaign(&campaign, &sheet_ids, &resolutions, &state.catalog)
 }
 #[tauri::command]
 fn export_library(state: State<AppState>) -> Result<String> {
     Ok(serde_json::to_string_pretty(
-        &serde_json::json!({"version":1,"library":room::lock(&state.store)?.library()?}),
+        &serde_json::json!({"version":1,"library":client::lock(&state.store)?.library()?}),
     )?)
 }
 #[tauri::command]
@@ -446,15 +375,15 @@ fn import_library(state: State<AppState>, text: String) -> Result<()> {
     if text.len() > 10_000_000 {
         return Err(AppError::new("limit", "Import exceeds 10 MB"));
     }
-    room::lock(&state.store)?.import_library(&text, &state.catalog)
+    client::lock(&state.store)?.import_library(&text, &state.catalog)
 }
 #[tauri::command]
 fn backup(state: State<AppState>) -> Result<String> {
-    room::lock(&state.store)?.backup()
+    client::lock(&state.store)?.backup()
 }
 #[tauri::command]
 fn list_backups(state: State<AppState>) -> Result<Vec<String>> {
-    let path = room::lock(&state.store)?.directory.join("backups");
+    let path = client::lock(&state.store)?.directory.join("backups");
     if !path.exists() {
         return Ok(vec![]);
     }
@@ -470,7 +399,7 @@ async fn restore_backup(state: State<'_, AppState>, backup_id: String) -> Result
     if !matches!(*session, Session::Idle) {
         return Err(AppError::new("session", "Leave the room before restoring"));
     }
-    room::lock(&state.store)?.restore_backup(&backup_id)
+    client::lock(&state.store)?.restore_backup(&backup_id)
 }
 pub fn run() {
     let portable = std::env::current_exe()
@@ -541,12 +470,9 @@ pub fn run() {
             forget_server,
             server_account,
             open_server_campaign,
-            create_campaign,
-            host_room,
             join_room,
             leave_room,
             room_command,
-            room_members,
             prepare_sync,
             accept_campaign,
             export_library,

@@ -52,7 +52,7 @@ The campaign redesign gets its own branch after the merge:
   replacing the local library plus sync merge.
 - The battle as its own document, with its own revision and subscriptions
   (stage 2 below).
-- History paging, and how desktop LAN hosting relates to server campaigns.
+- History paging.
 - Importing desktop-hosted campaigns (batch 6), which waits for the final
   campaign shape.
 
@@ -585,6 +585,29 @@ machine, through the CLI or a future TUI. Consequences:
   characters: pulling only imports sheets the install owns. A server card
   reloads its account when the Room page opens or on Refresh, not live.
   Native-app and real-network checks are manual.
+
+**The desktop app is a client only (decided 10 December 2026).** The
+server is a separate program and the only host; the app connects to it and
+hosts nothing.
+
+- `pokeverse-client` holds the client half of the old `room` module
+  (joining, the patch-applying view, reconnects, account requests,
+  sessions). The app depends on core, protocol and client, never on
+  `pokeverse-server`.
+- The app no longer creates or hosts campaigns, lists members or appoints
+  GMs: `host_room`, `create_campaign`, `room_members`, the host session,
+  the "Host on this computer" panel and the GM picker are gone. Campaigns
+  are created, and GMs appointed, on the server.
+- A local-network game means running `pokeverse-server` on a computer on
+  that network, the GM's included.
+- The single-campaign host without accounts survives only as the server
+  test suite's loopback harness (`room::start`, test builds only).
+  Converting those tests to the headless service is optional follow-up.
+- Campaigns already hosted from a desktop app stay viewable offline. The
+  app exports them to a file, and `pokeverse-server import-campaign`
+  brings them to a server (pulled forward from batch 6).
+- Characters still live in each install's library until batch 4, so the
+  app is client-only for campaigns now, and for characters after batch 4.
 
 ### Campaign updates as patches (protocol 105, complete)
 

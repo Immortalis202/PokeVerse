@@ -59,7 +59,7 @@ describe("Nocturne workspace navigation", () => {
       />,
     );
     expect(html).toContain('title="A very long campaign name"');
-    expect(html).toContain("Host unavailable");
+    expect(html).toContain("Server unavailable");
     expect(html).toContain("Training encounters");
   });
 });
