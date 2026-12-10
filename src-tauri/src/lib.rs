@@ -249,6 +249,12 @@ fn list_campaigns(state: State<AppState>) -> Result<Vec<Campaign>> {
         .map(|c| privacy::for_player(c, players.get(&c.id).unwrap_or(&store.player_id)))
         .collect())
 }
+/// A campaign this install hosted before the app became a client, as a
+/// file the server's `import-campaign` accepts.
+#[tauri::command]
+fn export_campaign(state: State<AppState>, campaign_id: String) -> Result<String> {
+    client::lock(&state.store)?.export_hosted_campaign(&campaign_id)
+}
 /// The player this install acts as in each campaign it has joined.
 #[tauri::command]
 fn campaign_players(state: State<AppState>) -> Result<BTreeMap<String, String>> {
@@ -466,6 +472,7 @@ pub fn run() {
             search_catalog,
             list_campaigns,
             campaign_players,
+            export_campaign,
             list_servers,
             forget_server,
             server_account,

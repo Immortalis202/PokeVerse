@@ -41,6 +41,7 @@ import TrainingEncounters from "./TrainingEncounters";
 import ThemeSettings from "./ThemeSettings";
 import { WorkspaceRail, WorkspaceToolbar } from "./WorkspaceChrome";
 import ServerAccess, { withdrawnNotice } from "./ServerAccess";
+import CampaignExport, { exportFileName } from "./CampaignExport";
 import type { KnownServer } from "./bindings/KnownServer";
 import type { WorkflowRequest } from "./bindings/WorkflowRequest";
 
@@ -869,6 +870,20 @@ export default function App() {
                       </label>
                     </div>
                   </div>
+                  <CampaignExport
+                    campaigns={campaigns}
+                    localPlayerId={library.player_id}
+                    busy={busy}
+                    onExport={(c) =>
+                      run(async () => {
+                        download(
+                          exportFileName(c.name),
+                          await api.exportCampaign(c.id),
+                        );
+                        setToast("Campaign exported.");
+                      })
+                    }
+                  />
                 </>
               ) : (
                 <>

@@ -2161,3 +2161,60 @@ async fn players_set_display_names_that_the_server_shows() {
     assert_eq!(stored(&service), None);
     service.shutdown().await;
 }
+
+// ---- Campaigns hosted from a desktop app move to a server. ----
+
+#[tokio::test]
+async fn desktop_hosted_campaigns_move_to_a_server_with_their_players() {
+    // A campaign an install hosted before the app became a client; that
+    // install's player was also its GM.
+    let host = Client::new();
+    let mut campaign = Campaign::new(
+        "Old table".into(),
+        host.player_id(),
+        Catalog::bundled().unwrap().hash,
+    );
+    campaign.revision = 7;
+    host.store.lock().unwrap().put_campaign(&campaign).unwrap();
+    let text = host
+        .store
+        .lock()
+        .unwrap()
+        .export_hosted_campaign(&campaign.id)
+        .unwrap();
+    // Only the hosting install has the full campaign to export.
+    let other = Client::new();
+    let refused = other
+        .store
+        .lock()
+        .unwrap()
+        .export_hosted_campaign(&campaign.id)
+        .err()
+        .unwrap();
+    assert_eq!(refused.code, "missing");
+
+    let data = tempfile::tempdir().unwrap();
+    let config = config(data.path());
+    let hosted = {
+        let dir = DataDir::open(&config.data_dir, &config.catalog).unwrap();
+        let hosted = dir.import_campaign(&text).unwrap();
+        assert_eq!(hosted.campaign.host_id, dir.server_id());
+        assert_eq!(dir.import_campaign(&text).err().unwrap().code, "validation");
+        assert_eq!(dir.import_campaign("{}").err().unwrap().code, "validation");
+        let newer = text.replace("\"version\": 1", "\"version\": 99");
+        assert_eq!(dir.import_campaign(&newer).err().unwrap().code, "version");
+        let log = dir.admin_log(50).unwrap();
+        assert_eq!(log.last().unwrap().action, "import_campaign");
+        hosted
+    };
+
+    // The former host joins with the new token and is still the GM, with
+    // the campaign's history intact.
+    let service = Service::start(&config).await.unwrap();
+    let (remote, joined) = host.join(&service, &hosted.token).await.unwrap();
+    assert_eq!(joined.id, campaign.id);
+    assert_eq!(joined.revision, 7);
+    assert_eq!(joined.gm_id, host.player_id());
+    remote.task.abort();
+    service.shutdown().await;
+}

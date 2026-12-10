@@ -630,6 +630,21 @@ impl Store {
         }
         Ok(all.into_values().collect())
     }
+    /// A campaign this install hosted, as a file a server can import.
+    /// Cached copies of joined campaigns are filtered views and cannot be
+    /// exported.
+    pub fn export_hosted_campaign(&self, id: &str) -> Result<String> {
+        let campaign = self
+            .campaign(id)?
+            .filter(|c| c.host_id() == self.player_id)
+            .ok_or_else(|| {
+                AppError::new(
+                    "missing",
+                    "Only campaigns hosted on this computer can be exported",
+                )
+            })?;
+        crate::transfer::export(&campaign)
+    }
     pub fn put_campaign(&mut self, c: &Campaign) -> Result<()> {
         self.campaigns.execute(
             "INSERT INTO campaigns VALUES (?1,?2) ON CONFLICT(id) DO UPDATE SET data=excluded.data",

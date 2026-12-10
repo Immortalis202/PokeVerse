@@ -17,6 +17,8 @@ Usage: pokeverse-server [COMMAND] [OPTIONS]
 Commands:
   serve                           Host every campaign of this server (default)
   create-campaign <NAME>          Create a campaign and print its join token
+  import-campaign <FILE>          Host a campaign exported from a desktop app
+                                  and print its join token
   list-campaigns                  List campaigns, join tokens, GMs and members
   assign-gm <CAMPAIGN> <PLAYER>   Appoint a player who has joined as the GM
   rotate-token <CAMPAIGN>         Issue a new join token; old tokens then admit
@@ -55,6 +57,7 @@ signs in to every campaign of its account.";
 enum Task {
     Serve,
     CreateCampaign(String),
+    ImportCampaign(PathBuf),
     ListCampaigns,
     AssignGm(String, String),
     RotateToken(String),
@@ -128,6 +131,7 @@ fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
     let task = match positional.as_slice() {
         [] | ["serve"] => Task::Serve,
         ["create-campaign", name] => Task::CreateCampaign((*name).into()),
+        ["import-campaign", file] => Task::ImportCampaign(PathBuf::from(file)),
         ["list-campaigns"] => Task::ListCampaigns,
         ["assign-gm", campaign, player] => Task::AssignGm((*campaign).into(), (*player).into()),
         ["backup"] => Task::Backup,
@@ -154,6 +158,22 @@ fn admin(task: Task, config: &Config) -> Result<(), AppError> {
             println!("campaign {}", hosted.campaign.id);
             println!("name     {}", hosted.campaign.name);
             println!("token    {}", hosted.token);
+        }
+        Task::ImportCampaign(file) => {
+            let text = std::fs::read_to_string(&file).map_err(|e| {
+                AppError::new("missing", format!("Cannot read {}: {e}", file.display()))
+            })?;
+            let hosted = data.import_campaign(&text)?;
+            let c = &hosted.campaign;
+            println!("campaign {}", c.id);
+            println!("name     {}", c.name);
+            println!("token    {}", hosted.token);
+            println!("revision {}", c.revision);
+            println!("gm       {}", c.gm_id);
+            println!(
+                "Players join with this token from the same app install they played on, \
+                 so their characters stay theirs. Start the server to host it."
+            );
         }
         Task::ListCampaigns => {
             println!("server identity {}", data.server_id());

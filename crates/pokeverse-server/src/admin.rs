@@ -56,6 +56,33 @@ impl Authority {
         Ok(HostedCampaign { campaign, token })
     }
 
+    /// Brings a campaign exported from a desktop app onto this server,
+    /// keeping its ID, history and GM; the server becomes its host. Players
+    /// who join with the install they played on keep their identity, so
+    /// their characters stay theirs.
+    pub fn import_campaign(&self, actor: &str, text: &str) -> Result<HostedCampaign> {
+        let mut campaign = pokeverse_core::transfer::import(text)?;
+        let mut store = room::lock(&self.store)?;
+        if store.campaign(&campaign.id)?.is_some() {
+            return Err(AppError::new(
+                "validation",
+                "That campaign is already on this server",
+            ));
+        }
+        campaign.host_id = self.server_id.clone();
+        room::check_hostable(&campaign, &self.server_id)?;
+        store.put_campaign(&campaign)?;
+        let token = room::room_token(&store, &campaign.id)?;
+        accounts::log(
+            &store.campaigns,
+            actor,
+            "import_campaign",
+            &campaign.id,
+            &campaign.name,
+        )?;
+        Ok(HostedCampaign { campaign, token })
+    }
+
     /// Campaigns hosted by this server, oldest first.
     pub fn campaigns(&self) -> Result<Vec<HostedCampaign>> {
         let store = room::lock(&self.store)?;

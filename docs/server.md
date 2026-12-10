@@ -160,12 +160,34 @@ then `systemctl start pokeverse`.
 4. Start the server again. Players reconnect with their saved credential,
    and the GM now administers the campaign from their desktop app.
 
+To bring over a campaign hosted from a desktop app, use `import-campaign`
+instead of `create-campaign`; see
+[Moving a campaign from a desktop app](#moving-a-campaign-from-a-desktop-app).
+
 Each campaign keeps its own tokens, members, GM and history. Joining one
 campaign gives no access to another.
 
 Administration commands (everything except `serve`) take the same
 exclusive lock on the data directory as `serve`, so they refuse to run while
 it runs.
+
+## Moving a campaign from a desktop app
+
+Older versions of the app hosted campaigns themselves; the app is now a
+client only. A campaign hosted that way stays readable offline in that
+app, and can move to a server:
+
+1. On the computer that hosted it: Room → **Move a campaign to a server**
+   → choose the campaign → **Export campaign**. The file holds every
+   player's private details; hand it only to the server's administrator.
+2. On the server (stopped): `pokeverse-server import-campaign <FILE>`. It
+   keeps the campaign's ID, history and GM, makes the server its host, and
+   prints a new join token. A campaign already on the server, or one whose
+   rules engine this build cannot host, is refused.
+3. Start the server. Each player joins with the new token **from the same
+   app install they played on**: they keep their player identity, so
+   their characters in the campaign stay theirs, and the former GM is
+   still GM.
 
 ## Managing access
 
@@ -294,5 +316,6 @@ leftover `library.db-wal`, `library.db-shm`, `campaigns.db-wal` and
 - Characters, progression and point transfers are still committed in each
   player's local library and synchronized into campaigns as before. Batch 4
   moves those writes to the server.
-- Campaigns hosted from a desktop app are not imported. Data migration is
-  batch 6.
+- Only campaigns hosted from a desktop app can be imported (see
+  [Moving a campaign from a desktop app](#moving-a-campaign-from-a-desktop-app)).
+  Importing whole player libraries is batch 6.

@@ -154,6 +154,9 @@ export const api = {
   /** Opens a campaign the signed-in account belongs to, without a token. */
   openServerCampaign: (address: string, campaignId: string) =>
     call<Campaign>("open_server_campaign", { address, campaignId }),
+  /** A campaign this install hosted, as a file for `import-campaign`. */
+  exportCampaign: (campaignId: string) =>
+    call<string>("export_campaign", { campaignId }),
   /** The player this install acts as in each joined campaign. */
   campaignPlayers: () => call<Record<string, string>>("campaign_players"),
   command: (

@@ -89,6 +89,10 @@ impl DataDir {
         self.authority.create_campaign(CLI_ACTOR, name)
     }
 
+    pub fn import_campaign(&self, text: &str) -> Result<HostedCampaign> {
+        self.authority.import_campaign(CLI_ACTOR, text)
+    }
+
     /// Campaigns hosted by this server, oldest first.
     pub fn campaigns(&self) -> Result<Vec<HostedCampaign>> {
         self.authority.campaigns()
