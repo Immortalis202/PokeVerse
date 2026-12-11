@@ -1998,3 +1998,270 @@ fn s01_applin_item_guidance_preserves_inventory_and_dipplin_second_stage_costs()
     assert!(priced.errors.is_empty(), "{:?}", priced.errors);
     assert_eq!(priced.cost, 4);
 }
+
+// ---- Characters on the server (batch 4b). ----
+
+fn act(c: &Campaign, actor: &str, action: Action) -> pokeverse_core::model::Result<Campaign> {
+    battle::transition(c, actor, &action, vec![], &catalog()).map(|(next, _)| next)
+}
+fn commit(
+    c: &Campaign,
+    actor: &str,
+    request: WorkflowRequest,
+) -> pokeverse_core::model::Result<Campaign> {
+    act(
+        c,
+        actor,
+        Action::CommitWorkflow {
+            request: Box::new(request),
+        },
+    )
+}
+/// A Rookie starter trainer for `owner`, not yet created anywhere.
+fn new_trainer(owner: &str) -> Sheet {
+    let mut t = trainer("Rookie");
+    t.owner_id = owner.into();
+    t.revision = 0;
+    t.workflow.as_mut().unwrap().ledger.clear();
+    t
+}
+fn new_pokemon(t: &Sheet) -> Sheet {
+    let mut p = pokemon(t, "Pikachu");
+    p.revision = 0;
+    p.workflow.as_mut().unwrap().ledger.clear();
+    p
+}
+/// A campaign where `player` created a trainer and its Pokémon.
+fn campaign_with_characters(player: &str) -> (Campaign, String, String) {
+    let c = Campaign::new("Server characters".into(), "gm".into(), catalog().hash);
+    let t = new_trainer(player);
+    let c = commit(&c, player, request(&t, "create", None)).unwrap();
+    let p = new_pokemon(&c.sheets[&t.id]);
+    let c = commit(&c, player, request(&p, "create", Some(&c.sheets[&t.id]))).unwrap();
+    (c, t.id, p.id)
+}
+
+#[test]
+fn players_create_and_progress_their_characters_in_the_campaign() {
+    let (c, trainer_id, pokemon_id) = campaign_with_characters("player");
+    let t = &c.sheets[&trainer_id];
+    assert_eq!((t.owner_id.as_str(), t.revision), ("player", 1));
+    assert_eq!(t.workflow.as_ref().unwrap().ledger.len(), 1);
+    let p = &c.sheets[&pokemon_id];
+    assert_eq!(p.trainer_id.as_deref(), Some(trainer_id.as_str()));
+
+    // Progression without GM approval: renaming through the workflow.
+    let mut renamed = t.clone();
+    renamed.name = "Ash".into();
+    let c = commit(&c, "player", request(&renamed, "describe", None)).unwrap();
+    let t = &c.sheets[&trainer_id];
+    assert_eq!((t.name.as_str(), t.revision), ("Ash", 2));
+    assert_eq!(t.workflow.as_ref().unwrap().ledger.len(), 2);
+
+    // The GM's opponents are ordinary campaign characters owned by the GM.
+    let opponent = new_trainer("gm");
+    let c = commit(&c, "gm", request(&opponent, "create", None)).unwrap();
+    assert_eq!(c.sheets[&opponent.id].owner_id, "gm");
+}
+
+#[test]
+fn changes_needing_the_gm_go_through_a_proposal() {
+    let (c, trainer_id, _) = campaign_with_characters("player");
+    let t = c.sheets[&trainer_id].clone();
+    let mut award = request(&t, "award", None);
+    award.amount = 5;
+    let refused = commit(&c, "player", award.clone()).err().unwrap();
+    assert_eq!(refused.code, "approval_required");
+    let c = act(
+        &c,
+        "player",
+        Action::ProposeWorkflow {
+            request: Box::new(award.clone()),
+        },
+    )
+    .unwrap();
+    let c = act(
+        &c,
+        "gm",
+        Action::ApproveWorkflow {
+            proposal_id: award.operation_id.clone(),
+            accept: true,
+            reason: "Session reward".into(),
+        },
+    )
+    .unwrap();
+    let points = |s: &Sheet| s.workflow.as_ref().unwrap().training_points;
+    assert_eq!(points(&c.sheets[&trainer_id]), points(&t) + 5);
+}
+
+#[test]
+fn character_commands_respect_ownership_trainers_and_revisions() {
+    let (c, trainer_id, pokemon_id) = campaign_with_characters("player");
+    let t = c.sheets[&trainer_id].clone();
+    let code = |result: pokeverse_core::model::Result<Campaign>| result.err().unwrap().code;
+
+    // Nobody else changes the player's characters, or creates them.
+    let mut renamed = t.clone();
+    renamed.name = "Stolen".into();
+    assert_eq!(
+        code(commit(&c, "other", request(&renamed, "describe", None))),
+        "ownership"
+    );
+    assert_eq!(
+        code(commit(
+            &c,
+            "other",
+            request(&new_trainer("player"), "create", None)
+        )),
+        "ownership"
+    );
+
+    // A Pokémon needs the owner's own trainer, already in the campaign.
+    let elsewhere = new_trainer("player");
+    assert_eq!(
+        code(commit(
+            &c,
+            "player",
+            request(&new_pokemon(&elsewhere), "create", Some(&elsewhere))
+        )),
+        "validation"
+    );
+    let (c2, other_trainer, _) = {
+        let other = new_trainer("other");
+        let c2 = commit(&c, "other", request(&other, "create", None)).unwrap();
+        (c2, other.id, ())
+    };
+    let mut adopted = new_pokemon(&c2.sheets[&other_trainer]);
+    adopted.owner_id = "player".into();
+    assert_eq!(
+        code(commit(
+            &c2,
+            "player",
+            request(&adopted, "create", Some(&c2.sheets[&other_trainer]))
+        )),
+        "validation"
+    );
+
+    // A request based on an outdated revision is refused.
+    let mut stale = t.clone();
+    stale.name = "Late".into();
+    stale.revision = 0;
+    assert!(commit(&c, "player", request(&stale, "describe", None)).is_err());
+
+    // Characters in an active battle change only through the battle.
+    let fighting = act(
+        &c,
+        "gm",
+        Action::StartBattle {
+            environment: None,
+            sheet_ids: vec![pokemon_id.clone()],
+            sides: BTreeMap::new(),
+        },
+    )
+    .unwrap();
+    let mut p = fighting.sheets[&pokemon_id].clone();
+    p.name = "Sparky".into();
+    assert_eq!(
+        code(commit(
+            &fighting,
+            "player",
+            request(&p, "describe", Some(&t))
+        )),
+        "battle_locked"
+    );
+}
+
+#[test]
+fn narrative_edits_change_only_narrative_fields() {
+    let (c, trainer_id, _) = campaign_with_characters("player");
+    let t = c.sheets[&trainer_id].clone();
+    let edit = |c: &Campaign, actor: &str, sheet: Sheet| {
+        act(
+            c,
+            actor,
+            Action::EditSheet {
+                sheet: Box::new(sheet),
+                reason: "Table notes".into(),
+            },
+        )
+    };
+    let mut notes = t.clone();
+    notes.notes = "Carries a lucky coin".into();
+    notes.squad_order = 3;
+    let c = edit(&c, "player", notes).unwrap();
+    let edited = &c.sheets[&trainer_id];
+    assert_eq!(
+        (edited.notes.as_str(), edited.squad_order, edited.revision),
+        ("Carries a lucky coin", 3, t.revision + 1)
+    );
+    // The workflow history is not consumed by narrative edits.
+    assert_eq!(edited.workflow.as_ref().unwrap().ledger.len(), 1);
+
+    let mut healed = edited.clone();
+    healed.hp += 1;
+    assert_eq!(
+        edit(&c, "player", healed).err().unwrap().code,
+        "workflow_required"
+    );
+    let mut stale = edited.clone();
+    stale.revision -= 1;
+    assert_eq!(edit(&c, "player", stale).err().unwrap().code, "stale");
+    assert_eq!(
+        edit(&c, "other", edited.clone()).err().unwrap().code,
+        "ownership"
+    );
+}
+
+#[test]
+fn accepted_character_changes_are_recorded_once_in_their_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let c = Campaign::new("History".into(), "gm".into(), catalog().hash);
+    store.put_campaign(&c).unwrap();
+    let store = Arc::new(Mutex::new(store));
+    let host = room::open_host(
+        store.clone(),
+        Arc::new(catalog()),
+        c.id.clone(),
+        Arc::new(|_, _| {}),
+        false,
+    )
+    .unwrap();
+    let t = new_trainer("player");
+    let create = Command {
+        id: id(),
+        expected_revision: 0,
+        action: Action::CommitWorkflow {
+            request: Box::new(request(&t, "create", None)),
+        },
+    };
+    host.apply("player", &create).unwrap();
+    // A retried command is answered from its receipt, not recorded twice.
+    host.apply("player", &create).unwrap();
+    let mut renamed = host.snapshot().unwrap().sheets[&t.id].clone();
+    renamed.name = "Ash".into();
+    host.apply(
+        "player",
+        &Command {
+            id: id(),
+            expected_revision: 1,
+            action: Action::CommitWorkflow {
+                request: Box::new(request(&renamed, "describe", None)),
+            },
+        },
+    )
+    .unwrap();
+    let history =
+        pokeverse_core::store::character_history(&store.lock().unwrap().campaigns, &c.id, &t.id)
+            .unwrap();
+    assert_eq!(history.len(), 2);
+    assert_eq!((history[0].revision, history[1].revision), (1, 2));
+    assert_eq!(
+        (
+            history[1].before.name.as_str(),
+            history[1].after.name.as_str()
+        ),
+        (t.name.as_str(), "Ash")
+    );
+    assert!(history[0].description.starts_with("create"));
+}

@@ -113,7 +113,18 @@ const CAMPAIGN_TABLES: &str = "
         position INTEGER NOT NULL,
         sequence INTEGER NOT NULL,
         data TEXT NOT NULL,
-        PRIMARY KEY(campaign_id,position));";
+        PRIMARY KEY(campaign_id,position));
+    CREATE TABLE IF NOT EXISTS character_ops(
+        campaign_id TEXT NOT NULL,
+        command_id TEXT NOT NULL,
+        sheet_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        actor_id TEXT NOT NULL,
+        at INTEGER NOT NULL,
+        data TEXT NOT NULL,
+        PRIMARY KEY(campaign_id,command_id,sheet_id));
+    CREATE INDEX IF NOT EXISTS character_ops_by_sheet
+        ON character_ops(campaign_id,sheet_id,revision);";
 
 /// Schema 5: each campaign's characters and history leave its JSON row for
 /// their own tables. Runs once, after a backup of the database.
@@ -243,6 +254,70 @@ pub fn save_campaign_change(db: &Connection, previous: &Campaign, next: &Campaig
     }
 }
 
+/// Records every character that `next` changed compared with `previous` as
+/// one entry of that character's history (`character_ops`): what changed,
+/// its cost in Training Points, and the sheet before and after. Call in the
+/// transaction that records the command. Returns the number of entries.
+pub fn record_character_changes(
+    db: &Connection,
+    previous: &Campaign,
+    next: &Campaign,
+    command_id: &str,
+    actor_id: &str,
+    description: &str,
+) -> Result<usize> {
+    let at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or_default();
+    let points = |s: Option<&Sheet>| {
+        s.and_then(|s| s.workflow.as_ref())
+            .map_or(0, |b| b.training_points)
+    };
+    let mut recorded = 0;
+    for (id, after) in &next.sheets {
+        let before = previous.sheets.get(id);
+        if before == Some(after) {
+            continue;
+        }
+        let entry = Progression {
+            id: command_id.into(),
+            sheet_id: id.clone(),
+            revision: after.revision,
+            description: description.into(),
+            xp_cost: before.map_or(0, |_| points(before) - points(Some(after))),
+            before: before.cloned().unwrap_or_else(|| after.clone()),
+            after: after.clone(),
+        };
+        db.execute(
+            "INSERT INTO character_ops VALUES (?1,?2,?3,?4,?5,?6,?7)",
+            params![
+                next.id,
+                command_id,
+                id,
+                after.revision,
+                actor_id,
+                at,
+                serde_json::to_string(&entry)?
+            ],
+        )?;
+        recorded += 1;
+    }
+    Ok(recorded)
+}
+
+/// A character's recorded history in a campaign, oldest first.
+pub fn character_history(db: &Connection, campaign_id: &str, sheet_id: &str) -> Result<Vec<Progression>> {
+    let mut query = db.prepare(
+        "SELECT data FROM character_ops WHERE campaign_id=?1 AND sheet_id=?2 ORDER BY revision,rowid",
+    )?;
+    let entries = query
+        .query_map([campaign_id, sheet_id], |r| r.get::<_, String>(0))?
+        .map(|text| Ok(serde_json::from_str(&text?)?))
+        .collect::<Result<_>>()?;
+    Ok(entries)
+}
+
 /// Reassembles a campaign from its row, characters and history.
 fn read_campaign(db: &Connection, row: &str) -> Result<Campaign> {
     let mut c: Campaign = serde_json::from_str(row)?;
@@ -364,6 +439,8 @@ impl Store {
         }
         migrate_encounters(directory, &library, &campaigns)?;
         split_campaigns(directory, &campaigns)?;
+        // Tables added within schema 5 (all IF NOT EXISTS).
+        campaigns.execute_batch(CAMPAIGN_TABLES)?;
         Ok(Self {
             library,
             campaigns,

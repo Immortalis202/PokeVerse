@@ -2818,3 +2818,107 @@ fn a_command_writes_only_what_changed() {
         2
     );
 }
+
+// ---- Characters on the server, live (batch 4b). ----
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_character_created_by_a_player_reaches_the_gm_live() {
+    let (_data, config, official, service) = serve_one(Policy::default()).await;
+    let (gm, player) = (Client::new(), Client::new());
+    for install in [&gm, &player] {
+        install
+            .join(&service, &official.token)
+            .await
+            .unwrap()
+            .0
+            .task
+            .abort();
+    }
+    let assign = AdminRequest::AssignGm {
+        campaign_id: official.campaign.id.clone(),
+        player_id: gm.player_id(),
+    };
+    let admin_config = config.clone();
+    tokio::task::spawn_blocking(move || {
+        crate::local::administer(&admin_config, "server-cli", &assign)
+    })
+    .await
+    .unwrap()
+    .unwrap();
+
+    // The GM has the campaign open and records every view it receives.
+    let views = Arc::new(Mutex::new(Vec::<Campaign>::new()));
+    let sink = views.clone();
+    let notify: Notify = Arc::new(move |event, value| {
+        if event == "room-message" {
+            if let Some(campaign) = value.get("campaign") {
+                sink.lock()
+                    .unwrap()
+                    .push(serde_json::from_value(campaign.clone()).unwrap());
+            }
+        }
+    });
+    let (gm_remote, _) = pokeverse_client::open(
+        gm.store.clone(),
+        gm.catalog.clone(),
+        Client::address(&service),
+        official.campaign.id.clone(),
+        notify,
+    )
+    .await
+    .unwrap();
+
+    // The player creates a trainer on the server.
+    let mut trainer = crate::workflow_tests::trainer("Rookie");
+    trainer.owner_id = player.player_id();
+    trainer.revision = 0;
+    trainer.workflow.as_mut().unwrap().ledger.clear();
+    let request = WorkflowRequest {
+        operation_id: id(),
+        expected_revision: 0,
+        trainer_revision: None,
+        rules_version: 1,
+        catalog_hash: player.catalog.hash.clone(),
+        kind: "create".into(),
+        sheet: trainer.clone(),
+        move_name: String::new(),
+        replacement: String::new(),
+        method: "ordinary".into(),
+        target_species: String::new(),
+        amount: 0,
+        reason: "New trainer".into(),
+    };
+    let (player_remote, view) = player.open(&service, &official.campaign.id).await.unwrap();
+    let created = command(
+        &player_remote,
+        view.revision,
+        Action::CommitWorkflow {
+            request: Box::new(request),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(created.sheets[&trainer.id].owner_id, player.player_id());
+
+    // Without reopening anything, the GM's view now holds the new trainer.
+    let seen = async {
+        loop {
+            if views
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|c| c.sheets.contains_key(&trainer.id))
+            {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(5), seen)
+        .await
+        .expect("the GM receives the new character live");
+    gm_remote.task.abort();
+    player_remote.task.abort();
+    service.shutdown().await;
+}

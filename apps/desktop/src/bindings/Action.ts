@@ -7,6 +7,7 @@ import type { FormCommand } from "./FormCommand";
 import type { ItemCommand } from "./ItemCommand";
 import type { RecurringCommand } from "./RecurringCommand";
 import type { RulesProfile } from "./RulesProfile";
+import type { Sheet } from "./Sheet";
 import type { SpecialCommand } from "./SpecialCommand";
 import type { StandaloneCommand } from "./StandaloneCommand";
 import type { SyncSheet } from "./SyncSheet";
@@ -146,6 +147,8 @@ export type Action =
   | { type: "cancel_training"; encounter_id: string; reason: string }
   | { type: "resolve_training"; resolution: EncounterResolution }
   | { type: "propose_workflow"; request: WorkflowRequest }
+  | { type: "commit_workflow"; request: WorkflowRequest }
+  | { type: "edit_sheet"; sheet: Sheet; reason: string }
   | {
       type: "approve_workflow";
       proposal_id: string;

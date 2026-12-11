@@ -328,6 +328,96 @@ fn transition_with_history(
                 req.sheet.name
             )
         }
+        Action::CommitWorkflow { request } => {
+            let req = request.as_ref();
+            if req.sheet.owner_id != actor {
+                return Err(AppError::new(
+                    "ownership",
+                    "Only change your own characters",
+                ));
+            }
+            let old = c.sheets.get(&req.sheet.id);
+            if old.is_some_and(|s| s.owner_id != actor || s.kind != req.sheet.kind) {
+                return Err(AppError::new(
+                    "ownership",
+                    "Character kind and owner are immutable",
+                ));
+            }
+            frozen_in_battle(&c, &req.sheet.id)?;
+            let trainer = match req.sheet.trainer_id.as_ref() {
+                Some(trainer_id) => {
+                    let trainer = c.sheets.get(trainer_id).ok_or_else(|| {
+                        AppError::new(
+                            "validation",
+                            "Bring the trainer into this campaign first",
+                        )
+                    })?;
+                    if trainer.owner_id != actor || trainer.kind != "trainer" || trainer.archived {
+                        return Err(AppError::new(
+                            "validation",
+                            "The trainer must be your own active trainer",
+                        ));
+                    }
+                    Some(trainer)
+                }
+                None if req.sheet.kind == "pokemon" => {
+                    return Err(AppError::new("validation", "Select a trainer first"));
+                }
+                None => None,
+            };
+            let next = crate::creation::apply(old, trainer, req, catalog, None)?;
+            if next.workflow.as_ref().map(|b| &b.profile) != Some(&c.rules_profile) {
+                return Err(AppError::new(
+                    "profile",
+                    "Character rules profile must match the campaign",
+                ));
+            }
+            catalog.validate(&next)?;
+            let description = format!("{} {}: {}", req.kind, next.name, req.reason.trim());
+            c.sheets.insert(next.id.clone(), next);
+            description
+        }
+        Action::EditSheet { sheet, reason } => {
+            validate_reason(reason)?;
+            let old = c
+                .sheets
+                .get(&sheet.id)
+                .ok_or_else(|| AppError::new("missing", "Unknown character"))?;
+            if old.owner_id != actor || sheet.owner_id != actor || old.kind != sheet.kind {
+                return Err(AppError::new(
+                    "ownership",
+                    "Only edit your own characters; kind and owner are immutable",
+                ));
+            }
+            if old.revision != sheet.revision {
+                return Err(AppError::new(
+                    "stale",
+                    "Character changed; review the latest version before saving",
+                ));
+            }
+            if crate::creation::fingerprint(old)? != crate::creation::fingerprint(sheet)?
+                || old.hp != sheet.hp
+                || old.conditions != sheet.conditions
+                || old.workflow.as_ref().map(|b| b.will) != sheet.workflow.as_ref().map(|b| b.will)
+                || old.workflow.as_ref().map(|b| &b.ledger)
+                    != sheet.workflow.as_ref().map(|b| &b.ledger)
+            {
+                return Err(AppError::new(
+                    "workflow_required",
+                    "Use a creation or progression operation for mechanical changes",
+                ));
+            }
+            frozen_in_battle(&c, &sheet.id)?;
+            let mut next = sheet.as_ref().clone();
+            next.revision = old
+                .revision
+                .checked_add(1)
+                .ok_or_else(|| AppError::new("limit", "Revision exhausted"))?;
+            catalog.validate(&next)?;
+            let description = format!("Edited {}: {}", next.name, reason.trim());
+            c.sheets.insert(next.id.clone(), next);
+            description
+        }
         Action::BattleConfig {
             automatic_validation,
             reason,
@@ -1227,6 +1317,8 @@ fn transition_with_history(
         Action::StartBattle { .. }
             | Action::StartTeamBattle { .. }
             | Action::Sync { .. }
+            | Action::CommitWorkflow { .. }
+            | Action::EditSheet { .. }
             | Action::Reward { .. }
             | Action::UpgradeRules
             | Action::ApproveWorkflow { .. }
@@ -1273,6 +1365,19 @@ fn transition_with_history(
         }
     }
     Ok((c, description))
+}
+/// Characters fighting in an active battle change only through the battle.
+fn frozen_in_battle(c: &Campaign, sheet_id: &str) -> Result<()> {
+    if c.battle
+        .as_ref()
+        .is_some_and(|b| b.active && b.combatants.iter().any(|p| p.sheet_id == sheet_id))
+    {
+        return Err(AppError::new(
+            "battle_locked",
+            "This character is in an active battle; change it after the battle",
+        ));
+    }
+    Ok(())
 }
 fn validate_reason(reason: &str) -> Result<()> {
     if reason.trim().is_empty() || reason.len() > 1000 {

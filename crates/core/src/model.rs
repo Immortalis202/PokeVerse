@@ -810,6 +810,19 @@ pub enum Action {
     ProposeWorkflow {
         request: Box<WorkflowRequest>,
     },
+    /// Creation or progression of the actor's own character in the campaign
+    /// (a new trainer or Pokémon, allocations, moves, evolution...). Changes
+    /// that need the GM are refused with `approval_required`; propose them
+    /// with `ProposeWorkflow` instead.
+    CommitWorkflow {
+        request: Box<WorkflowRequest>,
+    },
+    /// Narrative changes to the actor's own character: name, notes,
+    /// archiving and squad order. Mechanical changes need `CommitWorkflow`.
+    EditSheet {
+        sheet: Box<Sheet>,
+        reason: String,
+    },
     ApproveWorkflow {
         proposal_id: String,
         accept: bool,

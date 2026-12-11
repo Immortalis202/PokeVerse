@@ -186,6 +186,25 @@ impl Host {
         // the new event, atomically with the receipt.
         let tx = store.campaigns.transaction()?;
         pokeverse_core::store::save_campaign_change(&tx, &current, &next)?;
+        if matches!(
+            cmd.action,
+            Action::CommitWorkflow { .. }
+                | Action::EditSheet { .. }
+                | Action::ApproveWorkflow { accept: true, .. }
+        ) {
+            pokeverse_core::store::record_character_changes(
+                &tx,
+                &current,
+                &next,
+                &cmd.id,
+                actor,
+                &next
+                    .events
+                    .last()
+                    .map(|e| e.description.clone())
+                    .unwrap_or_default(),
+            )?;
+        }
         tx.execute(
             "INSERT INTO receipts VALUES (?1,?2,?3)",
             params![next.id, cmd.id, actor],
