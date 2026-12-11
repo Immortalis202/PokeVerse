@@ -53,6 +53,9 @@ const labels: Record<string, string> = {
   exception: "GM-reviewed rebuild / rule exception",
 };
 import { skills } from "./skills";
+/** What the GM applies directly to any campaign character (the server's
+ * `creation::GM_ADJUSTMENTS`); players propose these instead. */
+export const gmAdjustments = ["award", "inventory", "resources", "bond"];
 /** How a campaign character is saved: the server applies the change, or
  * the GM receives it as a proposal when it needs their approval. */
 export type CampaignSave = {
@@ -60,6 +63,9 @@ export type CampaignSave = {
   propose: (request: WorkflowRequest) => Promise<void>;
   /** Not connected to the campaign: changes cannot be saved. */
   offline: boolean;
+  /** The GM adjusts this character directly, as its approver: only
+   * `gmAdjustments` are offered and they apply at once. */
+  adjust?: (request: WorkflowRequest) => Promise<void>;
 };
 
 export default function SheetEditor({
@@ -84,6 +90,7 @@ export default function SheetEditor({
   /** A campaign character: saved on the server, no drafts. */
   campaign?: CampaignSave;
 }) {
+  const gmAdjust = !!campaign?.adjust;
   const [request, setRequest] = useState<WorkflowRequest>(
     () =>
       draftRequest ?? {
@@ -93,11 +100,13 @@ export default function SheetEditor({
           trainers.find((t) => t.id === initial.trainer_id)?.revision ?? null,
         rules_version: 1,
         catalog_hash: catalog.hash,
-        kind: initial.revision
-          ? initial.workflow?.status === "strict"
-            ? "describe"
-            : "review"
-          : "create",
+        kind: gmAdjust
+          ? "award"
+          : initial.revision
+            ? initial.workflow?.status === "strict"
+              ? "describe"
+              : "review"
+            : "create",
         sheet: {
           ...structuredClone(initial),
           rank:
@@ -112,7 +121,11 @@ export default function SheetEditor({
         method: "ordinary",
         target_species: "",
         amount: 0,
-        reason: initial.revision ? "Character update" : "Character created",
+        reason: gmAdjust
+          ? "GM adjustment"
+          : initial.revision
+            ? "Character update"
+            : "Character created",
       },
   );
   const [step, setStep] = useState(0);
@@ -211,6 +224,7 @@ export default function SheetEditor({
     setError("");
     try {
       if (captureSave) await captureSave(request);
+      else if (campaign?.adjust) await campaign.adjust(request);
       else if (campaign)
         await (needsGm ? campaign.propose : campaign.commit)(request);
       else if (draft) await api.saveDraft(request);
@@ -260,18 +274,20 @@ export default function SheetEditor({
       </p>
     );
   };
-  const needsGm = !!campaign && !!preview?.approvals.length;
+  const needsGm = !!campaign && !gmAdjust && !!preview?.approvals.length;
   const applyLabel = captureSave
     ? "Keep validated capture"
-    : needsGm
-      ? "Ask the GM"
-      : request.kind === "create"
-        ? sheet.kind === "pokemon"
-          ? "Create Pokémon"
-          : "Create trainer"
-        : request.kind === "review"
-          ? "Finalize sheet review"
-          : "Apply progression";
+    : gmAdjust
+      ? "Apply as GM"
+      : needsGm
+        ? "Ask the GM"
+        : request.kind === "create"
+          ? sheet.kind === "pokemon"
+            ? "Create Pokémon"
+            : "Create trainer"
+          : request.kind === "review"
+            ? "Finalize sheet review"
+            : "Apply progression";
   return (
     <div className="overlay">
       <div
@@ -281,7 +297,9 @@ export default function SheetEditor({
       >
         <div className="modal-head">
           <div>
-            <span className="eyebrow">OFFLINE CREATION & PROGRESSION</span>
+            <span className="eyebrow">
+              {gmAdjust ? "GM ADJUSTMENT" : "OFFLINE CREATION & PROGRESSION"}
+            </span>
             <h2>{initial.revision ? sheet.name : `Create ${sheet.kind}`}</h2>
           </div>
           <button onClick={close}>Close</button>
@@ -326,18 +344,19 @@ export default function SheetEditor({
                   setStep(0);
                 }}
               >
-                {initial.workflow?.status !== "strict" && (
+                {!gmAdjust && initial.workflow?.status !== "strict" && (
                   <option value="review">Review legacy sheet</option>
                 )}
                 {operations
                   .filter(
                     (k) =>
-                      initial.kind === "pokemon" ||
-                      !["equip", "unequip"].includes(k),
+                      (initial.kind === "pokemon" ||
+                        !["equip", "unequip"].includes(k)) &&
+                      (!gmAdjust || gmAdjustments.includes(k)),
                   )
                   .map((k) => (
                     <option key={k} value={k}>
-                      {k === "award" && initial.kind === "pokemon"
+                      {k === "award" && initial.kind === "pokemon" && !gmAdjust
                         ? "Legacy Pok�mon balance correction (GM)"
                         : labels[k]}
                     </option>
@@ -1055,7 +1074,11 @@ export default function SheetEditor({
                 )}
                 {!!preview.approvals.length && (
                   <div className="notice">
-                    <strong>Draft requires GM acceptance</strong>
+                    <strong>
+                      {gmAdjust
+                        ? "You approve this change as the GM"
+                        : "Draft requires GM acceptance"}
+                    </strong>
                     {preview.approvals.map((e, i) => (
                       <p key={i}>{e}</p>
                     ))}

@@ -418,6 +418,90 @@ fn transition_with_history(
             c.sheets.insert(next.id.clone(), next);
             description
         }
+        Action::TransferPoints { request: req } => {
+            let (Some(trainer), Some(pokemon)) =
+                (c.sheets.get(&req.trainer_id), c.sheets.get(&req.pokemon_id))
+            else {
+                return Err(AppError::new(
+                    "missing",
+                    "Select a trainer and one of its Pokémon in this campaign",
+                ));
+            };
+            if trainer.owner_id != actor || pokemon.owner_id != actor {
+                return Err(AppError::new(
+                    "ownership",
+                    "Only distribute your own trainer's Training Points",
+                ));
+            }
+            frozen_in_battle(&c, &trainer.id)?;
+            frozen_in_battle(&c, &pokemon.id)?;
+            // Ownership of the pair, revisions, balances and limits.
+            let result = crate::points::apply(trainer, pokemon, req, catalog)?;
+            for s in [&result.trainer, &result.pokemon] {
+                if s.workflow.as_ref().map(|b| &b.profile) != Some(&c.rules_profile) {
+                    return Err(AppError::new(
+                        "profile",
+                        "Character rules profile must match the campaign",
+                    ));
+                }
+            }
+            let description = format!(
+                "Distributed {} Training Points from {} to {}: {}",
+                req.amount,
+                result.trainer.name,
+                result.pokemon.name,
+                req.reason.trim()
+            );
+            c.sheets.insert(result.trainer.id.clone(), result.trainer);
+            c.sheets.insert(result.pokemon.id.clone(), result.pokemon);
+            description
+        }
+        Action::GmAdjust { request } => {
+            if !gm {
+                return Err(AppError::new(
+                    "permission",
+                    "Only the GM can adjust characters directly",
+                ));
+            }
+            let req = request.as_ref();
+            if !crate::creation::GM_ADJUSTMENTS.contains(&req.kind.as_str()) {
+                return Err(AppError::new(
+                    "validation",
+                    "The GM adjusts Training Points, inventory, healing, Will, conditions, Happiness and Loyalty",
+                ));
+            }
+            let old = c
+                .sheets
+                .get(&req.sheet.id)
+                .ok_or_else(|| AppError::new("missing", "Unknown character"))?;
+            frozen_in_battle(&c, &old.id)?;
+            let trainer = old.trainer_id.as_ref().and_then(|id| c.sheets.get(id));
+            // Identity, revisions and the rules; the GM is the approver.
+            let mut next =
+                crate::creation::apply(Some(old), trainer, req, catalog, Some((&c.id, actor)))?;
+            next.workflow
+                .as_mut()
+                .unwrap()
+                .ledger
+                .last_mut()
+                .unwrap()
+                .approval_reason = Some(req.reason.trim().into());
+            if next.workflow.as_ref().map(|b| &b.profile) != Some(&c.rules_profile) {
+                return Err(AppError::new(
+                    "profile",
+                    "Character rules profile must match the campaign",
+                ));
+            }
+            catalog.validate(&next)?;
+            let description = format!(
+                "GM adjusted {} ({}): {}",
+                next.name,
+                req.kind,
+                req.reason.trim()
+            );
+            c.sheets.insert(next.id.clone(), next);
+            description
+        }
         Action::BattleConfig {
             automatic_validation,
             reason,
@@ -1319,6 +1403,8 @@ fn transition_with_history(
             | Action::Sync { .. }
             | Action::CommitWorkflow { .. }
             | Action::EditSheet { .. }
+            | Action::TransferPoints { .. }
+            | Action::GmAdjust { .. }
             | Action::Reward { .. }
             | Action::UpgradeRules
             | Action::ApproveWorkflow { .. }

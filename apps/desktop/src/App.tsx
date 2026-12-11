@@ -100,6 +100,9 @@ export default function App() {
   const [rewardSheet, setRewardSheet] = useState("");
   const [rewardXP, setRewardXP] = useState(0);
   const [rewardReason, setRewardReason] = useState("");
+  // The GM is adjusting a campaign character directly (any owner).
+  const [adjusting, setAdjusting] = useState(false);
+  const [adjustSheet, setAdjustSheet] = useState("");
   const [backups, setBackups] = useState<string[]>([]);
   const [restoreId, setRestoreId] = useState("");
   const [confirmRestore, setConfirmRestore] = useState(false);
@@ -613,25 +616,36 @@ export default function App() {
                   onEdit={() => setEditor(structuredClone(trainer))}
                   onPokemon={(sheet) => setEditor(structuredClone(sheet))}
                   training={
-                    campaign ? (
-                      <p className="muted">
-                        Training Point transfers for campaign characters are not
-                        available yet.
-                      </p>
-                    ) : (
-                      <TrainingPointPool
-                        trainer={trainer}
-                        pokemon={library.sheets.filter(
-                          (s) =>
-                            s.kind === "pokemon" &&
-                            s.trainer_id === trainer.id &&
-                            !s.archived,
-                        )}
-                        catalogHash={catalog.hash}
-                        onChanged={refresh}
-                        disabled={busy || !desktop || trainer.archived}
-                      />
-                    )
+                    <TrainingPointPool
+                      trainer={trainer}
+                      pokemon={sheets.filter(
+                        (s) =>
+                          s.kind === "pokemon" &&
+                          s.trainer_id === trainer.id &&
+                          !s.archived,
+                      )}
+                      catalogHash={catalog.hash}
+                      onChanged={refresh}
+                      disabled={busy || !desktop || trainer.archived}
+                      campaign={
+                        campaign
+                          ? {
+                              offline: !connected,
+                              preview: (request) =>
+                                api.previewCampaignPointTransfer(
+                                  campaign,
+                                  request,
+                                ),
+                              commit: async (request) => {
+                                await send({
+                                  type: "transfer_points",
+                                  request,
+                                });
+                              },
+                            }
+                          : undefined
+                      }
+                    />
                   }
                 >
                   <div className="section-head">
@@ -1112,6 +1126,44 @@ export default function App() {
                       >
                         Award Training Points
                       </button>
+                      <div className="form-grid">
+                        <label>
+                          Adjust a character
+                          <select
+                            value={adjustSheet}
+                            onChange={(e) => setAdjustSheet(e.target.value)}
+                          >
+                            <option value="">Select character</option>
+                            {sheetValues(campaign.sheets)
+                              .filter((s) => !s.archived)
+                              .map((s) => (
+                                <option key={s.id} value={s.id}>
+                                  {s.name} ·{" "}
+                                  {s.kind === "pokemon" ? "Pokémon" : "trainer"}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                      </div>
+                      <p className="muted">
+                        Award or correct Training Points, grant items, heal or
+                        set Happiness and Loyalty directly; it applies at once.
+                      </p>
+                      <button
+                        disabled={
+                          busy || !connected || !!pending || !adjustSheet
+                        }
+                        onClick={() => {
+                          const sheet = sheetValues(campaign.sheets).find(
+                            (s) => s.id === adjustSheet,
+                          );
+                          if (!sheet) return;
+                          setAdjusting(true);
+                          setEditor(structuredClone(sheet));
+                        }}
+                      >
+                        Adjust as GM
+                      </button>
                     </div>
                   )}
                 </>
@@ -1390,11 +1442,15 @@ export default function App() {
         <SheetEditor
           initial={editor}
           catalog={catalog}
-          trainers={sheets.filter((s) => s.kind === "trainer" && !s.archived)}
+          trainers={(adjusting && campaign
+            ? sheetValues(campaign.sheets)
+            : sheets
+          ).filter((s) => s.kind === "trainer" && !s.archived)}
           draftRequest={campaign ? null : editingDraft}
           close={() => {
             setEditor(null);
             setEditingDraft(null);
+            setAdjusting(false);
           }}
           previewRequest={
             campaign
@@ -1413,6 +1469,12 @@ export default function App() {
                     proposed.current = true;
                     await send({ type: "propose_workflow", request });
                   },
+                  adjust: adjusting
+                    ? async (request) => {
+                        proposed.current = false;
+                        await send({ type: "gm_adjust", request });
+                      }
+                    : undefined,
                 }
               : undefined
           }
@@ -1421,9 +1483,11 @@ export default function App() {
             setToast(
               !campaign
                 ? "Workflow saved to your personal library."
-                : proposed.current
-                  ? "Sent to the GM; it applies once they accept."
-                  : "Saved to the campaign.",
+                : adjusting
+                  ? "Applied as GM."
+                  : proposed.current
+                    ? "Sent to the GM; it applies once they accept."
+                    : "Saved to the campaign.",
             );
           }}
         />

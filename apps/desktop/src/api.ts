@@ -46,6 +46,14 @@ export const api = {
     ),
   previewPointTransfer: (request: PointTransferRequest) =>
     call<PointTransferResult>("preview_point_transfer", { request }),
+  previewCampaignPointTransfer: (
+    campaign: Campaign,
+    request: PointTransferRequest,
+  ) =>
+    call<PointTransferResult>("preview_campaign_point_transfer", {
+      campaign,
+      request,
+    }),
   commitPointTransfer: (request: PointTransferRequest) =>
     call<PointTransferResult>("commit_point_transfer", { request }),
   compendiumDetail: (kind: CatalogKind, id: string) =>

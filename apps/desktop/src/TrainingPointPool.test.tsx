@@ -27,4 +27,33 @@ describe("trainer point distribution", () => {
     expect(html).not.toContain("77 TP");
     expect(html).toContain('aria-label="Points to distribute"');
   });
+  it("distributes campaign points through the server, never offline", () => {
+    const t = newSheet("player", "trainer");
+    t.workflow!.training_points = 10;
+    const p = newSheet("player", "pokemon", t.id);
+    p.name = "Eevee";
+    const render = (offline: boolean) =>
+      renderToStaticMarkup(
+        <TrainingPointPool
+          trainer={t}
+          pokemon={[p]}
+          catalogHash="catalog"
+          onChanged={async () => {}}
+          disabled={false}
+          campaign={{
+            offline,
+            preview: async () => ({ trainer: t, pokemon: p }),
+            commit: async () => {},
+          }}
+        />,
+      );
+    const online = render(false);
+    expect(online).toContain("Distribute accepted points to your Pokémon;");
+    expect(online).not.toContain("Reconnect to the campaign");
+    const offline = render(true);
+    expect(offline).toContain("Reconnect to the campaign to distribute points");
+    expect(offline).toMatch(
+      /<button[^>]*disabled[^>]*>Review distribution<\/button>/,
+    );
+  });
 });

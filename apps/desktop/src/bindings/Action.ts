@@ -5,6 +5,7 @@ import type { EncounterResolution } from "./EncounterResolution";
 import type { FieldCommand } from "./FieldCommand";
 import type { FormCommand } from "./FormCommand";
 import type { ItemCommand } from "./ItemCommand";
+import type { PointTransferRequest } from "./PointTransferRequest";
 import type { RecurringCommand } from "./RecurringCommand";
 import type { RulesProfile } from "./RulesProfile";
 import type { Sheet } from "./Sheet";
@@ -149,6 +150,8 @@ export type Action =
   | { type: "propose_workflow"; request: WorkflowRequest }
   | { type: "commit_workflow"; request: WorkflowRequest }
   | { type: "edit_sheet"; sheet: Sheet; reason: string }
+  | { type: "transfer_points"; request: PointTransferRequest }
+  | { type: "gm_adjust"; request: WorkflowRequest }
   | {
       type: "approve_workflow";
       proposal_id: string;

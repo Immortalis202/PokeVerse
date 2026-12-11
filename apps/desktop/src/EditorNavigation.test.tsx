@@ -67,4 +67,34 @@ describe("workspaces before their first preview", () => {
       /<button[^>]*disabled[^>]*>Create trainer<\/button>/,
     );
   });
+
+  it("offers the GM only direct adjustments of a campaign character", () => {
+    const sheet = newSheet("player", "pokemon");
+    sheet.revision = 3;
+    sheet.workflow!.status = "strict";
+    const markup = renderToStaticMarkup(
+      <SheetEditor
+        initial={sheet}
+        trainers={[]}
+        catalog={catalog}
+        saved={async () => {}}
+        close={() => {}}
+        campaign={{
+          offline: false,
+          commit: async () => {},
+          propose: async () => {},
+          adjust: async () => {},
+        }}
+      />,
+    );
+    expect(markup).toContain("GM ADJUSTMENT");
+    const options = [...markup.matchAll(/<option value="([a-z_]+)"/g)].map(
+      (m) => m[1],
+    );
+    expect(options).toEqual(["award", "bond", "resources", "inventory"]);
+    expect(markup).toContain("Training Point award / correction");
+    expect(markup).toMatch(/<button[^>]*>Apply as GM<\/button>/);
+    expect(markup).not.toContain("Ask the GM");
+    expect(markup).not.toContain("Save draft");
+  });
 });

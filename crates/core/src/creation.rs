@@ -5,6 +5,9 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
 pub const VERSION: u32 = 1;
+/// Operations the GM may apply directly to any campaign character
+/// (`Action::GmAdjust`); players propose them instead.
+pub const GM_ADJUSTMENTS: [&str; 4] = ["award", "inventory", "resources", "bond"];
 pub const RANKS: [&str; 8] = [
     "Starter", "Rookie", "Standard", "Advanced", "Expert", "Ace", "Master", "Champion",
 ];

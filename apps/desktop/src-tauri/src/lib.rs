@@ -182,6 +182,25 @@ fn preview_point_transfer(
     let store = client::lock(&state.store)?;
     store.preview_point_transfer(&request, &state.catalog)
 }
+/// Previews a distribution between campaign characters, against the open
+/// campaign; the server applies it (`Action::TransferPoints`).
+#[tauri::command]
+fn preview_campaign_point_transfer(
+    state: State<AppState>,
+    campaign: Campaign,
+    request: PointTransferRequest,
+) -> Result<PointTransferResult> {
+    let missing = || AppError::new("missing", "Character not in this campaign");
+    let trainer = campaign
+        .sheets
+        .get(&request.trainer_id)
+        .ok_or_else(missing)?;
+    let pokemon = campaign
+        .sheets
+        .get(&request.pokemon_id)
+        .ok_or_else(missing)?;
+    pokeverse_core::points::apply(trainer, pokemon, &request, &state.catalog)
+}
 #[tauri::command]
 fn commit_point_transfer(
     state: State<AppState>,
@@ -462,6 +481,7 @@ pub fn run() {
             commit_workflow,
             preview_battle_action,
             preview_point_transfer,
+            preview_campaign_point_transfer,
             commit_point_transfer,
             save_workflow_draft,
             list_workflow_drafts,

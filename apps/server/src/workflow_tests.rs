@@ -634,7 +634,7 @@ pub(crate) fn trainer(rank: &str) -> Sheet {
     )
     .unwrap()
 }
-fn pokemon(t: &Sheet, name: &str) -> Sheet {
+pub(crate) fn pokemon(t: &Sheet, name: &str) -> Sheet {
     let mut s = sheet("pokemon");
     s.owner_id = t.owner_id.clone();
     s.trainer_id = Some(t.id.clone());
@@ -2264,4 +2264,324 @@ fn accepted_character_changes_are_recorded_once_in_their_history() {
         (t.name.as_str(), "Ash")
     );
     assert!(history[0].description.starts_with("create"));
+}
+
+// ---- Point transfers, GM adjustments and history (batch 4c). ----
+
+fn points(s: &Sheet) -> i32 {
+    s.workflow.as_ref().unwrap().training_points
+}
+fn transfer_request(t: &Sheet, p: &Sheet, amount: i32) -> PointTransferRequest {
+    PointTransferRequest {
+        kind: "point_transfer".into(),
+        operation_id: id(),
+        trainer_id: t.id.clone(),
+        pokemon_id: p.id.clone(),
+        trainer_revision: t.revision,
+        pokemon_revision: p.revision,
+        catalog_hash: catalog().hash,
+        amount,
+        reason: "Player distribution".into(),
+    }
+}
+fn transfer_points(
+    c: &Campaign,
+    actor: &str,
+    request: PointTransferRequest,
+) -> pokeverse_core::model::Result<Campaign> {
+    act(c, actor, Action::TransferPoints { request })
+}
+fn gm_adjust(
+    c: &Campaign,
+    actor: &str,
+    request: WorkflowRequest,
+) -> pokeverse_core::model::Result<Campaign> {
+    act(
+        c,
+        actor,
+        Action::GmAdjust {
+            request: Box::new(request),
+        },
+    )
+}
+/// The GM awards `amount` Training Points to a character directly.
+fn gm_award(c: &Campaign, sheet_id: &str, amount: i32) -> Campaign {
+    let s = &c.sheets[sheet_id];
+    let t = s.trainer_id.as_ref().map(|id| &c.sheets[id]);
+    let mut req = request(s, "award", t);
+    req.amount = amount;
+    req.reason = "Session reward".into();
+    gm_adjust(c, "gm", req).unwrap()
+}
+
+#[test]
+fn players_distribute_their_trainer_pool_on_the_server() {
+    let (c, trainer_id, pokemon_id) = campaign_with_characters("player");
+    let c = gm_award(&c, &trainer_id, 50);
+    let (t, p) = (c.sheets[&trainer_id].clone(), c.sheets[&pokemon_id].clone());
+    assert_eq!(points(&t), 50);
+
+    let moved = transfer_points(&c, "player", transfer_request(&t, &p, 20)).unwrap();
+    let (t2, p2) = (&moved.sheets[&trainer_id], &moved.sheets[&pokemon_id]);
+    assert_eq!((points(t2), points(p2)), (30, points(&p) + 20));
+    assert_eq!((t2.revision, p2.revision), (t.revision + 1, p.revision + 1));
+    for (before, after) in [(&t, t2), (&p, p2)] {
+        assert_eq!(
+            after.workflow.as_ref().unwrap().ledger.len(),
+            before.workflow.as_ref().unwrap().ledger.len() + 1
+        );
+    }
+    // Nothing else in the campaign changed.
+    assert_eq!(moved.sheets.len(), c.sheets.len());
+
+    let code = |result: pokeverse_core::model::Result<Campaign>| result.err().unwrap().code;
+    // Only the owner distributes, and only to the trainer's own Pokémon.
+    assert_eq!(
+        code(transfer_points(&c, "other", transfer_request(&t, &p, 1))),
+        "ownership"
+    );
+    let other = new_trainer("other");
+    let c2 = commit(&c, "other", request(&other, "create", None)).unwrap();
+    let theirs = new_pokemon(&c2.sheets[&other.id]);
+    let c2 = commit(
+        &c2,
+        "other",
+        request(&theirs, "create", Some(&c2.sheets[&other.id])),
+    )
+    .unwrap();
+    assert_eq!(
+        code(transfer_points(
+            &c2,
+            "player",
+            transfer_request(&t, &c2.sheets[&theirs.id], 1)
+        )),
+        "ownership"
+    );
+    let mut unknown = transfer_request(&t, &p, 1);
+    unknown.pokemon_id = id();
+    assert_eq!(code(transfer_points(&c, "player", unknown)), "missing");
+    // Balances, revisions and operation IDs are checked.
+    assert_eq!(
+        code(transfer_points(&c, "player", transfer_request(&t, &p, 51))),
+        "insufficient_points"
+    );
+    assert_eq!(
+        code(transfer_points(
+            &moved,
+            "player",
+            transfer_request(&t, &p, 1)
+        )),
+        "stale"
+    );
+    let used = moved.sheets[&trainer_id].workflow.as_ref().unwrap().ledger
+        [t.workflow.as_ref().unwrap().ledger.len()]
+    .id
+    .clone();
+    let mut again = transfer_request(t2, p2, 1);
+    again.operation_id = used;
+    assert_eq!(code(transfer_points(&moved, "player", again)), "duplicate");
+    // Characters in an active battle are locked.
+    let fighting = act(
+        &c,
+        "gm",
+        Action::StartBattle {
+            environment: None,
+            sheet_ids: vec![pokemon_id.clone()],
+            sides: BTreeMap::new(),
+        },
+    )
+    .unwrap();
+    let (ft, fp) = (&fighting.sheets[&trainer_id], &fighting.sheets[&pokemon_id]);
+    assert_eq!(
+        code(transfer_points(
+            &fighting,
+            "player",
+            transfer_request(ft, fp, 1)
+        )),
+        "battle_locked"
+    );
+}
+
+#[test]
+fn the_gm_adjusts_any_character_with_gm_operations_only() {
+    let (c, trainer_id, pokemon_id) = campaign_with_characters("player");
+    let (t, p) = (c.sheets[&trainer_id].clone(), c.sheets[&pokemon_id].clone());
+    let code = |result: pokeverse_core::model::Result<Campaign>| result.err().unwrap().code;
+
+    // Inventory and healing apply at once, with the GM as approver.
+    let mut stocked = t.clone();
+    stocked.inventory.insert("Potion".into(), 2);
+    let mut grant = request(&stocked, "inventory", None);
+    grant.reason = "Found in the cave".into();
+    let c2 = gm_adjust(&c, "gm", grant).unwrap();
+    let t2 = &c2.sheets[&trainer_id];
+    assert_eq!(t2.inventory.get("Potion"), Some(&2));
+    let record = t2.workflow.as_ref().unwrap().ledger.last().unwrap();
+    assert_eq!(record.approved_by.as_deref(), Some("gm"));
+    assert_eq!(record.campaign_id.as_deref(), Some(c.id.as_str()));
+    assert_eq!(record.approval_reason.as_deref(), Some("Found in the cave"));
+
+    let mut hurt = p.clone();
+    hurt.hp = 1;
+    let c3 = gm_adjust(&c, "gm", request(&hurt, "resources", Some(&t))).unwrap();
+    assert_eq!(c3.sheets[&pokemon_id].hp, 1);
+    // Pokémon can receive Training Points directly too.
+    let c4 = gm_award(&c, &pokemon_id, 5);
+    assert_eq!(points(&c4.sheets[&pokemon_id]), points(&p) + 5);
+
+    // Players propose instead; the GM uses only the GM operations.
+    let mut award = request(&t, "award", None);
+    award.amount = 5;
+    assert_eq!(code(gm_adjust(&c, "player", award.clone())), "permission");
+    let mut renamed = t.clone();
+    renamed.name = "Renamed by GM".into();
+    assert_eq!(
+        code(gm_adjust(&c, "gm", request(&renamed, "describe", None))),
+        "validation"
+    );
+    assert_eq!(
+        code(gm_adjust(
+            &c,
+            "gm",
+            request(&new_trainer("player"), "award", None)
+        )),
+        "missing"
+    );
+    // Stale requests and characters in battle are refused.
+    assert!(gm_adjust(&c2, "gm", award).is_err());
+    let fighting = act(
+        &c,
+        "gm",
+        Action::StartBattle {
+            environment: None,
+            sheet_ids: vec![pokemon_id.clone()],
+            sides: BTreeMap::new(),
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        code(gm_adjust(
+            &fighting,
+            "gm",
+            request(&hurt, "resources", Some(&t))
+        )),
+        "battle_locked"
+    );
+}
+
+#[test]
+fn linked_changes_are_stored_whole_and_recorded_in_each_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let c = Campaign::new("Linked".into(), "gm".into(), catalog().hash);
+    store.put_campaign(&c).unwrap();
+    let store = Arc::new(Mutex::new(store));
+    let host = room::open_host(
+        store.clone(),
+        Arc::new(catalog()),
+        c.id.clone(),
+        Arc::new(|_, _| {}),
+        false,
+    )
+    .unwrap();
+    let send = |actor: &str, action: Action| {
+        let command = Command {
+            id: id(),
+            expected_revision: host.snapshot().unwrap().revision,
+            action,
+        };
+        host.apply(actor, &command).map(|_| command)
+    };
+    let t = new_trainer("player");
+    send(
+        "player",
+        Action::CommitWorkflow {
+            request: Box::new(request(&t, "create", None)),
+        },
+    )
+    .unwrap();
+    let p = new_pokemon(&host.snapshot().unwrap().sheets[&t.id]);
+    let trainer_now = host.snapshot().unwrap().sheets[&t.id].clone();
+    send(
+        "player",
+        Action::CommitWorkflow {
+            request: Box::new(request(&p, "create", Some(&trainer_now))),
+        },
+    )
+    .unwrap();
+    let mut award = request(&trainer_now, "award", None);
+    award.amount = 40;
+    send(
+        "gm",
+        Action::GmAdjust {
+            request: Box::new(award),
+        },
+    )
+    .unwrap();
+    let now = host.snapshot().unwrap();
+    let transfer = send(
+        "player",
+        Action::TransferPoints {
+            request: transfer_request(&now.sheets[&t.id], &now.sheets[&p.id], 15),
+        },
+    )
+    .unwrap();
+    // A retried transfer is answered from its receipt, not applied twice.
+    host.apply("player", &transfer).unwrap();
+    send(
+        "gm",
+        Action::Reward {
+            sheet_id: t.id.clone(),
+            xp: 5,
+            reason: "Good roleplay".into(),
+        },
+    )
+    .unwrap();
+
+    // A refused transfer changes nothing, in memory or on disk.
+    let before = host.snapshot().unwrap();
+    let refused = send(
+        "player",
+        Action::TransferPoints {
+            request: transfer_request(&before.sheets[&t.id], &before.sheets[&p.id], 1000),
+        },
+    );
+    assert_eq!(refused.err().unwrap().code, "insufficient_points");
+    assert_eq!(host.snapshot().unwrap().revision, before.revision);
+
+    let history = |sheet_id: &str| {
+        pokeverse_core::store::character_history(&store.lock().unwrap().campaigns, &c.id, sheet_id)
+            .unwrap()
+    };
+    let trainer_history = history(&t.id);
+    let pokemon_history = history(&p.id);
+    // Trainer: created, GM award, transfer, reward. Pokémon: created, transfer.
+    assert_eq!(trainer_history.len(), 4, "{trainer_history:?}");
+    assert_eq!(pokemon_history.len(), 2);
+    assert_eq!(trainer_history[1].xp_cost, -40);
+    assert_eq!(
+        (trainer_history[2].xp_cost, pokemon_history[1].xp_cost),
+        (15, -15)
+    );
+    assert_eq!(trainer_history[2].id, transfer.id);
+    assert_eq!(pokemon_history[1].id, transfer.id);
+    assert!(trainer_history[2].description.starts_with("Distributed 15"));
+    assert_eq!(trainer_history[3].xp_cost, -5);
+
+    // Both sides of the transfer were stored together and survive a restart.
+    drop(host);
+    drop(store);
+    let reopened = Store::open(dir.path())
+        .unwrap()
+        .campaign(&c.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (
+            points(&reopened.sheets[&t.id]),
+            points(&reopened.sheets[&p.id])
+        ),
+        (30, points(&p) + 15)
+    );
+    assert_eq!(reopened.revision, before.revision);
 }

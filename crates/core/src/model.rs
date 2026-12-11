@@ -823,6 +823,19 @@ pub enum Action {
         sheet: Box<Sheet>,
         reason: String,
     },
+    /// One-way distribution of accepted Training Points from the actor's
+    /// trainer pool to one of that trainer's Pokémon. Both sheets change in
+    /// the same command.
+    TransferPoints {
+        request: PointTransferRequest,
+    },
+    /// The GM applies, as its approver, a change that a player would have to
+    /// propose (see `creation::GM_ADJUSTMENTS`): Training Point awards and
+    /// corrections, inventory, healing, Will and conditions, Happiness and
+    /// Loyalty. Works on any character of the campaign.
+    GmAdjust {
+        request: Box<WorkflowRequest>,
+    },
     ApproveWorkflow {
         proposal_id: String,
         accept: bool,
@@ -920,6 +933,26 @@ pub enum Action {
         xp: i32,
         reason: String,
     },
+}
+
+impl Action {
+    /// Accepted commands of these kinds record every character they change
+    /// in that character's history (`store::record_character_changes`).
+    /// Battle commands are not recorded: the battle becomes its own record
+    /// in batch 4e.
+    pub fn records_character_history(&self) -> bool {
+        matches!(
+            self,
+            Action::CommitWorkflow { .. }
+                | Action::EditSheet { .. }
+                | Action::ApproveWorkflow { accept: true, .. }
+                | Action::TransferPoints { .. }
+                | Action::GmAdjust { .. }
+                | Action::Reward { .. }
+                | Action::ResolveTraining { .. }
+                | Action::Sync { .. }
+        )
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

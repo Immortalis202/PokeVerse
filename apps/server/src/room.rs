@@ -186,12 +186,7 @@ impl Host {
         // the new event, atomically with the receipt.
         let tx = store.campaigns.transaction()?;
         pokeverse_core::store::save_campaign_change(&tx, &current, &next)?;
-        if matches!(
-            cmd.action,
-            Action::CommitWorkflow { .. }
-                | Action::EditSheet { .. }
-                | Action::ApproveWorkflow { accept: true, .. }
-        ) {
+        if cmd.action.records_character_history() {
             pokeverse_core::store::record_character_changes(
                 &tx,
                 &current,

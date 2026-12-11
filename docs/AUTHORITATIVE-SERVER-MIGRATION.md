@@ -794,7 +794,7 @@ Steps, each its own commit:
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 4a   | Storage split: characters and events leave the campaign document for their own tables; the engine still sees one assembled campaign (done)         |
 | 4b   | Character creation, editing and progression as server operations in a campaign; the Library page reads the player's characters per campaign (done) |
-| 4c   | Point transfers, inventory, captures and rewards on the server; linked operations atomic                                                           |
+| 4c   | Point transfers, inventory, captures and rewards on the server; linked operations atomic (done)                                                    |
 | 4d   | Sync and merge removed ("Bring your sheets", pulling outcomes, baselines); final sync and "Move to campaign"; GM opponents as GM characters        |
 | 4e   | The battle as its own record and revision, with its checkpoints                                                                                    |
 | 4f   | History paging                                                                                                                                     |
@@ -881,6 +881,73 @@ next)`, in the transaction that records the command's receipt, writes the
 - **Not yet.** Point transfers, inventory, captures and rewards (4c);
   removing sync and the local library (4d); showing a character's history
   (4f).
+
+**4c outcome (protocol 111).**
+
+Decisions (11 December 2026): the GM can change characters directly; giving
+items outside battle is not added here; history covers out-of-battle
+commands only.
+
+- **Point transfers.** `Action::TransferPoints` distributes Training
+  Points from the actor's trainer pool to one of its Pokémon on the server,
+  through the same `points::apply` as the local pool:
+  - Only the owner of both acts, and the Pokémon must be that trainer's.
+  - Revisions (`stale`), the balance (`insufficient_points`), reused
+    operation IDs (`duplicate`) and the campaign's rules profile are
+    checked.
+  - Characters in an active battle are locked.
+  - No GM approval: the points were accepted when the GM awarded them.
+- **GM adjustments.** `Action::GmAdjust` lets the GM apply, as approver,
+  the operations a player would propose (`creation::GM_ADJUSTMENTS`):
+  Training Point awards and corrections (Pokémon included), inventory,
+  healing, Will and conditions, Happiness and Loyalty. It works on any
+  character of the campaign, records the GM and the reason in the ledger,
+  and is refused for players (`permission`), other operations
+  (`validation`) and characters in battle.
+- **Inventory, captures and rewards** were already server commands:
+  inventory changes through a proposal or a GM adjustment, equip and
+  unequip through `CommitWorkflow`, captures and encounter rewards through
+  `ResolveTraining`, trainer rewards through `Reward`.
+- **Atomic.** Every command is one transaction: the changed character
+  rows, the event, its history and its receipt. A transfer's two sheets,
+  and a resolution's captures and rewards, are stored together or not at
+  all.
+- **History.** `Action::records_character_history` lists the commands
+  whose character changes go to `character_ops`: creation and
+  progression, narrative edits, accepted proposals, transfers, GM
+  adjustments, rewards, training resolutions and Sync (until 4d). Battle
+  commands are not recorded (4e). `xp_cost` is positive when a balance
+  went down: a transfer records +N on the trainer and −N on the Pokémon.
+- **Desktop.**
+  - The Library page's Training Point pool works for campaign
+    characters. It previews against the campaign
+    (`preview_campaign_point_transfer`), sends `transfer_points`, and is
+    disabled offline.
+  - On the campaign page, the GM's rewards panel has **Adjust a
+    character**. It opens the sheet editor in GM mode on any character,
+    offering only the GM operations, with **Apply as GM**.
+- **Tests.**
+  - Server: transfers and their refusals (ownership, another player's
+    Pokémon, unknown character, balance, stale, duplicate, battle lock);
+    GM adjustments and their refusals.
+  - Storage: a chain of commands over a room (creation, GM award,
+    transfer, retried transfer, reward, refused transfer) with exact
+    histories and costs, nothing written by the refused one, and both
+    sides of the transfer reloaded after a restart.
+  - Live: the GM's award and the player's transfer travel over the
+    WebSocket, and the GM's open view receives both balances.
+  - Frontend: the pool in campaign mode, and the editor's GM mode.
+  - Not covered locally: history of `ResolveTraining` captures, because
+    the local catalog lacks habitat data and encounters cannot be
+    published (the 10 known encounter failures).
+- **Not yet.**
+  - Giving items between a trainer and its Pokémon outside battle: still
+    an inventory change on each sheet. A conserved hand-over like point
+    transfers is a possible follow-up.
+  - The 200-entry ledger cap: every transfer and adjustment adds an
+    entry, and a long campaign will reach it. With history in
+    `character_ops`, decide in 4d whether the in-sheet ledger can be cut
+    down.
 
 ## Public internet assessment
 

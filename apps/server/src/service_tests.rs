@@ -2823,7 +2823,7 @@ fn a_command_writes_only_what_changed() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn a_character_created_by_a_player_reaches_the_gm_live() {
+async fn a_players_character_changes_reach_the_gm_live() {
     let (_data, config, official, service) = serve_one(Policy::default()).await;
     let (gm, player) = (Client::new(), Client::new());
     for install in [&gm, &player] {
@@ -2918,6 +2918,88 @@ async fn a_character_created_by_a_player_reaches_the_gm_live() {
     tokio::time::timeout(std::time::Duration::from_secs(5), seen)
         .await
         .expect("the GM receives the new character live");
+
+    // Batch 4c: the player adds a Pokémon, the GM awards the trainer from
+    // their own connection, and the player distributes the points.
+    let mut pokemon = crate::workflow_tests::pokemon(&created.sheets[&trainer.id], "Pikachu");
+    pokemon.revision = 0;
+    pokemon.workflow.as_mut().unwrap().ledger.clear();
+    let request_for = |sheet: &Sheet, kind: &str, trainer: Option<&Sheet>| WorkflowRequest {
+        operation_id: id(),
+        expected_revision: sheet.revision,
+        trainer_revision: trainer.map(|t| t.revision),
+        rules_version: 1,
+        catalog_hash: player.catalog.hash.clone(),
+        kind: kind.into(),
+        sheet: sheet.clone(),
+        move_name: String::new(),
+        replacement: String::new(),
+        method: "ordinary".into(),
+        target_species: String::new(),
+        amount: 0,
+        reason: "Live change".into(),
+    };
+    let with_pokemon = command(
+        &player_remote,
+        created.revision,
+        Action::CommitWorkflow {
+            request: Box::new(request_for(
+                &pokemon,
+                "create",
+                Some(&created.sheets[&trainer.id]),
+            )),
+        },
+    )
+    .await
+    .unwrap();
+    let mut award = request_for(&with_pokemon.sheets[&trainer.id], "award", None);
+    award.amount = 30;
+    let awarded = command(
+        &gm_remote,
+        with_pokemon.revision,
+        Action::GmAdjust {
+            request: Box::new(award),
+        },
+    )
+    .await
+    .unwrap();
+    let (t, p) = (&awarded.sheets[&trainer.id], &awarded.sheets[&pokemon.id]);
+    let distributed = command(
+        &player_remote,
+        awarded.revision,
+        Action::TransferPoints {
+            request: PointTransferRequest {
+                kind: "point_transfer".into(),
+                operation_id: id(),
+                trainer_id: t.id.clone(),
+                pokemon_id: p.id.clone(),
+                trainer_revision: t.revision,
+                pokemon_revision: p.revision,
+                catalog_hash: player.catalog.hash.clone(),
+                amount: 10,
+                reason: "Live distribution".into(),
+            },
+        },
+    )
+    .await
+    .unwrap();
+    let balance = |c: &Campaign, id: &str| c.sheets[id].workflow.as_ref().unwrap().training_points;
+    assert_eq!(balance(&distributed, &trainer.id), 20);
+    let seen = async {
+        loop {
+            if views.lock().unwrap().iter().any(|c| {
+                c.revision == distributed.revision
+                    && balance(c, &trainer.id) == 20
+                    && balance(c, &pokemon.id) == balance(&distributed, &pokemon.id)
+            }) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(5), seen)
+        .await
+        .expect("the GM receives both sides of the transfer live");
     gm_remote.task.abort();
     player_remote.task.abort();
     service.shutdown().await;
