@@ -795,7 +795,7 @@ Steps, each its own commit:
 | 4a   | Storage split: characters and events leave the campaign document for their own tables; the engine still sees one assembled campaign (done)         |
 | 4b   | Character creation, editing and progression as server operations in a campaign; the Library page reads the player's characters per campaign (done) |
 | 4c   | Point transfers, inventory, captures and rewards on the server; linked operations atomic (done)                                                    |
-| 4d   | Sync and merge removed ("Bring your sheets", pulling outcomes, baselines); final sync and "Move to campaign"; GM opponents as GM characters        |
+| 4d   | Sync and merge removed ("Bring your sheets", pulling outcomes, baselines); final sync and "Move to campaign"; GM opponents as GM characters (done) |
 | 4e   | The battle as its own record and revision, with its checkpoints                                                                                    |
 | 4f   | History paging                                                                                                                                     |
 | 4g   | Offline read-only behaviour, acceptance tests and docs                                                                                             |
@@ -1007,8 +1007,57 @@ commands only.
   - Tests that brought new characters through Sync now move them (the
     batch 3 acceptance test over WebSocket, player then GM), create them
     with `CommitWorkflow`, or seed them directly.
-- **Until 4d-2,** the desktop's "Bring your sheets" still sends new
-  characters through Sync and gets `use_move`.
+
+**4d-2 outcome (desktop).**
+
+- **This computer's library is read-only.** Without a campaign the
+  Library page shows its characters as read-only copies, each with where
+  it stands: on this computer only, in a campaign to finish moving, or
+  moved. Creating, editing, drafts, copying and the local point pool are
+  gone; the sheet editor opens these characters read-only. Exporting,
+  importing a library file and backups remain.
+- **Characters on this computer** replaces "Bring your sheets" on the
+  campaign page:
+  - **Already in this campaign:** **Finish moving** brings the last local
+    changes once (the narrowed Sync, with the conflict choices when
+    needed), then records the characters as moved. On a paired install,
+    whose copies the server would refuse, it keeps the campaign's
+    version.
+  - **Not in a campaign yet:** select characters and **Ask the GM to move
+    them**; a Pokémon brings its trainer unless the trainer is already
+    there.
+  - **Waiting for the GM** and **in other campaigns** (finish there) are
+    listed too.
+  - Characters the GM accepts are recorded as moved automatically.
+- **Moved** is a new local table, `moved(sheet_id, campaign_id,
+moved_at)`, created if missing when the library opens. Nothing is
+  deleted: the copies stay for backups and restores. `local_characters`
+  reports each character's campaign, whether it changed since that
+  campaign last saw it (ignoring revisions), and where it moved.
+- **GM review.** The room's workflow panel lists move requests with each
+  sheet's rank, HP, Training Points, ability, attributes, skills, moves
+  and inventory, and **Accept into the campaign** or **Reject** with the
+  GM's reason. A player sees their own requests as waiting.
+- **The GM's own characters** save with **Apply as GM** instead of asking.
+- **Removed from the app:** pulling campaign outcomes and accepted
+  results, importing captures into the library (captures are already
+  campaign characters), submitting local drafts, and the commands
+  `save_sheet`, local `commit_workflow`, the workflow drafts,
+  `preview_point_transfer`, `commit_point_transfer` and
+  `accept_campaign`. `preview_workflow` stays: it only reads.
+- **Kept until the batch 6 cutover:** the core library's local writes
+  (`commit_workflow`, `save`, `commit_point_transfer`, drafts,
+  `accept_campaign`). The app no longer calls them; tests of the
+  final-changes path use them to build the libraries old installs have.
+  They go with Sync, merging, baselines and memberships.
+- **Tests.**
+  - Store: a brought character is unchanged until edited, is recorded as
+    moved, keeps its copy and status after reopening; unknown characters
+    are refused.
+  - Frontend: where each character stands for the open campaign; the
+    panel's sections, labels and the paired-install note; the GM's move
+    review and the player's waiting request; the read-only editor; the
+    GM's own characters; the point pool now campaign-only.
 
 ## Public internet assessment
 

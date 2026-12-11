@@ -138,17 +138,6 @@ fn get_library(state: State<AppState>) -> Result<Library> {
     client::lock(&state.store)?.library()
 }
 #[tauri::command]
-fn save_sheet(state: State<AppState>, request: SaveRequest) -> Result<Sheet> {
-    let mut store = client::lock(&state.store)?;
-    if store.sheet(&request.sheet.id)?.is_none() && request.sheet.workflow.is_none() {
-        return Err(AppError::new(
-            "workflow_required",
-            "Create characters through the guided workflow",
-        ));
-    }
-    store.save(request, &state.catalog)
-}
-#[tauri::command]
 fn preview_workflow(state: State<AppState>, request: WorkflowRequest) -> Result<WorkflowPreview> {
     client::lock(&state.store)?.preview_workflow(&request, &state.catalog)
 }
@@ -174,14 +163,6 @@ fn preview_battle_action(
 ) -> Result<combat::ActionPreview> {
     combat::preview(&campaign, &action, &state.catalog)
 }
-#[tauri::command]
-fn preview_point_transfer(
-    state: State<AppState>,
-    request: PointTransferRequest,
-) -> Result<PointTransferResult> {
-    let store = client::lock(&state.store)?;
-    store.preview_point_transfer(&request, &state.catalog)
-}
 /// Previews a distribution between campaign characters, against the open
 /// campaign; the server applies it (`Action::TransferPoints`).
 #[tauri::command]
@@ -201,31 +182,15 @@ fn preview_campaign_point_transfer(
         .ok_or_else(missing)?;
     pokeverse_core::points::apply(trainer, pokemon, &request, &state.catalog)
 }
+/// Each library character's status (campaign, local changes, moved).
 #[tauri::command]
-fn commit_point_transfer(
-    state: State<AppState>,
-    request: PointTransferRequest,
-) -> Result<PointTransferResult> {
-    client::lock(&state.store)?.commit_point_transfer(&request, &state.catalog)
+fn local_characters(state: State<AppState>) -> Result<Vec<LocalCharacter>> {
+    client::lock(&state.store)?.local_characters()
 }
+/// Records library characters as moved into a campaign for good.
 #[tauri::command]
-fn commit_workflow(state: State<AppState>, request: WorkflowRequest) -> Result<Sheet> {
-    client::lock(&state.store)?.commit_workflow(&request, &state.catalog)
-}
-#[tauri::command]
-fn save_workflow_draft(state: State<AppState>, request: WorkflowRequest) -> Result<()> {
-    client::lock(&state.store)?.save_workflow_draft(&request)
-}
-#[tauri::command]
-fn list_workflow_drafts(state: State<AppState>) -> Result<Vec<WorkflowRequest>> {
-    client::lock(&state.store)?.workflow_drafts()
-}
-#[tauri::command]
-fn delete_workflow_draft(state: State<AppState>, operation_id: String) -> Result<()> {
-    client::lock(&state.store)?
-        .library
-        .execute("DELETE FROM workflow_drafts WHERE id=?1", [operation_id])?;
-    Ok(())
+fn mark_moved(state: State<AppState>, campaign_id: String, sheet_ids: Vec<String>) -> Result<()> {
+    client::lock(&state.store)?.mark_moved(&campaign_id, &sheet_ids)
 }
 #[tauri::command]
 fn get_catalog(state: State<AppState>) -> Result<serde_json::Value> {
@@ -381,15 +346,6 @@ fn prepare_sync(
     client::lock(&state.store)?.sync_payload(&sheet_ids, &campaign_id, resolutions)
 }
 #[tauri::command]
-fn accept_campaign(
-    state: State<AppState>,
-    campaign: Campaign,
-    sheet_ids: Vec<String>,
-    resolutions: BTreeMap<String, String>,
-) -> Result<()> {
-    client::lock(&state.store)?.accept_campaign(&campaign, &sheet_ids, &resolutions, &state.catalog)
-}
-#[tauri::command]
 fn export_library(state: State<AppState>) -> Result<String> {
     Ok(serde_json::to_string_pretty(
         &serde_json::json!({"version":1,"library":client::lock(&state.store)?.library()?}),
@@ -475,17 +431,12 @@ pub fn run() {
             delete_encounter_draft,
             preview_capture,
             get_library,
-            save_sheet,
             preview_workflow,
             preview_campaign_workflow,
-            commit_workflow,
             preview_battle_action,
-            preview_point_transfer,
             preview_campaign_point_transfer,
-            commit_point_transfer,
-            save_workflow_draft,
-            list_workflow_drafts,
-            delete_workflow_draft,
+            local_characters,
+            mark_moved,
             get_catalog,
             catalog_entry,
             compendium_detail,
@@ -501,7 +452,6 @@ pub fn run() {
             leave_room,
             room_command,
             prepare_sync,
-            accept_campaign,
             export_library,
             import_library,
             backup,

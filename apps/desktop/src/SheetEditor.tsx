@@ -66,6 +66,9 @@ export type CampaignSave = {
   /** The GM adjusts this character directly, as its approver: only
    * `gmAdjustments` are offered and they apply at once. */
   adjust?: (request: WorkflowRequest) => Promise<void>;
+  /** The GM's own character (an opponent): the GM approves its changes
+   * directly instead of asking. */
+  gmOwn?: boolean;
 };
 
 export default function SheetEditor({
@@ -78,17 +81,21 @@ export default function SheetEditor({
   previewRequest,
   captureSave,
   campaign,
+  readOnly,
 }: {
   initial: Sheet;
   catalog: Catalog;
   trainers: Sheet[];
   close: () => void;
   saved: () => Promise<void>;
+  /** Starts from this request (a capture being edited). */
   draftRequest?: WorkflowRequest | null;
   previewRequest?: (request: WorkflowRequest) => Promise<WorkflowPreview>;
   captureSave?: (request: WorkflowRequest) => Promise<void>;
-  /** A campaign character: saved on the server, no drafts. */
+  /** A campaign character: saved on the server. */
   campaign?: CampaignSave;
+  /** Shown instead of saving: the character cannot change here. */
+  readOnly?: string;
 }) {
   const gmAdjust = !!campaign?.adjust;
   const [request, setRequest] = useState<WorkflowRequest>(
@@ -219,7 +226,7 @@ export default function SheetEditor({
       clearTimeout(timer);
     };
   }, [request, previewRequest]);
-  async function submit(draft: boolean) {
+  async function submit() {
     setBusy(true);
     setError("");
     try {
@@ -227,8 +234,7 @@ export default function SheetEditor({
       else if (campaign?.adjust) await campaign.adjust(request);
       else if (campaign)
         await (needsGm ? campaign.propose : campaign.commit)(request);
-      else if (draft) await api.saveDraft(request);
-      else await api.commitWorkflow(request);
+      else throw new Error("This character cannot change here.");
       await saved();
       close();
     } catch (e) {
@@ -274,10 +280,12 @@ export default function SheetEditor({
       </p>
     );
   };
-  const needsGm = !!campaign && !gmAdjust && !!preview?.approvals.length;
+  // The GM approves their own characters' changes and direct adjustments.
+  const asGm = gmAdjust || !!campaign?.gmOwn;
+  const needsGm = !!campaign && !asGm && !!preview?.approvals.length;
   const applyLabel = captureSave
     ? "Keep validated capture"
-    : gmAdjust
+    : gmAdjust || (asGm && !!preview?.approvals.length)
       ? "Apply as GM"
       : needsGm
         ? "Ask the GM"
@@ -298,7 +306,11 @@ export default function SheetEditor({
         <div className="modal-head">
           <div>
             <span className="eyebrow">
-              {gmAdjust ? "GM ADJUSTMENT" : "OFFLINE CREATION & PROGRESSION"}
+              {gmAdjust
+                ? "GM ADJUSTMENT"
+                : readOnly
+                  ? "ON THIS COMPUTER · READ-ONLY"
+                  : "CREATION & PROGRESSION"}
             </span>
             <h2>{initial.revision ? sheet.name : `Create ${sheet.kind}`}</h2>
           </div>
@@ -1075,9 +1087,9 @@ export default function SheetEditor({
                 {!!preview.approvals.length && (
                   <div className="notice">
                     <strong>
-                      {gmAdjust
+                      {asGm
                         ? "You approve this change as the GM"
-                        : "Draft requires GM acceptance"}
+                        : "This change needs the GM's acceptance"}
                     </strong>
                     {preview.approvals.map((e, i) => (
                       <p key={i}>{e}</p>
@@ -1093,22 +1105,18 @@ export default function SheetEditor({
             )}
           </div>
         </div>
-        {campaign?.offline ? (
+        {readOnly ? (
+          <p className="notice">{readOnly}</p>
+        ) : campaign?.offline ? (
           <p className="notice">
             Reconnect to the campaign to save changes; offline, characters are
             read-only.
           </p>
-        ) : needsGm ? (
-          <p className="muted">
-            This change needs the GM&apos;s approval. Ask the GM sends it to
-            them; it applies once they accept.
-          </p>
         ) : (
-          !captureSave &&
-          !campaign &&
-          !!preview?.approvals.length && (
+          needsGm && (
             <p className="muted">
-              Save draft, then choose Submit draft in Room for GM review.
+              This change needs the GM&apos;s approval. Ask the GM sends it to
+              them; it applies once they accept.
             </p>
           )
         )}
@@ -1127,26 +1135,27 @@ export default function SheetEditor({
             </div>
           )}
           <div className="inline">
-            {!campaign && (
-              <button disabled={busy} onClick={() => submit(true)}>
-                {captureSave ? "Keep capture edits" : "Save draft"}
+            {captureSave && (
+              <button disabled={busy} onClick={() => submit()}>
+                Keep capture edits
               </button>
             )}
-            <button
-              className="primary"
-              disabled={
-                busy ||
-                pending ||
-                !preview ||
-                !!preview.errors.length ||
-                (!captureSave && !campaign && !!preview.approvals.length) ||
-                !!campaign?.offline ||
-                (creation && visible !== "Review")
-              }
-              onClick={() => submit(false)}
-            >
-              {applyLabel}
-            </button>
+            {!readOnly && (
+              <button
+                className="primary"
+                disabled={
+                  busy ||
+                  pending ||
+                  !preview ||
+                  !!preview.errors.length ||
+                  !!campaign?.offline ||
+                  (creation && visible !== "Review")
+                }
+                onClick={() => submit()}
+              >
+                {applyLabel}
+              </button>
+            )}
           </div>
         </div>
       </div>

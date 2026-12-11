@@ -441,6 +441,11 @@ impl Store {
         split_campaigns(directory, &campaigns)?;
         // Tables added within schema 5 (all IF NOT EXISTS).
         campaigns.execute_batch(CAMPAIGN_TABLES)?;
+        // Characters of this library that moved into a campaign for good
+        // (batch 4d). The rows themselves are kept, read-only.
+        library.execute_batch(
+            "CREATE TABLE IF NOT EXISTS moved(sheet_id TEXT PRIMARY KEY,campaign_id TEXT NOT NULL,moved_at INTEGER NOT NULL);",
+        )?;
         Ok(Self {
             library,
             campaigns,
@@ -464,6 +469,73 @@ impl Store {
             sheets: rows(&self.library, "sheets")?,
             history: rows(&self.library, "history")?,
         })
+    }
+    /// Each library character's status: its campaign membership, whether
+    /// it changed since that campaign last saw it (ignoring revisions), and
+    /// whether it has moved into a campaign for good.
+    pub fn local_characters(&self) -> Result<Vec<LocalCharacter>> {
+        let mut query = self.library.prepare(
+            "SELECT s.id,s.data,m.campaign_id,m.baseline,v.campaign_id FROM sheets s
+             LEFT JOIN membership m ON m.sheet_id=s.id
+             LEFT JOIN moved v ON v.sheet_id=s.id ORDER BY s.rowid",
+        )?;
+        let rows = query
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                ))
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let content = |text: &str| -> Result<serde_json::Value> {
+            let mut value: serde_json::Value = serde_json::from_str(text)?;
+            if let Some(map) = value.as_object_mut() {
+                map.remove("revision");
+            }
+            Ok(value)
+        };
+        rows.into_iter()
+            .map(|(sheet_id, data, campaign_id, baseline, moved_to)| {
+                let changed = match &baseline {
+                    Some(baseline) => content(&data)? != content(baseline)?,
+                    None => false,
+                };
+                Ok(LocalCharacter {
+                    sheet_id,
+                    campaign_id,
+                    changed,
+                    moved_to,
+                })
+            })
+            .collect()
+    }
+    /// Records library characters as moved into `campaign_id` for good. The
+    /// characters stay in the library as read-only copies.
+    pub fn mark_moved(&mut self, campaign_id: &str, ids: &[String]) -> Result<()> {
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or_default();
+        let tx = self.library.transaction()?;
+        for id in ids {
+            let known: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM sheets WHERE id=?1)",
+                [id],
+                |r| r.get(0),
+            )?;
+            if !known {
+                return Err(AppError::new("missing", "Unknown library character"));
+            }
+            tx.execute(
+                "INSERT INTO moved VALUES (?1,?2,?3) ON CONFLICT(sheet_id) DO UPDATE SET campaign_id=excluded.campaign_id,moved_at=excluded.moved_at",
+                params![id, campaign_id, at],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
     }
     pub fn sheet(&self, sheet_id: &str) -> Result<Option<Sheet>> {
         self.library
@@ -500,6 +572,10 @@ impl Store {
             catalog,
         ))
     }
+    /// Legacy (before batch 4d): the app no longer has local drafts or
+    /// local writes. This and the local writes below remain to build old
+    /// libraries in tests of the final-changes path, and go with Sync at the
+    /// batch 6 cutover.
     pub fn workflow_drafts(&self) -> Result<Vec<WorkflowRequest>> {
         let mut q = self
             .library
@@ -735,6 +811,9 @@ impl Store {
         }
         Ok(out)
     }
+    /// Legacy (before batch 4d): the app now marks characters moved
+    /// (`mark_moved`) instead of pulling campaign outcomes. Kept for tests of
+    /// the final-changes path until the batch 6 cutover.
     pub fn accept_campaign(
         &mut self,
         campaign: &Campaign,

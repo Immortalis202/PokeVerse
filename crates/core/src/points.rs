@@ -140,6 +140,10 @@ struct Receipt {
     request: PointTransferRequest,
     result: PointTransferResult,
 }
+// Legacy local pool. Since batch 4d the app distributes points on the
+// server only (`Action::TransferPoints`); these remain to build old
+// libraries in tests of the final-changes path, and go with Sync at the
+// batch 6 cutover.
 impl Store {
     pub fn linked_point_ids(
         &self,

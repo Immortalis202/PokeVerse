@@ -99,7 +99,6 @@ export default function TrainingEncounters({
   execute,
   connected,
   busy,
-  pull,
 }: {
   campaign: Campaign | null;
   playerId: string;
@@ -107,7 +106,6 @@ export default function TrainingEncounters({
   execute: (a: Action) => Promise<boolean>;
   connected: boolean;
   busy: boolean;
-  pull: (ids: string[]) => Promise<void>;
 }) {
   const [habitats, setHabitats] = useState<Habitat[]>([]),
     [habitatIds, setHabitatIds] = useState<string[]>(["temperate_forest"]);
@@ -1458,26 +1456,13 @@ export default function TrainingEncounters({
                       .map(([id, n]) => `${c.sheets[id]?.name ?? id}: ${n} TP`)
                       .join(" · ")}
                   </p>
+                  {owned.length > 0 && (
+                    <p className="muted">
+                      Your captured Pokémon are already in this campaign: see
+                      them in the Library.
+                    </p>
+                  )}
                 </div>
-                {owned.length > 0 && (
-                  <button
-                    disabled={pending || !connected}
-                    onClick={() =>
-                      run(() =>
-                        pull([
-                          ...new Set([
-                            ...owned,
-                            ...owned
-                              .map((id) => c.sheets[id]?.trainer_id)
-                              .filter((x): x is string => !!x),
-                          ]),
-                        ]),
-                      )
-                    }
-                  >
-                    Import my captured Pokémon
-                  </button>
-                )}
               </div>
             );
           })}

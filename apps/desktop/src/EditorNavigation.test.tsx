@@ -24,21 +24,43 @@ describe("workspaces before their first preview", () => {
     expect(markup).toContain('class="compendium-results-back"');
   });
 
-  it("allows a local draft while creation waits for rules validation", () => {
+  it("shows this computer's characters read-only", () => {
+    const sheet = newSheet("player", "pokemon");
+    sheet.revision = 2;
     const markup = renderToStaticMarkup(
       <SheetEditor
-        initial={newSheet("player", "pokemon")}
+        initial={sheet}
         trainers={[]}
         catalog={catalog}
         saved={async () => {}}
         close={() => {}}
+        readOnly="On this computer only. Open a campaign to move it."
+      />,
+    );
+    expect(markup).toContain("ON THIS COMPUTER · READ-ONLY");
+    expect(markup).toContain("On this computer only. Open a campaign");
+    expect(markup).not.toContain("Save draft");
+    expect(markup).not.toContain("Apply progression");
+  });
+
+  it("lets the GM approve changes to their own characters", () => {
+    const markup = renderToStaticMarkup(
+      <SheetEditor
+        initial={newSheet("gm", "trainer")}
+        trainers={[]}
+        catalog={catalog}
+        saved={async () => {}}
+        close={() => {}}
+        campaign={{
+          offline: false,
+          commit: async () => {},
+          propose: async () => {},
+          gmOwn: true,
+        }}
       />,
     );
     expect(markup).toContain('role="status">Checking current edits');
-    expect(markup).toMatch(/<button[^>]*>Save draft<\/button>/);
-    expect(markup).toMatch(
-      /<button[^>]*disabled[^>]*>Create Pokémon<\/button>/,
-    );
+    expect(markup).not.toContain("Ask the GM");
   });
 
   it("saves campaign characters on the server, without drafts", () => {

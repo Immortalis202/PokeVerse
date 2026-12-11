@@ -18,6 +18,11 @@ describe("trainer point distribution", () => {
         catalogHash="catalog"
         onChanged={async () => {}}
         disabled={false}
+        campaign={{
+          offline: false,
+          preview: async () => ({ trainer: t, pokemon: p }),
+          commit: async () => {},
+        }}
       />,
     );
     expect(html).toContain("100 TP available");

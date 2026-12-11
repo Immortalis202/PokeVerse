@@ -2857,3 +2857,68 @@ fn accepted_moves_start_each_characters_history() {
         assert_eq!(entries[0].revision, 1);
     }
 }
+
+#[test]
+fn moved_characters_keep_their_read_only_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let cat = catalog();
+    let mut store = Store::open(dir.path()).unwrap();
+    // A character brought into a campaign before batch 4d, and one that
+    // never left this computer.
+    let mut t = trainer("Rookie");
+    t.owner_id = store.player_id.clone();
+    t.revision = 0;
+    t.workflow.as_mut().unwrap().ledger.clear();
+    let t = store
+        .commit_workflow(&request(&t, "create", None), &cat)
+        .unwrap();
+    let mut alone = trainer("Rookie");
+    alone.owner_id = store.player_id.clone();
+    alone.revision = 0;
+    alone.workflow.as_mut().unwrap().ledger.clear();
+    let alone = store
+        .commit_workflow(&request(&alone, "create", None), &cat)
+        .unwrap();
+    let mut c = Campaign::new("Johto".into(), "gm".into(), cat.hash.clone());
+    c.sheets.insert(t.id.clone(), t.clone());
+    store
+        .accept_campaign(&c, std::slice::from_ref(&t.id), &BTreeMap::new(), &cat)
+        .unwrap();
+    let status = |store: &Store, id: &str| {
+        store
+            .local_characters()
+            .unwrap()
+            .into_iter()
+            .find(|l| l.sheet_id == id)
+            .unwrap()
+    };
+    let brought = status(&store, &t.id);
+    assert_eq!(brought.campaign_id.as_deref(), Some(c.id.as_str()));
+    assert!(!brought.changed, "revisions alone are not local changes");
+    assert_eq!(status(&store, &alone.id).campaign_id, None);
+
+    // A local change since the campaign last saw it.
+    let mut renamed = store.sheet(&t.id).unwrap().unwrap();
+    renamed.name = "Ash".into();
+    store
+        .commit_workflow(&request(&renamed, "describe", None), &cat)
+        .unwrap();
+    assert!(status(&store, &t.id).changed);
+
+    store
+        .mark_moved(&c.id, std::slice::from_ref(&t.id))
+        .unwrap();
+    assert_eq!(
+        store.mark_moved(&c.id, &[id()]).unwrap_err().code,
+        "missing"
+    );
+    drop(store);
+    let store = Store::open(dir.path()).unwrap();
+    assert_eq!(
+        status(&store, &t.id).moved_to.as_deref(),
+        Some(c.id.as_str())
+    );
+    assert_eq!(status(&store, &alone.id).moved_to, None);
+    // The copy stays in the library.
+    assert_eq!(store.sheet(&t.id).unwrap().unwrap().name, "Ash");
+}

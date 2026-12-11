@@ -87,7 +87,6 @@ function render(playerId: string, c: Campaign | null = campaign) {
       execute={async () => true}
       connected={false}
       busy={false}
-      pull={async () => {}}
     />,
   );
 }
