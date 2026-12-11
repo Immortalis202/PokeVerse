@@ -71,6 +71,7 @@ function campaign(ability = "Multitype", enabled = true): Campaign {
     events: [],
     battle_undo: [],
     proposals: [],
+    moves: [],
     training_encounters: [],
     rules_profile: { version: 1, defenses: "split", hp: "vitality" },
     ability_inheritance: { minutes: 0, copies: {}, selected: {}, history: [] },

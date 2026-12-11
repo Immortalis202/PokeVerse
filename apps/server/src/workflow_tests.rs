@@ -423,11 +423,8 @@ async fn offline_progression_reconnects_through_real_host_and_gm_approval() {
     )
     .await
     .unwrap();
-    let action = player_store
-        .lock()
-        .unwrap()
-        .sync_payload(&[t.id.clone(), p.id.clone()], &c.id, BTreeMap::new())
-        .unwrap();
+    // The characters move into the campaign, and the GM accepts them.
+    let move_id = id();
     let (tx, rx) = tokio::sync::oneshot::channel();
     client
         .sender
@@ -435,16 +432,36 @@ async fn offline_progression_reconnects_through_real_host_and_gm_approval() {
             Command {
                 id: id(),
                 expected_revision: 0,
-                action: Action::Sync { sheets: action },
+                action: Action::ProposeMove {
+                    move_id: move_id.clone(),
+                    sheets: vec![t.clone(), p.clone()],
+                    reason: "Joining the campaign".into(),
+                },
             },
             tx,
         ))
         .await
         .unwrap();
-    let accepted = tokio::time::timeout(std::time::Duration::from_secs(5), rx)
+    let asked = tokio::time::timeout(std::time::Duration::from_secs(5), rx)
         .await
         .unwrap()
         .unwrap()
+        .unwrap();
+    assert_eq!(asked.moves.len(), 1);
+    let accepted = hosted
+        .host
+        .apply(
+            &gm,
+            &Command {
+                id: id(),
+                expected_revision: asked.revision,
+                action: Action::ResolveMove {
+                    move_id,
+                    accept: true,
+                    reason: "Welcome".into(),
+                },
+            },
+        )
         .unwrap();
     player_store
         .lock()
@@ -2584,4 +2601,259 @@ fn linked_changes_are_stored_whole_and_recorded_in_each_history() {
         (30, points(&p) + 15)
     );
     assert_eq!(reopened.revision, before.revision);
+}
+
+// ---- Moving characters in, final changes and GM opponents (batch 4d). ----
+
+fn propose_move(
+    c: &Campaign,
+    actor: &str,
+    move_id: &str,
+    sheets: Vec<Sheet>,
+) -> pokeverse_core::model::Result<Campaign> {
+    act(
+        c,
+        actor,
+        Action::ProposeMove {
+            move_id: move_id.into(),
+            sheets,
+            reason: "Bringing my team".into(),
+        },
+    )
+}
+fn resolve_move(
+    c: &Campaign,
+    actor: &str,
+    move_id: &str,
+    accept: bool,
+) -> pokeverse_core::model::Result<Campaign> {
+    act(
+        c,
+        actor,
+        Action::ResolveMove {
+            move_id: move_id.into(),
+            accept,
+            reason: "GM decision".into(),
+        },
+    )
+}
+
+#[test]
+fn characters_move_in_once_the_gm_accepts_them() {
+    let c = Campaign::new("Moves".into(), "gm".into(), catalog().hash);
+    // Made on a computer whose install identity differs from the player's
+    // account on this server (a paired install).
+    let mut t = trainer("Rookie");
+    t.owner_id = "install".into();
+    let mut p = pokemon(&t, "Pikachu");
+    p.owner_id = "install".into();
+
+    let asked = propose_move(&c, "player", "move-1", vec![t.clone(), p.clone()]).unwrap();
+    assert!(
+        asked.sheets.is_empty(),
+        "nothing joins before the GM accepts"
+    );
+    let pending = &asked.moves[0];
+    assert_eq!(pending.actor_id, "player");
+    assert!(pending.sheets.iter().all(|s| s.owner_id == "player"));
+    // Only the sender (and the GM) see the request and its sheets.
+    assert!(pokeverse_core::privacy::for_player(&asked, "other")
+        .moves
+        .is_empty());
+    assert_eq!(
+        pokeverse_core::privacy::for_player(&asked, "player")
+            .moves
+            .len(),
+        1
+    );
+
+    let code = |result: pokeverse_core::model::Result<Campaign>| result.err().unwrap().code;
+    assert_eq!(
+        code(resolve_move(&asked, "player", "move-1", true)),
+        "permission"
+    );
+    let joined = resolve_move(&asked, "gm", "move-1", true).unwrap();
+    assert!(joined.moves.is_empty());
+    for original in [&t, &p] {
+        let s = &joined.sheets[&original.id];
+        assert_eq!((s.owner_id.as_str(), s.revision), ("player", 1));
+        assert_eq!(s.workflow, original.workflow, "accepted as they are");
+    }
+    // The player continues in the campaign as usual.
+    let mut renamed = joined.sheets[&t.id].clone();
+    renamed.name = "Ash".into();
+    commit(&joined, "player", request(&renamed, "describe", None)).unwrap();
+
+    // A rejected request adds nothing.
+    let rejected = resolve_move(&asked, "gm", "move-1", false).unwrap();
+    assert!(rejected.sheets.is_empty() && rejected.moves.is_empty());
+
+    // Refusals when asking.
+    assert_eq!(
+        code(propose_move(&asked, "player", "move-1", vec![t.clone()])),
+        "duplicate"
+    );
+    assert_eq!(
+        code(propose_move(&asked, "player", "move-2", vec![t.clone()])),
+        "duplicate",
+        "already waiting in another request"
+    );
+    assert_eq!(
+        code(propose_move(&joined, "player", "move-2", vec![t.clone()])),
+        "duplicate",
+        "already in the campaign"
+    );
+    assert_eq!(
+        code(propose_move(&c, "player", "move-2", vec![p.clone()])),
+        "validation",
+        "a Pokémon moves with its trainer"
+    );
+    assert_eq!(code(propose_move(&c, "player", "move-2", vec![])), "limit");
+    let mut broken = t.clone();
+    broken.hp = -1;
+    assert!(propose_move(&c, "player", "move-2", vec![broken]).is_err());
+    // A Pokémon can follow its trainer later, but not someone else's.
+    let mut q = pokemon(&joined.sheets[&t.id], "Eevee");
+    q.owner_id = "player".into();
+    let later = propose_move(&joined, "player", "move-3", vec![q.clone()]).unwrap();
+    assert!(resolve_move(&later, "gm", "move-3", true)
+        .unwrap()
+        .sheets
+        .contains_key(&q.id));
+    assert_eq!(
+        code(propose_move(&joined, "other", "move-4", vec![q])),
+        "validation"
+    );
+}
+
+#[test]
+fn characters_built_for_other_rules_arrive_for_review() {
+    let c = Campaign::new("Review".into(), "gm".into(), catalog().hash);
+    let mut t = trainer("Rookie");
+    t.workflow.as_mut().unwrap().profile.defenses = "vitality".into();
+    let asked = propose_move(&c, "player", "move-1", vec![t.clone()]).unwrap();
+    let joined = resolve_move(&asked, "gm", "move-1", true).unwrap();
+    let s = &joined.sheets[&t.id];
+    assert_eq!(s.workflow.as_ref().unwrap().status, "review");
+    // Progressing waits for the review.
+    let mut renamed = s.clone();
+    renamed.name = "Ash".into();
+    assert!(commit(&joined, "player", request(&renamed, "allocate", None)).is_err());
+}
+
+#[test]
+fn synchronization_only_brings_final_changes_to_campaign_characters() {
+    let c = Campaign::new("Final".into(), "gm".into(), catalog().hash);
+    let t = trainer("Rookie");
+    let refused = act(
+        &c,
+        "player",
+        Action::Sync {
+            sheets: vec![SyncSheet {
+                sheet: t,
+                baseline: None,
+                resolutions: BTreeMap::new(),
+            }],
+        },
+    );
+    assert_eq!(refused.err().unwrap().code, "use_move");
+}
+
+#[test]
+fn the_gm_creates_opponents_without_asking_themselves() {
+    let c = Campaign::new("Opponents".into(), "gm".into(), catalog().hash);
+    let expert = |owner: &str| {
+        let mut t = trainer("Expert");
+        t.owner_id = owner.into();
+        t.revision = 0;
+        t.workflow.as_mut().unwrap().ledger.clear();
+        t
+    };
+    // A player's Expert trainer needs the GM's approval.
+    assert_eq!(
+        commit(&c, "player", request(&expert("player"), "create", None))
+            .err()
+            .unwrap()
+            .code,
+        "approval_required"
+    );
+    // The GM's own opponent is approved by the GM directly.
+    let rival = expert("gm");
+    let c = commit(&c, "gm", request(&rival, "create", None)).unwrap();
+    let record = c.sheets[&rival.id]
+        .workflow
+        .as_ref()
+        .unwrap()
+        .ledger
+        .last()
+        .unwrap()
+        .clone();
+    assert_eq!(record.approved_by.as_deref(), Some("gm"));
+    let mut partner = new_pokemon(&c.sheets[&rival.id]);
+    partner.workflow.as_mut().unwrap().origin = "opponent".into();
+    let c = commit(
+        &c,
+        "gm",
+        request(&partner, "create", Some(&c.sheets[&rival.id])),
+    )
+    .unwrap();
+    assert_eq!(c.sheets[&partner.id].owner_id, "gm");
+}
+
+#[test]
+fn accepted_moves_start_each_characters_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let c = Campaign::new("Move history".into(), "gm".into(), catalog().hash);
+    store.put_campaign(&c).unwrap();
+    let store = Arc::new(Mutex::new(store));
+    let host = room::open_host(
+        store.clone(),
+        Arc::new(catalog()),
+        c.id.clone(),
+        Arc::new(|_, _| {}),
+        false,
+    )
+    .unwrap();
+    let t = trainer("Rookie");
+    let p = pokemon(&t, "Pikachu");
+    let send = |actor: &str, action: Action| {
+        host.apply(
+            actor,
+            &Command {
+                id: id(),
+                expected_revision: host.snapshot().unwrap().revision,
+                action,
+            },
+        )
+    };
+    send(
+        "player",
+        Action::ProposeMove {
+            move_id: "move-1".into(),
+            sheets: vec![t.clone(), p.clone()],
+            reason: "Bringing my team".into(),
+        },
+    )
+    .unwrap();
+    let history = |id: &str| {
+        pokeverse_core::store::character_history(&store.lock().unwrap().campaigns, &c.id, id)
+            .unwrap()
+    };
+    assert!(history(&t.id).is_empty(), "asking records nothing");
+    send(
+        "gm",
+        Action::ResolveMove {
+            move_id: "move-1".into(),
+            accept: true,
+            reason: "Welcome".into(),
+        },
+    )
+    .unwrap();
+    for id in [&t.id, &p.id] {
+        let entries = history(id);
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0].description.starts_with("GM accepted moving 2"));
+        assert_eq!(entries[0].revision, 1);
+    }
 }

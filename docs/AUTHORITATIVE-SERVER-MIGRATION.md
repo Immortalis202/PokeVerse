@@ -949,6 +949,67 @@ commands only.
     `character_ops`, decide in 4d whether the in-sheet ledger can be cut
     down.
 
+**4d decisions (11 December 2026).**
+
+- **Moving characters in:** the GM accepts every move, as one request for a
+  trainer and its squad (or Pokémon for a trainer already in the
+  campaign). The server never trusts a client's sheet on its own.
+- **The local library** becomes read-only legacy: view, Move to campaign,
+  export and backups.
+- **Sync** is narrowed now to final changes for characters already in a
+  campaign, and deleted (with merging, baselines and memberships) at the
+  batch 6 cutover.
+- **Copying a character to another campaign** is a later step, reusing
+  the move request.
+- Pokémon without a trainer (wild opponents) are not added: the GM uses
+  an opponent trainer.
+
+4d is done in two commits: the server (4d-1), then the desktop (4d-2).
+
+**4d-1 outcome (server, protocol 112).**
+
+- **Move requests.** `Action::ProposeMove { move_id, sheets, reason }`
+  stores a request in the new `Campaign.moves` (its own list: the
+  50-proposal cap and single-sheet proposals are unchanged; at most 50
+  pending moves of 1–100 sheets).
+  - Every sheet is re-owned to the sender, so a paired install's own
+    characters move as the account's player.
+  - IDs must be new to the campaign and to other pending requests, and
+    each Pokémon needs its trainer in the request or already the
+    sender's in the campaign. The catalog validates every sheet.
+  - Only the sender and the GM see a request, even when the campaign has
+    no private battle information (requests carry whole sheets).
+- **Resolving.** `Action::ResolveMove { move_id, accept, reason }`, GM
+  only, rechecks the request against the current campaign. On accept the
+  sheets join as they are, with revision 1. A sheet built for another
+  rules profile or rules version arrives marked for review (the
+  legacy-review path, with the GM). Each joined sheet starts its history
+  in `character_ops`. A rejection adds nothing. A rejection is allowed
+  before the GM adopts a new catalog, like rejecting a proposal.
+- **Final changes only.** `Action::Sync` refuses characters not yet in
+  the campaign (`use_move`). It still merges final changes into
+  characters already there, with their baselines.
+- **GM opponents.** When the GM changes a character the GM owns,
+  `CommitWorkflow` applies it with the GM as approver: an Expert rival or
+  an opponent-origin Pokémon no longer needs a proposal to the GM
+  themselves. Players are unchanged.
+- **Tests.**
+  - A move accepted (re-owned, revision 1, unchanged builds, progressing
+    afterwards) or rejected; who sees requests; refusals (GM only,
+    reused request ID, already waiting, already in the campaign, Pokémon
+    without its trainer, empty, invalid sheet, another player's trainer);
+    a Pokémon following its trainer later.
+  - Another rules profile arrives for review.
+  - `use_move` for new sheets in Sync.
+  - The GM's Expert rival and opponent Pokémon, while a player's Expert
+    trainer still needs approval.
+  - History starts at acceptance, not at the request.
+  - Tests that brought new characters through Sync now move them (the
+    batch 3 acceptance test over WebSocket, player then GM), create them
+    with `CommitWorkflow`, or seed them directly.
+- **Until 4d-2,** the desktop's "Bring your sheets" still sends new
+  characters through Sync and gets `use_move`.
+
 ## Public internet assessment
 
 Decision (8 December 2026): the server will be reached over the **public

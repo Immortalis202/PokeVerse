@@ -87,6 +87,35 @@ fn campaign(owner: &str) -> Campaign {
     c.engine = LEGACY_ENGINE.into();
     c
 }
+/// Moves `sheets` into the campaign for `actor`, and the GM accepts them.
+fn moved_in(c: &Campaign, actor: &str, sheets: Vec<Sheet>) -> Campaign {
+    let move_id = id();
+    let (asked, _) = battle::transition(
+        c,
+        actor,
+        &Action::ProposeMove {
+            move_id: move_id.clone(),
+            sheets,
+            reason: "Test fixture".into(),
+        },
+        vec![],
+        &catalog(),
+    )
+    .unwrap();
+    battle::transition(
+        &asked,
+        &c.gm_id,
+        &Action::ResolveMove {
+            move_id,
+            accept: true,
+            reason: "Test fixture".into(),
+        },
+        vec![],
+        &catalog(),
+    )
+    .unwrap()
+    .0
+}
 fn sync_action(sheets: Vec<Sheet>) -> Action {
     Action::Sync {
         sheets: sheets
@@ -947,14 +976,7 @@ fn battle_lifecycle_persists_resources_and_freezes_participating_sheets() {
     let c = catalog();
     let t = trainer("gm");
     let p = pokemon("gm", &t.id);
-    let (campaign, _) = battle::transition(
-        &campaign("gm"),
-        "gm",
-        &sync_action(vec![t, p.clone()]),
-        vec![],
-        &c,
-    )
-    .unwrap();
+    let campaign = moved_in(&campaign("gm"), "gm", vec![t, p.clone()]);
     let (active, _) = battle::transition(
         &campaign,
         "gm",
@@ -1252,7 +1274,9 @@ async fn two_clients_reconnect_and_duplicate_commands_do_not_duplicate_rewards()
     let cmd = Command {
         id: id(),
         expected_revision: 0,
-        action: sync_action(vec![t.clone()]),
+        action: Action::CommitWorkflow {
+            request: Box::new(req.clone()),
+        },
     };
     let (tx, rx) = tokio::sync::oneshot::channel();
     remote.sender.send((cmd, tx)).await.unwrap();
@@ -1414,19 +1438,23 @@ async fn host_automatically_accepts_player_accuracy_and_rollback_keeps_receipts_
     let mut p = pokemon(&player, &t.id);
     p.stats.insert("Dexterity".into(), 3);
     p.skills.insert("Channel".into(), 3);
-    host.host
-        .apply(
-            &player,
-            &Command {
-                id: id(),
-                expected_revision: 0,
-                action: sync_action(vec![t, p.clone()]),
-            },
-        )
-        .unwrap();
-    // Seed previously accepted manual sheets for the isolated core-roll test.
+    // Seed previously accepted manual sheets for the isolated core-roll test,
+    // as one accepted command would.
     let mut seeded = host.host.snapshot().unwrap();
     seeded.engine = PREVIOUS_ENGINE.into();
+    for mut sheet in [t, p.clone()] {
+        sheet.revision = 1;
+        seeded.sheets.insert(sheet.id.clone(), sheet);
+    }
+    seeded.revision = 1;
+    seeded.events.push(Event {
+        sequence: 1,
+        command_id: id(),
+        actor_id: player.clone(),
+        description: "Seeded characters".into(),
+        dice: vec![],
+        dice_appearance: None,
+    });
     for sheet in seeded.sheets.values_mut() {
         let mut build = pokeverse_core::creation::build(sheet, &catalog);
         build.status = "exception".into();

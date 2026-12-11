@@ -2530,23 +2530,34 @@ async fn batch_3_acceptance_server_admin_and_clients_end_to_end() {
     assert_eq!(refused.code, "permission");
     let (gm_remote, view) = gm.open(&service, &official.id).await.unwrap();
     let after_rules = command(&gm_remote, view.revision, rules()).await.unwrap();
-    gm_remote.task.abort();
 
-    // 4. The player brings a trainer; its equipment stays private to its owner.
+    // 4. The player moves a trainer in and the GM accepts it; its equipment
+    // stays private to its owner.
     let trainer = acceptance_trainer(&player.player_id(), &player.catalog);
-    let synced = command(
+    let move_id = id();
+    let asked = command(
         &player_remote,
         after_rules.revision,
-        Action::Sync {
-            sheets: vec![SyncSheet {
-                sheet: trainer.clone(),
-                baseline: None,
-                resolutions: std::collections::BTreeMap::new(),
-            }],
+        Action::ProposeMove {
+            move_id: move_id.clone(),
+            sheets: vec![trainer.clone()],
+            reason: "Joining the campaign".into(),
         },
     )
     .await
     .unwrap();
+    let synced = command(
+        &gm_remote,
+        asked.revision,
+        Action::ResolveMove {
+            move_id,
+            accept: true,
+            reason: "Welcome".into(),
+        },
+    )
+    .await
+    .unwrap();
+    gm_remote.task.abort();
     assert!(synced.sheets[&trainer.id].stored_items.is_some());
     player_remote.task.abort();
     let (other_remote, seen) = other.open(&service, &official.id).await.unwrap();

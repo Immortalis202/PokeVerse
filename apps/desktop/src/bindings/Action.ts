@@ -153,6 +153,13 @@ export type Action =
   | { type: "transfer_points"; request: PointTransferRequest }
   | { type: "gm_adjust"; request: WorkflowRequest }
   | {
+      type: "propose_move";
+      move_id: string;
+      sheets: Array<Sheet>;
+      reason: string;
+    }
+  | { type: "resolve_move"; move_id: string; accept: boolean; reason: string }
+  | {
       type: "approve_workflow";
       proposal_id: string;
       accept: boolean;

@@ -213,7 +213,12 @@ pub fn for_player(campaign: &Campaign, player: &str) -> Campaign {
         .iter()
         .chain(campaign.finished_battles.iter())
         .any(|b| b.flow.as_ref().is_some_and(|f| f.information.enabled));
-    if player == campaign.gm_id || (!private_items && !private_moves) {
+    if player == campaign.gm_id {
+        return view;
+    }
+    // Move requests carry whole sheets: only their sender sees them.
+    view.moves.retain(|m| m.actor_id == player);
+    if !private_items && !private_moves {
         return view;
     }
     let owned_sheets: BTreeSet<_> = campaign

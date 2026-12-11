@@ -53,6 +53,7 @@ const campaign: Campaign = {
   battle_undo: [],
   rules_profile: profile,
   proposals: [],
+  moves: [],
   training_encounters: [],
 };
 function fighter(id: string): Combatant {
