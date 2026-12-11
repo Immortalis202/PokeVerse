@@ -314,12 +314,14 @@ fn old_backup_restoration_migrates_encounter_storage_and_keeps_identity() {
             .unwrap(),
         4
     );
+    // Restoring brings the campaigns database to the newest schema, which
+    // splits characters and history into their own tables (schema 5).
     assert_eq!(
         store
             .campaigns
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
             .unwrap(),
-        4
+        5
     );
     assert_eq!(
         store

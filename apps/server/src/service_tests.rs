@@ -2624,3 +2624,197 @@ async fn batch_3_acceptance_server_admin_and_clients_end_to_end() {
     );
     service.shutdown().await;
 }
+
+// ---- Campaign storage split (batch 4a). ----
+
+/// A campaign with three characters and three history entries.
+fn stored_campaign(owner: &str) -> Campaign {
+    let mut campaign = Campaign::new(
+        "Stored".into(),
+        owner.into(),
+        Catalog::bundled().unwrap().hash,
+    );
+    for name in ["Maya", "Rin", "Kai"] {
+        let mut sheet = crate::workflow_tests::trainer("Rookie");
+        sheet.owner_id = owner.into();
+        sheet.name = name.into();
+        campaign.sheets.insert(sheet.id.clone(), sheet);
+    }
+    for sequence in 1..=3 {
+        campaign.events.push(Event {
+            sequence,
+            command_id: id(),
+            actor_id: owner.into(),
+            description: format!("Step {sequence}"),
+            dice: vec![1, 6],
+            dice_appearance: None,
+        });
+    }
+    campaign.revision = 3;
+    campaign
+}
+fn same(a: &Campaign, b: &Campaign) -> bool {
+    serde_json::to_value(a).unwrap() == serde_json::to_value(b).unwrap()
+}
+fn count(store: &Store, sql: &str, campaign_id: &str) -> i64 {
+    store
+        .campaigns
+        .query_row(sql, [campaign_id], |r| r.get(0))
+        .unwrap()
+}
+
+#[test]
+fn campaigns_are_stored_as_rows_and_reassembled_exactly() {
+    let dir = tempfile::tempdir().unwrap();
+    let original = stored_campaign(&id());
+    Store::open(dir.path())
+        .unwrap()
+        .put_campaign(&original)
+        .unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    assert!(same(
+        &store.campaign(&original.id).unwrap().unwrap(),
+        &original
+    ));
+    assert!(same(&store.campaigns().unwrap()[0], &original));
+    assert_eq!(
+        count(
+            &store,
+            "SELECT count(*) FROM characters WHERE campaign_id=?1",
+            &original.id
+        ),
+        3
+    );
+    assert_eq!(
+        count(
+            &store,
+            "SELECT count(*) FROM events WHERE campaign_id=?1",
+            &original.id
+        ),
+        3
+    );
+    // The campaign's own row no longer carries characters or history.
+    let row_sheets = count(
+        &store,
+        "SELECT json_array_length(json_extract(data,'$.events'))+(SELECT count(*) FROM json_each(json_extract(data,'$.sheets'))) FROM campaigns WHERE id=?1",
+        &original.id,
+    );
+    assert_eq!(row_sheets, 0);
+    let header = &store.campaign_headers().unwrap()[0];
+    assert_eq!((header.name.as_str(), header.revision), ("Stored", 3));
+    assert!(header.sheets.is_empty() && header.events.is_empty());
+}
+
+#[test]
+fn version_4_campaigns_are_split_once_after_a_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let original = stored_campaign(&id());
+    drop(Store::open(dir.path()).unwrap());
+    {
+        // The layout before schema 5: the whole campaign in one row.
+        let db = rusqlite::Connection::open(dir.path().join("campaigns.db")).unwrap();
+        db.execute_batch("DROP TABLE characters; DROP TABLE events; PRAGMA user_version=4;")
+            .unwrap();
+        db.execute(
+            "INSERT INTO campaigns VALUES (?1,?2)",
+            rusqlite::params![original.id, serde_json::to_string(&original).unwrap()],
+        )
+        .unwrap();
+    }
+    let backups = || {
+        std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter(|e| {
+                e.as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("campaigns-pre-split-")
+            })
+            .count()
+    };
+    let store = Store::open(dir.path()).unwrap();
+    assert!(same(
+        &store.campaign(&original.id).unwrap().unwrap(),
+        &original
+    ));
+    assert_eq!(
+        count(
+            &store,
+            "SELECT count(*) FROM characters WHERE campaign_id=?1",
+            &original.id
+        ),
+        3
+    );
+    let version: u32 = store
+        .campaigns
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(version, 5);
+    assert_eq!(backups(), 1);
+    drop(store);
+    // Reopening neither splits again nor backs up again.
+    let store = Store::open(dir.path()).unwrap();
+    assert!(same(
+        &store.campaign(&original.id).unwrap().unwrap(),
+        &original
+    ));
+    assert_eq!(backups(), 1);
+}
+
+#[test]
+fn a_command_writes_only_what_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let previous = stored_campaign(&id());
+    store.put_campaign(&previous).unwrap();
+    let ids: Vec<String> = previous.sheets.keys().cloned().collect();
+    let mut next = previous.clone();
+    next.revision = 4;
+    next.sheets.get_mut(&ids[0]).unwrap().hp -= 1;
+    next.events.push(Event {
+        sequence: 4,
+        command_id: id(),
+        actor_id: previous.gm_id.clone(),
+        description: "Hit".into(),
+        dice: vec![3],
+        dice_appearance: None,
+    });
+    let before = store.campaigns.total_changes();
+    {
+        let tx = store.campaigns.transaction().unwrap();
+        pokeverse_core::store::save_campaign_change(&tx, &previous, &next).unwrap();
+        tx.commit().unwrap();
+    }
+    // The campaign row, the one changed character and the one new event.
+    assert_eq!(store.campaigns.total_changes() - before, 3);
+    assert!(same(&store.campaign(&next.id).unwrap().unwrap(), &next));
+
+    // Removed characters go; a history that did not simply grow is rewritten.
+    let mut later = next.clone();
+    later.revision = 5;
+    later.sheets.remove(&ids[1]);
+    later.events.truncate(2);
+    {
+        let tx = store.campaigns.transaction().unwrap();
+        pokeverse_core::store::save_campaign_change(&tx, &next, &later).unwrap();
+        tx.commit().unwrap();
+    }
+    assert!(same(&store.campaign(&later.id).unwrap().unwrap(), &later));
+    assert_eq!(
+        count(
+            &store,
+            "SELECT count(*) FROM characters WHERE campaign_id=?1",
+            &later.id
+        ),
+        2
+    );
+    assert_eq!(
+        count(
+            &store,
+            "SELECT count(*) FROM events WHERE campaign_id=?1",
+            &later.id
+        ),
+        2
+    );
+}

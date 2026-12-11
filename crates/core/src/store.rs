@@ -11,12 +11,16 @@ pub struct Store {
     pub directory: PathBuf,
     pub player_id: String,
 }
-fn migrate(path: &Path, schema: &str) -> Result<Connection> {
+/// Newest `campaigns.db` schema: characters and history in their own tables.
+const CAMPAIGNS_VERSION: u32 = 5;
+const LIBRARY_VERSION: u32 = 4;
+
+fn migrate(path: &Path, newest: u32, schema: &str) -> Result<Connection> {
     let mut c = Connection::open(path)?;
     c.busy_timeout(std::time::Duration::from_secs(5))?;
     c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
     let version: u32 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if version > 4 {
+    if version > newest {
         return Err(AppError::new(
             "migration",
             "This database needs a newer PokeVerse version",
@@ -86,8 +90,177 @@ fn migrate_encounters(
         tx.commit()?;
     }
     library.execute_batch("PRAGMA user_version=4;")?;
-    campaigns.execute_batch("PRAGMA user_version=4;")?;
+    let version: u32 = campaigns.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if version < 4 {
+        campaigns.execute_batch("PRAGMA user_version=4;")?;
+    }
     Ok(())
+}
+
+/// Tables holding a campaign's characters and history outside its row.
+/// `position` keeps the history in order even where old data repeats a
+/// sequence number.
+const CAMPAIGN_TABLES: &str = "
+    CREATE TABLE IF NOT EXISTS characters(
+        campaign_id TEXT NOT NULL,
+        id TEXT NOT NULL,
+        owner_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        data TEXT NOT NULL,
+        PRIMARY KEY(campaign_id,id));
+    CREATE TABLE IF NOT EXISTS events(
+        campaign_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        sequence INTEGER NOT NULL,
+        data TEXT NOT NULL,
+        PRIMARY KEY(campaign_id,position));";
+
+/// Schema 5: each campaign's characters and history leave its JSON row for
+/// their own tables. Runs once, after a backup of the database.
+fn split_campaigns(directory: &Path, campaigns: &Connection) -> Result<()> {
+    let version: u32 = campaigns.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    if version >= CAMPAIGNS_VERSION {
+        return Ok(());
+    }
+    let stored: i64 = campaigns.query_row("SELECT count(*) FROM campaigns", [], |r| r.get(0))?;
+    if stored > 0 {
+        campaigns.execute(
+            "VACUUM INTO ?1",
+            [directory
+                .join(format!("campaigns-pre-split-{}.db", id()))
+                .to_string_lossy()
+                .as_ref()],
+        )?;
+    }
+    let rows = {
+        let mut q = campaigns.prepare("SELECT data FROM campaigns")?;
+        let rows = q
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        rows
+    };
+    let tx = campaigns.unchecked_transaction()?;
+    tx.execute_batch(CAMPAIGN_TABLES)?;
+    for text in rows {
+        write_campaign(&tx, &serde_json::from_str(&text)?)?;
+    }
+    tx.execute_batch(&format!("PRAGMA user_version={CAMPAIGNS_VERSION};"))?;
+    tx.commit()?;
+    Ok(())
+}
+
+/// The campaign's own row: everything except its characters and history.
+fn campaign_row(c: &Campaign) -> Result<String> {
+    let mut value = serde_json::to_value(c)?;
+    value["sheets"] = serde_json::json!({});
+    value["events"] = serde_json::json!([]);
+    Ok(serde_json::to_string(&value)?)
+}
+
+fn put_character(db: &Connection, campaign_id: &str, sheet: &Sheet) -> Result<()> {
+    db.execute(
+        "INSERT INTO characters VALUES (?1,?2,?3,?4,?5)
+         ON CONFLICT(campaign_id,id) DO UPDATE SET
+           owner_id=excluded.owner_id,revision=excluded.revision,data=excluded.data",
+        params![
+            campaign_id,
+            sheet.id,
+            sheet.owner_id,
+            sheet.revision,
+            serde_json::to_string(sheet)?
+        ],
+    )?;
+    Ok(())
+}
+
+fn put_events(db: &Connection, campaign_id: &str, from: usize, events: &[Event]) -> Result<()> {
+    for (offset, event) in events.iter().enumerate() {
+        db.execute(
+            "INSERT INTO events VALUES (?1,?2,?3,?4)",
+            params![
+                campaign_id,
+                (from + offset) as i64,
+                event.sequence,
+                serde_json::to_string(event)?
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+/// Writes a whole campaign: its row, every character and its full history.
+fn write_campaign(db: &Connection, c: &Campaign) -> Result<()> {
+    db.execute(
+        "INSERT INTO campaigns VALUES (?1,?2) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
+        params![c.id, campaign_row(c)?],
+    )?;
+    db.execute("DELETE FROM characters WHERE campaign_id=?1", [&c.id])?;
+    for sheet in c.sheets.values() {
+        put_character(db, &c.id, sheet)?;
+    }
+    db.execute("DELETE FROM events WHERE campaign_id=?1", [&c.id])?;
+    put_events(db, &c.id, 0, &c.events)
+}
+
+/// Writes only what changed from `previous` to `next`, the same campaign:
+/// its row, the characters that changed, appeared or disappeared, and the
+/// events appended to its history. Call inside the transaction that records
+/// the command.
+pub fn save_campaign_change(db: &Connection, previous: &Campaign, next: &Campaign) -> Result<()> {
+    if previous.id != next.id {
+        return Err(AppError::new("internal", "Campaign identity changed"));
+    }
+    db.execute(
+        "UPDATE campaigns SET data=?2 WHERE id=?1",
+        params![next.id, campaign_row(next)?],
+    )?;
+    for (id, sheet) in &next.sheets {
+        if previous.sheets.get(id) != Some(sheet) {
+            put_character(db, &next.id, sheet)?;
+        }
+    }
+    for id in previous.sheets.keys() {
+        if !next.sheets.contains_key(id) {
+            db.execute(
+                "DELETE FROM characters WHERE campaign_id=?1 AND id=?2",
+                params![next.id, id],
+            )?;
+        }
+    }
+    // History only grows: commands append one event each. Anything else
+    // (never produced today) rewrites it.
+    let kept = previous.events.len();
+    let appended = next.events.len() >= kept
+        && previous.events.last().is_none_or(|last| {
+            let same = &next.events[kept - 1];
+            same.sequence == last.sequence && same.command_id == last.command_id
+        });
+    if appended {
+        put_events(db, &next.id, kept, &next.events[kept..])
+    } else {
+        db.execute("DELETE FROM events WHERE campaign_id=?1", [&next.id])?;
+        put_events(db, &next.id, 0, &next.events)
+    }
+}
+
+/// Reassembles a campaign from its row, characters and history.
+fn read_campaign(db: &Connection, row: &str) -> Result<Campaign> {
+    let mut c: Campaign = serde_json::from_str(row)?;
+    let mut characters = db.prepare("SELECT id,data FROM characters WHERE campaign_id=?1")?;
+    c.sheets = characters
+        .query_map([&c.id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .map(|row| {
+            let (id, text) = row?;
+            Ok((id, serde_json::from_str(&text)?))
+        })
+        .collect::<Result<_>>()?;
+    let mut events =
+        db.prepare("SELECT data FROM events WHERE campaign_id=?1 ORDER BY position")?;
+    c.events = events
+        .query_map([&c.id], |r| r.get::<_, String>(0))?
+        .map(|text| Ok(serde_json::from_str(&text?)?))
+        .collect::<Result<_>>()?;
+    Ok(c)
 }
 impl Store {
     #[cfg(any(test, feature = "test-support"))]
@@ -96,7 +269,7 @@ impl Store {
     }
     pub fn open_with_catalog(directory: &Path, cat: &Catalog) -> Result<Self> {
         std::fs::create_dir_all(directory)?;
-        let library = migrate(&directory.join("library.db"), "
+        let library = migrate(&directory.join("library.db"), LIBRARY_VERSION, "
             CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
             CREATE TABLE sheets(id TEXT PRIMARY KEY,data TEXT NOT NULL);
             CREATE TABLE history(id TEXT PRIMARY KEY,data TEXT NOT NULL);
@@ -104,7 +277,7 @@ impl Store {
             CREATE TABLE receipts(id TEXT PRIMARY KEY,data TEXT NOT NULL);
             CREATE TABLE credentials(campaign_id TEXT PRIMARY KEY,credential TEXT NOT NULL);
         ")?;
-        let campaigns = migrate(&directory.join("campaigns.db"), "
+        let campaigns = migrate(&directory.join("campaigns.db"), CAMPAIGNS_VERSION, "
             CREATE TABLE campaigns(id TEXT PRIMARY KEY,data TEXT NOT NULL);
             CREATE TABLE members(campaign_id TEXT NOT NULL,player_id TEXT NOT NULL,credential_hash TEXT NOT NULL,PRIMARY KEY(campaign_id,player_id));
             CREATE TABLE receipts(campaign_id TEXT NOT NULL,id TEXT NOT NULL,actor_id TEXT NOT NULL,PRIMARY KEY(campaign_id,id));
@@ -190,6 +363,7 @@ impl Store {
             campaigns.execute_batch("PRAGMA user_version=2;")?;
         }
         migrate_encounters(directory, &library, &campaigns)?;
+        split_campaigns(directory, &campaigns)?;
         Ok(Self {
             library,
             campaigns,
@@ -577,25 +751,39 @@ impl Store {
         tx.commit()?;
         Ok(())
     }
-    pub fn campaigns(&self) -> Result<Vec<Campaign>> {
+    fn campaign_rows(&self) -> Result<Vec<String>> {
         let mut q = self
             .campaigns
             .prepare("SELECT data FROM campaigns ORDER BY rowid DESC")?;
         let rows = q
             .query_map([], |r| r.get::<_, String>(0))?
             .collect::<std::result::Result<Vec<_>, _>>()?;
-        rows.into_iter()
-            .map(|s| Ok(serde_json::from_str(&s)?))
+        Ok(rows)
+    }
+    /// Every stored campaign, complete with characters and history, newest
+    /// first.
+    pub fn campaigns(&self) -> Result<Vec<Campaign>> {
+        self.campaign_rows()?
+            .iter()
+            .map(|row| read_campaign(&self.campaigns, row))
             .collect()
     }
-    /// One hosted campaign, without deserializing the others.
+    /// Every stored campaign without its characters and history (empty
+    /// `sheets` and `events`), newest first: cheap enough for listings.
+    pub fn campaign_headers(&self) -> Result<Vec<Campaign>> {
+        self.campaign_rows()?
+            .iter()
+            .map(|row| Ok(serde_json::from_str(row)?))
+            .collect()
+    }
+    /// One stored campaign, complete, without reading the others.
     pub fn campaign(&self, id: &str) -> Result<Option<Campaign>> {
         self.campaigns
             .query_row("SELECT data FROM campaigns WHERE id=?1", [id], |r| {
                 r.get::<_, String>(0)
             })
             .optional()?
-            .map(|text| Ok(serde_json::from_str(&text)?))
+            .map(|row| read_campaign(&self.campaigns, &row))
             .transpose()
     }
     pub fn cache_campaign(&self, c: &Campaign) -> Result<()> {
@@ -645,11 +833,12 @@ impl Store {
             })?;
         crate::transfer::export(&campaign)
     }
+    /// Stores a whole campaign, replacing any stored version: for creating,
+    /// importing and tests. Commands use [`save_campaign_change`].
     pub fn put_campaign(&mut self, c: &Campaign) -> Result<()> {
-        self.campaigns.execute(
-            "INSERT INTO campaigns VALUES (?1,?2) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
-            params![c.id, serde_json::to_string(c)?],
-        )?;
+        let tx = self.campaigns.transaction()?;
+        write_campaign(&tx, c)?;
+        tx.commit()?;
         Ok(())
     }
     pub fn backup(&self) -> Result<String> {
@@ -683,11 +872,15 @@ impl Store {
                 directory.join(name),
                 rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
             )?;
+            let newest = if name == "campaigns.db" {
+                CAMPAIGNS_VERSION
+            } else {
+                LIBRARY_VERSION
+            };
             if connection.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))?
                 != "ok"
-                || !matches!(
-                    connection.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))?,
-                    2..=4
+                || !(2..=newest).contains(
+                    &connection.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))?,
                 )
             {
                 return Err(AppError::new(
@@ -724,7 +917,8 @@ impl Store {
         }
         let result = copy(&library, &mut self.library)
             .and_then(|_| copy(&campaigns, &mut self.campaigns))
-            .and_then(|_| migrate_encounters(&self.directory, &self.library, &self.campaigns));
+            .and_then(|_| migrate_encounters(&self.directory, &self.library, &self.campaigns))
+            .and_then(|_| split_campaigns(&self.directory, &self.campaigns));
         if let Err(error) = result {
             for (name, destination) in [
                 ("library.db", &mut self.library),

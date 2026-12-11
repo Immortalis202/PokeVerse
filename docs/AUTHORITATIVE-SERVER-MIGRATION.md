@@ -792,13 +792,48 @@ Steps, each its own commit:
 
 | Step | Scope                                                                                                                                       |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| 4a   | Storage split: characters and events leave the campaign document for their own tables; the engine still sees one assembled campaign         |
+| 4a   | Storage split: characters and events leave the campaign document for their own tables; the engine still sees one assembled campaign (done)  |
 | 4b   | Character creation, editing and progression as server operations in a campaign; the Library page reads the player's characters per campaign |
 | 4c   | Point transfers, inventory, captures and rewards on the server; linked operations atomic                                                    |
 | 4d   | Sync and merge removed ("Bring your sheets", pulling outcomes, baselines); final sync and "Move to campaign"; GM opponents as GM characters |
 | 4e   | The battle as its own record and revision, with its checkpoints                                                                             |
 | 4f   | History paging                                                                                                                              |
 | 4g   | Offline read-only behaviour, acceptance tests and docs                                                                                      |
+
+**4a outcome (storage split).**
+
+- **Schema 5 of `campaigns.db`** (`crates/core/src/store.rs`). Each
+  campaign's characters live in `characters(campaign_id, id, owner_id,
+revision, data)` and its history in `events(campaign_id, position,
+sequence, data)`. The campaign row keeps everything else, with empty
+  `sheets` and `events`. `position` orders history even where old data
+  repeats a sequence number.
+- **Migration.** Existing campaigns are split once, in one transaction,
+  after a `campaigns-pre-split-*.db` backup. Restoring an older backup
+  splits it the same way. The migration runs wherever a `Store` opens:
+  servers, and desktop installs holding campaigns they hosted before.
+- **Same API for the engine.** `campaign(id)` and `campaigns()` reassemble
+  complete campaigns, so the engine, the protocol, the desktop app and the
+  tests see no difference. `put_campaign` writes every row (creation,
+  import, tests). `campaign_headers()` lists campaigns without characters
+  or history; server listings and startup use it.
+- **Commands write only what changed.** `save_campaign_change(previous,
+next)`, in the transaction that records the command's receipt, writes the
+  campaign row, the characters that changed, appeared or disappeared, and
+  the appended events. Before, the whole campaign was rewritten. The
+  battle and its rollback checkpoints still travel in the campaign row
+  until 4e.
+- **Tests (3 new).**
+  - Rows reassemble exactly, and the campaign row carries neither
+    characters nor history.
+  - A version-4 database is split once, after a backup, and reopening
+    neither splits nor backs up again.
+  - A command touching one character writes exactly three rows (campaign,
+    character, event); removed characters and a rewritten history
+    reassemble correctly.
+  - The old-backup restore test now expects schema 5.
+  - The 3v3 WebSocket scenarios, restart and acceptance tests pass on the
+    split storage.
 
 ## Public internet assessment
 

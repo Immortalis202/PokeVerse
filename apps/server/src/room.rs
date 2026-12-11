@@ -182,11 +182,10 @@ impl Host {
             dice,
             dice_appearance: appearance.cloned(),
         });
+        // Only the changed rows: the campaign row, changed characters and
+        // the new event, atomically with the receipt.
         let tx = store.campaigns.transaction()?;
-        tx.execute(
-            "UPDATE campaigns SET data=?2 WHERE id=?1",
-            params![next.id, serde_json::to_string(&next)?],
-        )?;
+        pokeverse_core::store::save_campaign_change(&tx, &current, &next)?;
         tx.execute(
             "INSERT INTO receipts VALUES (?1,?2,?3)",
             params![next.id, cmd.id, actor],
