@@ -40,4 +40,31 @@ describe("workspaces before their first preview", () => {
       /<button[^>]*disabled[^>]*>Create Pokémon<\/button>/,
     );
   });
+
+  it("saves campaign characters on the server, without drafts", () => {
+    const campaign = (offline: boolean) =>
+      renderToStaticMarkup(
+        <SheetEditor
+          initial={newSheet("player", "trainer")}
+          trainers={[]}
+          catalog={catalog}
+          saved={async () => {}}
+          close={() => {}}
+          campaign={{
+            offline,
+            commit: async () => {},
+            propose: async () => {},
+          }}
+        />,
+      );
+    const online = campaign(false);
+    expect(online).not.toContain("Save draft");
+    expect(online).not.toContain("read-only");
+    const offline = campaign(true);
+    expect(offline).not.toContain("Save draft");
+    expect(offline).toContain("Reconnect to the campaign to save changes");
+    expect(offline).toMatch(
+      /<button[^>]*disabled[^>]*>Create trainer<\/button>/,
+    );
+  });
 });

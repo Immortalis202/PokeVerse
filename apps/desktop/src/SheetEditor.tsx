@@ -53,6 +53,15 @@ const labels: Record<string, string> = {
   exception: "GM-reviewed rebuild / rule exception",
 };
 import { skills } from "./skills";
+/** How a campaign character is saved: the server applies the change, or
+ * the GM receives it as a proposal when it needs their approval. */
+export type CampaignSave = {
+  commit: (request: WorkflowRequest) => Promise<void>;
+  propose: (request: WorkflowRequest) => Promise<void>;
+  /** Not connected to the campaign: changes cannot be saved. */
+  offline: boolean;
+};
+
 export default function SheetEditor({
   initial,
   catalog,
@@ -62,6 +71,7 @@ export default function SheetEditor({
   draftRequest,
   previewRequest,
   captureSave,
+  campaign,
 }: {
   initial: Sheet;
   catalog: Catalog;
@@ -71,6 +81,8 @@ export default function SheetEditor({
   draftRequest?: WorkflowRequest | null;
   previewRequest?: (request: WorkflowRequest) => Promise<WorkflowPreview>;
   captureSave?: (request: WorkflowRequest) => Promise<void>;
+  /** A campaign character: saved on the server, no drafts. */
+  campaign?: CampaignSave;
 }) {
   const [request, setRequest] = useState<WorkflowRequest>(
     () =>
@@ -199,6 +211,8 @@ export default function SheetEditor({
     setError("");
     try {
       if (captureSave) await captureSave(request);
+      else if (campaign)
+        await (needsGm ? campaign.propose : campaign.commit)(request);
       else if (draft) await api.saveDraft(request);
       else await api.commitWorkflow(request);
       await saved();
@@ -246,15 +260,18 @@ export default function SheetEditor({
       </p>
     );
   };
+  const needsGm = !!campaign && !!preview?.approvals.length;
   const applyLabel = captureSave
     ? "Keep validated capture"
-    : request.kind === "create"
-      ? sheet.kind === "pokemon"
-        ? "Create Pokémon"
-        : "Create trainer"
-      : request.kind === "review"
-        ? "Finalize sheet review"
-        : "Apply progression";
+    : needsGm
+      ? "Ask the GM"
+      : request.kind === "create"
+        ? sheet.kind === "pokemon"
+          ? "Create Pokémon"
+          : "Create trainer"
+        : request.kind === "review"
+          ? "Finalize sheet review"
+          : "Apply progression";
   return (
     <div className="overlay">
       <div
@@ -1053,10 +1070,24 @@ export default function SheetEditor({
             )}
           </div>
         </div>
-        {!captureSave && !!preview?.approvals.length && (
-          <p className="muted">
-            Save draft, then choose Submit draft in Room for GM review.
+        {campaign?.offline ? (
+          <p className="notice">
+            Reconnect to the campaign to save changes; offline, characters are
+            read-only.
           </p>
+        ) : needsGm ? (
+          <p className="muted">
+            This change needs the GM&apos;s approval. Ask the GM sends it to
+            them; it applies once they accept.
+          </p>
+        ) : (
+          !captureSave &&
+          !campaign &&
+          !!preview?.approvals.length && (
+            <p className="muted">
+              Save draft, then choose Submit draft in Room for GM review.
+            </p>
+          )
         )}
         <div className="modal-foot inline between">
           {creation && (
@@ -1073,9 +1104,11 @@ export default function SheetEditor({
             </div>
           )}
           <div className="inline">
-            <button disabled={busy} onClick={() => submit(true)}>
-              {captureSave ? "Keep capture edits" : "Save draft"}
-            </button>
+            {!campaign && (
+              <button disabled={busy} onClick={() => submit(true)}>
+                {captureSave ? "Keep capture edits" : "Save draft"}
+              </button>
+            )}
             <button
               className="primary"
               disabled={
@@ -1083,7 +1116,8 @@ export default function SheetEditor({
                 pending ||
                 !preview ||
                 !!preview.errors.length ||
-                (!captureSave && !!preview.approvals.length) ||
+                (!captureSave && !campaign && !!preview.approvals.length) ||
+                !!campaign?.offline ||
                 (creation && visible !== "Review")
               }
               onClick={() => submit(false)}

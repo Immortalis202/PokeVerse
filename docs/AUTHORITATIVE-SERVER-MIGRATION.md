@@ -790,15 +790,15 @@ Decisions (11 December 2026):
 
 Steps, each its own commit:
 
-| Step | Scope                                                                                                                                       |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| 4a   | Storage split: characters and events leave the campaign document for their own tables; the engine still sees one assembled campaign (done)  |
-| 4b   | Character creation, editing and progression as server operations in a campaign; the Library page reads the player's characters per campaign |
-| 4c   | Point transfers, inventory, captures and rewards on the server; linked operations atomic                                                    |
-| 4d   | Sync and merge removed ("Bring your sheets", pulling outcomes, baselines); final sync and "Move to campaign"; GM opponents as GM characters |
-| 4e   | The battle as its own record and revision, with its checkpoints                                                                             |
-| 4f   | History paging                                                                                                                              |
-| 4g   | Offline read-only behaviour, acceptance tests and docs                                                                                      |
+| Step | Scope                                                                                                                                              |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 4a   | Storage split: characters and events leave the campaign document for their own tables; the engine still sees one assembled campaign (done)         |
+| 4b   | Character creation, editing and progression as server operations in a campaign; the Library page reads the player's characters per campaign (done) |
+| 4c   | Point transfers, inventory, captures and rewards on the server; linked operations atomic                                                           |
+| 4d   | Sync and merge removed ("Bring your sheets", pulling outcomes, baselines); final sync and "Move to campaign"; GM opponents as GM characters        |
+| 4e   | The battle as its own record and revision, with its checkpoints                                                                                    |
+| 4f   | History paging                                                                                                                                     |
+| 4g   | Offline read-only behaviour, acceptance tests and docs                                                                                             |
 
 **4a outcome (storage split).**
 
@@ -834,6 +834,53 @@ next)`, in the transaction that records the command's receipt, writes the
   - The old-backup restore test now expects schema 5.
   - The 3v3 WebSocket scenarios, restart and acceptance tests pass on the
     split storage.
+
+**4b outcome (protocol 110).**
+
+- **Server.** `Action::CommitWorkflow` applies creation and progression to
+  the campaign's sheet through `creation::apply`, the same path as the
+  local commit:
+  - Only the owner acts on a character; GM opponents are characters the GM
+    owns. Kind and owner are immutable.
+  - A Pokémon needs its owner's active trainer in the campaign.
+  - The result must use the campaign's rules profile and pass the catalog.
+  - Characters in an active battle are locked (`battle_locked`).
+  - Changes that need the GM are refused with `approval_required` and go
+    through `ProposeWorkflow` / `ApproveWorkflow`.
+
+  `Action::EditSheet` changes narrative fields only (name, notes,
+  archiving, squad order) without using the 200-entry workflow ledger. The
+  interface does not use it yet. Accepted changes, and accepted GM
+  proposals, are recorded per character in `character_ops`, read by
+  `store::character_history`.
+
+- **Real time.** These are ordinary campaign commands on the WebSocket:
+  retries are idempotent by command ID, stale views are refused, and every
+  connected client receives the change at once, privacy-filtered. A test
+  shows a player's new trainer reaching the GM's open connection.
+- **Desktop.**
+  - With a campaign open, the Library page shows the campaign's characters
+    you own (for the GM, including opponents), labelled as saved on the
+    server.
+  - New trainer, new Pokémon and edits open the sheet editor in campaign
+    mode: it previews against the campaign, saves through
+    `commit_workflow`, and when the GM must approve, its button becomes
+    **Ask the GM** and sends a proposal.
+  - Without a connection, the editor and the create buttons are disabled
+    (read-only).
+  - Drafts, copying a trainer and the Training Point pool are hidden for
+    campaign characters. Without a campaign, the page still shows this
+    computer's library ("On this computer") until 4d.
+- **Tests.**
+  - Server: creating a trainer, a Pokémon and a GM opponent; progression;
+    the approval path; ownership, foreign or missing trainers, stale
+    revisions and the battle lock; narrative edits and their refusals;
+    history recorded once despite a retried command; the live update to
+    the GM.
+  - Frontend: the editor's campaign mode (no drafts, read-only offline).
+- **Not yet.** Point transfers, inventory, captures and rewards (4c);
+  removing sync and the local library (4d); showing a character's history
+  (4f).
 
 ## Public internet assessment
 

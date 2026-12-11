@@ -105,6 +105,8 @@ export default function App() {
   const [confirmRestore, setConfirmRestore] = useState(false);
   const [pending, setPending] = useState<Command | null>(null);
   const campaignRef = useRef<Campaign | null>(null);
+  // Whether the last campaign save from the editor was a proposal to the GM.
+  const proposed = useRef(false);
   const importRef = useRef<HTMLInputElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -114,11 +116,19 @@ export default function App() {
   // account's on a server it was paired to. The library stays its own.
   const me = (campaign && campaignPlayers[campaign.id]) || library.player_id;
   const pairedHere = me !== library.player_id;
-  const trainers = library.sheets.filter(
+  // The Library works on the open campaign's characters you own (saved on
+  // the server); without a campaign, on this computer's own library.
+  const sheets = campaign
+    ? sheetValues(campaign.sheets).filter((s) => s.owner_id === me)
+    : library.sheets;
+  const owner = campaign ? me : library.player_id;
+  // Campaign characters change only while connected (no offline editing).
+  const editable = !campaign || connected;
+  const trainers = sheets.filter(
     (s) => s.kind === "trainer" && (showArchived || !s.archived),
   );
   const trainer = trainers.find((t) => t.id === trainerId) ?? trainers[0];
-  const squad = library.sheets
+  const squad = sheets
     .filter(
       (s) =>
         s.kind === "pokemon" &&
@@ -427,7 +437,7 @@ export default function App() {
           )}
           {page === "Library" && (
             <>
-              {!!drafts.length && (
+              {!campaign && !!drafts.length && (
                 <div className="panel">
                   <h3>Saved creation & progression drafts</h3>
                   {drafts.map((d) => (
@@ -468,24 +478,35 @@ export default function App() {
               )}
               <div className="page-head">
                 <div>
-                  <span className="eyebrow">YOUR ADVENTURE STARTS HERE</span>
+                  <span className="eyebrow">
+                    {campaign
+                      ? campaign.name.toUpperCase()
+                      : "ON THIS COMPUTER"}
+                  </span>
                   <h1>
-                    {trainers.length
-                      ? "Trainer library"
-                      : "A partner for every journey."}
+                    {campaign
+                      ? "Your characters"
+                      : trainers.length
+                        ? "Trainer library"
+                        : "A partner for every journey."}
                   </h1>
-                  <p>Your trainers and Pokémon, always close at hand.</p>
+                  <p>
+                    {campaign
+                      ? connected
+                        ? "Saved on the server: the GM and your other devices see changes as you make them."
+                        : "Offline: read-only until you reconnect to the campaign."
+                      : "Saved on this computer only. Open a campaign to work with its characters."}
+                  </p>
                 </div>
                 <button
                   className="primary"
-                  onClick={() =>
-                    setEditor(newSheet(library.player_id, "trainer"))
-                  }
+                  disabled={!editable}
+                  onClick={() => setEditor(newSheet(owner, "trainer"))}
                 >
                   <Plus size={17} /> New trainer
                 </button>
               </div>
-              {!library.sheets.length && (
+              {!campaign && !library.sheets.length && (
                 <div className="hero">
                   <div>
                     <span className="eyebrow">BUILT FOR YOUR NEXT SESSION</span>
@@ -551,7 +572,7 @@ export default function App() {
                       <small>
                         {t.rank} ·{" "}
                         {
-                          library.sheets.filter(
+                          sheets.filter(
                             (s) => s.trainer_id === t.id && !s.archived,
                           ).length
                         }{" "}
@@ -571,9 +592,8 @@ export default function App() {
                     story.
                   </p>
                   <button
-                    onClick={() =>
-                      setEditor(newSheet(library.player_id, "trainer"))
-                    }
+                    disabled={!editable}
+                    onClick={() => setEditor(newSheet(owner, "trainer"))}
                   >
                     Create trainer
                   </button>
@@ -583,7 +603,7 @@ export default function App() {
                 <TrainerProfile
                   key={trainer.id}
                   trainer={trainer}
-                  pokemon={library.sheets.filter(
+                  pokemon={sheets.filter(
                     (s) =>
                       s.kind === "pokemon" &&
                       s.trainer_id === trainer.id &&
@@ -593,18 +613,25 @@ export default function App() {
                   onEdit={() => setEditor(structuredClone(trainer))}
                   onPokemon={(sheet) => setEditor(structuredClone(sheet))}
                   training={
-                    <TrainingPointPool
-                      trainer={trainer}
-                      pokemon={library.sheets.filter(
-                        (s) =>
-                          s.kind === "pokemon" &&
-                          s.trainer_id === trainer.id &&
-                          !s.archived,
-                      )}
-                      catalogHash={catalog.hash}
-                      onChanged={refresh}
-                      disabled={busy || !desktop || trainer.archived}
-                    />
+                    campaign ? (
+                      <p className="muted">
+                        Training Point transfers for campaign characters are not
+                        available yet.
+                      </p>
+                    ) : (
+                      <TrainingPointPool
+                        trainer={trainer}
+                        pokemon={library.sheets.filter(
+                          (s) =>
+                            s.kind === "pokemon" &&
+                            s.trainer_id === trainer.id &&
+                            !s.archived,
+                        )}
+                        catalogHash={catalog.hash}
+                        onChanged={refresh}
+                        disabled={busy || !desktop || trainer.archived}
+                      />
+                    )
                   }
                 >
                   <div className="section-head">
@@ -613,19 +640,23 @@ export default function App() {
                         {trainer.name}’s squad <span>{squad.length}</span>
                       </h2>
                       <p className="muted">
-                        Personal sheets · saved on this device
+                        {campaign
+                          ? `Campaign characters · saved on the server`
+                          : "Personal sheets · saved on this device"}
                       </p>
                     </div>
                     <div className="inline">
-                      <button
-                        className="icon"
-                        title="Copy trainer and squad"
-                        aria-label="Copy trainer and squad"
-                        disabled={busy}
-                        onClick={makeCopy}
-                      >
-                        <Copy size={17} />
-                      </button>
+                      {!campaign && (
+                        <button
+                          className="icon"
+                          title="Copy trainer and squad"
+                          aria-label="Copy trainer and squad"
+                          disabled={busy}
+                          onClick={makeCopy}
+                        >
+                          <Copy size={17} />
+                        </button>
+                      )}
                       <button
                         onClick={() => setEditor(structuredClone(trainer))}
                       >
@@ -633,11 +664,9 @@ export default function App() {
                       </button>
                       <button
                         className="primary"
-                        disabled={trainer.archived}
+                        disabled={trainer.archived || !editable}
                         onClick={() =>
-                          setEditor(
-                            newSheet(library.player_id, "pokemon", trainer.id),
-                          )
+                          setEditor(newSheet(owner, "pokemon", trainer.id))
                         }
                       >
                         <Plus size={16} /> Add Pokémon
@@ -713,11 +742,9 @@ export default function App() {
                     })}
                     <button
                       className="add-card"
-                      disabled={trainer.archived}
+                      disabled={trainer.archived || !editable}
                       onClick={() =>
-                        setEditor(
-                          newSheet(library.player_id, "pokemon", trainer.id),
-                        )
+                        setEditor(newSheet(owner, "pokemon", trainer.id))
                       }
                     >
                       <div>
@@ -1363,17 +1390,41 @@ export default function App() {
         <SheetEditor
           initial={editor}
           catalog={catalog}
-          trainers={library.sheets.filter(
-            (s) => s.kind === "trainer" && !s.archived,
-          )}
-          draftRequest={editingDraft}
+          trainers={sheets.filter((s) => s.kind === "trainer" && !s.archived)}
+          draftRequest={campaign ? null : editingDraft}
           close={() => {
             setEditor(null);
             setEditingDraft(null);
           }}
+          previewRequest={
+            campaign
+              ? (request) => api.previewCampaignWorkflow(campaign, request)
+              : undefined
+          }
+          campaign={
+            campaign
+              ? {
+                  offline: !connected,
+                  commit: async (request) => {
+                    proposed.current = false;
+                    await send({ type: "commit_workflow", request });
+                  },
+                  propose: async (request) => {
+                    proposed.current = true;
+                    await send({ type: "propose_workflow", request });
+                  },
+                }
+              : undefined
+          }
           saved={async () => {
             await refresh();
-            setToast("Workflow saved to your personal library.");
+            setToast(
+              !campaign
+                ? "Workflow saved to your personal library."
+                : proposed.current
+                  ? "Sent to the GM; it applies once they accept."
+                  : "Saved to the campaign.",
+            );
           }}
         />
       )}
