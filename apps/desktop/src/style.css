@@ -336,8 +336,8 @@ input[type="checkbox"] {
 }
 .topbar-library {
   height: auto;
-  min-height: 78px;
-  padding-block: 10px;
+  min-height: 64px;
+  padding-block: 6px;
 }
 .toolbar-library-heading {
   min-width: 0;
@@ -564,8 +564,14 @@ main {
   grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 12px;
 }
+main.library-main {
+  padding: 14px 20px;
+}
+.library-main > .section-head {
+  margin: 8px 0 10px;
+}
 .trainer-card {
-  padding: 15px;
+  padding: 10px 12px;
   text-align: left;
   justify-content: flex-start;
   gap: 12px;

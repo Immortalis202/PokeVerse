@@ -362,7 +362,13 @@ export default function App() {
           />
         )}
         <main
-          className={page === "Compendium" ? "compendium-main" : undefined}
+          className={
+            page === "Compendium"
+              ? "compendium-main"
+              : page === "Library"
+                ? "library-main"
+                : undefined
+          }
           ref={mainRef}
         >
           {error && (

@@ -1,5 +1,5 @@
 .trainer-profile {
-  margin-top: 24px;
+  margin-top: 12px;
   min-width: 0;
 }
 .profile-hero {
@@ -52,7 +52,7 @@
   border-radius: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
-  padding: 10px 0 12px;
+  padding: 7px 0 8px;
   color: var(--muted);
 }
 .profile-tabs button[aria-selected="true"] {
@@ -70,15 +70,24 @@
 .profile-stack {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 10px;
   min-width: 0;
 }
 .trainer-profile .panel {
   margin: 0;
   min-width: 0;
 }
-.trainer-profile h3 {
-  margin-top: 0;
+.trainer-profile .panel h3 {
+  margin: 0 0 8px;
+}
+.trainer-profile .section-head {
+  margin: 0 0 8px;
+}
+.trainer-profile .section-head h3 {
+  margin: 0;
+}
+.trainer-profile .panel > .muted {
+  margin: 6px 0;
 }
 .profile-resources,
 .profile-attributes {
@@ -142,7 +151,7 @@
   justify-content: space-between;
   gap: 12px;
   align-items: center;
-  padding: 7px 0;
+  padding: 4px 0;
 }
 .profile-ratings dt {
   overflow-wrap: anywhere;
@@ -203,7 +212,7 @@
 }
 .profile-wide {
   width: 100%;
-  margin-top: 16px;
+  margin-top: 10px;
 }
 .profile-point-balance {
   font-size: 28px;
@@ -240,8 +249,8 @@
 .profile-hero {
   position: relative;
   isolation: isolate;
-  min-height: 230px;
-  padding: 28px 32px;
+  min-height: 180px;
+  padding: 16px 24px;
   margin-bottom: 0;
   border: 1px solid var(--line);
   border-radius: 18px 18px 0 0;
@@ -275,7 +284,7 @@
   font-size: 10px;
 }
 .profile-identity > button {
-  margin-top: 16px;
+  margin-top: 10px;
   font-size: 12px;
   background: rgba(15, 29, 37, 0.8);
   color: #f1f5f2;
@@ -285,7 +294,7 @@
   display: flex;
   align-items: center;
   gap: 28px;
-  padding: 18px 24px;
+  padding: 10px 16px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-top: 0;
@@ -317,14 +326,14 @@
 }
 .profile-tabs {
   gap: 28px;
-  margin: 12px 0 20px;
+  margin: 6px 0 10px;
 }
 .profile-columns {
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: 18px;
+  gap: 10px;
 }
 .trainer-profile .panel {
-  padding: 20px;
+  padding: 12px 14px;
 }
 .profile-attributes {
   gap: 22px;
@@ -350,7 +359,14 @@
 }
 .profile-companion,
 .profile-empty-slot {
-  min-height: 72px;
+  min-height: 54px;
+}
+.profile-companion {
+  padding-block: 5px;
+}
+.profile-companion > img {
+  width: 40px;
+  height: 40px;
 }
 .profile-companion-health {
   max-width: 74px;
@@ -422,11 +438,11 @@
     grid-template-columns: 1fr;
   }
   .profile-hero {
-    padding: 22px;
-    min-height: 210px;
+    padding: 14px 18px;
+    min-height: 165px;
   }
   .profile-resource-strip {
-    padding: 16px;
+    padding: 10px 14px;
     gap: 16px;
     flex-wrap: wrap;
   }
@@ -439,7 +455,7 @@
 }
 @media (max-width: 440px) {
   .profile-hero {
-    padding: 18px 14px;
+    padding: 12px;
     gap: 10px;
   }
   .profile-identity h2 {
@@ -464,7 +480,7 @@
     font-size: 12px;
   }
   .trainer-profile .panel {
-    padding: 16px;
+    padding: 12px;
   }
   .profile-attributes {
     gap: 14px;
