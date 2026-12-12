@@ -53,6 +53,7 @@ const campaign: Campaign = {
   battle_undo: [],
   rules_profile: profile,
   proposals: [],
+  battle_revision: 0,
   moves: [],
   training_encounters: [],
 };

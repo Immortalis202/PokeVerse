@@ -614,6 +614,10 @@ pub struct Campaign {
     /// Characters waiting for the GM to accept them into the campaign.
     #[serde(default)]
     pub moves: Vec<CharacterMove>,
+    /// The battle's own revision: one more with every command that changes
+    /// the battle (`battle::transition`). Stored with the battle's row.
+    #[serde(default)]
+    pub battle_revision: u32,
 }
 impl Campaign {
     pub fn host_id(&self) -> &str {
@@ -641,6 +645,7 @@ impl Campaign {
             proposals: vec![],
             training_encounters: vec![],
             moves: vec![],
+            battle_revision: 0,
             ability_inheritance: Default::default(),
             form_memory: Default::default(),
         }

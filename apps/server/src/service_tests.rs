@@ -2761,7 +2761,7 @@ fn version_4_campaigns_are_split_once_after_a_backup() {
         .campaigns
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(version, 5);
+    assert_eq!(version, 6);
     assert_eq!(backups(), 1);
     drop(store);
     // Reopening neither splits again nor backs up again.
@@ -2828,6 +2828,218 @@ fn a_command_writes_only_what_changed() {
         ),
         2
     );
+}
+
+// ---- The battle in its own rows (batch 4e). ----
+
+use std::collections::BTreeMap;
+fn battle(round: u32, active: bool) -> Battle {
+    Battle {
+        flow: None,
+        slots_per_side: 1,
+        trainer_switches: BTreeMap::new(),
+        trainer_actions: BTreeMap::new(),
+        id: "battle-1".into(),
+        active,
+        round,
+        phase: "actions".into(),
+        combatants: vec![],
+        automatic_validation: true,
+    }
+}
+fn checkpoint(event_sequence: u32) -> BattleCheckpoint {
+    BattleCheckpoint {
+        form_memory: BTreeMap::new(),
+        ability_inheritance: None,
+        event_sequence,
+        description: format!("Step {event_sequence}"),
+        battle: battle(event_sequence, true),
+        resources: BTreeMap::new(),
+        finished_count: 0,
+    }
+}
+/// A stored campaign in an active battle with `steps` rollback checkpoints.
+fn battling_campaign(steps: u32) -> Campaign {
+    let mut c = stored_campaign(&id());
+    c.battle = Some(battle(steps + 1, true));
+    c.battle_undo = (1..=steps).map(checkpoint).collect();
+    c.battle_revision = steps;
+    c
+}
+fn save_change(store: &mut Store, previous: &Campaign, next: &Campaign) -> u64 {
+    let before = store.campaigns.total_changes();
+    let tx = store.campaigns.transaction().unwrap();
+    pokeverse_core::store::save_campaign_change(&tx, previous, next).unwrap();
+    tx.commit().unwrap();
+    store.campaigns.total_changes() - before
+}
+
+#[test]
+fn the_battle_and_its_checkpoints_are_stored_as_their_own_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let original = battling_campaign(3);
+    Store::open(dir.path())
+        .unwrap()
+        .put_campaign(&original)
+        .unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    assert!(same(
+        &store.campaign(&original.id).unwrap().unwrap(),
+        &original
+    ));
+    let rows = |sql: &str| count(&store, sql, &original.id);
+    assert_eq!(rows("SELECT count(*) FROM battles WHERE campaign_id=?1"), 1);
+    assert_eq!(rows("SELECT revision FROM battles WHERE campaign_id=?1"), 3);
+    assert_eq!(
+        rows("SELECT count(*) FROM battle_checkpoints WHERE campaign_id=?1"),
+        3
+    );
+    // The campaign's own row carries neither.
+    assert_eq!(
+        rows(
+            "SELECT (json_extract(data,'$.battle') IS NULL)+json_array_length(json_extract(data,'$.battle_undo')) FROM campaigns WHERE id=?1"
+        ),
+        1
+    );
+}
+
+#[test]
+fn schema_5_battles_move_to_their_rows_once_after_a_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut original = battling_campaign(2);
+    Store::open(dir.path())
+        .unwrap()
+        .put_campaign(&original)
+        .unwrap();
+    {
+        // Schema 5: the battle and its checkpoints inside the campaign row,
+        // which knew nothing of a battle revision.
+        let db = rusqlite::Connection::open(dir.path().join("campaigns.db")).unwrap();
+        let mut row = serde_json::to_value(&original).unwrap();
+        row["sheets"] = serde_json::json!({});
+        row["events"] = serde_json::json!([]);
+        row.as_object_mut().unwrap().remove("battle_revision");
+        db.execute(
+            "UPDATE campaigns SET data=?2 WHERE id=?1",
+            rusqlite::params![original.id, row.to_string()],
+        )
+        .unwrap();
+        db.execute_batch(
+            "DELETE FROM battles; DELETE FROM battle_checkpoints; PRAGMA user_version=5;",
+        )
+        .unwrap();
+    }
+    let backups = || {
+        std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter(|e| {
+                e.as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("campaigns-pre-battles-")
+            })
+            .count()
+    };
+    original.battle_revision = 0;
+    let store = Store::open(dir.path()).unwrap();
+    assert!(same(
+        &store.campaign(&original.id).unwrap().unwrap(),
+        &original
+    ));
+    assert_eq!(
+        count(
+            &store,
+            "SELECT count(*) FROM battle_checkpoints WHERE campaign_id=?1",
+            &original.id
+        ),
+        2
+    );
+    let version: u32 = store
+        .campaigns
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!((version, backups()), (6, 1));
+    drop(store);
+    let store = Store::open(dir.path()).unwrap();
+    assert!(same(
+        &store.campaign(&original.id).unwrap().unwrap(),
+        &original
+    ));
+    assert_eq!(backups(), 1);
+}
+
+#[test]
+fn battle_commands_write_the_battle_rows_that_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let previous = battling_campaign(20);
+    store.put_campaign(&previous).unwrap();
+    let checkpoints = |store: &Store, id: &str| {
+        count(
+            store,
+            "SELECT count(*) FROM battle_checkpoints WHERE campaign_id=?1",
+            id,
+        )
+    };
+
+    // A battle step: the oldest of 20 checkpoints drops, one is added.
+    let mut next = previous.clone();
+    next.revision += 1;
+    next.battle.as_mut().unwrap().round += 1;
+    next.battle_revision += 1;
+    next.battle_undo.remove(0);
+    next.battle_undo.push(checkpoint(21));
+    next.events.push(Event {
+        sequence: next.revision,
+        command_id: id(),
+        actor_id: next.gm_id.clone(),
+        description: "Attack".into(),
+        dice: vec![4],
+        dice_appearance: None,
+    });
+    // The (small) campaign row, the battle, one checkpoint out, one in,
+    // one event; no character.
+    assert_eq!(save_change(&mut store, &previous, &next), 5);
+    assert!(same(&store.campaign(&next.id).unwrap().unwrap(), &next));
+
+    // Adjusting the newest checkpoint rewrites only that one.
+    let mut adjusted = next.clone();
+    adjusted.revision += 1;
+    adjusted.battle_undo.last_mut().unwrap().description = "Repaired".into();
+    assert_eq!(save_change(&mut store, &next, &adjusted), 2);
+    assert!(same(
+        &store.campaign(&adjusted.id).unwrap().unwrap(),
+        &adjusted
+    ));
+
+    // A rollback drops the newest and restores the battle.
+    let mut rolled = adjusted.clone();
+    rolled.revision += 1;
+    let step = rolled.battle_undo.pop().unwrap();
+    rolled.battle = Some(step.battle);
+    rolled.battle_revision += 1;
+    assert_eq!(save_change(&mut store, &adjusted, &rolled), 3);
+    assert!(same(&store.campaign(&rolled.id).unwrap().unwrap(), &rolled));
+    assert_eq!(checkpoints(&store, &rolled.id), 19);
+
+    // Ending the battle deletes its checkpoints and keeps the ended battle.
+    let mut ended = rolled.clone();
+    ended.revision += 1;
+    ended.battle.as_mut().unwrap().active = false;
+    ended.battle_undo.clear();
+    ended.battle_revision += 1;
+    save_change(&mut store, &rolled, &ended);
+    assert_eq!(checkpoints(&store, &ended.id), 0);
+    assert!(same(&store.campaign(&ended.id).unwrap().unwrap(), &ended));
+
+    // Checkpoints out of order are rewritten whole, still correctly.
+    let mut odd = previous.clone();
+    odd.battle_undo.reverse();
+    let mut store = Store::open(dir.path()).unwrap();
+    store.put_campaign(&previous).unwrap();
+    save_change(&mut store, &previous, &odd);
+    assert!(same(&store.campaign(&odd.id).unwrap().unwrap(), &odd));
 }
 
 // ---- Characters on the server, live (batch 4b). ----

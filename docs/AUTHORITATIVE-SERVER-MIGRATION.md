@@ -1059,6 +1059,60 @@ moved_at)`, created if missing when the library opens. Nothing is
     review and the player's waiting request; the read-only editor; the
     GM's own characters; the point pool now campaign-only.
 
+**4e decisions (12 December 2026).**
+
+- Commands stay ordered by the campaign revision; the battle's own
+  revision is stored and shown, ready for later use.
+- Everyone in the campaign keeps seeing the battle (spectating).
+- Client views carry a rollback summary instead of the checkpoints.
+- The engine keeps reading the assembled campaign. Making the battle read
+  sheet snapshots and write results back only at the end changes rule
+  code (bags, forms, ability inheritance mid-battle), so it is a later
+  batch, after 4g, with its own engine version.
+
+4e is done in two commits: storage (4e-1), then lean views (4e-2).
+
+**4e-1 outcome (storage, protocol 113).**
+
+- **Schema 6 of `campaigns.db`.** The current or just-ended battle lives
+  in `battles(campaign_id, id, revision, active, data)`, its rollback
+  checkpoints in `battle_checkpoints(campaign_id, position,
+event_sequence, data)` (at most 20, gone when the battle ends). The
+  campaign row no longer carries `battle`, `battle_undo` or
+  `finished_battles`. Existing databases move once, in one transaction,
+  after a `campaigns-pre-battles-*.db` backup; older ones go from schema
+  4 straight to 6.
+- **The engine still sees one campaign.** `campaign(id)` reassembles it
+  from its row, characters, history, battle and checkpoints.
+  `save_campaign_change` writes the battle row only when the battle
+  changed, and the checkpoints that changed: one in and the oldest out per
+  step, the newest when the engine adjusts it, the last one on rollback,
+  all of them when the battle ends. Checkpoints are matched by step; an
+  unexpected order rewrites them all.
+- **The battle's own revision** is `Campaign.battle_revision` (not a field
+  of `Battle`): `battle::transition` raises it by one whenever the battle
+  changes, rollbacks included, since a rollback restores the battle's
+  content but must not take its revision back. It is stored in the
+  battle's row. It is part of the campaign snapshot, hence the protocol
+  bump.
+- **Measured** on the full 3v3 gym battle (92 commands, engine driver,
+  `measure_3v3_traffic_and_storage`, run with `--ignored`): about 483 KB
+  stored per command before (the whole row, battle and checkpoints
+  included), about 51 KB since (the small row, the battle and one new
+  checkpoint). Wire traffic is unchanged by 4e-1: about 108 KB per
+  command across four connections, at most 39 KB per update.
+- **Tests.**
+  - The battle and checkpoints reassemble exactly from their own rows;
+    the campaign row holds neither.
+  - A schema 5 database moves its battles once, after one backup.
+  - Exact writes per change: a battle step writes 5 rows (row, battle,
+    one checkpoint out, one in, one event); adjusting the newest
+    checkpoint 2; a rollback 3; ending deletes the checkpoints; an
+    unexpected order is rewritten correctly.
+  - The battle revision through start, steps, rollback and end, unchanged
+    by an unrelated command.
+  - The schema tests (version 4 split, old backup restore) expect 6.
+
 ## Public internet assessment
 
 Decision (8 December 2026): the server will be reached over the **public

@@ -17,6 +17,17 @@ pub fn transition(
         next.battle_undo.clear();
         next.finished_battles.clear();
     }
+    // The battle's own revision moves with every change to the battle,
+    // rollbacks included (they restore its content, not its revision).
+    next.battle_revision =
+        if serde_json::to_string(&current.battle)? != serde_json::to_string(&next.battle)? {
+            current
+                .battle_revision
+                .checked_add(1)
+                .ok_or_else(|| AppError::new("limit", "Battle revision exhausted"))?
+        } else {
+            current.battle_revision
+        };
     Ok((next, log))
 }
 

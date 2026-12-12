@@ -11,8 +11,9 @@ pub struct Store {
     pub directory: PathBuf,
     pub player_id: String,
 }
-/// Newest `campaigns.db` schema: characters and history in their own tables.
-const CAMPAIGNS_VERSION: u32 = 5;
+/// Newest `campaigns.db` schema: characters, history (5) and the battle
+/// with its rollback checkpoints (6) in their own tables.
+const CAMPAIGNS_VERSION: u32 = 6;
 const LIBRARY_VERSION: u32 = 4;
 
 fn migrate(path: &Path, newest: u32, schema: &str) -> Result<Connection> {
@@ -124,10 +125,23 @@ const CAMPAIGN_TABLES: &str = "
         data TEXT NOT NULL,
         PRIMARY KEY(campaign_id,command_id,sheet_id));
     CREATE INDEX IF NOT EXISTS character_ops_by_sheet
-        ON character_ops(campaign_id,sheet_id,revision);";
+        ON character_ops(campaign_id,sheet_id,revision);
+    CREATE TABLE IF NOT EXISTS battles(
+        campaign_id TEXT PRIMARY KEY,
+        id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        active INTEGER NOT NULL,
+        data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS battle_checkpoints(
+        campaign_id TEXT NOT NULL,
+        position INTEGER NOT NULL,
+        event_sequence INTEGER NOT NULL,
+        data TEXT NOT NULL,
+        PRIMARY KEY(campaign_id,position));";
 
 /// Schema 5: each campaign's characters and history leave its JSON row for
-/// their own tables. Runs once, after a backup of the database.
+/// their own tables. Schema 6: so do its battle and rollback checkpoints.
+/// Runs once, after a backup of the database.
 fn split_campaigns(directory: &Path, campaigns: &Connection) -> Result<()> {
     let version: u32 = campaigns.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if version >= CAMPAIGNS_VERSION {
@@ -135,10 +149,11 @@ fn split_campaigns(directory: &Path, campaigns: &Connection) -> Result<()> {
     }
     let stored: i64 = campaigns.query_row("SELECT count(*) FROM campaigns", [], |r| r.get(0))?;
     if stored > 0 {
+        let name = if version < 5 { "split" } else { "battles" };
         campaigns.execute(
             "VACUUM INTO ?1",
             [directory
-                .join(format!("campaigns-pre-split-{}.db", id()))
+                .join(format!("campaigns-pre-{name}-{}.db", id()))
                 .to_string_lossy()
                 .as_ref()],
         )?;
@@ -153,19 +168,131 @@ fn split_campaigns(directory: &Path, campaigns: &Connection) -> Result<()> {
     let tx = campaigns.unchecked_transaction()?;
     tx.execute_batch(CAMPAIGN_TABLES)?;
     for text in rows {
-        write_campaign(&tx, &serde_json::from_str(&text)?)?;
+        // Before schema 5 a row is the whole campaign; in schema 5 its
+        // characters and history are already in their tables, and the row
+        // still holds the battle.
+        let campaign = if version < 5 {
+            serde_json::from_str(&text)?
+        } else {
+            read_campaign(&tx, &text)?
+        };
+        write_campaign(&tx, &campaign)?;
     }
     tx.execute_batch(&format!("PRAGMA user_version={CAMPAIGNS_VERSION};"))?;
     tx.commit()?;
     Ok(())
 }
 
-/// The campaign's own row: everything except its characters and history.
+/// The campaign's own row: everything except its characters, history,
+/// battle and rollback checkpoints. (Finished battles are not kept.)
 fn campaign_row(c: &Campaign) -> Result<String> {
     let mut value = serde_json::to_value(c)?;
     value["sheets"] = serde_json::json!({});
     value["events"] = serde_json::json!([]);
+    value["battle"] = serde_json::Value::Null;
+    value["battle_undo"] = serde_json::json!([]);
+    value["finished_battles"] = serde_json::json!([]);
+    value["battle_revision"] = serde_json::json!(0);
     Ok(serde_json::to_string(&value)?)
+}
+
+/// The battle's row: the current or just-ended battle, with its own
+/// revision. No battle, no row.
+fn put_battle(db: &Connection, c: &Campaign) -> Result<()> {
+    match &c.battle {
+        Some(battle) => db.execute(
+            "INSERT INTO battles VALUES (?1,?2,?3,?4,?5) ON CONFLICT(campaign_id) DO UPDATE SET
+               id=excluded.id,revision=excluded.revision,active=excluded.active,data=excluded.data",
+            params![
+                c.id,
+                battle.id,
+                c.battle_revision,
+                battle.active,
+                serde_json::to_string(battle)?
+            ],
+        )?,
+        None => db.execute("DELETE FROM battles WHERE campaign_id=?1", [&c.id])?,
+    };
+    Ok(())
+}
+
+/// Rewrites all of a campaign's rollback checkpoints, in order.
+fn put_checkpoints(db: &Connection, c: &Campaign) -> Result<()> {
+    db.execute(
+        "DELETE FROM battle_checkpoints WHERE campaign_id=?1",
+        [&c.id],
+    )?;
+    for (position, checkpoint) in c.battle_undo.iter().enumerate() {
+        db.execute(
+            "INSERT INTO battle_checkpoints VALUES (?1,?2,?3,?4)",
+            params![
+                c.id,
+                position as i64,
+                checkpoint.event_sequence,
+                serde_json::to_string(checkpoint)?
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+/// Writes only the checkpoints that changed from `previous` to `next`. A
+/// command adds at most one, drops the oldest beyond 20, or clears them all
+/// when the battle ends; it may also adjust the newest. Rows are matched by
+/// step (`event_sequence`); anything else rewrites them all.
+fn save_checkpoints(db: &Connection, previous: &Campaign, next: &Campaign) -> Result<()> {
+    let steps = |c: &Campaign| {
+        c.battle_undo
+            .iter()
+            .map(|k| k.event_sequence)
+            .collect::<Vec<_>>()
+    };
+    let (before, after) = (steps(previous), steps(next));
+    let unique = |list: &[u32]| list.windows(2).all(|w| w[0] < w[1]);
+    let kept: Vec<_> = before
+        .iter()
+        .filter(|s| after.contains(s))
+        .copied()
+        .collect();
+    // Kept steps must come first in `next`, in the same order, then new ones.
+    if !unique(&before) || !unique(&after) || after[..kept.len().min(after.len())] != kept[..] {
+        return put_checkpoints(db, next);
+    }
+    for step in before.iter().filter(|s| !after.contains(s)) {
+        db.execute(
+            "DELETE FROM battle_checkpoints WHERE campaign_id=?1 AND event_sequence=?2",
+            params![next.id, step],
+        )?;
+    }
+    let mut position: i64 = db.query_row(
+        "SELECT coalesce(max(position),-1) FROM battle_checkpoints WHERE campaign_id=?1",
+        [&next.id],
+        |r| r.get(0),
+    )?;
+    for checkpoint in &next.battle_undo {
+        let text = serde_json::to_string(checkpoint)?;
+        match previous
+            .battle_undo
+            .iter()
+            .find(|k| k.event_sequence == checkpoint.event_sequence)
+        {
+            Some(old) if serde_json::to_string(old)? == text => {}
+            Some(_) => {
+                db.execute(
+                    "UPDATE battle_checkpoints SET data=?3 WHERE campaign_id=?1 AND event_sequence=?2",
+                    params![next.id, checkpoint.event_sequence, text],
+                )?;
+            }
+            None => {
+                position += 1;
+                db.execute(
+                    "INSERT INTO battle_checkpoints VALUES (?1,?2,?3,?4)",
+                    params![next.id, position, checkpoint.event_sequence, text],
+                )?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn put_character(db: &Connection, campaign_id: &str, sheet: &Sheet) -> Result<()> {
@@ -210,13 +337,16 @@ fn write_campaign(db: &Connection, c: &Campaign) -> Result<()> {
         put_character(db, &c.id, sheet)?;
     }
     db.execute("DELETE FROM events WHERE campaign_id=?1", [&c.id])?;
-    put_events(db, &c.id, 0, &c.events)
+    put_events(db, &c.id, 0, &c.events)?;
+    put_battle(db, c)?;
+    put_checkpoints(db, c)
 }
 
 /// Writes only what changed from `previous` to `next`, the same campaign:
-/// its row, the characters that changed, appeared or disappeared, and the
-/// events appended to its history. Call inside the transaction that records
-/// the command.
+/// its (small) row, the characters that changed, appeared or disappeared,
+/// the events appended to its history, its battle if it changed and the
+/// rollback checkpoints that changed. Call inside the transaction that
+/// records the command.
 pub fn save_campaign_change(db: &Connection, previous: &Campaign, next: &Campaign) -> Result<()> {
     if previous.id != next.id {
         return Err(AppError::new("internal", "Campaign identity changed"));
@@ -247,11 +377,17 @@ pub fn save_campaign_change(db: &Connection, previous: &Campaign, next: &Campaig
             same.sequence == last.sequence && same.command_id == last.command_id
         });
     if appended {
-        put_events(db, &next.id, kept, &next.events[kept..])
+        put_events(db, &next.id, kept, &next.events[kept..])?;
     } else {
         db.execute("DELETE FROM events WHERE campaign_id=?1", [&next.id])?;
-        put_events(db, &next.id, 0, &next.events)
+        put_events(db, &next.id, 0, &next.events)?;
     }
+    if previous.battle_revision != next.battle_revision
+        || serde_json::to_string(&previous.battle)? != serde_json::to_string(&next.battle)?
+    {
+        put_battle(db, next)?;
+    }
+    save_checkpoints(db, previous, next)
 }
 
 /// Records every character that `next` changed compared with `previous` as
@@ -307,7 +443,11 @@ pub fn record_character_changes(
 }
 
 /// A character's recorded history in a campaign, oldest first.
-pub fn character_history(db: &Connection, campaign_id: &str, sheet_id: &str) -> Result<Vec<Progression>> {
+pub fn character_history(
+    db: &Connection,
+    campaign_id: &str,
+    sheet_id: &str,
+) -> Result<Vec<Progression>> {
     let mut query = db.prepare(
         "SELECT data FROM character_ops WHERE campaign_id=?1 AND sheet_id=?2 ORDER BY revision,rowid",
     )?;
@@ -318,12 +458,15 @@ pub fn character_history(db: &Connection, campaign_id: &str, sheet_id: &str) -> 
     Ok(entries)
 }
 
-/// Reassembles a campaign from its row, characters and history.
+/// Reassembles a campaign from its row, characters, history, battle and
+/// rollback checkpoints.
 fn read_campaign(db: &Connection, row: &str) -> Result<Campaign> {
     let mut c: Campaign = serde_json::from_str(row)?;
     let mut characters = db.prepare("SELECT id,data FROM characters WHERE campaign_id=?1")?;
     c.sheets = characters
-        .query_map([&c.id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .query_map([&c.id], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })?
         .map(|row| {
             let (id, text) = row?;
             Ok((id, serde_json::from_str(&text)?))
@@ -335,6 +478,27 @@ fn read_campaign(db: &Connection, row: &str) -> Result<Campaign> {
         .query_map([&c.id], |r| r.get::<_, String>(0))?
         .map(|text| Ok(serde_json::from_str(&text?)?))
         .collect::<Result<_>>()?;
+    // A schema 5 row (read once while migrating) still holds its battle.
+    if let Some((revision, text)) = db
+        .query_row(
+            "SELECT revision,data FROM battles WHERE campaign_id=?1",
+            [&c.id],
+            |r| Ok((r.get::<_, u32>(0)?, r.get::<_, String>(1)?)),
+        )
+        .optional()?
+    {
+        c.battle = Some(serde_json::from_str(&text)?);
+        c.battle_revision = revision;
+    }
+    let mut checkpoints =
+        db.prepare("SELECT data FROM battle_checkpoints WHERE campaign_id=?1 ORDER BY position")?;
+    let stored: Vec<BattleCheckpoint> = checkpoints
+        .query_map([&c.id], |r| r.get::<_, String>(0))?
+        .map(|text| Ok(serde_json::from_str(&text?)?))
+        .collect::<Result<_>>()?;
+    if !stored.is_empty() {
+        c.battle_undo = stored;
+    }
     Ok(c)
 }
 impl Store {
@@ -1035,9 +1199,11 @@ impl Store {
             };
             if connection.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))?
                 != "ok"
-                || !(2..=newest).contains(
-                    &connection.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))?,
-                )
+                || !(2..=newest).contains(&connection.query_row(
+                    "PRAGMA user_version",
+                    [],
+                    |r| r.get::<_, u32>(0),
+                )?)
             {
                 return Err(AppError::new(
                     "validation",

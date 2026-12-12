@@ -1014,6 +1014,44 @@ fn battle_lifecycle_persists_resources_and_freezes_participating_sheets() {
     let (ended, _) = battle::transition(&round, "gm", &Action::EndBattle, vec![], &c).unwrap();
     assert_eq!(ended.sheets[&p.id].hp, 7);
     assert_eq!(ended.sheets[&p.id].conditions, vec!["Paralyze"]);
+
+    // The battle's own revision moves with every change to the battle.
+    let revision = |c: &Campaign| c.battle_revision;
+    assert_eq!(revision(&campaign), 0);
+    assert_eq!(
+        [&active, &resolved, &round, &ended].map(revision),
+        [1, 2, 3, 4]
+    );
+    // A rollback restores the battle's content but still moves its revision.
+    let (rolled, _) = battle::transition(
+        &resolved,
+        "gm",
+        &Action::RollbackBattle {
+            event_sequence: resolved.battle_undo.last().unwrap().event_sequence,
+            reason: "Wrong target".into(),
+        },
+        vec![],
+        &c,
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&rolled.battle).unwrap(),
+        serde_json::to_value(&active.battle).unwrap()
+    );
+    assert_eq!(revision(&rolled), 3);
+    // Commands that leave the battle alone leave its revision alone.
+    let (ruled, _) = battle::transition(
+        &ended,
+        "gm",
+        &Action::SetRulesProfile {
+            profile: RulesProfile::default(),
+            reason: "After the fight".into(),
+        },
+        vec![],
+        &c,
+    )
+    .unwrap();
+    assert_eq!(revision(&ruled), 4);
 }
 #[test]
 fn player_cannot_resolve_damage_or_roll_another_players_combatant() {

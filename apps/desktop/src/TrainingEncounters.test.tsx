@@ -50,6 +50,7 @@ const campaign: Campaign = {
   battle_undo: [],
   rules_profile: { version: 1, defenses: "split", hp: "vitality" },
   proposals: [],
+  battle_revision: 0,
   moves: [],
   training_encounters: [
     {

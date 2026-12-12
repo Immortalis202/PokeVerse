@@ -31,4 +31,9 @@ export type Campaign = {
    * Characters waiting for the GM to accept them into the campaign.
    */
   moves: Array<CharacterMove>;
+  /**
+   * The battle's own revision: one more with every command that changes
+   * the battle (`battle::transition`). Stored with the battle's row.
+   */
+  battle_revision: number;
 };
