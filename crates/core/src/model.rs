@@ -618,6 +618,19 @@ pub struct Campaign {
     /// the battle (`battle::transition`). Stored with the battle's row.
     #[serde(default)]
     pub battle_revision: u32,
+    /// In views sent to clients, which never receive the checkpoints
+    /// themselves: the step the GM can roll back next. Empty on the server.
+    #[serde(default)]
+    pub rollback: Option<RollbackStep>,
+}
+
+/// The battle step a rollback would undo next, and how many are available.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct RollbackStep {
+    pub event_sequence: u32,
+    pub description: String,
+    pub steps: u32,
 }
 impl Campaign {
     pub fn host_id(&self) -> &str {
@@ -646,6 +659,7 @@ impl Campaign {
             training_encounters: vec![],
             moves: vec![],
             battle_revision: 0,
+            rollback: None,
             ability_inheritance: Default::default(),
             form_memory: Default::default(),
         }

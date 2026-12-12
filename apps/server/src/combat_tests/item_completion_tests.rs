@@ -936,7 +936,7 @@ async fn room_fixture(group: bool) {
             id: "undo-medicine".into(),
             expected_revision: done.revision,
             action: Action::RollbackBattle {
-                event_sequence: done.battle_undo.last().unwrap().event_sequence,
+                event_sequence: done.rollback.as_ref().unwrap().event_sequence,
                 reason: "Restore doses, HP and payer".into(),
             },
         },

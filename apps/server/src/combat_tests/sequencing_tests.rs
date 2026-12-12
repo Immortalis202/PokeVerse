@@ -707,7 +707,7 @@ async fn sequencing_room_distinct_owners_choose_copy_retry_reconnect_and_rollbac
         id: id(),
         expected_revision: c.revision,
         action: Action::RollbackBattle {
-            event_sequence: c.battle_undo.last().unwrap().event_sequence,
+            event_sequence: c.rollback.as_ref().unwrap().event_sequence,
             reason: "Restore the free-copy owner choice".into(),
         },
     };

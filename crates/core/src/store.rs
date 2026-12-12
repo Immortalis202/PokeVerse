@@ -193,6 +193,7 @@ fn campaign_row(c: &Campaign) -> Result<String> {
     value["battle_undo"] = serde_json::json!([]);
     value["finished_battles"] = serde_json::json!([]);
     value["battle_revision"] = serde_json::json!(0);
+    value["rollback"] = serde_json::Value::Null;
     Ok(serde_json::to_string(&value)?)
 }
 

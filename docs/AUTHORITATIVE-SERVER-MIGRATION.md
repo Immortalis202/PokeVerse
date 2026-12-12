@@ -796,7 +796,7 @@ Steps, each its own commit:
 | 4b   | Character creation, editing and progression as server operations in a campaign; the Library page reads the player's characters per campaign (done) |
 | 4c   | Point transfers, inventory, captures and rewards on the server; linked operations atomic (done)                                                    |
 | 4d   | Sync and merge removed ("Bring your sheets", pulling outcomes, baselines); final sync and "Move to campaign"; GM opponents as GM characters (done) |
-| 4e   | The battle as its own record and revision, with its checkpoints                                                                                    |
+| 4e   | The battle as its own record and revision, with its checkpoints (done)                                                                             |
 | 4f   | History paging                                                                                                                                     |
 | 4g   | Offline read-only behaviour, acceptance tests and docs                                                                                             |
 
@@ -1112,6 +1112,34 @@ event_sequence, data)` (at most 20, gone when the battle ends). The
   - The battle revision through start, steps, rollback and end, unchanged
     by an unrelated command.
   - The schema tests (version 4 split, old backup restore) expect 6.
+
+**4e-2 outcome (lean battle views, protocol 114).**
+
+- **No checkpoints on the wire.** Every view a client receives, the GM's
+  included, carries `rollback: Option<RollbackStep { event_sequence,
+description, steps }>` instead of the checkpoints, which stay on the
+  server: each is a full copy of the battle and of the participants'
+  resources. `privacy::for_player` builds the summary; the server never
+  stores one. Everyone in the campaign still sees the battle.
+- **Desktop.** The battle tools read the summary for the step count and
+  the next rollback. Their stale note that ending a battle can be undone
+  now says ending is final.
+- **Measured** on the full 3v3 gym battle (92 commands, four
+  connections): about 10 MB of updates before (about 108 KB per command,
+  at most 39 KB per update), about 839 KB since (about 9 KB per command,
+  at most 25 KB per update): twelve times less. This replaces the planned
+  RFC 6902 `copy` of checkpoints.
+- **Tests.**
+  - Views for the GM and a player carry the summary and no checkpoints,
+    none without steps, and the stored campaign never keeps one.
+  - A player's view received over the connection carries the summary,
+    and the GM rolls back the step it names.
+  - Room tests that rolled back from a client's view now use the
+    summary; the GM's view equals the whole campaign with the summary in
+    place of the checkpoints.
+  - The five 3v3 scenarios compare every client view over WebSocket with
+    the engine's.
+  - Frontend: the battle tools with and without a step to roll back.
 
 ## Public internet assessment
 

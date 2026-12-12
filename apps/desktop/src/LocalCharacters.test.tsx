@@ -38,6 +38,7 @@ const campaign: Campaign = {
   rules_profile: { version: 1, defenses: "split", hp: "vitality" },
   proposals: [],
   battle_revision: 0,
+  rollback: null,
   moves: [
     {
       id: "move-1",

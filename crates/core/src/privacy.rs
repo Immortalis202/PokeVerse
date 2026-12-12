@@ -199,6 +199,15 @@ fn battle_view(battle: &mut Battle, player: &str, owned_sheets: &BTreeSet<String
 
 pub fn for_player(campaign: &Campaign, player: &str) -> Campaign {
     let mut view = campaign.clone();
+    // Clients, the GM included, get a summary of the rollback steps, never
+    // the checkpoints: each is a full copy of the battle and of the
+    // participants' resources.
+    view.rollback = campaign.battle_undo.last().map(|step| RollbackStep {
+        event_sequence: step.event_sequence,
+        description: step.description.clone(),
+        steps: campaign.battle_undo.len() as u32,
+    });
+    view.battle_undo.clear();
     let private_items = campaign
         .sheets
         .values()

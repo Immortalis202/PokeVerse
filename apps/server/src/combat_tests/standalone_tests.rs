@@ -799,7 +799,7 @@ async fn standalone_room_gm_rulings_owner_permissions_retry_reconnect_and_rollba
             id: "undo-ruling".into(),
             expected_revision: changed.revision,
             action: Action::RollbackBattle {
-                event_sequence: changed.battle_undo.last().unwrap().event_sequence,
+                event_sequence: changed.rollback.as_ref().unwrap().event_sequence,
                 reason: "Restore the unresolved printed rule".into(),
             },
         },

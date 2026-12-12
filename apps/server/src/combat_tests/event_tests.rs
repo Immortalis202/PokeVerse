@@ -577,7 +577,7 @@ async fn events_room_pressure_entry_retry_reconnect_persistence_and_rollback() {
         id: id(),
         expected_revision: c.revision,
         action: Action::RollbackBattle {
-            event_sequence: c.battle_undo.last().unwrap().event_sequence,
+            event_sequence: c.rollback.as_ref().unwrap().event_sequence,
             reason: "Restore Pressure entry and spent Will".into(),
         },
     };

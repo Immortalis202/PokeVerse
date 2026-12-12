@@ -4,6 +4,7 @@ import type { BattleCheckpoint } from "./BattleCheckpoint";
 import type { CharacterMove } from "./CharacterMove";
 import type { Event } from "./Event";
 import type { Inheritance } from "./Inheritance";
+import type { RollbackStep } from "./RollbackStep";
 import type { RulesProfile } from "./RulesProfile";
 import type { Sheet } from "./Sheet";
 import type { TrainingEncounter } from "./TrainingEncounter";
@@ -36,4 +37,9 @@ export type Campaign = {
    * the battle (`battle::transition`). Stored with the battle's row.
    */
   battle_revision: number;
+  /**
+   * In views sent to clients, which never receive the checkpoints
+   * themselves: the step the GM can roll back next. Empty on the server.
+   */
+  rollback: RollbackStep | null;
 };

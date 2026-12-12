@@ -26,6 +26,7 @@ function fixture(): Campaign {
     battle_undo: [],
     proposals: [],
     battle_revision: 0,
+    rollback: null,
     moves: [],
     training_encounters: [],
     rules_profile: { version: 1, defenses: "split", hp: "vitality" },

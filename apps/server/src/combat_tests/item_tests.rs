@@ -1208,9 +1208,17 @@ fn items_private_views_hide_equipment_reveals_and_ended_battle_from_unrelated_pl
             "{viewer}"
         );
     }
+    // The GM sees everything, with the rollback checkpoints as a summary.
+    let mut whole = done.clone();
+    whole.rollback = done.battle_undo.last().map(|step| RollbackStep {
+        event_sequence: step.event_sequence,
+        description: step.description.clone(),
+        steps: done.battle_undo.len() as u32,
+    });
+    whole.battle_undo.clear();
     assert_eq!(
         serde_json::to_value(pokeverse_core::privacy::for_player(&done, "gm")).unwrap(),
-        serde_json::to_value(&done).unwrap()
+        serde_json::to_value(&whole).unwrap()
     );
     let ended = decision(&done, "gm", Action::EndBattle);
     let view = pokeverse_core::privacy::for_player(&ended, "unrelated");

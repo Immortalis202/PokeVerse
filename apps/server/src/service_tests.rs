@@ -3042,6 +3042,37 @@ fn battle_commands_write_the_battle_rows_that_changed() {
     assert!(same(&store.campaign(&odd.id).unwrap().unwrap(), &odd));
 }
 
+#[test]
+fn views_carry_a_rollback_summary_instead_of_checkpoints() {
+    let c = battling_campaign(4);
+    for viewer in [c.gm_id.clone(), "player".to_string()] {
+        let view = pokeverse_core::privacy::for_player(&c, &viewer);
+        assert!(view.battle_undo.is_empty(), "{viewer} gets no checkpoints");
+        assert_eq!(
+            view.rollback,
+            Some(RollbackStep {
+                event_sequence: 4,
+                description: "Step 4".into(),
+                steps: 4,
+            })
+        );
+        assert!(view.battle.is_some(), "{viewer} still sees the battle");
+    }
+    let mut calm = c.clone();
+    calm.battle_undo.clear();
+    assert_eq!(
+        pokeverse_core::privacy::for_player(&calm, "player").rollback,
+        None
+    );
+    // The server's own copy never stores a summary.
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let mut seen = pokeverse_core::privacy::for_player(&c, &c.gm_id);
+    seen.battle_undo = c.battle_undo.clone();
+    store.put_campaign(&seen).unwrap();
+    assert_eq!(store.campaign(&c.id).unwrap().unwrap().rollback, None);
+}
+
 // ---- Characters on the server, live (batch 4b). ----
 
 #[cfg(unix)]

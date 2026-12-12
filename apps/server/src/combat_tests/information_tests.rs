@@ -576,7 +576,7 @@ async fn information_room_private_trainer_transport_receipts_stale_reconnect_and
             id: "undo-private".into(),
             expected_revision: changed.revision,
             action: Action::RollbackBattle {
-                event_sequence: changed.battle_undo.last().unwrap().event_sequence,
+                event_sequence: changed.rollback.as_ref().unwrap().event_sequence,
                 reason: "Restore the private entry decision".into(),
             },
         },

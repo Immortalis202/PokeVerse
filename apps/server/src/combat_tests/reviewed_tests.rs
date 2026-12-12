@@ -325,7 +325,7 @@ async fn provenance_room_owner_choice_retry_reconnect_persistence_and_gm_rollbac
         id: id(),
         expected_revision: c.revision,
         action: Action::RollbackBattle {
-            event_sequence: c.battle_undo.last().unwrap().event_sequence,
+            event_sequence: c.rollback.as_ref().unwrap().event_sequence,
             reason: "Restore the previous Sheer Force choice".into(),
         },
     };

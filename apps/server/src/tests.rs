@@ -1555,6 +1555,12 @@ async fn host_automatically_accepts_player_accuracy_and_rollback_keeps_receipts_
         .unwrap();
     assert_eq!(rolled.battle.as_ref().unwrap().combatants[0].actions, 1);
     assert_eq!(rolled.events.last().unwrap().dice.len(), 6);
+    // Over the connection a client receives the step it could roll back,
+    // never the checkpoints themselves.
+    assert!(rolled.battle_undo.is_empty());
+    let step = rolled.rollback.clone().unwrap();
+    assert_eq!((step.event_sequence, step.steps), (3, 1));
+    assert_eq!(host.host.snapshot().unwrap().battle_undo.len(), 1);
     let recorded = rolled.events.last().unwrap();
     assert_eq!(
         recorded.dice_appearance.as_ref().unwrap().color,
@@ -1586,7 +1592,7 @@ async fn host_automatically_accepts_player_accuracy_and_rollback_keeps_receipts_
         id: id(),
         expected_revision: 3,
         action: Action::RollbackBattle {
-            event_sequence: 3,
+            event_sequence: step.event_sequence,
             reason: "Correct mistaken roll".into(),
         },
     };
