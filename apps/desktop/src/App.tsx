@@ -5,6 +5,7 @@ import { DiceEventCursor, type DicePresentation } from "./dicePresentation";
 import { canViewBattleHp } from "./battleHpVisibility";
 import TrainingPointPool from "./TrainingPointPool";
 import TrainerProfile from "./TrainerProfile";
+import { Sprite } from "./CatalogVisuals";
 import { browserPreviewLibrary } from "./browserPreview";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
@@ -670,14 +671,8 @@ export default function App() {
                                 : `#${species?.DexID ?? "—"}`}
                             </span>
                           </div>
-                          <div className="pokemon-art">
-                            <img
-                              src={`/sprites/${species?.Image}`}
-                              alt=""
-                              onError={(e) =>
-                                (e.currentTarget.style.visibility = "hidden")
-                              }
-                            />
+                          <div className="pokemon-art" aria-hidden="true">
+                            <Sprite entry={species ?? { Name: p.name }} trim />
                           </div>
                           <h3>{p.name}</h3>
                           <p>

@@ -588,7 +588,7 @@ main.library-main {
 }
 .pokemon-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
   gap: 15px;
 }
 .pokemon-card {
@@ -599,7 +599,7 @@ main.library-main {
   position: relative;
 }
 .pokemon-art {
-  height: 120px;
+  height: 144px;
   display: grid;
   place-items: center;
   margin: 9px -16px 12px;
@@ -609,9 +609,9 @@ main.library-main {
     var(--surface) 70%
   );
 }
-.pokemon-art img {
-  width: 110px;
-  height: 110px;
+.pokemon-art .compendium-sprite {
+  width: 124px;
+  height: 124px;
   object-fit: contain;
   image-rendering: pixelated;
 }

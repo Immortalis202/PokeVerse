@@ -4,6 +4,7 @@ import type { Sheet } from "./bindings/Sheet";
 import type { Catalog } from "./catalog";
 import { attributes, ranks } from "./catalog";
 import TrainerPortrait from "./TrainerPortrait";
+import { Sprite } from "./CatalogVisuals";
 import { skills } from "./skills";
 import TrainerDice from "./TrainerDice";
 import "./TrainerProfile.css";
@@ -236,15 +237,12 @@ export default function TrainerProfile({
                         key={p.id}
                         onClick={() => onPokemon(p)}
                       >
-                        {species?.Image && (
-                          <img
-                            src={`/sprites/${species.Image}`}
-                            alt=""
-                            onError={(e) => {
-                              e.currentTarget.style.visibility = "hidden";
-                            }}
-                          />
-                        )}
+                        <span
+                          className="profile-companion-art"
+                          aria-hidden="true"
+                        >
+                          <Sprite entry={species ?? { Name: p.name }} trim />
+                        </span>
                         <span>
                           <strong>{p.name}</strong>
                           <small className="profile-companion-meta">
