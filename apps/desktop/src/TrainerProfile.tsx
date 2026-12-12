@@ -90,7 +90,6 @@ export default function TrainerProfile({
     >
       <header className="profile-hero">
         <div className="profile-identity">
-          <p className="eyebrow">Player character</p>
           <h2>{trainer.name}</h2>
           <div className="profile-meta">
             <span className="pill">{trainer.rank}</span>
@@ -208,13 +207,10 @@ export default function TrainerProfile({
                     />
                   </div>
                 </section>
-                <section className="panel">
+                <section className="panel profile-points">
                   <h3>Training Points</h3>
                   <p className="profile-point-balance">
                     {build?.training_points ?? 0} <span>TP available</span>
-                  </p>
-                  <p className="muted">
-                    Your trainer’s pool, ready to distribute to Pokémon.
                   </p>
                   <button
                     className="primary profile-wide"

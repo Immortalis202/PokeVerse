@@ -336,38 +336,34 @@ input[type="checkbox"] {
 }
 .topbar-library {
   height: auto;
-  min-height: 64px;
-  padding-block: 6px;
+  min-height: 48px;
+  padding-block: 5px;
 }
 .toolbar-library-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   min-width: 0;
-  margin-left: 18px;
 }
-.toolbar-library-heading h1 {
-  font-size: 18px;
-  margin: 2px 0;
+.toolbar-library-heading select {
+  min-width: 0;
+  width: clamp(120px, 16vw, 220px);
+  padding: 5px 8px;
 }
-.toolbar-library-heading p {
-  margin: 0;
-  font-size: 11px;
-  color: var(--muted);
-}
-.toolbar-library-heading .eyebrow {
-  font-size: 9px;
+.toolbar-library-heading label {
+  white-space: nowrap;
 }
 @media (max-width: 850px) {
-  .topbar-library {
+  .topbar-library,
+  .topbar-library .workspace-heading,
+  .topbar-library .toolbar-status {
     flex-wrap: wrap;
+    gap: 6px 10px;
   }
   .topbar-library .workspace-heading {
-    flex-wrap: wrap;
     flex-basis: 100%;
   }
   .toolbar-library-heading {
-    margin-left: 0;
-    flex-basis: 100%;
-  }
-  .topbar-library .toolbar-status {
     flex-wrap: wrap;
   }
 }
@@ -559,48 +555,8 @@ main {
 .section-head p {
   margin: 6px 0 0;
 }
-.trainer-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 12px;
-}
 main.library-main {
-  padding: 14px 20px;
-}
-.library-main > .section-head {
-  margin: 8px 0 10px;
-}
-.trainer-card {
-  padding: 10px 12px;
-  text-align: left;
-  justify-content: flex-start;
-  gap: 12px;
-}
-.trainer-card.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.trainer-card strong {
-  font-size: 12px;
-  display: block;
-}
-.trainer-card small {
-  display: block;
-  margin-top: 5px;
-  font-size: 10px;
-}
-.trainer-card svg {
-  margin-left: auto;
-  color: var(--accent-text);
-}
-.trainer-avatar {
-  border-radius: 50%;
-  background: var(--accent-soft);
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  color: var(--accent-text);
+  padding: 10px 16px;
 }
 .toolbar {
   display: flex;
@@ -1407,10 +1363,6 @@ button.primary {
 .hero h2 {
   color: var(--text);
 }
-.trainer-card > div {
-  min-width: 0;
-}
-.trainer-card strong,
 .pokemon-card h3,
 .combat-title h3 {
   overflow-wrap: anywhere;

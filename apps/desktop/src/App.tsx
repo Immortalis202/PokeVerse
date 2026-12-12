@@ -337,13 +337,30 @@ export default function App() {
             libraryHeading={
               page === "Library" ? (
                 <>
-                  <span className="eyebrow">YOUR ADVENTURE STARTS HERE</span>
-                  <h1>
-                    {trainers.length
-                      ? "Trainer library"
-                      : "A partner for every journey."}
-                  </h1>
-                  <p>Your trainers and Pokémon, always close at hand.</p>
+                  {trainers.length > 0 && (
+                    <select
+                      aria-label="Select trainer"
+                      value={trainer?.id}
+                      onChange={(event) => setTrainerId(event.target.value)}
+                    >
+                      {trainers.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} · {t.rank}
+                          {t.archived ? " · Archived" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <label className="checkbox muted">
+                    <input
+                      type="checkbox"
+                      checked={showArchived}
+                      onChange={(event) =>
+                        setShowArchived(event.target.checked)
+                      }
+                    />
+                    Show archived
+                  </label>
                 </>
               ) : undefined
             }
@@ -541,43 +558,6 @@ export default function App() {
                   </div>
                 </div>
               )}
-              <div className="section-head">
-                <h2>
-                  Your trainers <span>{trainers.length}</span>
-                </h2>
-                <label className="checkbox muted">
-                  <input
-                    type="checkbox"
-                    checked={showArchived}
-                    onChange={(e) => setShowArchived(e.target.checked)}
-                  />{" "}
-                  Show archived
-                </label>
-              </div>
-              <div className="trainer-grid">
-                {trainers.map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => setTrainerId(t.id)}
-                    className={`trainer-card ${trainer?.id === t.id ? "active" : ""}`}
-                  >
-                    <div className="trainer-avatar">{t.name[0]}</div>
-                    <div>
-                      <strong>{t.name}</strong>
-                      <small>
-                        {t.rank} ·{" "}
-                        {
-                          library.sheets.filter(
-                            (s) => s.trainer_id === t.id && !s.archived,
-                          ).length
-                        }{" "}
-                        Pokémon{t.archived ? " · Archived" : ""}
-                      </small>
-                    </div>
-                    {trainer?.id === t.id && <Check size={17} />}
-                  </button>
-                ))}
-              </div>
               {!trainers.length && (
                 <div className="empty">
                   <Users size={28} />

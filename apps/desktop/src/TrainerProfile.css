@@ -1,5 +1,4 @@
 .trainer-profile {
-  margin-top: 12px;
   min-width: 0;
 }
 .profile-hero {
@@ -151,7 +150,7 @@
   justify-content: space-between;
   gap: 12px;
   align-items: center;
-  padding: 4px 0;
+  padding: 3px 0;
 }
 .profile-ratings dt {
   overflow-wrap: anywhere;
@@ -249,8 +248,7 @@
 .profile-hero {
   position: relative;
   isolation: isolate;
-  min-height: 180px;
-  padding: 16px 24px;
+  padding: 10px 20px;
   margin-bottom: 0;
   border: 1px solid var(--line);
   border-radius: 18px 18px 0 0;
@@ -271,7 +269,8 @@
   );
 }
 .profile-identity h2 {
-  font-size: clamp(30px, 4vw, 42px);
+  font-size: clamp(24px, 3vw, 34px);
+  margin: 0 0 4px;
   letter-spacing: -0.8px;
 }
 .profile-hero .muted,
@@ -315,7 +314,8 @@
   max-width: 35%;
 }
 .profile-resource p {
-  margin: 3px 0 7px;
+  margin: 0;
+  white-space: nowrap;
   font-size: 12px;
 }
 .profile-resource strong {
@@ -430,16 +430,57 @@
   border: 1px dashed var(--line);
   border-radius: 9px;
 }
-.profile-point-balance {
-  margin: 8px 0;
+.profile-points {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.trainer-profile .profile-points h3,
+.profile-points .profile-point-balance {
+  margin: 0;
+}
+.profile-points .profile-point-balance {
+  font-size: 20px;
+}
+.profile-points .profile-wide {
+  width: auto;
+  margin: 0 0 0 auto;
+}
+.profile-resource {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.profile-resource-strip .profile-resource strong {
+  font-size: 16px;
+}
+.profile-resource-strip {
+  padding-block: 7px;
+}
+.profile-hero .trainer-portrait-card {
+  width: clamp(72px, 7vw, 94px);
+}
+.profile-hero .profile-identity > button {
+  margin-top: 6px;
+  padding: 5px 9px;
+}
+@media (max-width: 560px) {
+  .profile-resource {
+    grid-template-columns: auto 1fr;
+    gap: 4px 8px;
+  }
+  .profile-resource progress {
+    grid-column: 1 / -1;
+  }
 }
 @media (max-width: 760px) {
   .profile-columns {
     grid-template-columns: 1fr;
   }
   .profile-hero {
-    padding: 14px 18px;
-    min-height: 165px;
+    padding: 10px 14px;
   }
   .profile-resource-strip {
     padding: 10px 14px;
