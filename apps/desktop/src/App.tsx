@@ -5,6 +5,7 @@ import { DiceEventCursor, type DicePresentation } from "./dicePresentation";
 import { canViewBattleHp } from "./battleHpVisibility";
 import TrainingPointPool from "./TrainingPointPool";
 import TrainerProfile from "./TrainerProfile";
+import { browserPreviewLibrary } from "./browserPreview";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -191,7 +192,10 @@ export default function App() {
     } else
       api
         .catalog()
-        .then(setCatalog)
+        .then((catalog) => {
+          setCatalog(catalog);
+          setLibrary(browserPreviewLibrary(catalog));
+        })
         .catch((e) => setError(errorOf(e)));
     const listeners = desktop
       ? [
