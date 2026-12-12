@@ -105,6 +105,8 @@ export function WorkspaceToolbar({
   connected,
   offlinePreparation = false,
   avatar,
+  libraryHeading,
+  actions,
 }: {
   page: string;
   campaign: Campaign | null;
@@ -112,13 +114,18 @@ export function WorkspaceToolbar({
   connected: boolean;
   offlinePreparation?: boolean;
   avatar: string;
+  libraryHeading?: import("react").ReactNode;
+  actions?: import("react").ReactNode;
 }) {
   return (
-    <header className="topbar">
+    <header className={libraryHeading ? "topbar topbar-library" : "topbar"}>
       <div className="workspace-heading">
         <strong className="toolbar-brand">PokeVerse</strong>
         <span className="toolbar-divider" />
         <span className="toolbar-page">{page}</span>
+        {libraryHeading && (
+          <div className="toolbar-library-heading">{libraryHeading}</div>
+        )}
         {campaign && (
           <span className="toolbar-campaign" title={campaign.name}>
             {campaign.name}
@@ -126,6 +133,7 @@ export function WorkspaceToolbar({
         )}
       </div>
       <div className="toolbar-status">
+        {actions}
         {campaign && (
           <div className="toolbar-roles" aria-label="Your room roles">
             {campaign.host_id === playerId && (

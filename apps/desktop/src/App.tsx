@@ -334,6 +334,31 @@ export default function App() {
             playerId={me}
             connected={connected}
             avatar={trainer?.name[0]?.toUpperCase() ?? "P"}
+            libraryHeading={
+              page === "Library" ? (
+                <>
+                  <span className="eyebrow">YOUR ADVENTURE STARTS HERE</span>
+                  <h1>
+                    {trainers.length
+                      ? "Trainer library"
+                      : "A partner for every journey."}
+                  </h1>
+                  <p>Your trainers and Pokémon, always close at hand.</p>
+                </>
+              ) : undefined
+            }
+            actions={
+              page === "Library" ? (
+                <button
+                  className="primary"
+                  onClick={() =>
+                    setEditor(newSheet(library.player_id, "trainer"))
+                  }
+                >
+                  <Plus size={17} /> New trainer
+                </button>
+              ) : undefined
+            }
           />
         )}
         <main
@@ -470,25 +495,6 @@ export default function App() {
                   </p>
                 </div>
               )}
-              <div className="page-head">
-                <div>
-                  <span className="eyebrow">YOUR ADVENTURE STARTS HERE</span>
-                  <h1>
-                    {trainers.length
-                      ? "Trainer library"
-                      : "A partner for every journey."}
-                  </h1>
-                  <p>Your trainers and Pokémon, always close at hand.</p>
-                </div>
-                <button
-                  className="primary"
-                  onClick={() =>
-                    setEditor(newSheet(library.player_id, "trainer"))
-                  }
-                >
-                  <Plus size={17} /> New trainer
-                </button>
-              </div>
               {!library.sheets.length && (
                 <div className="hero">
                   <div>

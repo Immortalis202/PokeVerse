@@ -334,6 +334,43 @@ input[type="checkbox"] {
   font-weight: 650;
   white-space: nowrap;
 }
+.topbar-library {
+  height: auto;
+  min-height: 78px;
+  padding-block: 10px;
+}
+.toolbar-library-heading {
+  min-width: 0;
+  margin-left: 18px;
+}
+.toolbar-library-heading h1 {
+  font-size: 18px;
+  margin: 2px 0;
+}
+.toolbar-library-heading p {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.toolbar-library-heading .eyebrow {
+  font-size: 9px;
+}
+@media (max-width: 850px) {
+  .topbar-library {
+    flex-wrap: wrap;
+  }
+  .topbar-library .workspace-heading {
+    flex-wrap: wrap;
+    flex-basis: 100%;
+  }
+  .toolbar-library-heading {
+    margin-left: 0;
+    flex-basis: 100%;
+  }
+  .topbar-library .toolbar-status {
+    flex-wrap: wrap;
+  }
+}
 .toolbar-divider {
   height: 20px;
   width: 1px;
