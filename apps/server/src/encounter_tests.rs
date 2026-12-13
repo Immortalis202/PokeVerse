@@ -289,7 +289,7 @@ fn old_backup_restoration_migrates_encounter_storage_and_keeps_identity() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path()).unwrap();
     let identity = store.player_id.clone();
-    store.library.execute_batch("DROP TABLE encounter_drafts; DROP TABLE campaign_cache; DELETE FROM metadata WHERE key='encounters_v1'; PRAGMA user_version=2;").unwrap();
+    store.library.execute_batch("DROP TABLE encounter_drafts; DROP TABLE campaign_cache; DROP TABLE moved; DELETE FROM metadata WHERE key='encounters_v1'; PRAGMA user_version=2;").unwrap();
     store
         .campaigns
         .execute_batch("PRAGMA user_version=2;")
@@ -314,12 +314,15 @@ fn old_backup_restoration_migrates_encounter_storage_and_keeps_identity() {
             .unwrap(),
         4
     );
+    // Restoring brings the campaigns database to the newest schema, which
+    // splits characters and history (schema 5), then the battle and its
+    // checkpoints (schema 6), into their own tables.
     assert_eq!(
         store
             .campaigns
             .query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
             .unwrap(),
-        4
+        6
     );
     assert_eq!(
         store
@@ -329,6 +332,11 @@ fn old_backup_restoration_migrates_encounter_storage_and_keeps_identity() {
             .unwrap(),
         0
     );
+    // Tables added later without a schema version come back too.
+    assert!(store.local_characters().unwrap().is_empty());
+    let c = Campaign::new("Cached".into(), "gm".into(), catalog().hash);
+    store.cache_campaign(&c).unwrap();
+    assert!(store.cache_times().unwrap()[&c.id] > 0);
 }
 #[test]
 fn capture_resolution_is_atomic_authorized_and_closed_once() {

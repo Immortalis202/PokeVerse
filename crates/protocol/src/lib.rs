@@ -2,7 +2,9 @@
 //!
 //! Gameplay meaning lives in `pokeverse_core`; this crate only defines the
 //! envelopes, handshake and compatibility constants that cross the network.
-use pokeverse_core::model::{Action, AppError, Campaign, DiceAppearance};
+use pokeverse_core::model::{
+    Action, AppError, Campaign, CharacterHistoryEntry, DiceAppearance, Event,
+};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -10,7 +12,7 @@ use ts_rs::TS;
 /// handshake, server messages, commands/actions or the campaign snapshot.
 /// Rule changes bump the engine version instead. Peers must match exactly;
 /// the application build version is informational only.
-pub const PROTOCOL: u32 = 109;
+pub const PROTOCOL: u32 = 115;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
@@ -27,6 +29,38 @@ pub struct RoomCommand {
     pub command: Command,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dice_appearance: Option<DiceAppearance>,
+}
+
+/// A read on a room connection: answered only to its sender, it changes
+/// nothing. Sent instead of a command; `request_id` matches the reply.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct RoomRead {
+    pub request_id: String,
+    pub read: ReadRequest,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub enum ReadRequest {
+    /// Up to `limit` (1–200) history events before position `before`, the
+    /// end when absent. Views carry only the most recent ones.
+    History {
+        #[serde(default)]
+        before: Option<u32>,
+        limit: u32,
+    },
+    /// Up to `limit` (1–100) entries of one character's history, newest
+    /// first, before the cursor `before`. For its owner and the GM only:
+    /// entries hold the whole sheet before and after each change.
+    CharacterHistory {
+        sheet_id: String,
+        #[serde(default)]
+        #[ts(type = "number | null")]
+        before: Option<i64>,
+        limit: u32,
+    },
 }
 
 impl From<Command> for RoomCommand {
@@ -99,6 +133,23 @@ pub enum ServerMessage {
     /// The command was applied. Its effects reached this connection in an
     /// earlier `Patch` or `Snapshot` at `revision` or later.
     Acknowledged { command_id: String, revision: u32 },
+    /// Reply to a `History` read: events from position `first_position`, of
+    /// a history `total` events long.
+    History {
+        request_id: String,
+        events: Vec<Event>,
+        first_position: u32,
+        total: u32,
+    },
+    /// Reply to a `CharacterHistory` read; `more` when older entries remain.
+    CharacterHistory {
+        request_id: String,
+        sheet_id: String,
+        entries: Vec<CharacterHistoryEntry>,
+        more: bool,
+    },
+    /// A read that could not be answered.
+    ReadFailed { request_id: String, error: AppError },
     /// Reply to `Session` and `RevokeDevice`.
     Account { account: AccountView },
     /// Reply to `CreatePairingCode`: give the code to the new device.

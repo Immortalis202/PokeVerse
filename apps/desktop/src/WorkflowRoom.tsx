@@ -1,23 +1,19 @@
 import { genderLabel } from "./sheets";
 import { useEffect, useState } from "react";
 import type { Campaign } from "./bindings/Campaign";
-import type { WorkflowRequest } from "./bindings/WorkflowRequest";
 import type { WorkflowPreview } from "./bindings/WorkflowPreview";
 import type { Action } from "./bindings/Action";
+import type { Sheet } from "./bindings/Sheet";
 import { api, errorOf } from "./api";
 export default function WorkflowRoom({
   campaign,
-  drafts,
   playerId,
   execute,
-  pull,
   disabled,
 }: {
   campaign: Campaign;
-  drafts: WorkflowRequest[];
   playerId: string;
   execute: (a: Action) => Promise<boolean>;
-  pull: (ids: string[]) => Promise<void>;
   disabled: boolean;
 }) {
   const [reason, setReason] = useState("");
@@ -55,30 +51,10 @@ export default function WorkflowRoom({
           : "My progression requests"}
       </h2>
       <p>
-        Verified purchases work offline. Submit narrative drafts here; accepted
-        campaign sheets change only after GM approval. Synchronize the trainer
-        first for a new Pokémon.
+        Changes that need the GM wait here until they accept them; characters
+        moving in from a computer wait here too.
       </p>
       {error && <div className="error">{error}</div>}
-      {drafts.map((d) => (
-        <div className="list-row" key={d.operation_id}>
-          <div>
-            <strong>{d.sheet.name || "Unnamed character"}</strong>
-            <small>
-              {d.kind} · {d.reason}
-            </small>
-          </div>
-          <button
-            disabled={
-              disabled ||
-              campaign.proposals.some((p) => p.id === d.operation_id)
-            }
-            onClick={() => execute({ type: "propose_workflow", request: d })}
-          >
-            Submit draft
-          </button>
-        </div>
-      ))}
       {gm && (
         <label>
           GM decision / profile-change reason
@@ -181,21 +157,48 @@ export default function WorkflowRoom({
           </details>
         );
       })}
-      <button
-        disabled={disabled}
-        onClick={() =>
-          pull(
-            Object.values(campaign.sheets)
-              .filter(
-                (s): s is NonNullable<typeof s> =>
-                  !!s && s.owner_id === playerId,
-              )
-              .map((s) => s.id),
-          )
-        }
-      >
-        Pull accepted results into library
-      </button>
+      {campaign.moves.map((m) => (
+        <details key={m.id} open>
+          <summary>
+            {gm ? "Move request" : "Waiting for the GM"} ·{" "}
+            {m.sheets.map((sheet) => sheet.name).join(", ")}
+          </summary>
+          <p>{m.reason}</p>
+          {m.sheets.map((sheet) => (
+            <MovedSheet key={sheet.id} sheet={sheet} />
+          ))}
+          {gm && (
+            <div className="inline">
+              <button
+                disabled={disabled || !reason.trim()}
+                onClick={() =>
+                  execute({
+                    type: "resolve_move",
+                    move_id: m.id,
+                    accept: true,
+                    reason,
+                  })
+                }
+              >
+                Accept into the campaign
+              </button>
+              <button
+                disabled={disabled || !reason.trim()}
+                onClick={() =>
+                  execute({
+                    type: "resolve_move",
+                    move_id: m.id,
+                    accept: false,
+                    reason,
+                  })
+                }
+              >
+                Reject
+              </button>
+            </div>
+          )}
+        </details>
+      ))}
       {gm && (
         <details>
           <summary>Campaign rules profile</summary>
@@ -239,6 +242,33 @@ export default function WorkflowRoom({
           </button>
         </details>
       )}
+    </div>
+  );
+}
+
+/** What the GM checks before accepting a character into the campaign. */
+function MovedSheet({ sheet }: { sheet: Sheet }) {
+  const pairs = (values: Record<string, number | undefined>) =>
+    Object.entries(values)
+      .map(([k, v]) => `${k} ${v}`)
+      .join(" · ") || "none";
+  return (
+    <div className="list-row">
+      <div>
+        <strong>
+          {sheet.name} · {sheet.kind === "pokemon" ? "Pokémon" : "trainer"} ·{" "}
+          {sheet.rank}
+        </strong>
+        <small>
+          HP {sheet.hp}/{sheet.max_hp} · TP{" "}
+          {sheet.workflow?.training_points ?? 0} · Ability{" "}
+          {sheet.ability || "none"}
+        </small>
+        <small>Attributes: {pairs(sheet.stats)}</small>
+        <small>Skills: {pairs(sheet.skills)}</small>
+        <small>Moves: {sheet.moves.join(", ") || "none"}</small>
+        <small>Inventory: {pairs(sheet.inventory)}</small>
+      </div>
     </div>
   );
 }

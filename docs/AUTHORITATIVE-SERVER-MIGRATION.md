@@ -4,8 +4,8 @@ Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction),
 2 (standalone server), 2b (internet readiness) and 3 (identities, devices,
 server-local administration, player screens, a client-only desktop app and
 the two-application layout) are complete; 3d (Google sign-in) is deferred.
-See [Progress](#progress). Next: merge into `main`, then batch 4 on its own
-branch (see [Branch scope](#branch-scope-decided-9-december-2026)).
+See [Progress](#progress). Batch 4 is in progress on
+`feat/server-characters` (see [Branch scope](#branch-scope-decided-9-december-2026)).
 
 ## Objective
 
@@ -146,16 +146,15 @@ Offline official mutations are never accepted locally.
 | Catalog and sprites                             | Available from locally stored, versioned resources                    |
 | Characters and campaign history                 | Last permitted server snapshot, with last-sync status                 |
 | GM/private information                          | Cache only what that authenticated user was permitted to receive      |
-| Character, progression, encounter preparation   | Optional local drafts, clearly marked unofficial                      |
+| Character, progression, encounter preparation   | Read-only; every change requires the server                           |
+| GM encounter drafts                             | Private notes on that computer, editable; publishing needs the server |
 | Point spending, rewards, official sheet changes | Require server acceptance                                             |
 | Battles and dice                                | Require the server; animations display confirmed results              |
 | Reconnect                                       | Authenticate, refresh permitted state, then resolve pending proposals |
 
-Offline drafting remains an open product decision. The minimum implementation
-can make cached official data read-only. If editing is retained, store proposed
-operations with their base revision and stable operation IDs, not authoritative
-replacement sheets. Revalidate against current server state and report conflicts.
-Never silently promote a local preview or overwrite a newer official sheet.
+Decided (11 December 2026): **no offline editing.** Cached official data is
+read-only; there are no offline drafts. Never present a local preview as
+official or overwrite a newer official sheet.
 
 Do not automatically replay time-sensitive battle commands after reconnect.
 Check receipt/status and current state first. Preserve command IDs when retrying
@@ -745,6 +744,598 @@ belong to the campaign branch after the merge (see
   history. Long campaigns need it paged: recent events and battles first,
   older ones on request. That changes how the interface reads history, so
   it belongs with the client work in batch 5.
+
+### Batch 4: characters on the server (complete)
+
+Branch `feat/server-characters`, from `main` after batches 1–3. It merges
+into `main` only once batch 4 is coherent (after 4d at the earliest): in
+between, characters exist both on the server and in local libraries. With
+4g complete, batch 4 is coherent and the branch can merge.
+
+Decisions (11 December 2026):
+
+- **Characters belong to a campaign.** A trainer and its Pokémon live on
+  the server inside one campaign, owned by a player. Using a character in
+  another campaign means copying it, as today.
+- **No offline editing.** Every change is an operation the server accepts;
+  see [Offline contract](#offline-contract).
+- **Offline, the app is read-only.** The compendium and the last-seen
+  campaigns and characters stay viewable; every change needs the server.
+- **GM opponents are campaign characters owned by the GM,** with the same
+  privacy rules as player characters.
+- **Existing local characters.** Characters already in a campaign: the
+  server's copy becomes official; players do one last "Bring your sheets"
+  first, to include offline progress. Characters only on a computer: the
+  app offers a one-time "Move to campaign" for each.
+- **Storage stays SQLite,** but the campaign stops being one JSON document
+  rewritten on every command. It is split into records with their own
+  lifecycles, keeping JSON for the rule-heavy structures (sheets, battles),
+  which the engine already reads through serde with compatibility rules:
+
+  | Table                | One row per               | Contents                                         |
+  | -------------------- | ------------------------- | ------------------------------------------------ |
+  | `characters`         | trainer or Pokémon        | campaign, owner, revision, sheet (JSON)          |
+  | `character_ops`      | accepted character change | progression and point history                    |
+  | `campaigns`          | campaign                  | name, GM, rules profile, pins, proposals (small) |
+  | `battles`            | battle                    | campaign, own revision, battle state (JSON)      |
+  | `battle_checkpoints` | rollback step             | capped at 20, deleted when the battle ends       |
+  | `events`             | accepted command          | append-only history, paged to clients            |
+  | existing tables      |                           | receipts, members, tokens, accounts, admin log   |
+
+  The server moves to one database file with versioned migrations, like
+  the account schema.
+
+- **Engine interface.** About 770 engine functions take the whole
+  `Campaign`. At first the server assembles that view from the tables,
+  runs the engine unchanged, and writes the changed rows back. The
+  interface narrows step by step, the battle first.
+
+Steps, each its own commit:
+
+| Step | Scope                                                                                                                                              |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 4a   | Storage split: characters and events leave the campaign document for their own tables; the engine still sees one assembled campaign (done)         |
+| 4b   | Character creation, editing and progression as server operations in a campaign; the Library page reads the player's characters per campaign (done) |
+| 4c   | Point transfers, inventory, captures and rewards on the server; linked operations atomic (done)                                                    |
+| 4d   | Sync and merge removed ("Bring your sheets", pulling outcomes, baselines); final sync and "Move to campaign"; GM opponents as GM characters (done) |
+| 4e   | The battle as its own record and revision, with its checkpoints (done)                                                                             |
+| 4f   | History paging (done)                                                                                                                              |
+| 4g   | Offline read-only behaviour, acceptance tests and docs (done)                                                                                      |
+
+**4a outcome (storage split).**
+
+- **Schema 5 of `campaigns.db`** (`crates/core/src/store.rs`). Each
+  campaign's characters live in `characters(campaign_id, id, owner_id,
+revision, data)` and its history in `events(campaign_id, position,
+sequence, data)`. The campaign row keeps everything else, with empty
+  `sheets` and `events`. `position` orders history even where old data
+  repeats a sequence number.
+- **Migration.** Existing campaigns are split once, in one transaction,
+  after a `campaigns-pre-split-*.db` backup. Restoring an older backup
+  splits it the same way. The migration runs wherever a `Store` opens:
+  servers, and desktop installs holding campaigns they hosted before.
+- **Same API for the engine.** `campaign(id)` and `campaigns()` reassemble
+  complete campaigns, so the engine, the protocol, the desktop app and the
+  tests see no difference. `put_campaign` writes every row (creation,
+  import, tests). `campaign_headers()` lists campaigns without characters
+  or history; server listings and startup use it.
+- **Commands write only what changed.** `save_campaign_change(previous,
+next)`, in the transaction that records the command's receipt, writes the
+  campaign row, the characters that changed, appeared or disappeared, and
+  the appended events. Before, the whole campaign was rewritten. The
+  battle and its rollback checkpoints still travel in the campaign row
+  until 4e.
+- **Tests (3 new).**
+  - Rows reassemble exactly, and the campaign row carries neither
+    characters nor history.
+  - A version-4 database is split once, after a backup, and reopening
+    neither splits nor backs up again.
+  - A command touching one character writes exactly three rows (campaign,
+    character, event); removed characters and a rewritten history
+    reassemble correctly.
+  - The old-backup restore test now expects schema 5.
+  - The 3v3 WebSocket scenarios, restart and acceptance tests pass on the
+    split storage.
+
+**4b outcome (protocol 110).**
+
+- **Server.** `Action::CommitWorkflow` applies creation and progression to
+  the campaign's sheet through `creation::apply`, the same path as the
+  local commit:
+  - Only the owner acts on a character; GM opponents are characters the GM
+    owns. Kind and owner are immutable.
+  - A Pokémon needs its owner's active trainer in the campaign.
+  - The result must use the campaign's rules profile and pass the catalog.
+  - Characters in an active battle are locked (`battle_locked`).
+  - Changes that need the GM are refused with `approval_required` and go
+    through `ProposeWorkflow` / `ApproveWorkflow`.
+
+  `Action::EditSheet` changes narrative fields only (name, notes,
+  archiving, squad order) without using the 200-entry workflow ledger. The
+  interface does not use it yet. Accepted changes, and accepted GM
+  proposals, are recorded per character in `character_ops`, read by
+  `store::character_history`.
+
+- **Real time.** These are ordinary campaign commands on the WebSocket:
+  retries are idempotent by command ID, stale views are refused, and every
+  connected client receives the change at once, privacy-filtered. A test
+  shows a player's new trainer reaching the GM's open connection.
+- **Desktop.**
+  - With a campaign open, the Library page shows the campaign's characters
+    you own (for the GM, including opponents), labelled as saved on the
+    server.
+  - New trainer, new Pokémon and edits open the sheet editor in campaign
+    mode: it previews against the campaign, saves through
+    `commit_workflow`, and when the GM must approve, its button becomes
+    **Ask the GM** and sends a proposal.
+  - Without a connection, the editor and the create buttons are disabled
+    (read-only).
+  - Drafts, copying a trainer and the Training Point pool are hidden for
+    campaign characters. Without a campaign, the page still shows this
+    computer's library ("On this computer") until 4d.
+- **Tests.**
+  - Server: creating a trainer, a Pokémon and a GM opponent; progression;
+    the approval path; ownership, foreign or missing trainers, stale
+    revisions and the battle lock; narrative edits and their refusals;
+    history recorded once despite a retried command; the live update to
+    the GM.
+  - Frontend: the editor's campaign mode (no drafts, read-only offline).
+- **Not yet.** Point transfers, inventory, captures and rewards (4c);
+  removing sync and the local library (4d); showing a character's history
+  (4f).
+
+**4c outcome (protocol 111).**
+
+Decisions (11 December 2026): the GM can change characters directly; giving
+items outside battle is not added here; history covers out-of-battle
+commands only.
+
+- **Point transfers.** `Action::TransferPoints` distributes Training
+  Points from the actor's trainer pool to one of its Pokémon on the server,
+  through the same `points::apply` as the local pool:
+  - Only the owner of both acts, and the Pokémon must be that trainer's.
+  - Revisions (`stale`), the balance (`insufficient_points`), reused
+    operation IDs (`duplicate`) and the campaign's rules profile are
+    checked.
+  - Characters in an active battle are locked.
+  - No GM approval: the points were accepted when the GM awarded them.
+- **GM adjustments.** `Action::GmAdjust` lets the GM apply, as approver,
+  the operations a player would propose (`creation::GM_ADJUSTMENTS`):
+  Training Point awards and corrections (Pokémon included), inventory,
+  healing, Will and conditions, Happiness and Loyalty. It works on any
+  character of the campaign, records the GM and the reason in the ledger,
+  and is refused for players (`permission`), other operations
+  (`validation`) and characters in battle.
+- **Inventory, captures and rewards** were already server commands:
+  inventory changes through a proposal or a GM adjustment, equip and
+  unequip through `CommitWorkflow`, captures and encounter rewards through
+  `ResolveTraining`, trainer rewards through `Reward`.
+- **Atomic.** Every command is one transaction: the changed character
+  rows, the event, its history and its receipt. A transfer's two sheets,
+  and a resolution's captures and rewards, are stored together or not at
+  all.
+- **History.** `Action::records_character_history` lists the commands
+  whose character changes go to `character_ops`: creation and
+  progression, narrative edits, accepted proposals, transfers, GM
+  adjustments, rewards, training resolutions and Sync (until 4d). Battle
+  commands are not recorded (4e). `xp_cost` is positive when a balance
+  went down: a transfer records +N on the trainer and −N on the Pokémon.
+- **Desktop.**
+  - The Library page's Training Point pool works for campaign
+    characters. It previews against the campaign
+    (`preview_campaign_point_transfer`), sends `transfer_points`, and is
+    disabled offline.
+  - On the campaign page, the GM's rewards panel has **Adjust a
+    character**. It opens the sheet editor in GM mode on any character,
+    offering only the GM operations, with **Apply as GM**.
+- **Tests.**
+  - Server: transfers and their refusals (ownership, another player's
+    Pokémon, unknown character, balance, stale, duplicate, battle lock);
+    GM adjustments and their refusals.
+  - Storage: a chain of commands over a room (creation, GM award,
+    transfer, retried transfer, reward, refused transfer) with exact
+    histories and costs, nothing written by the refused one, and both
+    sides of the transfer reloaded after a restart.
+  - Live: the GM's award and the player's transfer travel over the
+    WebSocket, and the GM's open view receives both balances.
+  - Frontend: the pool in campaign mode, and the editor's GM mode.
+  - Not covered locally: history of `ResolveTraining` captures, because
+    the local catalog lacks habitat data and encounters cannot be
+    published (the 10 known encounter failures).
+- **Not yet.**
+  - Giving items between a trainer and its Pokémon outside battle: still
+    an inventory change on each sheet. A conserved hand-over like point
+    transfers is a possible follow-up.
+  - The 200-entry ledger cap: every transfer and adjustment adds an
+    entry, and a long campaign will reach it. With history in
+    `character_ops`, decide in 4d whether the in-sheet ledger can be cut
+    down.
+
+**4d decisions (11 December 2026).**
+
+- **Moving characters in:** the GM accepts every move, as one request for a
+  trainer and its squad (or Pokémon for a trainer already in the
+  campaign). The server never trusts a client's sheet on its own.
+- **The local library** becomes read-only legacy: view, Move to campaign,
+  export and backups.
+- **Sync** is narrowed now to final changes for characters already in a
+  campaign, and deleted (with merging, baselines and memberships) at the
+  batch 6 cutover.
+- **Copying a character to another campaign** is a later step, reusing
+  the move request.
+- Pokémon without a trainer (wild opponents) are not added: the GM uses
+  an opponent trainer.
+
+4d is done in two commits: the server (4d-1), then the desktop (4d-2).
+
+**4d-1 outcome (server, protocol 112).**
+
+- **Move requests.** `Action::ProposeMove { move_id, sheets, reason }`
+  stores a request in the new `Campaign.moves` (its own list: the
+  50-proposal cap and single-sheet proposals are unchanged; at most 50
+  pending moves of 1–100 sheets).
+  - Every sheet is re-owned to the sender, so a paired install's own
+    characters move as the account's player.
+  - IDs must be new to the campaign and to other pending requests, and
+    each Pokémon needs its trainer in the request or already the
+    sender's in the campaign. The catalog validates every sheet.
+  - Only the sender and the GM see a request, even when the campaign has
+    no private battle information (requests carry whole sheets).
+- **Resolving.** `Action::ResolveMove { move_id, accept, reason }`, GM
+  only, rechecks the request against the current campaign. On accept the
+  sheets join as they are, with revision 1. A sheet built for another
+  rules profile or rules version arrives marked for review (the
+  legacy-review path, with the GM). Each joined sheet starts its history
+  in `character_ops`. A rejection adds nothing. A rejection is allowed
+  before the GM adopts a new catalog, like rejecting a proposal.
+- **Final changes only.** `Action::Sync` refuses characters not yet in
+  the campaign (`use_move`). It still merges final changes into
+  characters already there, with their baselines.
+- **GM opponents.** When the GM changes a character the GM owns,
+  `CommitWorkflow` applies it with the GM as approver: an Expert rival or
+  an opponent-origin Pokémon no longer needs a proposal to the GM
+  themselves. Players are unchanged.
+- **Tests.**
+  - A move accepted (re-owned, revision 1, unchanged builds, progressing
+    afterwards) or rejected; who sees requests; refusals (GM only,
+    reused request ID, already waiting, already in the campaign, Pokémon
+    without its trainer, empty, invalid sheet, another player's trainer);
+    a Pokémon following its trainer later.
+  - Another rules profile arrives for review.
+  - `use_move` for new sheets in Sync.
+  - The GM's Expert rival and opponent Pokémon, while a player's Expert
+    trainer still needs approval.
+  - History starts at acceptance, not at the request.
+  - Tests that brought new characters through Sync now move them (the
+    batch 3 acceptance test over WebSocket, player then GM), create them
+    with `CommitWorkflow`, or seed them directly.
+
+**4d-2 outcome (desktop).**
+
+- **This computer's library is read-only.** Without a campaign the
+  Library page shows its characters as read-only copies, each with where
+  it stands: on this computer only, in a campaign to finish moving, or
+  moved. Creating, editing, drafts, copying and the local point pool are
+  gone; the sheet editor opens these characters read-only. Exporting,
+  importing a library file and backups remain.
+- **Characters on this computer** replaces "Bring your sheets" on the
+  campaign page:
+  - **Already in this campaign:** **Finish moving** brings the last local
+    changes once (the narrowed Sync, with the conflict choices when
+    needed), then records the characters as moved. On a paired install,
+    whose copies the server would refuse, it keeps the campaign's
+    version.
+  - **Not in a campaign yet:** select characters and **Ask the GM to move
+    them**; a Pokémon brings its trainer unless the trainer is already
+    there.
+  - **Waiting for the GM** and **in other campaigns** (finish there) are
+    listed too.
+  - Characters the GM accepts are recorded as moved automatically.
+- **Moved** is a new local table, `moved(sheet_id, campaign_id,
+moved_at)`, created if missing when the library opens. Nothing is
+  deleted: the copies stay for backups and restores. `local_characters`
+  reports each character's campaign, whether it changed since that
+  campaign last saw it (ignoring revisions), and where it moved.
+- **GM review.** The room's workflow panel lists move requests with each
+  sheet's rank, HP, Training Points, ability, attributes, skills, moves
+  and inventory, and **Accept into the campaign** or **Reject** with the
+  GM's reason. A player sees their own requests as waiting.
+- **The GM's own characters** save with **Apply as GM** instead of asking.
+- **Removed from the app:** pulling campaign outcomes and accepted
+  results, importing captures into the library (captures are already
+  campaign characters), submitting local drafts, and the commands
+  `save_sheet`, local `commit_workflow`, the workflow drafts,
+  `preview_point_transfer`, `commit_point_transfer` and
+  `accept_campaign`. `preview_workflow` stays: it only reads.
+- **Kept until the batch 6 cutover:** the core library's local writes
+  (`commit_workflow`, `save`, `commit_point_transfer`, drafts,
+  `accept_campaign`). The app no longer calls them; tests of the
+  final-changes path use them to build the libraries old installs have.
+  They go with Sync, merging, baselines and memberships.
+- **Tests.**
+  - Store: a brought character is unchanged until edited, is recorded as
+    moved, keeps its copy and status after reopening; unknown characters
+    are refused.
+  - Frontend: where each character stands for the open campaign; the
+    panel's sections, labels and the paired-install note; the GM's move
+    review and the player's waiting request; the read-only editor; the
+    GM's own characters; the point pool now campaign-only.
+
+**4e decisions (12 December 2026).**
+
+- Commands stay ordered by the campaign revision; the battle's own
+  revision is stored and shown, ready for later use.
+- Everyone in the campaign keeps seeing the battle (spectating).
+- Client views carry a rollback summary instead of the checkpoints.
+- The engine keeps reading the assembled campaign. Making the battle read
+  sheet snapshots and write results back only at the end changes rule
+  code (bags, forms, ability inheritance mid-battle), so it is a later
+  batch, after 4g, with its own engine version.
+
+Decided (13 December 2026): **a battle works on its own copies and writes
+its results back once, when it ends.**
+
+- **At the start** the battle copies its combatants and the bags they may
+  draw from.
+- **During the fight** HP, Will, conditions and items (consumed, flung,
+  lost, capture balls) change only in the battle's copies; campaign
+  sheets stay untouched. Rollback works within the battle, so its steps
+  no longer save sheet resources.
+- **At the end** each Pokémon receives its HP, Will and lasting conditions
+  (temporary ones such as Confusion, Flinch, Disable and In Love are
+  dropped, as today), and each trainer's bag loses the items actually
+  used.
+- To confirm when that batch is planned (recommended): used items are
+  written back as amounts to subtract, not as a replaced bag, so
+  inventory the GM grants during the fight survives; Pokémon in the fight
+  stay locked until it ends, as today, while trainers' bags may still
+  change.
+
+4e is done in two commits: storage (4e-1), then lean views (4e-2).
+
+**4e-1 outcome (storage, protocol 113).**
+
+- **Schema 6 of `campaigns.db`.** The current or just-ended battle lives
+  in `battles(campaign_id, id, revision, active, data)`, its rollback
+  checkpoints in `battle_checkpoints(campaign_id, position,
+event_sequence, data)` (at most 20, gone when the battle ends). The
+  campaign row no longer carries `battle`, `battle_undo` or
+  `finished_battles`. Existing databases move once, in one transaction,
+  after a `campaigns-pre-battles-*.db` backup; older ones go from schema
+  4 straight to 6.
+- **The engine still sees one campaign.** `campaign(id)` reassembles it
+  from its row, characters, history, battle and checkpoints.
+  `save_campaign_change` writes the battle row only when the battle
+  changed, and the checkpoints that changed: one in and the oldest out per
+  step, the newest when the engine adjusts it, the last one on rollback,
+  all of them when the battle ends. Checkpoints are matched by step; an
+  unexpected order rewrites them all.
+- **The battle's own revision** is `Campaign.battle_revision` (not a field
+  of `Battle`): `battle::transition` raises it by one whenever the battle
+  changes, rollbacks included, since a rollback restores the battle's
+  content but must not take its revision back. It is stored in the
+  battle's row. It is part of the campaign snapshot, hence the protocol
+  bump.
+- **Measured** on the full 3v3 gym battle (92 commands, engine driver,
+  `measure_3v3_traffic_and_storage`, run with `--ignored`): about 483 KB
+  stored per command before (the whole row, battle and checkpoints
+  included), about 51 KB since (the small row, the battle and one new
+  checkpoint). Wire traffic is unchanged by 4e-1: about 108 KB per
+  command across four connections, at most 39 KB per update.
+- **Tests.**
+  - The battle and checkpoints reassemble exactly from their own rows;
+    the campaign row holds neither.
+  - A schema 5 database moves its battles once, after one backup.
+  - Exact writes per change: a battle step writes 5 rows (row, battle,
+    one checkpoint out, one in, one event); adjusting the newest
+    checkpoint 2; a rollback 3; ending deletes the checkpoints; an
+    unexpected order is rewritten correctly.
+  - The battle revision through start, steps, rollback and end, unchanged
+    by an unrelated command.
+  - The schema tests (version 4 split, old backup restore) expect 6.
+
+**4e-2 outcome (lean battle views, protocol 114).**
+
+- **No checkpoints on the wire.** Every view a client receives, the GM's
+  included, carries `rollback: Option<RollbackStep { event_sequence,
+description, steps }>` instead of the checkpoints, which stay on the
+  server: each is a full copy of the battle and of the participants'
+  resources. `privacy::for_player` builds the summary; the server never
+  stores one. Everyone in the campaign still sees the battle.
+- **Desktop.** The battle tools read the summary for the step count and
+  the next rollback. Their stale note that ending a battle can be undone
+  now says ending is final.
+- **Measured** on the full 3v3 gym battle (92 commands, four
+  connections): about 10 MB of updates before (about 108 KB per command,
+  at most 39 KB per update), about 839 KB since (about 9 KB per command,
+  at most 25 KB per update): twelve times less. This replaces the planned
+  RFC 6902 `copy` of checkpoints.
+- **Tests.**
+  - Views for the GM and a player carry the summary and no checkpoints,
+    none without steps, and the stored campaign never keeps one.
+  - A player's view received over the connection carries the summary,
+    and the GM rolls back the step it names.
+  - Room tests that rolled back from a client's view now use the
+    summary; the GM's view equals the whole campaign with the summary in
+    place of the checkpoints.
+  - The five 3v3 scenarios compare every client view over WebSocket with
+    the engine's.
+  - Frontend: the battle tools with and without a step to roll back.
+
+**4f decisions (13 December 2026).** Views carry the 100 most recent
+history events (the battle log's page). The server loads only those to
+apply a command. A character's history is readable by its owner and the
+GM only. 4f is done in two commits: server and protocol (4f-1), then the
+desktop (4f-2).
+
+**4f-1 outcome (server, protocol 115).**
+
+- **A recent window.** Every view, the `Welcome` and reconnects included,
+  carries the 100 most recent events (`RECENT_EVENTS`) and
+  `history_start`, the position of the first one in the whole history.
+  A single field replaces the planned `HistoryWindow { first_position,
+total }`: the window is always the tail, so the total is `history_start`
+  plus the events carried. Patches drop the oldest event and add the new
+  one.
+- **Commands load only the window.** `store::campaign_recent` reads the
+  campaign with its recent events; the room applies commands to it and
+  welcomes connections with it. `save_campaign_change` appends at
+  `history_start` plus the events loaded. Writing a whole campaign from a
+  windowed one, or rewriting history it did not load, is refused instead
+  of losing data. Exports, imports, administration and
+  `Host::snapshot` still read the whole history.
+- **Reads on the room connection.** A client may send
+  `RoomRead { request_id, read }` instead of a command. It is answered
+  only to that connection, counts against the same rate limit and
+  changes nothing:
+  - `History { before, limit }` (1–200) →
+    `ServerMessage::History { events, first_position, total }`, for
+    every member.
+  - `CharacterHistory { sheet_id, before, limit }` (1–100) →
+    `ServerMessage::CharacterHistory { entries, more }`, newest first,
+    each entry with its actor, time and paging cursor. Only the owner
+    and the GM; anyone else, or an unknown character for a player, gets
+    `ReadFailed` with `permission`.
+- **Client.** `Remote::reader` sends reads and matches replies by request
+  ID; pending reads fail as disconnected when the connection drops. The
+  app gains `campaign_history` and `character_history` commands.
+- **Measured** on a 5,000-event campaign (`measure_long_history`, run with
+  `--ignored`): the `Welcome` goes from about 767 KB to about 22 KB, and
+  loading the campaign for a command from about 2.6 ms to about 0.1 ms.
+- **Tests.**
+  - The window in storage and in views; a command on a 250-event campaign
+    appends at the right position and keeps the older history intact;
+    whole writes and history rewrites from a window are refused.
+  - Paging edges: newest, middle and oldest pages, before the start,
+    past the end, and the read limits.
+  - Character history paged newest first for its owner, readable by the
+    GM, refused to other players and for unknown characters.
+  - Over a real connection: joining sends the window (and the cache keeps
+    it), the client reads the older page, and another player's character
+    history is refused.
+
+**4f-2 outcome (desktop).**
+
+- **Battle log.** Pages within the recent window work as before. On the
+  oldest page, **Load older events** reads the previous 100 from the
+  server and shows them. Pages already read stay joined to the window as
+  new events push old ones out of it; after a long reconnect, if the two
+  no longer meet, they are dropped and can be read again. Offline the
+  button is disabled with "Older history needs a connection".
+- **History page.** With a campaign open it shows **Character history**:
+  pick one of your characters (every character for the GM) and read its
+  entries newest first, 25 at a time with **Load more**. Each entry gives
+  the change's description, what changed (name, species, rank,
+  attributes, skills, moves learned or forgotten, ability, Training
+  Points, HP, Will, conditions, items, archiving, notes), who made it
+  (you, the GM or another player), when, and the revision. It needs a
+  connection. Without a campaign the page shows this computer's old
+  journal, read-only.
+- **The dice animation** keeps working on the recent events.
+- **Code.** `history.ts` (joining older pages to the moving window,
+  adding pages, summarizing a change), `CharacterHistory.tsx`, and the
+  battle log's `olderEvents` loader passed through the battle view.
+- **Tests (frontend).** Older pages follow the window and are dropped on
+  a gap; pages are added in front; change summaries, including a new
+  character and a change with nothing visible; the character list for a
+  player and for the GM; the offline note.
+
+**4g decisions (13 December 2026).** The GM's encounter drafts stay
+private notes on that computer, editable offline: they never change the
+campaign, and publishing, resolving and cancelling go through the server.
+Saved campaigns stay viewable offline, read-only, with when they were last
+updated. 4g is done in three commits: offline behaviour (4g-1), the batch
+4 acceptance test (4g-2) and the docs (4g-3).
+
+**4g-1 outcome (offline read-only, desktop).**
+
+- **Wording.** "Open campaign offline" is now "View a saved campaign
+  offline", listing each saved campaign with when it was last updated.
+  The toolbar says "Offline · read-only" instead of "Preparing offline".
+  Without a connection the banner always shows, on every page: "Offline:
+  read-only, last updated …. Reconnect to make changes." when a saved
+  campaign was opened offline, or the connection message followed by
+  "Read-only until reconnected; last updated …" after losing the server.
+- **Last updated.** The local cache records when each campaign view was
+  saved (`campaign_cache.cached_at`, added when missing; older rows read as
+  unknown). `campaign_cache_times` lists the times; the app reads them
+  again when the connection drops.
+- **Audit.** Every control that sends a command was already disabled
+  without a connection (Library, sheet editor, point pool, Characters on
+  this computer, workflow room, rewards and GM adjustments, training
+  encounters, battle); no change was needed.
+- **Restoring older backups.** Library tables added without a schema
+  version (`moved` from 4d, `cached_at` now) are recreated after a backup
+  restore as well as on opening. Restoring a backup from before 4d
+  previously left the library without its `moved` table.
+- **Tests.** The offline notices and last-updated wording; the toolbar
+  label; cache times recorded, with an older library gaining the column;
+  an old backup restored with the later tables usable.
+
+**4g-2 outcome (batch 4 acceptance test).**
+
+`batch_4_acceptance_characters_live_on_the_server` runs the batch 4
+criterion end to end against a real server over WebSockets, with three
+installs:
+
+1. The administrator creates a campaign; a GM and two players join; the
+   GM is appointed.
+2. A player creates a trainer and a Pokémon on the server; the GM's open
+   view receives them live.
+3. **Tampering.** The player inflates Training Points and Strength in its
+   local cache, then reconnects: the server's view comes back and replaces
+   the cache. Sending the forged sheet is refused as a narrative edit
+   (`workflow_required`), as final changes (`provenance`) and as a move
+   (`duplicate`). The history does not grow and the GM's view is
+   unchanged.
+4. The GM awards 30 Training Points; the player distributes 10, and the
+   same command retried applies once.
+5. The other player moves a character in; the GM accepts it and it
+   belongs to that player.
+6. A battle starts: the fighting Pokémon cannot change
+   (`battle_locked`); once it ends, the change goes through.
+7. After a restart, characters, balances and names are there; the
+   campaign history has one event per revision, and the trainer's history
+   has exactly its three changes (created, award, distribution; the retry
+   is not recorded twice).
+8. With the server stopped, the player still reads the last saved view,
+   and opening the campaign fails.
+
+It passed five runs in a row, as did the batch 3 acceptance test.
+
+**4g-3 outcome (docs).**
+
+- **README:** the first session now starts from the server (run, join,
+  appoint the GM, then create characters in the campaign), describes GM
+  approvals and **Adjust a character**, distributing points, GM opponents
+  as the GM's own characters, moving characters from earlier versions,
+  read-only offline views and history paging. The rollback, storage and
+  architecture passages describe the current behaviour: ending a battle
+  is final, clients see only the next rollback step, the server is
+  read-only when unreachable, and commands persist only the rows they
+  changed.
+- **Training Points** and **training encounters:** the workflows run on
+  the server; captures join the campaign at once; the GM's drafts are
+  private notes on that computer. Old validation notes are kept, marked
+  historical.
+- **Server guide:** campaign storage upgrades (schema 5 and 6, with their
+  backup copies) and current limits (characters on the server, paired
+  installs, read-only offline).
+- **Remaining work:** the overview and the native checks no longer
+  mention offline progression or reconciliation.
+- **Server acceptance:** the batch 4 automated test, and a native and
+  real-network checklist (section 9) for characters, GM approvals and
+  adjustments, points, moving earlier characters, history, offline views
+  and the storage upgrade. It has not been run.
+- **This plan:** the offline contract lists GM encounter drafts; batch 4
+  is complete and the branch can merge into `main`.
+
+**Batch 4 is complete.** Batch 4's acceptance criterion (modifying a
+client database cannot modify official server state; each accepted
+operation is authorized, validated, persistent and retry-safe) is covered
+automatically by `batch_4_acceptance_characters_live_on_the_server`.
+Native, real-network and pre-batch-4 upgrade checks are listed in the
+server acceptance checklist and remain to be run.
 
 ## Public internet assessment
 

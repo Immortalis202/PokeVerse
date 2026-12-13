@@ -21,7 +21,7 @@ import AdvancedTargeting from "./AdvancedTargeting";
 import CoreBattleFlow from "./CoreBattleFlow";
 import BattleTools from "./BattleTools";
 import BattleWorkspace from "./BattleWorkspace";
-import BattleMenus from "./BattleMenus";
+import BattleMenus, { type OlderEvents } from "./BattleMenus";
 import MoveCards, { useBattleMoveDetail } from "./MoveCards";
 
 function BattleSection({
@@ -50,6 +50,7 @@ export default function BattleView({
   execute,
   disabled,
   error,
+  olderEvents,
 }: {
   campaign: Campaign | null;
   playerId: string;
@@ -57,6 +58,8 @@ export default function BattleView({
   execute: (action: Action) => Promise<boolean>;
   disabled: boolean;
   error: AppError | null;
+  /** Reads history older than the campaign's recent window. */
+  olderEvents?: OlderEvents;
 }) {
   const [environment, setEnvironment] = useState(newEncounterField);
   useEffect(
@@ -1305,6 +1308,7 @@ export default function BattleView({
     <BattleMenus
       key={JSON.stringify([campaign.id, battle.id, playerId, gm])}
       campaign={campaign}
+      olderEvents={olderEvents}
       tools={battleTools}
       combatants={combatantTools}
       initiativeControls={(p) =>
@@ -1335,6 +1339,7 @@ export default function BattleView({
         <BattleMenus
           key={campaign.id}
           campaign={campaign}
+          olderEvents={olderEvents}
           heading={
             <div>
               <span className="eyebrow">

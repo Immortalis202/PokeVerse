@@ -8,6 +8,76 @@ use pokeverse_core::{
 use std::{collections::BTreeSet, time::Duration};
 
 const LIMIT: usize = 600;
+
+/// What a scenario costs per accepted command (measured on request): the
+/// update each of the four connections receives (patch or snapshot, as the
+/// server chooses with `pokeverse_protocol::update`), and the bytes stored.
+#[derive(Default)]
+struct Metrics {
+    commands: usize,
+    /// Total bytes of updates to all connections, and the largest one.
+    wire: usize,
+    largest_update: usize,
+    /// Campaign rows as stored before batch 4e: battle and checkpoints in
+    /// the row, rewritten by every command.
+    old_rows: usize,
+    /// Since batch 4e: the small row, the battle when it changed, and the
+    /// checkpoints that are new or changed.
+    new_rows: usize,
+    views: BTreeMap<String, serde_json::Value>,
+}
+impl Metrics {
+    fn record(&mut self, previous: &Campaign, next: &Campaign, viewers: &[String]) {
+        let json = |value: &serde_json::Value| value.to_string().len();
+        self.commands += 1;
+        for viewer in viewers {
+            let view = |c: &Campaign| pokeverse_core::privacy::for_player(c, viewer);
+            let last = self
+                .views
+                .entry(viewer.clone())
+                .or_insert_with(|| serde_json::to_value(view(previous)).unwrap());
+            let (message, value) = pokeverse_protocol::update(last, previous.revision, &view(next));
+            let size = serde_json::to_string(&message).unwrap().len();
+            self.wire += size;
+            self.largest_update = self.largest_update.max(size);
+            *last = value;
+        }
+        let mut row = serde_json::to_value(next).unwrap();
+        row["sheets"] = serde_json::json!({});
+        row["events"] = serde_json::json!([]);
+        self.old_rows += json(&row);
+        row["battle"] = serde_json::Value::Null;
+        row["battle_undo"] = serde_json::json!([]);
+        self.new_rows += json(&row);
+        if serde_json::to_value(&previous.battle).unwrap()
+            != serde_json::to_value(&next.battle).unwrap()
+        {
+            self.new_rows += json(&serde_json::to_value(&next.battle).unwrap());
+        }
+        for checkpoint in &next.battle_undo {
+            let text = serde_json::to_value(checkpoint).unwrap();
+            if !previous
+                .battle_undo
+                .iter()
+                .any(|old| serde_json::to_value(old).unwrap() == text)
+            {
+                self.new_rows += json(&text);
+            }
+        }
+    }
+    fn report(&self, label: &str) {
+        let per = |n: usize| n / self.commands.max(1) / 1024;
+        eprintln!(
+            "{label}: {} commands; to 4 connections {} KB in all, {} KB per command, largest update {} KB; stored per command: {} KB before 4e, {} KB since",
+            self.commands,
+            self.wire / 1024,
+            per(self.wire),
+            self.largest_update / 1024,
+            per(self.old_rows),
+            per(self.new_rows),
+        );
+    }
+}
 fn difference(a: &serde_json::Value, b: &serde_json::Value, path: &str) -> Option<String> {
     if a == b {
         return None;
@@ -255,6 +325,7 @@ struct Driver {
     identities: BTreeMap<String, String>,
     steps: usize,
     last: Option<(usize, Command)>,
+    metrics: Option<Metrics>,
     _dirs: Vec<tempfile::TempDir>,
 }
 impl Driver {
@@ -331,6 +402,7 @@ impl Driver {
             identities: BTreeMap::new(),
             steps: 0,
             last: None,
+            metrics: None,
             _dirs: dirs,
         }
     }
@@ -385,6 +457,7 @@ impl Driver {
             expected_revision: self.c.revision,
             action,
         };
+        let previous_state = self.metrics.is_some().then(|| self.c.clone());
         let (mut expected, description) = battle::transition(
             &self.c,
             &self.owners[role],
@@ -451,6 +524,9 @@ impl Driver {
         } else {
             expected
         };
+        if let Some(metrics) = self.metrics.as_mut() {
+            metrics.record(previous_state.as_ref().unwrap(), &self.c, &self.owners);
+        }
         self.last = Some((role, command));
         if let Some(b) = &self.c.battle {
             for p in &b.combatants {
@@ -694,7 +770,11 @@ fn switch(out: &str, into: &str) -> Action {
 }
 
 async fn scenario(network: bool) {
+    scenario_measured(network, false).await;
+}
+async fn scenario_measured(network: bool, measure: bool) -> Option<Metrics> {
     let mut d = Driver::new(network).await;
+    d.metrics = measure.then(Metrics::default);
     d.reject(0, d.start.clone(), "GM").await;
     d.step(3, d.start.clone(), 1, None).await;
     assert_eq!(d.b().combatants.len(), 12);
@@ -1073,6 +1153,19 @@ async fn scenario(network: bool) {
         d.steps,
         final_battle.round
     );
+    d.metrics.take()
+}
+
+/// Rerun with `--ignored --nocapture` to see what the full gym battle costs
+/// on the wire and on disk (recorded in the migration plan, batch 4e).
+#[tokio::test]
+#[ignore]
+async fn measure_3v3_traffic_and_storage() {
+    let metrics = tokio::time::timeout(Duration::from_secs(600), scenario_measured(false, true))
+        .await
+        .expect("measured scenario deadline exceeded")
+        .unwrap();
+    metrics.report("3v3 gym battle");
 }
 
 #[tokio::test]

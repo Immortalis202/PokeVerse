@@ -3,8 +3,7 @@ import type { PointTransferResult } from "./bindings/PointTransferResult";
 import type { CompendiumDetail } from "./bindings/CompendiumDetail";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Library } from "./bindings/Library";
-import type { Sheet } from "./bindings/Sheet";
-import type { SaveRequest } from "./bindings/SaveRequest";
+import type { LocalCharacter } from "./bindings/LocalCharacter";
 import type { Campaign } from "./bindings/Campaign";
 import type { Command } from "./bindings/Command";
 import type { KnownServer } from "./bindings/KnownServer";
@@ -44,10 +43,14 @@ export const api = {
       "preview_battle_action",
       { campaign, action },
     ),
-  previewPointTransfer: (request: PointTransferRequest) =>
-    call<PointTransferResult>("preview_point_transfer", { request }),
-  commitPointTransfer: (request: PointTransferRequest) =>
-    call<PointTransferResult>("commit_point_transfer", { request }),
+  previewCampaignPointTransfer: (
+    campaign: Campaign,
+    request: PointTransferRequest,
+  ) =>
+    call<PointTransferResult>("preview_campaign_point_transfer", {
+      campaign,
+      request,
+    }),
   compendiumDetail: (kind: CatalogKind, id: string) =>
     catalogCall<CompendiumDetail | null>("compendium_detail", { kind, id }),
   encounterHabitats: () =>
@@ -119,12 +122,14 @@ export const api = {
     call<WorkflowPreview>("preview_workflow", { request }),
   previewCampaignWorkflow: (campaign: Campaign, request: WorkflowRequest) =>
     call<WorkflowPreview>("preview_campaign_workflow", { campaign, request }),
-  commitWorkflow: (request: WorkflowRequest) =>
-    call<Sheet>("commit_workflow", { request }),
-  saveDraft: (request: WorkflowRequest) =>
-    call<void>("save_workflow_draft", { request }),
-  drafts: () => call<WorkflowRequest[]>("list_workflow_drafts"),
   library: () => call<Library>("get_library"),
+  /** When each saved campaign view was last updated (seconds; 0 unknown). */
+  cacheTimes: () => call<Record<string, number>>("campaign_cache_times"),
+  /** Each library character's status: campaign, local changes, moved. */
+  localCharacters: () => call<LocalCharacter[]>("local_characters"),
+  /** Records library characters as moved into a campaign for good. */
+  markMoved: (campaignId: string, sheetIds: string[]) =>
+    call<void>("mark_moved", { campaignId, sheetIds }),
   catalog: () => catalogCall<Catalog>("get_catalog"),
   catalogEntry: <T extends CatalogRecord>(kind: CatalogKind, id: string) =>
     catalogCall<T | null>("catalog_entry", { kind, id }),
@@ -140,7 +145,6 @@ export const api = {
       typeFilter,
       offset,
     }),
-  save: (request: SaveRequest) => call<Sheet>("save_sheet", { request }),
   campaigns: () => call<Campaign[]>("list_campaigns"),
   join: (address: string, token: string) =>
     call<Campaign>("join_room", { request: { address, token } }),
@@ -164,16 +168,34 @@ export const api = {
       dice_appearance?: import("./diceAppearance").DiceAppearance | null;
     },
   ) => call<Campaign>("room_command", { command }),
+  /** Older campaign history from the open campaign's server. */
+  campaignHistory: async (before: number | null, limit: number) => {
+    const reply = await call<ServerMessage>("campaign_history", {
+      before,
+      limit,
+    });
+    if (reply.type !== "history") throw new Error("Unexpected reply");
+    return reply;
+  },
+  /** One character's history, newest first; owner and GM only. */
+  characterHistory: async (
+    sheetId: string,
+    before: number | null,
+    limit: number,
+  ) => {
+    const reply = await call<ServerMessage>("character_history", {
+      sheetId,
+      before,
+      limit,
+    });
+    if (reply.type !== "character_history") throw new Error("Unexpected reply");
+    return reply;
+  },
   prepareSync: (
     sheetIds: string[],
     campaignId: string,
     resolutions: Record<string, string>,
   ) => call<SyncSheet[]>("prepare_sync", { sheetIds, campaignId, resolutions }),
-  accept: (
-    campaign: Campaign,
-    sheetIds: string[],
-    resolutions: Record<string, string>,
-  ) => call<void>("accept_campaign", { campaign, sheetIds, resolutions }),
 };
 export function errorOf(value: unknown): AppError {
   if (typeof value === "object" && value !== null && "message" in value)

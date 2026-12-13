@@ -4,6 +4,7 @@ import BattlefieldFormation from "./BattlefieldFormation";
 import BattleTargetFormation from "./BattleTargetFormation";
 import { battleTargetIds, getBattleTargeting } from "./battleTargeting";
 import BattleView from "./BattleView";
+import BattleTools from "./BattleTools";
 import { newSheet } from "./sheets";
 import type { Campaign } from "./bindings/Campaign";
 import type { Combatant } from "./bindings/Combatant";
@@ -53,6 +54,10 @@ const campaign: Campaign = {
   battle_undo: [],
   rules_profile: profile,
   proposals: [],
+  battle_revision: 0,
+  rollback: null,
+  history_start: 0,
+  moves: [],
   training_encounters: [],
 };
 function fighter(id: string): Combatant {
@@ -2362,5 +2367,47 @@ describe("battle HP ownership", () => {
     expect(teammateView).toContain("HP 4/13");
     expect(teammateView).toContain("HP 3/23");
     expect(teammateView).not.toContain("HP 7/17");
+  });
+});
+
+describe("battle rollback", () => {
+  it("offers the next step from the server's summary", () => {
+    const battling: Campaign = {
+      ...campaign,
+      battle: {
+        flow: null,
+        slots_per_side: 1,
+        trainer_switches: {},
+        trainer_actions: {},
+        id: "battle",
+        active: true,
+        round: 2,
+        phase: "actions",
+        combatants: [],
+        automatic_validation: true,
+      },
+      rollback: { event_sequence: 7, description: "Tackle hit", steps: 3 },
+    };
+    const html = renderToStaticMarkup(
+      <BattleTools
+        campaign={battling}
+        playerId="gm"
+        disabled={false}
+        execute={async () => true}
+      />,
+    );
+    expect(html).toContain("3 steps available");
+    expect(html).toContain("Next rollback: #7 · Tackle hit");
+    expect(html).toContain("Ending the battle is final");
+    const none = renderToStaticMarkup(
+      <BattleTools
+        campaign={{ ...battling, rollback: null }}
+        playerId="gm"
+        disabled={false}
+        execute={async () => true}
+      />,
+    );
+    expect(none).toContain("0 steps available");
+    expect(none).not.toContain("Next rollback");
   });
 });

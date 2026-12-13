@@ -378,6 +378,19 @@ pub struct WorkflowProposal {
     pub request: WorkflowRequest,
 }
 
+/// A player's request to bring characters from their computer into the
+/// campaign: a trainer with its squad, or Pokémon for a trainer already in
+/// the campaign. The sheets are already owned by the requesting player. The
+/// GM accepts them as they are or rejects them (`Action::ResolveMove`).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct CharacterMove {
+    pub id: String,
+    pub actor_id: String,
+    pub reason: String,
+    pub sheets: Vec<Sheet>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub struct Progression {
@@ -396,6 +409,21 @@ pub struct Library {
     pub player_id: String,
     pub sheets: Vec<Sheet>,
     pub history: Vec<Progression>,
+}
+
+/// Where a character of this computer's library stands now that characters
+/// live in campaigns on the server.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct LocalCharacter {
+    pub sheet_id: String,
+    /// The campaign it was brought into with "Bring your sheets", if any.
+    pub campaign_id: Option<String>,
+    /// It has local changes that campaign has not received yet.
+    pub changed: bool,
+    /// The campaign it has moved into for good: this copy is a read-only
+    /// leftover.
+    pub moved_to: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -583,6 +611,49 @@ pub struct Campaign {
     pub proposals: Vec<WorkflowProposal>,
     #[serde(default)]
     pub training_encounters: Vec<crate::encounter::TrainingEncounter>,
+    /// Characters waiting for the GM to accept them into the campaign.
+    #[serde(default)]
+    pub moves: Vec<CharacterMove>,
+    /// The battle's own revision: one more with every command that changes
+    /// the battle (`battle::transition`). Stored with the battle's row.
+    #[serde(default)]
+    pub battle_revision: u32,
+    /// In views sent to clients, which never receive the checkpoints
+    /// themselves: the step the GM can roll back next. Empty on the server.
+    #[serde(default)]
+    pub rollback: Option<RollbackStep>,
+    /// Position in the whole history of `events[0]`. Views and the server's
+    /// working copy carry only the most recent events (`RECENT_EVENTS`);
+    /// older ones are read page by page. Zero when `events` is complete.
+    #[serde(default)]
+    pub history_start: u32,
+}
+
+/// How many of the most recent history events a campaign view carries, and
+/// the server loads to apply a command.
+pub const RECENT_EVENTS: usize = 100;
+
+/// One entry of a character's history, newest first when paged.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct CharacterHistoryEntry {
+    /// Ask for entries before this one to page further back.
+    #[ts(type = "number")]
+    pub cursor: i64,
+    pub actor_id: String,
+    /// Seconds since the Unix epoch.
+    #[ts(type = "number")]
+    pub at: i64,
+    pub entry: Progression,
+}
+
+/// The battle step a rollback would undo next, and how many are available.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct RollbackStep {
+    pub event_sequence: u32,
+    pub description: String,
+    pub steps: u32,
 }
 impl Campaign {
     pub fn host_id(&self) -> &str {
@@ -609,6 +680,10 @@ impl Campaign {
             rules_profile: RulesProfile::default(),
             proposals: vec![],
             training_encounters: vec![],
+            moves: vec![],
+            battle_revision: 0,
+            rollback: None,
+            history_start: 0,
             ability_inheritance: Default::default(),
             form_memory: Default::default(),
         }
@@ -810,6 +885,46 @@ pub enum Action {
     ProposeWorkflow {
         request: Box<WorkflowRequest>,
     },
+    /// Creation or progression of the actor's own character in the campaign
+    /// (a new trainer or Pokémon, allocations, moves, evolution...). Changes
+    /// that need the GM are refused with `approval_required`; propose them
+    /// with `ProposeWorkflow` instead.
+    CommitWorkflow {
+        request: Box<WorkflowRequest>,
+    },
+    /// Narrative changes to the actor's own character: name, notes,
+    /// archiving and squad order. Mechanical changes need `CommitWorkflow`.
+    EditSheet {
+        sheet: Box<Sheet>,
+        reason: String,
+    },
+    /// One-way distribution of accepted Training Points from the actor's
+    /// trainer pool to one of that trainer's Pokémon. Both sheets change in
+    /// the same command.
+    TransferPoints {
+        request: PointTransferRequest,
+    },
+    /// The GM applies, as its approver, a change that a player would have to
+    /// propose (see `creation::GM_ADJUSTMENTS`): Training Point awards and
+    /// corrections, inventory, healing, Will and conditions, Happiness and
+    /// Loyalty. Works on any character of the campaign.
+    GmAdjust {
+        request: Box<WorkflowRequest>,
+    },
+    /// Asks the GM to accept characters from the actor's computer into the
+    /// campaign. `move_id` is chosen by the client to follow the request.
+    ProposeMove {
+        move_id: String,
+        sheets: Vec<Sheet>,
+        reason: String,
+    },
+    /// The GM accepts (the characters join the campaign as they are) or
+    /// rejects a move request.
+    ResolveMove {
+        move_id: String,
+        accept: bool,
+        reason: String,
+    },
     ApproveWorkflow {
         proposal_id: String,
         accept: bool,
@@ -907,6 +1022,27 @@ pub enum Action {
         xp: i32,
         reason: String,
     },
+}
+
+impl Action {
+    /// Accepted commands of these kinds record every character they change
+    /// in that character's history (`store::record_character_changes`).
+    /// Battle commands are not recorded: the battle becomes its own record
+    /// in batch 4e.
+    pub fn records_character_history(&self) -> bool {
+        matches!(
+            self,
+            Action::CommitWorkflow { .. }
+                | Action::EditSheet { .. }
+                | Action::ApproveWorkflow { accept: true, .. }
+                | Action::TransferPoints { .. }
+                | Action::GmAdjust { .. }
+                | Action::ResolveMove { accept: true, .. }
+                | Action::Reward { .. }
+                | Action::ResolveTraining { .. }
+                | Action::Sync { .. }
+        )
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

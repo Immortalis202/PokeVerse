@@ -1,21 +1,32 @@
 import { useEffect, useRef, useState } from "react";
-import { api, errorOf } from "./api";
+import { errorOf } from "./api";
 import type { Sheet } from "./bindings/Sheet";
 import type { PointTransferRequest } from "./bindings/PointTransferRequest";
 import type { PointTransferResult } from "./bindings/PointTransferResult";
+/** The preview runs against the campaign and the server applies the
+ * distribution. */
+export type CampaignTransfer = {
+  preview: (request: PointTransferRequest) => Promise<PointTransferResult>;
+  commit: (request: PointTransferRequest) => Promise<void>;
+  /** Not connected to the campaign: nothing can be distributed. */
+  offline: boolean;
+};
 export default function TrainingPointPool({
   trainer,
   pokemon,
   catalogHash,
   onChanged,
-  disabled,
+  disabled: blocked,
+  campaign,
 }: {
   trainer: Sheet;
   pokemon: Sheet[];
   catalogHash: string;
   onChanged: () => Promise<void>;
   disabled: boolean;
+  campaign: CampaignTransfer;
 }) {
+  const disabled = blocked || campaign.offline;
   const [recipient, setRecipient] = useState(""),
     [amount, setAmount] = useState(1),
     [reason, setReason] = useState("Player distribution");
@@ -55,7 +66,7 @@ export default function TrainingPointPool({
         amount,
         reason,
       };
-      const result = await api.previewPointTransfer(request);
+      const result = await campaign.preview(request);
       if (epoch === requestEpoch.current) setPreview({ request, result });
     } catch (e) {
       setError(errorOf(e).message);
@@ -68,12 +79,10 @@ export default function TrainingPointPool({
     setBusy(true);
     setError("");
     try {
-      await api.commitPointTransfer(preview.request);
+      await campaign.commit(preview.request);
       setPreview(null);
       await onChanged();
-      setNotice(
-        "Points distributed. Synchronize the linked trainer and Pokémon when you reconnect.",
-      );
+      setNotice("Points distributed and saved on the server.");
     } catch (e) {
       setError(errorOf(e).message);
     } finally {
@@ -90,10 +99,15 @@ export default function TrainingPointPool({
         <strong>{balance} TP available</strong>
       </div>
       <p>
-        The GM awards your trainer. Distribute accepted points to your Pokémon
-        offline; no further GM approval is needed. Transfers are one-way and
-        one-for-one.
+        The GM awards your trainer. Distribute accepted points to your Pokémon;
+        no further GM approval is needed. Transfers are one-way and one-for-one.
       </p>
+      {campaign.offline && (
+        <p className="notice" role="status">
+          Reconnect to the campaign to distribute points; offline, characters
+          are read-only.
+        </p>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}

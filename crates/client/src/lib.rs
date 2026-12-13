@@ -31,8 +31,28 @@ impl CommandSender {
     }
 }
 
+/// Sends reads (older history) on the room connection; the reply is the
+/// server's `History`, `CharacterHistory` or an error.
+#[derive(Clone)]
+pub struct ReadSender(mpsc::Sender<(ReadRequest, oneshot::Sender<Result<ServerMessage>>)>);
+
+impl ReadSender {
+    pub async fn read(&self, request: ReadRequest) -> Result<ServerMessage> {
+        let (reply, response) = oneshot::channel();
+        self.0
+            .send((request, reply))
+            .await
+            .map_err(|_| AppError::new("disconnected", "Room connection stopped"))?;
+        tokio::time::timeout(Duration::from_secs(15), response)
+            .await
+            .map_err(|_| AppError::new("timeout", "The server did not answer; try again"))?
+            .map_err(|_| AppError::new("disconnected", "Connection stopped"))?
+    }
+}
+
 pub struct Remote {
     pub sender: CommandSender,
+    pub reader: ReadSender,
     pub task: tokio::task::JoinHandle<()>,
 }
 /// Joins a campaign with its join token (an invitation, or a desktop LAN
@@ -155,10 +175,13 @@ async fn connect_room(
     }
     let (sender, mut receiver) =
         mpsc::channel::<(RoomCommand, oneshot::Sender<Result<Campaign>>)>(32);
+    let (reader, mut reads) =
+        mpsc::channel::<(ReadRequest, oneshot::Sender<Result<ServerMessage>>)>(8);
     let mut current = campaign.clone();
     let task = tokio::spawn(async move {
         // `current` is the view this client holds; server patches apply to it.
         let mut pending = BTreeMap::<String, oneshot::Sender<Result<Campaign>>>::new();
+        let mut pending_reads = BTreeMap::<String, oneshot::Sender<Result<ServerMessage>>>::new();
         let mut heartbeat = tokio::time::interval(Duration::from_secs(20));
         let mut last_seen = std::time::Instant::now();
         // Set when the server withdraws access (the close follows): then
@@ -175,16 +198,40 @@ async fn connect_room(
                         }
                     },None=>break
                 },
+                read=reads.recv()=>match read {
+                    Some((read,response))=>{
+                        let request_id=id();
+                        let text=serde_json::to_string(&RoomRead{request_id:request_id.clone(),read}).unwrap_or_default();
+                        pending_reads.insert(request_id,response);
+                        socket.send(ClientMessage::Text(text.into())).await.is_err()
+                    },
+                    None=>false
+                },
                 incoming=socket.next()=>match incoming {
                     Some(Ok(ClientMessage::Text(text)))=>{
                         last_seen=std::time::Instant::now();
                         match serde_json::from_str::<ServerMessage>(&text) {
                             // Out of step with the server: reconnect for a full view.
                             Ok(message)=>{
-                                                if let ServerMessage::Error{command_id:None,error}=&message {
+                                if let ServerMessage::Error{command_id:None,error}=&message {
                                     if matches!(error.code.as_str(),"removed"|"revoked") {withdrawn=Some(error.clone());}
                                 }
-                                !receive(message,&mut current,&mut pending,&store,&notify)
+                                // Replies to reads go to their requester only.
+                                let answered=match &message {
+                                    ServerMessage::History{request_id,..}|ServerMessage::CharacterHistory{request_id,..}|ServerMessage::ReadFailed{request_id,..}=>Some(request_id.clone()),
+                                    _=>None
+                                };
+                                if let Some(request_id)=answered {
+                                    if let Some(reply)=pending_reads.remove(&request_id) {
+                                        let _=reply.send(match message {
+                                            ServerMessage::ReadFailed{error,..}=>Err(error),
+                                            other=>Ok(other)
+                                        });
+                                    }
+                                    false
+                                } else {
+                                    !receive(message,&mut current,&mut pending,&store,&notify)
+                                }
                             },
                             Err(_)=>false
                         }
@@ -197,6 +244,12 @@ async fn connect_room(
                 _=heartbeat.tick()=>last_seen.elapsed()>Duration::from_secs(65) || socket.send(ClientMessage::Ping(vec![].into())).await.is_err()
             };
             if disconnected {
+                for (_, r) in std::mem::take(&mut pending_reads) {
+                    let _ = r.send(Err(AppError::new(
+                        "disconnected",
+                        "Room disconnected; try again",
+                    )));
+                }
                 for (_, p) in std::mem::take(&mut pending) {
                     let _=p.send(Err(AppError::new("disconnected","Room disconnected; state retained. Retry the same command ID after reconnect.")));
                 }
@@ -259,6 +312,7 @@ async fn connect_room(
     Ok((
         Remote {
             sender: CommandSender(sender),
+            reader: ReadSender(reader),
             task,
         },
         campaign,

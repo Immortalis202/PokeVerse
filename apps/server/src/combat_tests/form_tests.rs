@@ -867,7 +867,7 @@ async fn forms_room_owner_receipts_stale_reconnect_persistence_privacy_and_rollb
             id: "undo-form".into(),
             expected_revision: changed.revision,
             action: Action::RollbackBattle {
-                event_sequence: changed.battle_undo.last().unwrap().event_sequence,
+                event_sequence: changed.rollback.as_ref().unwrap().event_sequence,
                 reason: "Restore the former battle typing".into(),
             },
         },

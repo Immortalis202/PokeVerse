@@ -2,6 +2,8 @@
 import type { AccountView } from "./AccountView";
 import type { AppError } from "./AppError";
 import type { Campaign } from "./Campaign";
+import type { CharacterHistoryEntry } from "./CharacterHistoryEntry";
+import type { Event } from "./Event";
 
 export type ServerMessage =
   | {
@@ -19,6 +21,21 @@ export type ServerMessage =
   | { type: "error"; command_id: string | null; error: AppError }
   | { type: "patch"; base_revision: number; revision: number; patch: unknown }
   | { type: "acknowledged"; command_id: string; revision: number }
+  | {
+      type: "history";
+      request_id: string;
+      events: Array<Event>;
+      first_position: number;
+      total: number;
+    }
+  | {
+      type: "character_history";
+      request_id: string;
+      sheet_id: string;
+      entries: Array<CharacterHistoryEntry>;
+      more: boolean;
+    }
+  | { type: "read_failed"; request_id: string; error: AppError }
   | { type: "account"; account: AccountView }
   | { type: "pairing_code"; code: string; expires_at: number }
   | {

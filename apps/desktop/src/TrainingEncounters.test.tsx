@@ -50,6 +50,10 @@ const campaign: Campaign = {
   battle_undo: [],
   rules_profile: { version: 1, defenses: "split", hp: "vitality" },
   proposals: [],
+  battle_revision: 0,
+  rollback: null,
+  history_start: 0,
+  moves: [],
   training_encounters: [
     {
       id: "encounter",
@@ -86,7 +90,6 @@ function render(playerId: string, c: Campaign | null = campaign) {
       execute={async () => true}
       connected={false}
       busy={false}
-      pull={async () => {}}
     />,
   );
 }

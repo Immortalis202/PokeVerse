@@ -30,7 +30,8 @@ export default function BattleTools({
   if (!b) return null;
   const p = b.combatants.find((p) => p.id === selected);
   const sheet = p ? campaign.sheets[p.sheet_id] : null;
-  const undo = campaign.battle_undo.at(-1);
+  // The server sends the step a rollback would undo, not the checkpoints.
+  const undo = campaign.rollback;
   const skillNames = [
     ...new Set([
       "Alert",
@@ -98,14 +99,13 @@ export default function BattleTools({
         >
           Roll back last battle step
         </button>
-        <span>{campaign.battle_undo.length} steps available (up to 20)</span>
+        <span>{undo?.steps ?? 0} steps available (up to 20)</span>
       </div>
       {undo && (
         <p className="muted">
           Next rollback: #{undo.event_sequence} ·{" "}
           {battleEventDescription(undo.description)}. Logs and dice are
-          retained. End battle can be undone until another campaign operation
-          clears recovery history.
+          retained. Ending the battle is final: it cannot be rolled back.
         </p>
       )}
       {b.active && (

@@ -87,6 +87,35 @@ fn campaign(owner: &str) -> Campaign {
     c.engine = LEGACY_ENGINE.into();
     c
 }
+/// Moves `sheets` into the campaign for `actor`, and the GM accepts them.
+fn moved_in(c: &Campaign, actor: &str, sheets: Vec<Sheet>) -> Campaign {
+    let move_id = id();
+    let (asked, _) = battle::transition(
+        c,
+        actor,
+        &Action::ProposeMove {
+            move_id: move_id.clone(),
+            sheets,
+            reason: "Test fixture".into(),
+        },
+        vec![],
+        &catalog(),
+    )
+    .unwrap();
+    battle::transition(
+        &asked,
+        &c.gm_id,
+        &Action::ResolveMove {
+            move_id,
+            accept: true,
+            reason: "Test fixture".into(),
+        },
+        vec![],
+        &catalog(),
+    )
+    .unwrap()
+    .0
+}
 fn sync_action(sheets: Vec<Sheet>) -> Action {
     Action::Sync {
         sheets: sheets
@@ -947,14 +976,7 @@ fn battle_lifecycle_persists_resources_and_freezes_participating_sheets() {
     let c = catalog();
     let t = trainer("gm");
     let p = pokemon("gm", &t.id);
-    let (campaign, _) = battle::transition(
-        &campaign("gm"),
-        "gm",
-        &sync_action(vec![t, p.clone()]),
-        vec![],
-        &c,
-    )
-    .unwrap();
+    let campaign = moved_in(&campaign("gm"), "gm", vec![t, p.clone()]);
     let (active, _) = battle::transition(
         &campaign,
         "gm",
@@ -992,6 +1014,44 @@ fn battle_lifecycle_persists_resources_and_freezes_participating_sheets() {
     let (ended, _) = battle::transition(&round, "gm", &Action::EndBattle, vec![], &c).unwrap();
     assert_eq!(ended.sheets[&p.id].hp, 7);
     assert_eq!(ended.sheets[&p.id].conditions, vec!["Paralyze"]);
+
+    // The battle's own revision moves with every change to the battle.
+    let revision = |c: &Campaign| c.battle_revision;
+    assert_eq!(revision(&campaign), 0);
+    assert_eq!(
+        [&active, &resolved, &round, &ended].map(revision),
+        [1, 2, 3, 4]
+    );
+    // A rollback restores the battle's content but still moves its revision.
+    let (rolled, _) = battle::transition(
+        &resolved,
+        "gm",
+        &Action::RollbackBattle {
+            event_sequence: resolved.battle_undo.last().unwrap().event_sequence,
+            reason: "Wrong target".into(),
+        },
+        vec![],
+        &c,
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(&rolled.battle).unwrap(),
+        serde_json::to_value(&active.battle).unwrap()
+    );
+    assert_eq!(revision(&rolled), 3);
+    // Commands that leave the battle alone leave its revision alone.
+    let (ruled, _) = battle::transition(
+        &ended,
+        "gm",
+        &Action::SetRulesProfile {
+            profile: RulesProfile::default(),
+            reason: "After the fight".into(),
+        },
+        vec![],
+        &c,
+    )
+    .unwrap();
+    assert_eq!(revision(&ruled), 4);
 }
 #[test]
 fn player_cannot_resolve_damage_or_roll_another_players_combatant() {
@@ -1252,7 +1312,9 @@ async fn two_clients_reconnect_and_duplicate_commands_do_not_duplicate_rewards()
     let cmd = Command {
         id: id(),
         expected_revision: 0,
-        action: sync_action(vec![t.clone()]),
+        action: Action::CommitWorkflow {
+            request: Box::new(req.clone()),
+        },
     };
     let (tx, rx) = tokio::sync::oneshot::channel();
     remote.sender.send((cmd, tx)).await.unwrap();
@@ -1414,19 +1476,23 @@ async fn host_automatically_accepts_player_accuracy_and_rollback_keeps_receipts_
     let mut p = pokemon(&player, &t.id);
     p.stats.insert("Dexterity".into(), 3);
     p.skills.insert("Channel".into(), 3);
-    host.host
-        .apply(
-            &player,
-            &Command {
-                id: id(),
-                expected_revision: 0,
-                action: sync_action(vec![t, p.clone()]),
-            },
-        )
-        .unwrap();
-    // Seed previously accepted manual sheets for the isolated core-roll test.
+    // Seed previously accepted manual sheets for the isolated core-roll test,
+    // as one accepted command would.
     let mut seeded = host.host.snapshot().unwrap();
     seeded.engine = PREVIOUS_ENGINE.into();
+    for mut sheet in [t, p.clone()] {
+        sheet.revision = 1;
+        seeded.sheets.insert(sheet.id.clone(), sheet);
+    }
+    seeded.revision = 1;
+    seeded.events.push(Event {
+        sequence: 1,
+        command_id: id(),
+        actor_id: player.clone(),
+        description: "Seeded characters".into(),
+        dice: vec![],
+        dice_appearance: None,
+    });
     for sheet in seeded.sheets.values_mut() {
         let mut build = pokeverse_core::creation::build(sheet, &catalog);
         build.status = "exception".into();
@@ -1489,6 +1555,12 @@ async fn host_automatically_accepts_player_accuracy_and_rollback_keeps_receipts_
         .unwrap();
     assert_eq!(rolled.battle.as_ref().unwrap().combatants[0].actions, 1);
     assert_eq!(rolled.events.last().unwrap().dice.len(), 6);
+    // Over the connection a client receives the step it could roll back,
+    // never the checkpoints themselves.
+    assert!(rolled.battle_undo.is_empty());
+    let step = rolled.rollback.clone().unwrap();
+    assert_eq!((step.event_sequence, step.steps), (3, 1));
+    assert_eq!(host.host.snapshot().unwrap().battle_undo.len(), 1);
     let recorded = rolled.events.last().unwrap();
     assert_eq!(
         recorded.dice_appearance.as_ref().unwrap().color,
@@ -1520,7 +1592,7 @@ async fn host_automatically_accepts_player_accuracy_and_rollback_keeps_receipts_
         id: id(),
         expected_revision: 3,
         action: Action::RollbackBattle {
-            event_sequence: 3,
+            event_sequence: step.event_sequence,
             reason: "Correct mistaken roll".into(),
         },
     };
@@ -1636,4 +1708,93 @@ fn dice_appearance_legacy_commands_and_events_remain_readable() {
     assert!(event.dice_appearance.is_none());
     Event::export().unwrap();
     DiceAppearance::export().unwrap();
+}
+
+#[tokio::test]
+async fn clients_receive_a_recent_window_and_read_older_history() {
+    let host_dir = tempfile::tempdir().unwrap();
+    let player_dir = tempfile::tempdir().unwrap();
+    let mut host_store = Store::open(host_dir.path()).unwrap();
+    let gm = host_store.player_id.clone();
+    let mut c = campaign(&gm);
+    for sequence in 1..=250 {
+        c.events.push(Event {
+            sequence,
+            command_id: id(),
+            actor_id: gm.clone(),
+            description: format!("Step {sequence}"),
+            dice: vec![],
+            dice_appearance: None,
+        });
+    }
+    c.revision = 250;
+    host_store.put_campaign(&c).unwrap();
+    let shared = Arc::new(Mutex::new(host_store));
+    let player_store = Arc::new(Mutex::new(Store::open(player_dir.path()).unwrap()));
+    let catalog = Arc::new(catalog());
+    let notify: room::Notify = Arc::new(|_, _| {});
+    let mut hosted = room::start(
+        shared.clone(),
+        catalog.clone(),
+        c.id.clone(),
+        0,
+        notify.clone(),
+    )
+    .await
+    .unwrap();
+    let (remote, welcome) = pokeverse_client::join(
+        player_store.clone(),
+        catalog.clone(),
+        JoinRequest {
+            address: hosted.info.address.replace("<host-ip>", "127.0.0.1"),
+            token: hosted.info.token.clone(),
+        },
+        notify,
+    )
+    .await
+    .unwrap();
+    // Joining sends only the most recent history, and the cache keeps it.
+    assert_eq!((welcome.events.len(), welcome.history_start), (100, 150));
+    let cached = player_store
+        .lock()
+        .unwrap()
+        .available_campaigns()
+        .unwrap()
+        .remove(0);
+    assert_eq!(cached.events.len(), 100);
+
+    let older = remote
+        .reader
+        .read(ReadRequest::History {
+            before: Some(welcome.history_start),
+            limit: 100,
+        })
+        .await
+        .unwrap();
+    let ServerMessage::History {
+        events,
+        first_position,
+        total,
+        ..
+    } = older
+    else {
+        panic!("older history arrives")
+    };
+    assert_eq!(
+        (events.len(), events[0].sequence, first_position, total),
+        (100, 51, 50, 250)
+    );
+    // Another player's character history stays private.
+    let refused = remote
+        .reader
+        .read(ReadRequest::CharacterHistory {
+            sheet_id: "someone-else".into(),
+            before: None,
+            limit: 10,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, "permission");
+    remote.task.abort();
+    let _ = hosted.stop.take().unwrap().send(());
 }

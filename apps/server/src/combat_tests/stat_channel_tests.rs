@@ -467,7 +467,7 @@ async fn stat_channels_room_costar_owner_retry_reconnect_persistence_and_gm_roll
         id: id(),
         expected_revision: next.revision,
         action: Action::RollbackBattle {
-            event_sequence: next.battle_undo.last().unwrap().event_sequence,
+            event_sequence: next.rollback.as_ref().unwrap().event_sequence,
             reason: "Restore Costar entry choice".into(),
         },
     };

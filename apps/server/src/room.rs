@@ -58,6 +58,94 @@ impl Host {
             .campaign(&self.campaign_id)?
             .ok_or_else(|| AppError::new("missing", "Campaign not found"))
     }
+    /// The campaign with only its most recent history: what views carry.
+    pub fn recent(&self) -> Result<Campaign> {
+        lock(&self.store)?
+            .campaign_recent(&self.campaign_id)?
+            .ok_or_else(|| AppError::new("missing", "Campaign not found"))
+    }
+    /// Answers a read for `player`, a member of this campaign. Reads change
+    /// nothing.
+    pub fn read(&self, player: &str, read: &RoomRead) -> ServerMessage {
+        let answer = || -> Result<ServerMessage> {
+            let store = lock(&self.store)?;
+            match &read.read {
+                ReadRequest::History { before, limit } => {
+                    if !(1..=200).contains(limit) {
+                        return Err(AppError::new(
+                            "validation",
+                            "Read 1 to 200 events at a time",
+                        ));
+                    }
+                    let (events, first_position, total) = pokeverse_core::store::history_page(
+                        &store.campaigns,
+                        &self.campaign_id,
+                        *before,
+                        *limit,
+                    )?;
+                    Ok(ServerMessage::History {
+                        request_id: read.request_id.clone(),
+                        events,
+                        first_position,
+                        total,
+                    })
+                }
+                ReadRequest::CharacterHistory {
+                    sheet_id,
+                    before,
+                    limit,
+                } => {
+                    if !(1..=100).contains(limit) {
+                        return Err(AppError::new(
+                            "validation",
+                            "Read 1 to 100 history entries at a time",
+                        ));
+                    }
+                    // Entries hold whole sheets: only for the owner and the GM.
+                    let gm: Option<String> = store
+                        .campaigns
+                        .query_row(
+                            "SELECT json_extract(data,'$.gm_id') FROM campaigns WHERE id=?1",
+                            [&self.campaign_id],
+                            |r| r.get(0),
+                        )
+                        .optional()?
+                        .flatten();
+                    let owner: Option<String> = store
+                        .campaigns
+                        .query_row(
+                            "SELECT owner_id FROM characters WHERE campaign_id=?1 AND id=?2",
+                            params![self.campaign_id, sheet_id],
+                            |r| r.get(0),
+                        )
+                        .optional()?;
+                    if gm.as_deref() != Some(player) && owner.as_deref() != Some(player) {
+                        return Err(AppError::new(
+                            "permission",
+                            "Only the character's owner and the GM can read its history",
+                        ));
+                    }
+                    let (entries, more) = pokeverse_core::store::character_history_page(
+                        &store.campaigns,
+                        &self.campaign_id,
+                        sheet_id,
+                        *before,
+                        *limit,
+                    )?;
+                    Ok(ServerMessage::CharacterHistory {
+                        request_id: read.request_id.clone(),
+                        sheet_id: sheet_id.clone(),
+                        entries,
+                        more,
+                    })
+                }
+            }
+        };
+        answer().unwrap_or_else(|error| ServerMessage::ReadFailed {
+            request_id: read.request_id.clone(),
+            error,
+        })
+    }
     pub fn apply(&self, actor: &str, cmd: &Command) -> Result<Campaign> {
         self.apply_with_appearance(actor, cmd, None)
     }
@@ -68,8 +156,10 @@ impl Host {
         appearance: Option<&DiceAppearance>,
     ) -> Result<Campaign> {
         let mut store = lock(&self.store)?;
+        // The engine never reads the history, so only the recent part is
+        // loaded: a command costs the same in a long campaign as in a new one.
         let current = store
-            .campaign(&self.campaign_id)?
+            .campaign_recent(&self.campaign_id)?
             .ok_or_else(|| AppError::new("missing", "Campaign not found"))?;
         if cmd.id.is_empty() || cmd.id.len() > 100 {
             return Err(AppError::new("validation", "Invalid command ID"));
@@ -137,6 +227,7 @@ impl Host {
                     | Action::CancelDamage { .. }
                     | Action::CancelTraining { .. }
                     | Action::ApproveWorkflow { accept: false, .. }
+                    | Action::ResolveMove { accept: false, .. }
             )
         {
             return Err(AppError::new("catalog_adoption","The appointed GM must adopt the installed catalog in Training encounters before shared changes"));
@@ -182,11 +273,24 @@ impl Host {
             dice,
             dice_appearance: appearance.cloned(),
         });
+        // Only the changed rows: the campaign row, changed characters and
+        // the new event, atomically with the receipt.
         let tx = store.campaigns.transaction()?;
-        tx.execute(
-            "UPDATE campaigns SET data=?2 WHERE id=?1",
-            params![next.id, serde_json::to_string(&next)?],
-        )?;
+        pokeverse_core::store::save_campaign_change(&tx, &current, &next)?;
+        if cmd.action.records_character_history() {
+            pokeverse_core::store::record_character_changes(
+                &tx,
+                &current,
+                &next,
+                &cmd.id,
+                actor,
+                &next
+                    .events
+                    .last()
+                    .map(|e| e.description.clone())
+                    .unwrap_or_default(),
+            )?;
+        }
         tx.execute(
             "INSERT INTO receipts VALUES (?1,?2,?3)",
             params![next.id, cmd.id, actor],
@@ -1203,7 +1307,7 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
     let mut shutdown = host.shutdown.subscribe();
     let mut kicks = rooms.kicks.subscribe();
     let mut delivered = None;
-    if let Ok(c) = host.snapshot() {
+    if let Ok(c) = host.recent() {
         let view = pokeverse_core::privacy::for_player(&c, &hello.player_id);
         delivered = Delivered::of(&view);
         if !send(
@@ -1249,6 +1353,14 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
             message=socket.recv()=>match message {
                 Some(Ok(Message::Text(text)))=>{
                     last_seen=std::time::Instant::now();
+                    // A read (older history) is answered to this connection only.
+                    if let Ok(read)=serde_json::from_str::<RoomRead>(&text) {
+                        let reply=if bucket.take() {host.read(&hello.player_id,&read)} else {
+                            ServerMessage::ReadFailed{request_id:read.request_id.clone(),error:AppError::new("rate_limited","Too many requests; wait a moment, then retry")}
+                        };
+                        if !send(&mut socket,reply).await {break;}
+                        continue;
+                    }
                     let msg=match serde_json::from_str::<RoomCommand>(&text) {
                         Ok(cmd) if !bucket.take()=>ServerMessage::Error{command_id:Some(cmd.command.id.clone()),error:AppError::new("rate_limited","Too many commands; wait a moment, then retry the same command ID")},
                         Ok(cmd)=>match host.apply_with_appearance(&hello.player_id,&cmd.command,cmd.dice_appearance.as_ref()) {
@@ -1271,7 +1383,7 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
                 _=>{}
             },
             update=changes.recv()=>{
-                let c=match update {Ok(c)=>Ok(c),Err(broadcast::error::RecvError::Lagged(_))=>host.snapshot(),Err(_)=>break};
+                let c=match update {Ok(c)=>Ok(c),Err(broadcast::error::RecvError::Lagged(_))=>host.recent(),Err(_)=>break};
                 if let Ok(c)=c {
                     let view=pokeverse_core::privacy::for_player(&c,&hello.player_id);
                     if let Some(update)=Delivered::next(&mut delivered,&view) {

@@ -199,6 +199,21 @@ fn battle_view(battle: &mut Battle, player: &str, owned_sheets: &BTreeSet<String
 
 pub fn for_player(campaign: &Campaign, player: &str) -> Campaign {
     let mut view = campaign.clone();
+    // Clients, the GM included, get a summary of the rollback steps, never
+    // the checkpoints: each is a full copy of the battle and of the
+    // participants' resources.
+    view.rollback = campaign.battle_undo.last().map(|step| RollbackStep {
+        event_sequence: step.event_sequence,
+        description: step.description.clone(),
+        steps: campaign.battle_undo.len() as u32,
+    });
+    view.battle_undo.clear();
+    // Only the most recent history; clients ask for older pages.
+    let older = view.events.len().saturating_sub(RECENT_EVENTS);
+    if older > 0 {
+        view.events.drain(..older);
+        view.history_start += older as u32;
+    }
     let private_items = campaign
         .sheets
         .values()
@@ -213,7 +228,12 @@ pub fn for_player(campaign: &Campaign, player: &str) -> Campaign {
         .iter()
         .chain(campaign.finished_battles.iter())
         .any(|b| b.flow.as_ref().is_some_and(|f| f.information.enabled));
-    if player == campaign.gm_id || (!private_items && !private_moves) {
+    if player == campaign.gm_id {
+        return view;
+    }
+    // Move requests carry whole sheets: only their sender sees them.
+    view.moves.retain(|m| m.actor_id == player);
+    if !private_items && !private_moves {
         return view;
     }
     let owned_sheets: BTreeSet<_> = campaign

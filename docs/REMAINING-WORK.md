@@ -26,9 +26,9 @@ The user requested continued move completion on 1 November. Follow-up MOVE-A01 i
 
 ## Implemented foundation
 
-Offline trainer/Pokémon creation and named progression use shared Rust budgets, costs, prerequisites and derived resources. Campaign synchronization supports accepted offline purchases, indivisible progression chains and scoped GM exception approval. The host appoints the GM and automatically validates normal commands; these roles can be separate people.
+Trainer/Pokémon creation and named progression use shared Rust budgets, costs, prerequisites and derived resources, and run on the server inside each campaign. GM approvals, direct GM adjustments, point distribution and moving earlier characters in are server commands; the app is read-only offline. The server validates every command; the GM is appointed there.
 
-Training encounters use the reviewed habitat pool, private preparation, publication, assumed victory, captures and trainer assignment. The GM awards Training Points to a trainer pool; owners distribute accepted points among that trainer's Pokémon offline. Existing Pokémon balances are preserved.
+Training encounters use the reviewed habitat pool, private preparation, publication, assumed victory, captures and trainer assignment. The GM awards Training Points to a trainer pool; owners distribute accepted points among that trainer's Pokémon. Existing Pokémon balances are preserved.
 
 Battles register full teams, three active slots per side, reserves, controlled switching, accuracy/damage automation, multi-target responses, field effects, supported abilities, decoys, overrides and rollback. Evasion is once per turn; eligible Clash can answer each incoming hit within the action budget. The Compendium works offline for all 1,200 species/forms.
 
@@ -91,8 +91,8 @@ Milestone 7 preparation is delivered: [isolated lab, preservation evidence and 1
 - [ ] Install, upgrade and uninstall the packaged app in isolated Windows installations; verify preservation of personal data and offline catalog/sprites.
 - [ ] Exercise creation, progression, trainer-point distribution, Compendium links/Back navigation and dialogs at 960x650, 1280x850 and 1920x1080, including keyboard access and long content.
 - [ ] Play the native three-owner versus GM gym scenario: twelve registered Pokémon, six active, reserves, repeated Clash, once-per-turn Evasion, supported field/ability effects and controlled replacement.
-- [ ] Exercise training-encounter draft privacy, publication, mixed capture recipients, trainer rewards, owner library imports and subsequent offline progression.
-- [ ] Exercise stale previews, duplicate submissions, disconnect/reconnect, replacement GM, conflicting offline branches and backup restoration through the native interface.
+- [ ] Exercise training-encounter draft privacy, publication, mixed capture recipients, trainer rewards, and the captures appearing in their owners' Library.
+- [ ] Exercise stale previews, duplicate submissions, disconnect/reconnect, replacement GM, moving earlier characters in, read-only offline views and backup restoration through the native interface (see [server acceptance](server-acceptance.md), batch 4).
 - [ ] Test direct LAN joining on separate physical Windows machines, firewall/connection errors and reconnection. Record private-VPN tests separately from direct LAN tests.
 - **Not planned for private group use:** trusted Windows signing/public distribution. The current installer remains unsigned; packaging is separate from native acceptance. Do not automatically launch executables or installers during unattended checks.
 

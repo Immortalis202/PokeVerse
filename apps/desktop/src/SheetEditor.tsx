@@ -53,6 +53,24 @@ const labels: Record<string, string> = {
   exception: "GM-reviewed rebuild / rule exception",
 };
 import { skills } from "./skills";
+/** What the GM applies directly to any campaign character (the server's
+ * `creation::GM_ADJUSTMENTS`); players propose these instead. */
+export const gmAdjustments = ["award", "inventory", "resources", "bond"];
+/** How a campaign character is saved: the server applies the change, or
+ * the GM receives it as a proposal when it needs their approval. */
+export type CampaignSave = {
+  commit: (request: WorkflowRequest) => Promise<void>;
+  propose: (request: WorkflowRequest) => Promise<void>;
+  /** Not connected to the campaign: changes cannot be saved. */
+  offline: boolean;
+  /** The GM adjusts this character directly, as its approver: only
+   * `gmAdjustments` are offered and they apply at once. */
+  adjust?: (request: WorkflowRequest) => Promise<void>;
+  /** The GM's own character (an opponent): the GM approves its changes
+   * directly instead of asking. */
+  gmOwn?: boolean;
+};
+
 export default function SheetEditor({
   initial,
   catalog,
@@ -62,16 +80,24 @@ export default function SheetEditor({
   draftRequest,
   previewRequest,
   captureSave,
+  campaign,
+  readOnly,
 }: {
   initial: Sheet;
   catalog: Catalog;
   trainers: Sheet[];
   close: () => void;
   saved: () => Promise<void>;
+  /** Starts from this request (a capture being edited). */
   draftRequest?: WorkflowRequest | null;
   previewRequest?: (request: WorkflowRequest) => Promise<WorkflowPreview>;
   captureSave?: (request: WorkflowRequest) => Promise<void>;
+  /** A campaign character: saved on the server. */
+  campaign?: CampaignSave;
+  /** Shown instead of saving: the character cannot change here. */
+  readOnly?: string;
 }) {
+  const gmAdjust = !!campaign?.adjust;
   const [request, setRequest] = useState<WorkflowRequest>(
     () =>
       draftRequest ?? {
@@ -81,11 +107,13 @@ export default function SheetEditor({
           trainers.find((t) => t.id === initial.trainer_id)?.revision ?? null,
         rules_version: 1,
         catalog_hash: catalog.hash,
-        kind: initial.revision
-          ? initial.workflow?.status === "strict"
-            ? "describe"
-            : "review"
-          : "create",
+        kind: gmAdjust
+          ? "award"
+          : initial.revision
+            ? initial.workflow?.status === "strict"
+              ? "describe"
+              : "review"
+            : "create",
         sheet: {
           ...structuredClone(initial),
           rank:
@@ -100,7 +128,11 @@ export default function SheetEditor({
         method: "ordinary",
         target_species: "",
         amount: 0,
-        reason: initial.revision ? "Character update" : "Character created",
+        reason: gmAdjust
+          ? "GM adjustment"
+          : initial.revision
+            ? "Character update"
+            : "Character created",
       },
   );
   const [step, setStep] = useState(0);
@@ -194,13 +226,15 @@ export default function SheetEditor({
       clearTimeout(timer);
     };
   }, [request, previewRequest]);
-  async function submit(draft: boolean) {
+  async function submit() {
     setBusy(true);
     setError("");
     try {
       if (captureSave) await captureSave(request);
-      else if (draft) await api.saveDraft(request);
-      else await api.commitWorkflow(request);
+      else if (campaign?.adjust) await campaign.adjust(request);
+      else if (campaign)
+        await (needsGm ? campaign.propose : campaign.commit)(request);
+      else throw new Error("This character cannot change here.");
       await saved();
       close();
     } catch (e) {
@@ -246,15 +280,22 @@ export default function SheetEditor({
       </p>
     );
   };
+  // The GM approves their own characters' changes and direct adjustments.
+  const asGm = gmAdjust || !!campaign?.gmOwn;
+  const needsGm = !!campaign && !asGm && !!preview?.approvals.length;
   const applyLabel = captureSave
     ? "Keep validated capture"
-    : request.kind === "create"
-      ? sheet.kind === "pokemon"
-        ? "Create Pokémon"
-        : "Create trainer"
-      : request.kind === "review"
-        ? "Finalize sheet review"
-        : "Apply progression";
+    : gmAdjust || (asGm && !!preview?.approvals.length)
+      ? "Apply as GM"
+      : needsGm
+        ? "Ask the GM"
+        : request.kind === "create"
+          ? sheet.kind === "pokemon"
+            ? "Create Pokémon"
+            : "Create trainer"
+          : request.kind === "review"
+            ? "Finalize sheet review"
+            : "Apply progression";
   return (
     <div className="overlay">
       <div
@@ -264,7 +305,13 @@ export default function SheetEditor({
       >
         <div className="modal-head">
           <div>
-            <span className="eyebrow">OFFLINE CREATION & PROGRESSION</span>
+            <span className="eyebrow">
+              {gmAdjust
+                ? "GM ADJUSTMENT"
+                : readOnly
+                  ? "ON THIS COMPUTER · READ-ONLY"
+                  : "CREATION & PROGRESSION"}
+            </span>
             <h2>{initial.revision ? sheet.name : `Create ${sheet.kind}`}</h2>
           </div>
           <button onClick={close}>Close</button>
@@ -309,18 +356,19 @@ export default function SheetEditor({
                   setStep(0);
                 }}
               >
-                {initial.workflow?.status !== "strict" && (
+                {!gmAdjust && initial.workflow?.status !== "strict" && (
                   <option value="review">Review legacy sheet</option>
                 )}
                 {operations
                   .filter(
                     (k) =>
-                      initial.kind === "pokemon" ||
-                      !["equip", "unequip"].includes(k),
+                      (initial.kind === "pokemon" ||
+                        !["equip", "unequip"].includes(k)) &&
+                      (!gmAdjust || gmAdjustments.includes(k)),
                   )
                   .map((k) => (
                     <option key={k} value={k}>
-                      {k === "award" && initial.kind === "pokemon"
+                      {k === "award" && initial.kind === "pokemon" && !gmAdjust
                         ? "Legacy Pok�mon balance correction (GM)"
                         : labels[k]}
                     </option>
@@ -1038,7 +1086,11 @@ export default function SheetEditor({
                 )}
                 {!!preview.approvals.length && (
                   <div className="notice">
-                    <strong>Draft requires GM acceptance</strong>
+                    <strong>
+                      {asGm
+                        ? "You approve this change as the GM"
+                        : "This change needs the GM's acceptance"}
+                    </strong>
                     {preview.approvals.map((e, i) => (
                       <p key={i}>{e}</p>
                     ))}
@@ -1053,10 +1105,20 @@ export default function SheetEditor({
             )}
           </div>
         </div>
-        {!captureSave && !!preview?.approvals.length && (
-          <p className="muted">
-            Save draft, then choose Submit draft in Room for GM review.
+        {readOnly ? (
+          <p className="notice">{readOnly}</p>
+        ) : campaign?.offline ? (
+          <p className="notice">
+            Reconnect to the campaign to save changes; offline, characters are
+            read-only.
           </p>
+        ) : (
+          needsGm && (
+            <p className="muted">
+              This change needs the GM&apos;s approval. Ask the GM sends it to
+              them; it applies once they accept.
+            </p>
+          )
         )}
         <div className="modal-foot inline between">
           {creation && (
@@ -1073,23 +1135,27 @@ export default function SheetEditor({
             </div>
           )}
           <div className="inline">
-            <button disabled={busy} onClick={() => submit(true)}>
-              {captureSave ? "Keep capture edits" : "Save draft"}
-            </button>
-            <button
-              className="primary"
-              disabled={
-                busy ||
-                pending ||
-                !preview ||
-                !!preview.errors.length ||
-                (!captureSave && !!preview.approvals.length) ||
-                (creation && visible !== "Review")
-              }
-              onClick={() => submit(false)}
-            >
-              {applyLabel}
-            </button>
+            {captureSave && (
+              <button disabled={busy} onClick={() => submit()}>
+                Keep capture edits
+              </button>
+            )}
+            {!readOnly && (
+              <button
+                className="primary"
+                disabled={
+                  busy ||
+                  pending ||
+                  !preview ||
+                  !!preview.errors.length ||
+                  !!campaign?.offline ||
+                  (creation && visible !== "Review")
+                }
+                onClick={() => submit()}
+              >
+                {applyLabel}
+              </button>
+            )}
           </div>
         </div>
       </div>

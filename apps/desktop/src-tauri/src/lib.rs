@@ -3,7 +3,9 @@
 //! server, reached through `pokeverse_client`. The app hosts nothing.
 use pokeverse_client as client;
 use pokeverse_core::{catalog, combat, creation, diagnostics, encounter, model::*, privacy, store};
-use pokeverse_protocol::{AccountRequest, JoinRequest, KnownServer, RoomCommand, ServerMessage};
+use pokeverse_protocol::{
+    AccountRequest, JoinRequest, KnownServer, ReadRequest, RoomCommand, ServerMessage,
+};
 use std::{collections::BTreeMap, sync::Arc};
 use tauri::{Emitter, Manager, State};
 
@@ -138,17 +140,6 @@ fn get_library(state: State<AppState>) -> Result<Library> {
     client::lock(&state.store)?.library()
 }
 #[tauri::command]
-fn save_sheet(state: State<AppState>, request: SaveRequest) -> Result<Sheet> {
-    let mut store = client::lock(&state.store)?;
-    if store.sheet(&request.sheet.id)?.is_none() && request.sheet.workflow.is_none() {
-        return Err(AppError::new(
-            "workflow_required",
-            "Create characters through the guided workflow",
-        ));
-    }
-    store.save(request, &state.catalog)
-}
-#[tauri::command]
 fn preview_workflow(state: State<AppState>, request: WorkflowRequest) -> Result<WorkflowPreview> {
     client::lock(&state.store)?.preview_workflow(&request, &state.catalog)
 }
@@ -174,39 +165,39 @@ fn preview_battle_action(
 ) -> Result<combat::ActionPreview> {
     combat::preview(&campaign, &action, &state.catalog)
 }
+/// Previews a distribution between campaign characters, against the open
+/// campaign; the server applies it (`Action::TransferPoints`).
 #[tauri::command]
-fn preview_point_transfer(
+fn preview_campaign_point_transfer(
     state: State<AppState>,
+    campaign: Campaign,
     request: PointTransferRequest,
 ) -> Result<PointTransferResult> {
-    let store = client::lock(&state.store)?;
-    store.preview_point_transfer(&request, &state.catalog)
+    let missing = || AppError::new("missing", "Character not in this campaign");
+    let trainer = campaign
+        .sheets
+        .get(&request.trainer_id)
+        .ok_or_else(missing)?;
+    let pokemon = campaign
+        .sheets
+        .get(&request.pokemon_id)
+        .ok_or_else(missing)?;
+    pokeverse_core::points::apply(trainer, pokemon, &request, &state.catalog)
 }
+/// Each library character's status (campaign, local changes, moved).
 #[tauri::command]
-fn commit_point_transfer(
-    state: State<AppState>,
-    request: PointTransferRequest,
-) -> Result<PointTransferResult> {
-    client::lock(&state.store)?.commit_point_transfer(&request, &state.catalog)
+fn local_characters(state: State<AppState>) -> Result<Vec<LocalCharacter>> {
+    client::lock(&state.store)?.local_characters()
 }
+/// Records library characters as moved into a campaign for good.
 #[tauri::command]
-fn commit_workflow(state: State<AppState>, request: WorkflowRequest) -> Result<Sheet> {
-    client::lock(&state.store)?.commit_workflow(&request, &state.catalog)
+fn mark_moved(state: State<AppState>, campaign_id: String, sheet_ids: Vec<String>) -> Result<()> {
+    client::lock(&state.store)?.mark_moved(&campaign_id, &sheet_ids)
 }
+/// When each cached campaign view was saved (seconds since the epoch).
 #[tauri::command]
-fn save_workflow_draft(state: State<AppState>, request: WorkflowRequest) -> Result<()> {
-    client::lock(&state.store)?.save_workflow_draft(&request)
-}
-#[tauri::command]
-fn list_workflow_drafts(state: State<AppState>) -> Result<Vec<WorkflowRequest>> {
-    client::lock(&state.store)?.workflow_drafts()
-}
-#[tauri::command]
-fn delete_workflow_draft(state: State<AppState>, operation_id: String) -> Result<()> {
-    client::lock(&state.store)?
-        .library
-        .execute("DELETE FROM workflow_drafts WHERE id=?1", [operation_id])?;
-    Ok(())
+fn campaign_cache_times(state: State<AppState>) -> Result<BTreeMap<String, i64>> {
+    client::lock(&state.store)?.cache_times()
 }
 #[tauri::command]
 fn get_catalog(state: State<AppState>) -> Result<serde_json::Value> {
@@ -352,6 +343,44 @@ async fn room_command(state: State<'_, AppState>, command: RoomCommand) -> Resul
         Session::Idle => Err(AppError::new("session", "Open or join a campaign first")),
     }
 }
+/// Asks the open campaign's server for older history or a character's
+/// history. Needs a connection: the interface says so when offline.
+async fn room_read(state: &State<'_, AppState>, read: ReadRequest) -> Result<ServerMessage> {
+    let session = state.session.lock().await;
+    match &*session {
+        Session::Remote(remote) => {
+            let reader = remote.reader.clone();
+            drop(session);
+            reader.read(read).await
+        }
+        Session::Idle => Err(AppError::new("session", "Open or join a campaign first")),
+    }
+}
+#[tauri::command]
+async fn campaign_history(
+    state: State<'_, AppState>,
+    before: Option<u32>,
+    limit: u32,
+) -> Result<ServerMessage> {
+    room_read(&state, ReadRequest::History { before, limit }).await
+}
+#[tauri::command]
+async fn character_history(
+    state: State<'_, AppState>,
+    sheet_id: String,
+    before: Option<i64>,
+    limit: u32,
+) -> Result<ServerMessage> {
+    room_read(
+        &state,
+        ReadRequest::CharacterHistory {
+            sheet_id,
+            before,
+            limit,
+        },
+    )
+    .await
+}
 #[tauri::command]
 fn prepare_sync(
     state: State<AppState>,
@@ -360,15 +389,6 @@ fn prepare_sync(
     resolutions: BTreeMap<String, String>,
 ) -> Result<Vec<SyncSheet>> {
     client::lock(&state.store)?.sync_payload(&sheet_ids, &campaign_id, resolutions)
-}
-#[tauri::command]
-fn accept_campaign(
-    state: State<AppState>,
-    campaign: Campaign,
-    sheet_ids: Vec<String>,
-    resolutions: BTreeMap<String, String>,
-) -> Result<()> {
-    client::lock(&state.store)?.accept_campaign(&campaign, &sheet_ids, &resolutions, &state.catalog)
 }
 #[tauri::command]
 fn export_library(state: State<AppState>) -> Result<String> {
@@ -456,16 +476,13 @@ pub fn run() {
             delete_encounter_draft,
             preview_capture,
             get_library,
-            save_sheet,
             preview_workflow,
             preview_campaign_workflow,
-            commit_workflow,
             preview_battle_action,
-            preview_point_transfer,
-            commit_point_transfer,
-            save_workflow_draft,
-            list_workflow_drafts,
-            delete_workflow_draft,
+            preview_campaign_point_transfer,
+            local_characters,
+            mark_moved,
+            campaign_cache_times,
             get_catalog,
             catalog_entry,
             compendium_detail,
@@ -480,8 +497,9 @@ pub fn run() {
             join_room,
             leave_room,
             room_command,
+            campaign_history,
+            character_history,
             prepare_sync,
-            accept_campaign,
             export_library,
             import_library,
             backup,

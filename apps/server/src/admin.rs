@@ -16,7 +16,8 @@ use std::{
     sync::Arc,
 };
 
-/// A campaign owned by this server together with its join token.
+/// A campaign owned by this server together with its join token. From
+/// listings it carries no characters or history.
 #[derive(Debug, Clone)]
 pub struct HostedCampaign {
     pub campaign: Campaign,
@@ -86,11 +87,13 @@ impl Authority {
         Ok(HostedCampaign { campaign, token })
     }
 
-    /// Campaigns hosted by this server, oldest first.
+    /// Campaigns hosted by this server, oldest first, without their
+    /// characters and history (`sheets` and `events` are empty); load one
+    /// completely through the store when needed.
     pub fn campaigns(&self) -> Result<Vec<HostedCampaign>> {
         let store = room::lock(&self.store)?;
         let mut hosted = vec![];
-        for campaign in store.campaigns()?.into_iter().rev() {
+        for campaign in store.campaign_headers()?.into_iter().rev() {
             if campaign.host_id() == self.server_id {
                 let token = room::room_token(&store, &campaign.id)?;
                 hosted.push(HostedCampaign { campaign, token });
