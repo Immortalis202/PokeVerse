@@ -208,6 +208,12 @@ pub fn for_player(campaign: &Campaign, player: &str) -> Campaign {
         steps: campaign.battle_undo.len() as u32,
     });
     view.battle_undo.clear();
+    // Only the most recent history; clients ask for older pages.
+    let older = view.events.len().saturating_sub(RECENT_EVENTS);
+    if older > 0 {
+        view.events.drain(..older);
+        view.history_start += older as u32;
+    }
     let private_items = campaign
         .sheets
         .values()

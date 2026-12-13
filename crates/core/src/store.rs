@@ -194,6 +194,7 @@ fn campaign_row(c: &Campaign) -> Result<String> {
     value["finished_battles"] = serde_json::json!([]);
     value["battle_revision"] = serde_json::json!(0);
     value["rollback"] = serde_json::Value::Null;
+    value["history_start"] = serde_json::json!(0);
     Ok(serde_json::to_string(&value)?)
 }
 
@@ -329,6 +330,12 @@ fn put_events(db: &Connection, campaign_id: &str, from: usize, events: &[Event])
 
 /// Writes a whole campaign: its row, every character and its full history.
 fn write_campaign(db: &Connection, c: &Campaign) -> Result<()> {
+    if c.history_start > 0 {
+        return Err(AppError::new(
+            "internal",
+            "A campaign holding only its recent history cannot be written whole",
+        ));
+    }
     db.execute(
         "INSERT INTO campaigns VALUES (?1,?2) ON CONFLICT(id) DO UPDATE SET data=excluded.data",
         params![c.id, campaign_row(c)?],
@@ -370,15 +377,22 @@ pub fn save_campaign_change(db: &Connection, previous: &Campaign, next: &Campaig
         }
     }
     // History only grows: commands append one event each. Anything else
-    // (never produced today) rewrites it.
+    // (never produced today) rewrites it, which needs the whole history.
     let kept = previous.events.len();
-    let appended = next.events.len() >= kept
+    let start = previous.history_start as usize;
+    let appended = next.history_start == previous.history_start
+        && next.events.len() >= kept
         && previous.events.last().is_none_or(|last| {
             let same = &next.events[kept - 1];
             same.sequence == last.sequence && same.command_id == last.command_id
         });
     if appended {
-        put_events(db, &next.id, kept, &next.events[kept..])?;
+        put_events(db, &next.id, start + kept, &next.events[kept..])?;
+    } else if start > 0 || next.history_start > 0 {
+        return Err(AppError::new(
+            "internal",
+            "Older campaign history cannot be rewritten",
+        ));
     } else {
         db.execute("DELETE FROM events WHERE campaign_id=?1", [&next.id])?;
         put_events(db, &next.id, 0, &next.events)?;
@@ -443,6 +457,81 @@ pub fn record_character_changes(
     Ok(recorded)
 }
 
+/// A page of a campaign's history: at most `limit` events before position
+/// `before` (from the end when `None`), oldest first, with the position of
+/// the first one and the history's length.
+pub fn history_page(
+    db: &Connection,
+    campaign_id: &str,
+    before: Option<u32>,
+    limit: u32,
+) -> Result<(Vec<Event>, u32, u32)> {
+    let total: u32 = db.query_row(
+        "SELECT count(*) FROM events WHERE campaign_id=?1",
+        [campaign_id],
+        |r| r.get(0),
+    )?;
+    let before = before.unwrap_or(total).min(total);
+    let mut query = db.prepare(
+        "SELECT position,data FROM events WHERE campaign_id=?1 AND position<?2
+         ORDER BY position DESC LIMIT ?3",
+    )?;
+    let mut rows = query
+        .query_map(params![campaign_id, before, limit], |r| {
+            Ok((r.get::<_, u32>(0)?, r.get::<_, String>(1)?))
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    rows.reverse();
+    let first = rows.first().map_or(before, |(position, _)| *position);
+    let events = rows
+        .into_iter()
+        .map(|(_, text)| Ok(serde_json::from_str(&text)?))
+        .collect::<Result<_>>()?;
+    Ok((events, first, total))
+}
+
+/// A page of one character's history in a campaign, newest first: at most
+/// `limit` entries before `before` (a cursor from an earlier page; the
+/// newest when `None`), and whether older entries remain.
+pub fn character_history_page(
+    db: &Connection,
+    campaign_id: &str,
+    sheet_id: &str,
+    before: Option<i64>,
+    limit: u32,
+) -> Result<(Vec<CharacterHistoryEntry>, bool)> {
+    let mut query = db.prepare(
+        "SELECT rowid,actor_id,at,data FROM character_ops
+         WHERE campaign_id=?1 AND sheet_id=?2 AND rowid<?3
+         ORDER BY rowid DESC LIMIT ?4",
+    )?;
+    let mut entries = query
+        .query_map(
+            params![campaign_id, sheet_id, before.unwrap_or(i64::MAX), limit + 1],
+            |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            },
+        )?
+        .map(|row| {
+            let (cursor, actor_id, at, text) = row?;
+            Ok(CharacterHistoryEntry {
+                cursor,
+                actor_id,
+                at,
+                entry: serde_json::from_str(&text)?,
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let more = entries.len() > limit as usize;
+    entries.truncate(limit as usize);
+    Ok((entries, more))
+}
+
 /// A character's recorded history in a campaign, oldest first.
 pub fn character_history(
     db: &Connection,
@@ -462,6 +551,12 @@ pub fn character_history(
 /// Reassembles a campaign from its row, characters, history, battle and
 /// rollback checkpoints.
 fn read_campaign(db: &Connection, row: &str) -> Result<Campaign> {
+    read_campaign_with(db, row, None)
+}
+
+/// Like `read_campaign`, but with only the `recent` most recent events of
+/// its history when given (`history_start` says where they begin).
+fn read_campaign_with(db: &Connection, row: &str, recent: Option<usize>) -> Result<Campaign> {
     let mut c: Campaign = serde_json::from_str(row)?;
     let mut characters = db.prepare("SELECT id,data FROM characters WHERE campaign_id=?1")?;
     c.sheets = characters
@@ -473,11 +568,22 @@ fn read_campaign(db: &Connection, row: &str) -> Result<Campaign> {
             Ok((id, serde_json::from_str(&text)?))
         })
         .collect::<Result<_>>()?;
-    let mut events =
-        db.prepare("SELECT data FROM events WHERE campaign_id=?1 ORDER BY position")?;
-    c.events = events
-        .query_map([&c.id], |r| r.get::<_, String>(0))?
-        .map(|text| Ok(serde_json::from_str(&text?)?))
+    let mut events = db.prepare(
+        "SELECT position,data FROM events WHERE campaign_id=?1 ORDER BY position DESC LIMIT ?2",
+    )?;
+    let mut rows = events
+        .query_map(params![c.id, recent.map_or(-1, |n| n as i64)], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+        })?
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    rows.reverse();
+    c.history_start = rows.first().map_or(0, |(position, _)| *position as u32);
+    if recent.is_none() {
+        c.history_start = 0;
+    }
+    c.events = rows
+        .into_iter()
+        .map(|(_, text)| Ok(serde_json::from_str(&text)?))
         .collect::<Result<_>>()?;
     // A schema 5 row (read once while migrating) still holds its battle.
     if let Some((revision, text)) = db
@@ -1105,6 +1211,17 @@ impl Store {
             })
             .optional()?
             .map(|row| read_campaign(&self.campaigns, &row))
+            .transpose()
+    }
+    /// A campaign with only its `RECENT_EVENTS` most recent history events:
+    /// what applying a command needs, whatever the campaign's age.
+    pub fn campaign_recent(&self, id: &str) -> Result<Option<Campaign>> {
+        self.campaigns
+            .query_row("SELECT data FROM campaigns WHERE id=?1", [id], |r| {
+                r.get::<_, String>(0)
+            })
+            .optional()?
+            .map(|row| read_campaign_with(&self.campaigns, &row, Some(RECENT_EVENTS)))
             .transpose()
     }
     pub fn cache_campaign(&self, c: &Campaign) -> Result<()> {

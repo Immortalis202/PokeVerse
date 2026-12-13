@@ -1160,6 +1160,58 @@ description, steps }>` instead of the checkpoints, which stay on the
     the engine's.
   - Frontend: the battle tools with and without a step to roll back.
 
+**4f decisions (13 December 2026).** Views carry the 100 most recent
+history events (the battle log's page). The server loads only those to
+apply a command. A character's history is readable by its owner and the
+GM only. 4f is done in two commits: server and protocol (4f-1), then the
+desktop (4f-2).
+
+**4f-1 outcome (server, protocol 115).**
+
+- **A recent window.** Every view, the `Welcome` and reconnects included,
+  carries the 100 most recent events (`RECENT_EVENTS`) and
+  `history_start`, the position of the first one in the whole history.
+  A single field replaces the planned `HistoryWindow { first_position,
+total }`: the window is always the tail, so the total is `history_start`
+  plus the events carried. Patches drop the oldest event and add the new
+  one.
+- **Commands load only the window.** `store::campaign_recent` reads the
+  campaign with its recent events; the room applies commands to it and
+  welcomes connections with it. `save_campaign_change` appends at
+  `history_start` plus the events loaded. Writing a whole campaign from a
+  windowed one, or rewriting history it did not load, is refused instead
+  of losing data. Exports, imports, administration and
+  `Host::snapshot` still read the whole history.
+- **Reads on the room connection.** A client may send
+  `RoomRead { request_id, read }` instead of a command. It is answered
+  only to that connection, counts against the same rate limit and
+  changes nothing:
+  - `History { before, limit }` (1–200) →
+    `ServerMessage::History { events, first_position, total }`, for
+    every member.
+  - `CharacterHistory { sheet_id, before, limit }` (1–100) →
+    `ServerMessage::CharacterHistory { entries, more }`, newest first,
+    each entry with its actor, time and paging cursor. Only the owner
+    and the GM; anyone else, or an unknown character for a player, gets
+    `ReadFailed` with `permission`.
+- **Client.** `Remote::reader` sends reads and matches replies by request
+  ID; pending reads fail as disconnected when the connection drops. The
+  app gains `campaign_history` and `character_history` commands.
+- **Measured** on a 5,000-event campaign (`measure_long_history`, run with
+  `--ignored`): the `Welcome` goes from about 767 KB to about 22 KB, and
+  loading the campaign for a command from about 2.6 ms to about 0.1 ms.
+- **Tests.**
+  - The window in storage and in views; a command on a 250-event campaign
+    appends at the right position and keeps the older history intact;
+    whole writes and history rewrites from a window are refused.
+  - Paging edges: newest, middle and oldest pages, before the start,
+    past the end, and the read limits.
+  - Character history paged newest first for its owner, readable by the
+    GM, refused to other players and for unknown characters.
+  - Over a real connection: joining sends the window (and the cache keeps
+    it), the client reads the older page, and another player's character
+    history is refused.
+
 ## Public internet assessment
 
 Decision (8 December 2026): the server will be reached over the **public

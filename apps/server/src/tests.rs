@@ -1709,3 +1709,92 @@ fn dice_appearance_legacy_commands_and_events_remain_readable() {
     Event::export().unwrap();
     DiceAppearance::export().unwrap();
 }
+
+#[tokio::test]
+async fn clients_receive_a_recent_window_and_read_older_history() {
+    let host_dir = tempfile::tempdir().unwrap();
+    let player_dir = tempfile::tempdir().unwrap();
+    let mut host_store = Store::open(host_dir.path()).unwrap();
+    let gm = host_store.player_id.clone();
+    let mut c = campaign(&gm);
+    for sequence in 1..=250 {
+        c.events.push(Event {
+            sequence,
+            command_id: id(),
+            actor_id: gm.clone(),
+            description: format!("Step {sequence}"),
+            dice: vec![],
+            dice_appearance: None,
+        });
+    }
+    c.revision = 250;
+    host_store.put_campaign(&c).unwrap();
+    let shared = Arc::new(Mutex::new(host_store));
+    let player_store = Arc::new(Mutex::new(Store::open(player_dir.path()).unwrap()));
+    let catalog = Arc::new(catalog());
+    let notify: room::Notify = Arc::new(|_, _| {});
+    let mut hosted = room::start(
+        shared.clone(),
+        catalog.clone(),
+        c.id.clone(),
+        0,
+        notify.clone(),
+    )
+    .await
+    .unwrap();
+    let (remote, welcome) = pokeverse_client::join(
+        player_store.clone(),
+        catalog.clone(),
+        JoinRequest {
+            address: hosted.info.address.replace("<host-ip>", "127.0.0.1"),
+            token: hosted.info.token.clone(),
+        },
+        notify,
+    )
+    .await
+    .unwrap();
+    // Joining sends only the most recent history, and the cache keeps it.
+    assert_eq!((welcome.events.len(), welcome.history_start), (100, 150));
+    let cached = player_store
+        .lock()
+        .unwrap()
+        .available_campaigns()
+        .unwrap()
+        .remove(0);
+    assert_eq!(cached.events.len(), 100);
+
+    let older = remote
+        .reader
+        .read(ReadRequest::History {
+            before: Some(welcome.history_start),
+            limit: 100,
+        })
+        .await
+        .unwrap();
+    let ServerMessage::History {
+        events,
+        first_position,
+        total,
+        ..
+    } = older
+    else {
+        panic!("older history arrives")
+    };
+    assert_eq!(
+        (events.len(), events[0].sequence, first_position, total),
+        (100, 51, 50, 250)
+    );
+    // Another player's character history stays private.
+    let refused = remote
+        .reader
+        .read(ReadRequest::CharacterHistory {
+            sheet_id: "someone-else".into(),
+            before: None,
+            limit: 10,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, "permission");
+    remote.task.abort();
+    let _ = hosted.stop.take().unwrap().send(());
+}

@@ -3,7 +3,9 @@
 //! server, reached through `pokeverse_client`. The app hosts nothing.
 use pokeverse_client as client;
 use pokeverse_core::{catalog, combat, creation, diagnostics, encounter, model::*, privacy, store};
-use pokeverse_protocol::{AccountRequest, JoinRequest, KnownServer, RoomCommand, ServerMessage};
+use pokeverse_protocol::{
+    AccountRequest, JoinRequest, KnownServer, ReadRequest, RoomCommand, ServerMessage,
+};
 use std::{collections::BTreeMap, sync::Arc};
 use tauri::{Emitter, Manager, State};
 
@@ -336,6 +338,44 @@ async fn room_command(state: State<'_, AppState>, command: RoomCommand) -> Resul
         Session::Idle => Err(AppError::new("session", "Open or join a campaign first")),
     }
 }
+/// Asks the open campaign's server for older history or a character's
+/// history. Needs a connection: the interface says so when offline.
+async fn room_read(state: &State<'_, AppState>, read: ReadRequest) -> Result<ServerMessage> {
+    let session = state.session.lock().await;
+    match &*session {
+        Session::Remote(remote) => {
+            let reader = remote.reader.clone();
+            drop(session);
+            reader.read(read).await
+        }
+        Session::Idle => Err(AppError::new("session", "Open or join a campaign first")),
+    }
+}
+#[tauri::command]
+async fn campaign_history(
+    state: State<'_, AppState>,
+    before: Option<u32>,
+    limit: u32,
+) -> Result<ServerMessage> {
+    room_read(&state, ReadRequest::History { before, limit }).await
+}
+#[tauri::command]
+async fn character_history(
+    state: State<'_, AppState>,
+    sheet_id: String,
+    before: Option<i64>,
+    limit: u32,
+) -> Result<ServerMessage> {
+    room_read(
+        &state,
+        ReadRequest::CharacterHistory {
+            sheet_id,
+            before,
+            limit,
+        },
+    )
+    .await
+}
 #[tauri::command]
 fn prepare_sync(
     state: State<AppState>,
@@ -451,6 +491,8 @@ pub fn run() {
             join_room,
             leave_room,
             room_command,
+            campaign_history,
+            character_history,
             prepare_sync,
             export_library,
             import_library,

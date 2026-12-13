@@ -622,6 +622,29 @@ pub struct Campaign {
     /// themselves: the step the GM can roll back next. Empty on the server.
     #[serde(default)]
     pub rollback: Option<RollbackStep>,
+    /// Position in the whole history of `events[0]`. Views and the server's
+    /// working copy carry only the most recent events (`RECENT_EVENTS`);
+    /// older ones are read page by page. Zero when `events` is complete.
+    #[serde(default)]
+    pub history_start: u32,
+}
+
+/// How many of the most recent history events a campaign view carries, and
+/// the server loads to apply a command.
+pub const RECENT_EVENTS: usize = 100;
+
+/// One entry of a character's history, newest first when paged.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct CharacterHistoryEntry {
+    /// Ask for entries before this one to page further back.
+    #[ts(type = "number")]
+    pub cursor: i64,
+    pub actor_id: String,
+    /// Seconds since the Unix epoch.
+    #[ts(type = "number")]
+    pub at: i64,
+    pub entry: Progression,
 }
 
 /// The battle step a rollback would undo next, and how many are available.
@@ -660,6 +683,7 @@ impl Campaign {
             moves: vec![],
             battle_revision: 0,
             rollback: None,
+            history_start: 0,
             ability_inheritance: Default::default(),
             form_memory: Default::default(),
         }

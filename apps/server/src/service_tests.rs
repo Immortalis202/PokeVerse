@@ -5,7 +5,7 @@ use crate::{
     service::{Config, DataDir, Service},
 };
 use pokeverse_core::{catalog::Catalog, model::*, store::Store};
-use pokeverse_protocol::{Command, JoinRequest};
+use pokeverse_protocol::{Command, JoinRequest, ReadRequest, RoomRead};
 use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
@@ -3071,6 +3071,308 @@ fn views_carry_a_rollback_summary_instead_of_checkpoints() {
     seen.battle_undo = c.battle_undo.clone();
     store.put_campaign(&seen).unwrap();
     assert_eq!(store.campaign(&c.id).unwrap().unwrap().rollback, None);
+}
+
+// ---- History paging (batch 4f). ----
+
+/// A stored campaign with a history `events` long.
+fn long_campaign(events: u32) -> Campaign {
+    let mut c = stored_campaign(&id());
+    for sequence in 4..=events {
+        c.events.push(Event {
+            sequence,
+            command_id: id(),
+            actor_id: c.gm_id.clone(),
+            description: format!("Step {sequence}"),
+            dice: vec![],
+            dice_appearance: None,
+        });
+    }
+    c.revision = events;
+    c
+}
+fn opened(c: &Campaign) -> (tempfile::TempDir, Arc<Mutex<Store>>, Arc<crate::room::Host>) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    store.put_campaign(c).unwrap();
+    let store = Arc::new(Mutex::new(store));
+    let host = crate::room::open_host(
+        store.clone(),
+        Arc::new(Catalog::bundled().unwrap()),
+        c.id.clone(),
+        Arc::new(|_, _| {}),
+        false,
+    )
+    .unwrap();
+    (dir, store, host)
+}
+
+#[test]
+fn long_histories_load_and_travel_as_a_recent_window() {
+    let original = long_campaign(250);
+    let (_dir, store, host) = opened(&original);
+    let recent = store
+        .lock()
+        .unwrap()
+        .campaign_recent(&original.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!((recent.events.len(), recent.history_start), (100, 150));
+    assert_eq!(recent.events.last().unwrap().sequence, 250);
+    let full = store
+        .lock()
+        .unwrap()
+        .campaign(&original.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!((full.events.len(), full.history_start), (250, 0));
+    for c in [&full, &recent] {
+        let view = pokeverse_core::privacy::for_player(c, "player");
+        assert_eq!((view.events.len(), view.history_start), (100, 150));
+        assert_eq!(view.events[0].sequence, 151);
+    }
+
+    // A command works on the window and appends at the right position.
+    let applied = host
+        .apply(
+            &original.gm_id,
+            &Command {
+                id: id(),
+                expected_revision: 250,
+                action: Action::SetRulesProfile {
+                    profile: RulesProfile::default(),
+                    reason: "New arc".into(),
+                },
+            },
+        )
+        .unwrap();
+    assert_eq!((applied.events.len(), applied.history_start), (101, 150));
+    let full = store
+        .lock()
+        .unwrap()
+        .campaign(&original.id)
+        .unwrap()
+        .unwrap();
+    assert_eq!(full.events.len(), 251);
+    assert_eq!(full.events[250].sequence, 251);
+    assert_eq!(
+        serde_json::to_value(&full.events[..250]).unwrap(),
+        serde_json::to_value(&original.events).unwrap()
+    );
+
+    // Nothing can rewrite or drop the history it did not load.
+    let mut store = store.lock().unwrap();
+    assert_eq!(store.put_campaign(&recent).unwrap_err().code, "internal");
+    let mut cut = recent.clone();
+    cut.events.truncate(10);
+    let tx = store.campaigns.transaction().unwrap();
+    assert_eq!(
+        pokeverse_core::store::save_campaign_change(&tx, &recent, &cut)
+            .unwrap_err()
+            .code,
+        "internal"
+    );
+}
+
+#[test]
+fn history_pages_cover_the_whole_history() {
+    let original = long_campaign(250);
+    let (_dir, store, host) = opened(&original);
+    let page = |before: Option<u32>, limit: u32| {
+        let store = store.lock().unwrap();
+        let (events, first, total) =
+            pokeverse_core::store::history_page(&store.campaigns, &original.id, before, limit)
+                .unwrap();
+        let sequences: Vec<u32> = events.iter().map(|e| e.sequence).collect();
+        (sequences, first, total)
+    };
+    let (newest, first, total) = page(None, 100);
+    assert_eq!(
+        (newest[0], *newest.last().unwrap(), first, total),
+        (151, 250, 150, 250)
+    );
+    let (older, first, _) = page(Some(150), 100);
+    assert_eq!((older[0], *older.last().unwrap(), first), (51, 150, 50));
+    let (oldest, first, _) = page(Some(50), 100);
+    assert_eq!((oldest.len(), oldest[0], first), (50, 1, 0));
+    assert_eq!(page(Some(0), 100), (vec![], 0, 250));
+    assert_eq!(page(Some(9999), 10).0[0], 241, "clamped to the end");
+
+    let read = |limit: u32| {
+        host.read(
+            "player",
+            &RoomRead {
+                request_id: "r".into(),
+                read: ReadRequest::History {
+                    before: None,
+                    limit,
+                },
+            },
+        )
+    };
+    assert!(matches!(
+        read(200),
+        ServerMessage::History {
+            first_position: 50,
+            total: 250,
+            ..
+        }
+    ));
+    for limit in [0, 201] {
+        assert!(matches!(
+            read(limit),
+            ServerMessage::ReadFailed { error, .. } if error.code == "validation"
+        ));
+    }
+}
+
+#[test]
+fn character_history_is_paged_for_its_owner_and_the_gm() {
+    let campaign = Campaign::new(
+        "Journal".into(),
+        "gm".into(),
+        Catalog::bundled().unwrap().hash,
+    );
+    let (_dir, _store, host) = opened(&campaign);
+    let send = |actor: &str, action: Action| {
+        host.apply(
+            actor,
+            &Command {
+                id: id(),
+                expected_revision: host.recent().unwrap().revision,
+                action,
+            },
+        )
+        .unwrap()
+    };
+    let mut t = crate::workflow_tests::trainer("Rookie");
+    t.revision = 0;
+    t.workflow.as_mut().unwrap().ledger.clear();
+    let request = |sheet: &Sheet, kind: &str| WorkflowRequest {
+        operation_id: id(),
+        expected_revision: sheet.revision,
+        trainer_revision: None,
+        rules_version: 1,
+        catalog_hash: Catalog::bundled().unwrap().hash,
+        kind: kind.into(),
+        sheet: sheet.clone(),
+        move_name: String::new(),
+        replacement: String::new(),
+        method: "ordinary".into(),
+        target_species: String::new(),
+        amount: 0,
+        reason: "Journal".into(),
+    };
+    send(
+        "player",
+        Action::CommitWorkflow {
+            request: Box::new(request(&t, "create")),
+        },
+    );
+    for name in ["Ash", "Red", "Gold"] {
+        let mut renamed = host.recent().unwrap().sheets[&t.id].clone();
+        renamed.name = name.into();
+        send(
+            "player",
+            Action::CommitWorkflow {
+                request: Box::new(request(&renamed, "describe")),
+            },
+        );
+    }
+    let read = |player: &str, sheet_id: &str, before: Option<i64>| {
+        host.read(
+            player,
+            &RoomRead {
+                request_id: "r".into(),
+                read: ReadRequest::CharacterHistory {
+                    sheet_id: sheet_id.into(),
+                    before,
+                    limit: 2,
+                },
+            },
+        )
+    };
+    let ServerMessage::CharacterHistory { entries, more, .. } = read("player", &t.id, None) else {
+        panic!("the owner reads the history")
+    };
+    let revisions = |entries: &[CharacterHistoryEntry]| {
+        entries.iter().map(|e| e.entry.revision).collect::<Vec<_>>()
+    };
+    assert_eq!((revisions(&entries), more), (vec![4, 3], true));
+    assert_eq!(entries[0].entry.after.name, "Gold");
+    assert_eq!(entries[0].actor_id, "player");
+    let ServerMessage::CharacterHistory { entries, more, .. } =
+        read("player", &t.id, Some(entries[1].cursor))
+    else {
+        panic!("the next page")
+    };
+    assert_eq!((revisions(&entries), more), (vec![2, 1], false));
+    assert!(matches!(
+        read("gm", &t.id, None),
+        ServerMessage::CharacterHistory { .. }
+    ));
+    for (who, sheet) in [("other", t.id.as_str()), ("player", "unknown")] {
+        assert!(matches!(
+            read(who, sheet, None),
+            ServerMessage::ReadFailed { error, .. } if error.code == "permission"
+        ));
+    }
+}
+
+/// Rerun with `--ignored --nocapture` to see what a long history costs
+/// (recorded in the migration plan, batch 4f).
+#[test]
+#[ignore]
+fn measure_long_history() {
+    let original = long_campaign(5000);
+    let (_dir, store, host) = opened(&original);
+    let time = |f: &dyn Fn()| {
+        let start = std::time::Instant::now();
+        for _ in 0..20 {
+            f();
+        }
+        start.elapsed().as_secs_f64() * 1000.0 / 20.0
+    };
+    let full_load = time(&|| {
+        store.lock().unwrap().campaign(&original.id).unwrap();
+    });
+    let recent_load = time(&|| {
+        store.lock().unwrap().campaign_recent(&original.id).unwrap();
+    });
+    let full = store
+        .lock()
+        .unwrap()
+        .campaign(&original.id)
+        .unwrap()
+        .unwrap();
+    let mut whole_view = full.clone();
+    whole_view.battle_undo.clear();
+    let before = serde_json::to_string(&whole_view).unwrap().len();
+    let after = serde_json::to_string(&pokeverse_core::privacy::for_player(&full, "player"))
+        .unwrap()
+        .len();
+    let command = time(&|| {
+        host.apply(
+            &original.gm_id,
+            &Command {
+                id: id(),
+                expected_revision: host.recent().unwrap().revision,
+                action: Action::SetRulesProfile {
+                    profile: RulesProfile::default(),
+                    reason: "Measure".into(),
+                },
+            },
+        )
+        .unwrap();
+    });
+    eprintln!(
+        "5000-event campaign: welcome {} KB before 4f, {} KB since; loading for a command {:.1} ms whole, {:.1} ms recent; a command now {:.1} ms",
+        before / 1024,
+        after / 1024,
+        full_load,
+        recent_load,
+        command
+    );
 }
 
 // ---- Characters on the server, live (batch 4b). ----

@@ -42,4 +42,10 @@ export type Campaign = {
    * themselves: the step the GM can roll back next. Empty on the server.
    */
   rollback: RollbackStep | null;
+  /**
+   * Position in the whole history of `events[0]`. Views and the server's
+   * working copy carry only the most recent events (`RECENT_EVENTS`);
+   * older ones are read page by page. Zero when `events` is complete.
+   */
+  history_start: number;
 };
