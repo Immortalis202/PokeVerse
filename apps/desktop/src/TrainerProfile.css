@@ -514,7 +514,7 @@
   padding-block: 7px;
 }
 .profile-hero .trainer-portrait-card {
-  width: clamp(72px, 7vw, 94px);
+  width: clamp(72px, min(8.5vw, 13vh), 118px);
 }
 .profile-hero .profile-banner-actions > button {
   margin-top: 6px;

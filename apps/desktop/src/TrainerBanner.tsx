@@ -5,7 +5,7 @@ import "./TrainerBanner.css";
 
 // Keep each landmark visible when a wide header crops the sky and foreground.
 const focalHeight: Record<string, number> = {
-  Default: 53,
+  Default: 59,
   Kanto: 39,
   Johto: 28,
   Hoenn: 38,
