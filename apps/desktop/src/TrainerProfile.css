@@ -450,6 +450,19 @@
   flex-wrap: wrap;
   gap: 6px 12px;
 }
+@media (min-width: 761px) {
+  .trainer-profile .profile-points {
+    margin-top: auto;
+  }
+  .profile-squad {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .profile-squad :is(.profile-companion, .profile-empty-slot) {
+    flex: 1;
+  }
+}
 .trainer-profile .profile-points h3,
 .profile-points .profile-point-balance {
   margin: 0;

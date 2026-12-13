@@ -219,7 +219,7 @@ export default function TrainerProfile({
                 </section>
               </div>
               <div className="profile-stack">
-                <section className="panel">
+                <section className="panel profile-squad">
                   <div className="section-head">
                     <h3>Your Pokémon</h3>
                     <span className="muted">{squad.length} / 6</span>
