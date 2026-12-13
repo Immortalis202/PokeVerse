@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Check, Images, X } from "lucide-react";
+import { Check, Images, Pencil, X } from "lucide-react";
 import TrainerPortrait from "./TrainerPortrait";
 import "./TrainerBanner.css";
 
@@ -39,10 +39,12 @@ export default function TrainerBanner({
   trainerId,
   name,
   children,
+  onEdit,
 }: {
   trainerId: string;
   name: string;
   children: ReactNode;
+  onEdit: () => void;
 }) {
   const key = "pokeverse:trainer-canvas:" + trainerId;
   const [region, setRegion] = useState(() => savedRegion(key));
@@ -71,15 +73,21 @@ export default function TrainerBanner({
     >
       <div className="profile-identity">
         {children}
-        <button
-          className="canvas-trigger"
-          aria-haspopup="dialog"
-          aria-label={`Change canvas, current: ${region}`}
-          onClick={() => dialog.current?.showModal()}
-        >
-          <Images size={16} />
-          {region === "Default" ? "Canvas" : region}
-        </button>
+        <div className="profile-banner-actions">
+          <button onClick={onEdit}>
+            <Pencil size={16} />
+            Edit profile
+          </button>
+          <button
+            className="canvas-trigger"
+            aria-haspopup="dialog"
+            aria-label={`Change canvas, current: ${region}`}
+            onClick={() => dialog.current?.showModal()}
+          >
+            <Images size={16} />
+            {region === "Default" ? "Canvas" : region}
+          </button>
+        </div>
         {temporary && (
           <p role="status">Couldn't save this canvas on this device.</p>
         )}

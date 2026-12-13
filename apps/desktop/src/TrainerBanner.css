@@ -1,5 +1,9 @@
-.canvas-trigger {
-  margin-left: 6px;
+.profile-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 6px;
 }
 .trainer-canvases {
   width: min(840px, 94vw);
@@ -56,7 +60,7 @@
   .canvas-gallery img {
     aspect-ratio: 2;
   }
-  .profile-hero .profile-identity > button {
+  .profile-hero .profile-banner-actions > button {
     padding-inline: 5px;
     gap: 4px;
   }

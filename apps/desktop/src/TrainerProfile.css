@@ -19,6 +19,8 @@
   color: var(--accent-text);
 }
 .profile-identity {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
   align-self: stretch;
@@ -298,7 +300,7 @@
   letter-spacing: 2px;
   font-size: 10px;
 }
-.profile-identity > button {
+.profile-banner-actions > button {
   margin-top: 10px;
   font-size: 12px;
   background: rgba(15, 29, 37, 0.8);
@@ -511,7 +513,7 @@
 .profile-hero .trainer-portrait-card {
   width: clamp(72px, 7vw, 94px);
 }
-.profile-hero .profile-identity > button {
+.profile-hero .profile-banner-actions > button {
   margin-top: 6px;
   padding: 5px 9px;
 }
@@ -558,7 +560,7 @@
   .profile-identity > p:last-child {
     font-size: 10px;
   }
-  .profile-identity > button {
+  .profile-banner-actions > button {
     padding: 7px;
     font-size: 10px;
   }
