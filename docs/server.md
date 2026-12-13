@@ -297,6 +297,12 @@ reconnect without doing anything. A player who joined two campaigns from the
 same install appears with two devices. A data directory upgraded by a newer
 server is refused by an older one; restore a backup to downgrade.
 
+Campaign storage also upgrades once, in one transaction, after writing a
+copy beside the database: `campaigns-pre-split-*.db` when characters and
+history move to their own tables (schema 5), `campaigns-pre-battles-*.db`
+when the battle and its rollback steps do (schema 6). Keep those copies
+until the upgraded server has run for a while.
+
 ## Backups
 
 The server writes a backup every `--backup-interval-minutes` to
@@ -328,15 +334,19 @@ administration and recovery. Automated tests cover the rest over loopback.
   the same admin socket later. On Windows it needs the server stopped.
   Google sign-in is deferred.
 - An install paired to another account plays as that account in the
-  server's campaigns, but its own characters cannot be brought into them
-  until characters move to the server (batch 4).
+  server's campaigns. Its own earlier characters can be moved into them
+  (the GM accepts them, and they become the account's), but their last
+  local changes cannot be brought from it.
 - An install remembers its sign-in per server address. Joining the same
   server under a different address needs pairing, or a token of a campaign
   it already joined.
 - One player can be connected to a campaign from only one device at a time.
-- Characters, progression and point transfers are still committed in each
-  player's local library and synchronized into campaigns as before. Batch 4
-  moves those writes to the server.
+- Characters live on the server inside each campaign, and every change to
+  them is a validated command. Characters from earlier versions are moved
+  in from each player's computer; the narrowed final synchronization and
+  baselines that allow it go away at the batch 6 cutover.
+- The app is read-only offline: it shows the last saved view of each
+  campaign, with when it was last updated.
 - Only campaigns hosted from a desktop app can be imported (see
   [Moving a campaign from a desktop app](#moving-a-campaign-from-a-desktop-app)).
   Importing whole player libraries is batch 6.

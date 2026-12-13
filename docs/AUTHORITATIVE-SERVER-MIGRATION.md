@@ -147,6 +147,7 @@ Offline official mutations are never accepted locally.
 | Characters and campaign history                 | Last permitted server snapshot, with last-sync status                 |
 | GM/private information                          | Cache only what that authenticated user was permitted to receive      |
 | Character, progression, encounter preparation   | Read-only; every change requires the server                           |
+| GM encounter drafts                             | Private notes on that computer, editable; publishing needs the server |
 | Point spending, rewards, official sheet changes | Require server acceptance                                             |
 | Battles and dice                                | Require the server; animations display confirmed results              |
 | Reconnect                                       | Authenticate, refresh permitted state, then resolve pending proposals |
@@ -744,11 +745,12 @@ belong to the campaign branch after the merge (see
   older ones on request. That changes how the interface reads history, so
   it belongs with the client work in batch 5.
 
-### Batch 4: characters on the server (in progress)
+### Batch 4: characters on the server (complete)
 
 Branch `feat/server-characters`, from `main` after batches 1–3. It merges
 into `main` only once batch 4 is coherent (after 4d at the earliest): in
-between, characters exist both on the server and in local libraries.
+between, characters exist both on the server and in local libraries. With
+4g complete, batch 4 is coherent and the branch can merge.
 
 Decisions (11 December 2026):
 
@@ -798,7 +800,7 @@ Steps, each its own commit:
 | 4d   | Sync and merge removed ("Bring your sheets", pulling outcomes, baselines); final sync and "Move to campaign"; GM opponents as GM characters (done) |
 | 4e   | The battle as its own record and revision, with its checkpoints (done)                                                                             |
 | 4f   | History paging (done)                                                                                                                              |
-| 4g   | Offline read-only behaviour, acceptance tests and docs                                                                                             |
+| 4g   | Offline read-only behaviour, acceptance tests and docs (done)                                                                                      |
 
 **4a outcome (storage split).**
 
@@ -1300,6 +1302,40 @@ installs:
    and opening the campaign fails.
 
 It passed five runs in a row, as did the batch 3 acceptance test.
+
+**4g-3 outcome (docs).**
+
+- **README:** the first session now starts from the server (run, join,
+  appoint the GM, then create characters in the campaign), describes GM
+  approvals and **Adjust a character**, distributing points, GM opponents
+  as the GM's own characters, moving characters from earlier versions,
+  read-only offline views and history paging. The rollback, storage and
+  architecture passages describe the current behaviour: ending a battle
+  is final, clients see only the next rollback step, the server is
+  read-only when unreachable, and commands persist only the rows they
+  changed.
+- **Training Points** and **training encounters:** the workflows run on
+  the server; captures join the campaign at once; the GM's drafts are
+  private notes on that computer. Old validation notes are kept, marked
+  historical.
+- **Server guide:** campaign storage upgrades (schema 5 and 6, with their
+  backup copies) and current limits (characters on the server, paired
+  installs, read-only offline).
+- **Remaining work:** the overview and the native checks no longer
+  mention offline progression or reconciliation.
+- **Server acceptance:** the batch 4 automated test, and a native and
+  real-network checklist (section 9) for characters, GM approvals and
+  adjustments, points, moving earlier characters, history, offline views
+  and the storage upgrade. It has not been run.
+- **This plan:** the offline contract lists GM encounter drafts; batch 4
+  is complete and the branch can merge into `main`.
+
+**Batch 4 is complete.** Batch 4's acceptance criterion (modifying a
+client database cannot modify official server state; each accepted
+operation is authorized, validated, persistent and retry-safe) is covered
+automatically by `batch_4_acceptance_characters_live_on_the_server`.
+Native, real-network and pre-batch-4 upgrade checks are listed in the
+server acceptance checklist and remain to be run.
 
 ## Public internet assessment
 

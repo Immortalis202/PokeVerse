@@ -1,31 +1,30 @@
-# Trainer Training Points — 0.9.0
+# Trainer Training Points
 
 The GM awards a trainer’s pool; the owner decides which Pokémon receive the points. An accepted transfer is one-way and one-for-one: 10 points leave the trainer and 10 reach the Pokémon. No automatic disobedience reduction applies to distribution. Specific earning formulas remain manual.
 
 ## Using the workflow
 
-1. In **Room → Campaign rewards**, the appointed GM selects an active trainer, enters a positive amount and records a reason. **Training encounters** also award trainer pools, alongside capture confirmation.
-2. The player selects the trainer in Room and uses **Pull campaign outcomes**. This imports the accepted pool into the personal library.
-3. In **Library → Training Point pool**, choose one of that trainer’s Pokémon, amount and reason. **Review distribution** shows both balances; **Confirm distribution** saves it locally. Connection to the host and further GM approval are unnecessary.
-4. Spend the Pokémon’s balance through the existing progression workflow. Synchronize the Pokémon or trainer when reconnecting: pending linked transfers automatically include both sheets and all other recipients needed by that chain.
+1. The appointed GM awards a trainer's pool: in **Room → Campaign rewards** (an active trainer, a positive amount and a reason), with **Adjust a character** (awards and corrections, Pokémon included), or in **Training encounters** alongside capture confirmation.
+2. In **Library → Training Point pool**, with the campaign open, choose one of that trainer's Pokémon, an amount and a reason. **Review distribution** shows both balances; **Confirm distribution** sends it to the server, which applies it at once. No further GM approval is needed. Offline the pool is read-only.
+3. Spend the Pokémon's balance through the progression workflow.
 
-Both sheets must be reviewed, active, owned by the same player and connected by the trainer link. Transfer amounts are whole numbers from 1–100,000; balances are bounded by the existing one-million-point limit. Known active-battle participants remain frozen.
+Both sheets must be reviewed, active, owned by the same player, connected by the trainer link and use the campaign's rules profile. Transfer amounts are whole numbers from 1–100,000; balances are bounded by the one-million-point limit. Characters in an active battle are locked until it ends.
 
-## Authority and conflicts
+## Authority
 
-The Rust service calculates and validates both balances. A command carries a stable operation ID, both expected revisions and the catalog fingerprint. One SQLite transaction updates both sheets, two history records and the receipt. Retries of the same command return the receipt; reusing its ID for another amount is rejected.
+The server calculates and validates both balances (`Action::TransferPoints`). A transfer carries a stable operation ID, both expected revisions and the catalog fingerprint. Both sheets, their histories and the command's receipt are saved in one transaction. Retrying the same command returns its result without applying it again; reusing an operation ID is refused. Transfers cannot be reversed by a player; the GM corrects balances with **Adjust a character**, recorded with a reason.
 
-The host replays the paired debit/credit and dependent progression against intermediate trainer/Pokémon states. It rejects missing partners, forged balances, changed prerequisites, stale catalogs and competing branches. Ordinary descriptive fields still use three-way reconciliation; point balances and purchases are indivisible progression branches.
-
-Choose **campaign values** for `/progression` to discard the entire pending linked branch, including dependent purchases. Selecting personal values cannot overwrite already accepted campaign financial history; request a GM-reviewed rebuild/correction when both branches need reconciliation. Pulling campaign outcomes validates the entire resulting chain before writing anything, so conflict handling cannot retain only a debit or only a credit. Transfers cannot be reversed by a player. GM award/correction drafts remain subject to recorded campaign approval; the explicitly labelled legacy Pokémon balance correction remains available for manual fixes.
+Characters brought into a campaign before batch 4 may still carry local transfers made offline. Bringing their last local changes (**Characters on this computer → Finish moving**) replays the paired debit and credit and the purchases depending on them against the campaign's sheets, and rejects missing partners, forged balances, changed prerequisites and competing branches. That path goes away at the batch 6 cutover.
 
 ## Compatibility and preserved data
 
-Application **0.9.0**, multiplayer protocol **10**, user database schema **4**. Every room participant must use the same build. No database migration or new tables are required: trainers use the existing versioned Training Point field, initially zero. Legacy trainer XP is unchanged and never becomes pool credit. Existing Pokémon points, historical awards, encounters, ownership and IDs remain unchanged. Backups include sheets, financial history and command receipts.
-
-The browser preview displays reference UI; mutations require the desktop application. Award formulas, automatic earning sessions and unrestricted player refunds remain outside this change.
+Point transfers run on the server since protocol 111 (batch 4c). Trainers use the versioned Training Point field, initially zero. Legacy trainer XP is unchanged and never becomes pool credit. Existing Pokémon points, historical awards, encounters, ownership and IDs remain unchanged. Each transfer appears in both characters' history (History page). Award formulas, automatic earning sessions and player refunds remain outside this feature.
 
 ## Validation
+
+Since batch 4c: server tests cover transfers and every refusal (ownership, another player's Pokémon, unknown characters, balances, stale revisions, reused operation IDs, the battle lock), a retried transfer applied once, both sides stored together across a restart, history recorded per character, and a transfer over a real connection.
+
+At 0.9.0 (historical, local pool):
 
 - Rust regression suite (106 passed): trainer awards, 100 → 40 + 30 + 30 allocation, resource preservation, invalid amounts/ownership/trainer links, stale revisions/catalogs, transaction rollback, idempotency, restart and SQLite backup preservation.
 - Coupled replay: allocations before transfers, purchases after/between transfers, orphaned credits/debits, forged balances, conflicting branches, explicit full-branch resolution and repeated imports.
