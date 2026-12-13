@@ -314,6 +314,14 @@ impl Catalog {
         }));
     }
     pub fn validate(&self, s: &Sheet) -> Result<()> {
+        if let Some(bio) = &s.trainer_bio {
+            if s.kind != "trainer" || serde_json::to_vec(bio)?.len() > 20_000 {
+                return Err(AppError::new(
+                    "validation",
+                    "Trainer biography must fit within 20,000 bytes and belong to a trainer",
+                ));
+            }
+        }
         if s.id.is_empty()
             || s.owner_id.is_empty()
             || s.name.trim().is_empty()

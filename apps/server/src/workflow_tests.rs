@@ -14,6 +14,44 @@ fn catalog() -> Catalog {
 }
 
 #[test]
+fn trainer_bio_round_trip_preserves_progression_and_legacy_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let mut t = trainer("Rookie");
+    t.owner_id = store.player_id.clone();
+    t.notes = "Keep the old journal".into();
+    let legacy = serde_json::to_string(&t).unwrap();
+    assert!(!legacy.contains("trainer_bio"));
+    store.library.execute(
+        "INSERT INTO sheets VALUES (?1,?2)",
+        rusqlite::params![t.id, legacy],
+    ).unwrap();
+    let mut updated = store.sheet(&t.id).unwrap().unwrap();
+    updated.trainer_bio = Some(TrainerBio {
+        surname: "Vale".into(),
+        age: "10".into(),
+        ..Default::default()
+    });
+    assert_eq!(rules::fingerprint(&t).unwrap(), rules::fingerprint(&updated).unwrap());
+    let req = SaveRequest {
+        operation_id: id(),
+        sheet: updated,
+        expected_revision: t.revision,
+        xp_cost: 0,
+        description: "Edit trainer biography".into(),
+    };
+    let saved = store.save(req.clone(), &catalog()).unwrap();
+    let loaded = store.sheet(&t.id).unwrap().unwrap();
+    assert_eq!(loaded, saved);
+    assert_eq!(loaded.trainer_bio.unwrap().surname, "Vale");
+    assert_eq!(loaded.notes, t.notes);
+    assert_eq!(loaded.workflow, t.workflow);
+    let mut stale = req;
+    stale.operation_id = id();
+    assert_eq!(store.save(stale, &catalog()).unwrap_err().code, "stale");
+}
+
+#[test]
 fn all_rank_prices_and_champion_limits_match_reviewed_manual_fixtures() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("../../../rules/manual-fixtures.json")).unwrap();
@@ -594,6 +632,7 @@ fn sheet(kind: &str) -> Sheet {
         held_items: None,
         stored_items: None,
         notes: String::new(),
+        trainer_bio: None,
         archived: false,
         squad_order: 0,
         conditions: vec![],

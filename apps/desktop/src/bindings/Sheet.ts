@@ -3,6 +3,7 @@ import type { CharacterBuild } from "./CharacterBuild";
 import type { HeldItem } from "./HeldItem";
 import type { MedicalRecord } from "./MedicalRecord";
 import type { PokemonGender } from "./PokemonGender";
+import type { TrainerBio } from "./TrainerBio";
 
 export type Sheet = {
   /**
@@ -30,6 +31,7 @@ export type Sheet = {
   held_items?: Array<HeldItem>;
   stored_items?: Array<HeldItem>;
   notes: string;
+  trainer_bio?: TrainerBio;
   archived: boolean;
   squad_order: number;
   conditions: Array<string>;

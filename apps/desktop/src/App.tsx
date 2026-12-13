@@ -630,9 +630,11 @@ export default function App() {
                       }));
                     setToast(
                       desktop
-                        ? updatedTrainer
-                          ? "Held item updated."
-                          : "Pokémon progression saved."
+                        ? saved.kind === "trainer"
+                          ? "Character sheet saved."
+                          : updatedTrainer
+                            ? "Held item updated."
+                            : "Pokémon progression saved."
                         : "Updated for this preview session.",
                     );
                   }}

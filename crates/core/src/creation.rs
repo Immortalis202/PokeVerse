@@ -29,6 +29,7 @@ pub fn fingerprint(s: &Sheet) -> Result<String> {
         "revision",
         "name",
         "notes",
+        "trainer_bio",
         "archived",
         "squad_order",
         "hp",
@@ -280,6 +281,7 @@ pub fn preview(
             s.gender = req.sheet.gender;
             s.name = req.sheet.name.clone();
             s.notes = req.sheet.notes.clone();
+            s.trainer_bio = req.sheet.trainer_bio.clone();
             s.squad_order = req.sheet.squad_order;
             s.archived = req.sheet.archived;
         }
@@ -1338,6 +1340,7 @@ mod rank_allocation_tests {
             held_items: None,
             stored_items: None,
             notes: String::new(),
+            trainer_bio: None,
             archived: false,
             squad_order: 0,
             conditions: vec![],

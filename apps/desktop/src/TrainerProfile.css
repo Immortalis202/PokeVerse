@@ -237,16 +237,6 @@
   font-size: 12px;
   color: var(--muted);
 }
-.profile-notes {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.profile-background h4 {
-  margin: 0 0 6px;
-}
-.profile-background p {
-  margin: 0 0 12px;
-}
 .trainer-profile [hidden] {
   display: none !important;
 }

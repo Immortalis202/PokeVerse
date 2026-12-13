@@ -1,3 +1,4 @@
+import TrainerNotes from "./TrainerNotes";
 import TrainerBag from "./TrainerBag";
 import PokemonDetails from "./PokemonDetails";
 import { Ratings, Resource } from "./ProfileStats";
@@ -279,23 +280,7 @@ export default function TrainerProfile({
             <TrainerBag trainer={trainer} catalog={catalog} onEdit={onEdit} />
           )}
           {name === "Notes" && (
-            <section className="panel">
-              <div className="section-head">
-                <h3>Character notes</h3>
-                <button onClick={onEdit}>Edit notes</button>
-              </div>
-              {build?.age && (
-                <div className="profile-background">
-                  <h4>Background</h4>
-                  <p>
-                    <span className="muted">Age</span> {build.age}
-                  </p>
-                </div>
-              )}
-              <p className="profile-notes">
-                {trainer.notes || "No character notes yet."}
-              </p>
-            </section>
+            <TrainerNotes trainer={trainer} onSaved={onSheetSaved} />
           )}
           {name === "Training" && training}
         </div>
