@@ -103,14 +103,15 @@ export function WorkspaceToolbar({
   campaign,
   playerId,
   connected,
-  offlinePreparation = false,
+  offlineView = false,
   avatar,
 }: {
   page: string;
   campaign: Campaign | null;
   playerId: string;
   connected: boolean;
-  offlinePreparation?: boolean;
+  /** A saved campaign opened without connecting: read-only. */
+  offlineView?: boolean;
   avatar: string;
 }) {
   return (
@@ -150,8 +151,8 @@ export function WorkspaceToolbar({
           {campaign
             ? connected
               ? "Connected"
-              : offlinePreparation
-                ? "Preparing offline"
+              : offlineView
+                ? "Offline · read-only"
                 : "Server unavailable"
             : "Offline ready"}
         </span>

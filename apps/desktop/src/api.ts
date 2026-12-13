@@ -123,6 +123,8 @@ export const api = {
   previewCampaignWorkflow: (campaign: Campaign, request: WorkflowRequest) =>
     call<WorkflowPreview>("preview_campaign_workflow", { campaign, request }),
   library: () => call<Library>("get_library"),
+  /** When each saved campaign view was last updated (seconds; 0 unknown). */
+  cacheTimes: () => call<Record<string, number>>("campaign_cache_times"),
   /** Each library character's status: campaign, local changes, moved. */
   localCharacters: () => call<LocalCharacter[]>("local_characters"),
   /** Records library characters as moved into a campaign for good. */

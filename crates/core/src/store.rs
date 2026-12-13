@@ -11,6 +11,35 @@ pub struct Store {
     pub directory: PathBuf,
     pub player_id: String,
 }
+/// Library tables and columns added without a schema version, created
+/// when missing: when a library opens, and after restoring an older backup.
+fn library_tables(library: &Connection) -> Result<()> {
+    // Characters of this library that moved into a campaign for good
+    // (batch 4d). The rows themselves are kept, read-only.
+    library.execute_batch(
+        "CREATE TABLE IF NOT EXISTS moved(sheet_id TEXT PRIMARY KEY,campaign_id TEXT NOT NULL,moved_at INTEGER NOT NULL);",
+    )?;
+    // When each cached campaign view was saved (batch 4g), shown offline as
+    // its last update. Older rows read as 0: unknown.
+    let timed: bool = library.query_row(
+        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('campaign_cache') WHERE name='cached_at')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !timed {
+        library.execute_batch(
+            "ALTER TABLE campaign_cache ADD COLUMN cached_at INTEGER NOT NULL DEFAULT 0;",
+        )?;
+    }
+    Ok(())
+}
+/// Seconds since the Unix epoch.
+fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or_default()
+}
 /// Newest `campaigns.db` schema: characters, history (5) and the battle
 /// with its rollback checkpoints (6) in their own tables.
 const CAMPAIGNS_VERSION: u32 = 6;
@@ -712,11 +741,7 @@ impl Store {
         split_campaigns(directory, &campaigns)?;
         // Tables added within schema 5 (all IF NOT EXISTS).
         campaigns.execute_batch(CAMPAIGN_TABLES)?;
-        // Characters of this library that moved into a campaign for good
-        // (batch 4d). The rows themselves are kept, read-only.
-        library.execute_batch(
-            "CREATE TABLE IF NOT EXISTS moved(sheet_id TEXT PRIMARY KEY,campaign_id TEXT NOT NULL,moved_at INTEGER NOT NULL);",
-        )?;
+        library_tables(&library)?;
         Ok(Self {
             library,
             campaigns,
@@ -1174,7 +1199,7 @@ impl Store {
                 }
             }
         }
-        tx.execute("INSERT INTO campaign_cache VALUES (?1,?2) ON CONFLICT(id) DO UPDATE SET data=excluded.data",params![campaign.id,serde_json::to_string(campaign)?])?;
+        tx.execute("INSERT INTO campaign_cache(id,data,cached_at) VALUES (?1,?2,?3) ON CONFLICT(id) DO UPDATE SET data=excluded.data,cached_at=excluded.cached_at",params![campaign.id,serde_json::to_string(campaign)?,now()])?;
         tx.commit()?;
         Ok(())
     }
@@ -1241,8 +1266,19 @@ impl Store {
         {
             return Ok(());
         }
-        self.library.execute("INSERT INTO campaign_cache VALUES (?1,?2) ON CONFLICT(id) DO UPDATE SET data=excluded.data",params![c.id,serde_json::to_string(c)?])?;
+        self.library.execute("INSERT INTO campaign_cache(id,data,cached_at) VALUES (?1,?2,?3) ON CONFLICT(id) DO UPDATE SET data=excluded.data,cached_at=excluded.cached_at",params![c.id,serde_json::to_string(c)?,now()])?;
         Ok(())
+    }
+    /// When each cached campaign view was saved, in seconds since the Unix
+    /// epoch (0 when unknown): what offline views show as their last update.
+    pub fn cache_times(&self) -> Result<BTreeMap<String, i64>> {
+        let mut query = self
+            .library
+            .prepare("SELECT id,cached_at FROM campaign_cache")?;
+        let times = query
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(times)
     }
     pub fn available_campaigns(&self) -> Result<Vec<Campaign>> {
         let mut all: BTreeMap<String, Campaign> = BTreeMap::new();
@@ -1358,7 +1394,8 @@ impl Store {
         let result = copy(&library, &mut self.library)
             .and_then(|_| copy(&campaigns, &mut self.campaigns))
             .and_then(|_| migrate_encounters(&self.directory, &self.library, &self.campaigns))
-            .and_then(|_| split_campaigns(&self.directory, &self.campaigns));
+            .and_then(|_| split_campaigns(&self.directory, &self.campaigns))
+            .and_then(|_| library_tables(&self.library));
         if let Err(error) = result {
             for (name, destination) in [
                 ("library.db", &mut self.library),

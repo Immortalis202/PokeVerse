@@ -62,4 +62,18 @@ describe("Nocturne workspace navigation", () => {
     expect(html).toContain("Server unavailable");
     expect(html).toContain("Training encounters");
   });
+  it("labels a saved campaign viewed offline as read-only", () => {
+    const html = renderToStaticMarkup(
+      <WorkspaceToolbar
+        page="Library"
+        campaign={campaign}
+        playerId="gm"
+        connected={false}
+        offlineView
+        avatar="G"
+      />,
+    );
+    expect(html).toContain("Offline · read-only");
+    expect(html).not.toContain("Preparing offline");
+  });
 });

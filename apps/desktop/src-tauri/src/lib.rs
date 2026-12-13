@@ -194,6 +194,11 @@ fn local_characters(state: State<AppState>) -> Result<Vec<LocalCharacter>> {
 fn mark_moved(state: State<AppState>, campaign_id: String, sheet_ids: Vec<String>) -> Result<()> {
     client::lock(&state.store)?.mark_moved(&campaign_id, &sheet_ids)
 }
+/// When each cached campaign view was saved (seconds since the epoch).
+#[tauri::command]
+fn campaign_cache_times(state: State<AppState>) -> Result<BTreeMap<String, i64>> {
+    client::lock(&state.store)?.cache_times()
+}
 #[tauri::command]
 fn get_catalog(state: State<AppState>) -> Result<serde_json::Value> {
     state.catalog.bootstrap()
@@ -477,6 +482,7 @@ pub fn run() {
             preview_campaign_point_transfer,
             local_characters,
             mark_moved,
+            campaign_cache_times,
             get_catalog,
             catalog_entry,
             compendium_detail,

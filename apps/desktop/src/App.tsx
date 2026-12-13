@@ -44,6 +44,7 @@ import type { KnownServer } from "./bindings/KnownServer";
 import type { LocalCharacter } from "./bindings/LocalCharacter";
 import LocalCharacters from "./LocalCharacters";
 import CharacterHistory from "./CharacterHistory";
+import { lastUpdated, offlineNotice } from "./offline";
 
 export default function App() {
   const [page, setPage] = useState("Library");
@@ -55,7 +56,7 @@ export default function App() {
   });
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
-  const [offlinePreparation, setOfflinePreparation] = useState(false);
+  const [offlineView, setOfflineView] = useState(false);
   const [historySheet, setHistorySheet] = useState("");
   const [connected, setConnected] = useState(false);
   const diceCursor = useRef(new DiceEventCursor());
@@ -85,6 +86,8 @@ export default function App() {
   const [error, setError] = useState<AppError | null>(null);
   const [toast, setToast] = useState("");
   const [editor, setEditor] = useState<Sheet | null>(null);
+  // When each saved campaign view was last updated (seconds; 0 unknown).
+  const [cacheTimes, setCacheTimes] = useState<Record<string, number>>({});
   // This computer's characters: campaign, local changes, moved.
   const [local, setLocal] = useState<LocalCharacter[]>([]);
   const [trainerId, setTrainerId] = useState("");
@@ -165,16 +168,18 @@ export default function App() {
     }
   };
   const refresh = async () => {
-    const [l, cs, lc, ss, ps] = await Promise.all([
+    const [l, cs, lc, ss, ps, ct] = await Promise.all([
       api.library(),
       api.campaigns(),
       api.localCharacters(),
       api.servers(),
       api.campaignPlayers(),
+      api.cacheTimes(),
     ]);
     setLibrary(l);
     setCampaigns(cs);
     setLocal(lc);
+    setCacheTimes(ct);
     setServers(ss);
     setCampaignPlayers(ps);
   };
@@ -201,13 +206,15 @@ export default function App() {
         api.localCharacters(),
         api.servers(),
         api.campaignPlayers(),
+        api.cacheTimes(),
       ])
-        .then(([c, l, cs, bs, lc, ss, ps]) => {
+        .then(([c, l, cs, bs, lc, ss, ps, ct]) => {
           setCatalog(c);
           setLibrary(l);
           setCampaigns(cs);
           setBackups(bs);
           setLocal(lc);
+          setCacheTimes(ct);
           setServers(ss);
           setCampaignPlayers(ps);
         })
@@ -232,6 +239,12 @@ export default function App() {
               setRoomEnded(
                 event.payload.connected ? null : (event.payload.code ?? null),
               );
+              // Offline notices show when the saved view was last updated.
+              if (!event.payload.connected)
+                api
+                  .cacheTimes()
+                  .then(setCacheTimes)
+                  .catch(() => {});
             },
           ),
         ]
@@ -389,7 +402,7 @@ export default function App() {
       <div className="workspace">
         {!activeBattle && (
           <WorkspaceToolbar
-            offlinePreparation={offlinePreparation}
+            offlineView={offlineView}
             page={page}
             campaign={campaign}
             playerId={me}
@@ -448,14 +461,16 @@ export default function App() {
               </button>
             </div>
           )}
-          {campaign && !connected && (activeBattle || !offlinePreparation) && (
+          {campaign && !connected && (
             <div className="notice" role={activeBattle ? "status" : undefined}>
               <WifiOff size={16} />
-              {offlinePreparation
-                ? "Preparing offline; battle is paused."
-                : (withdrawnNotice(roomEnded) ??
+              {offlineNotice(
+                offlineView,
+                cacheTimes[campaign.id],
+                withdrawnNotice(roomEnded) ??
                   (connectionMessage ||
-                    "Server unavailable; battle is paused."))}
+                    "Server unavailable; battle is paused."),
+              )}
             </div>
           )}
           {pending && campaign && (
@@ -834,7 +849,7 @@ export default function App() {
                           await refresh();
                           setRoomEnded(null);
                           setRoom(c);
-                          setOfflinePreparation(false);
+                          setOfflineView(false);
                           setRoomConnection(true);
                           loadPending(c.id);
                           setSelection([]);
@@ -877,7 +892,7 @@ export default function App() {
                             await refresh();
                             setRoomEnded(null);
                             setRoom(c);
-                            setOfflinePreparation(false);
+                            setOfflineView(false);
                             setRoomConnection(true);
                             loadPending(c.id);
                             setSelection([]);
@@ -895,7 +910,7 @@ export default function App() {
                     <div className="panel">
                       {" "}
                       <label>
-                        Open campaign offline
+                        View a saved campaign offline
                         <select
                           value=""
                           onChange={(e) => {
@@ -903,7 +918,7 @@ export default function App() {
                               (c) => c.id === e.target.value,
                             );
                             if (cached) {
-                              setOfflinePreparation(true);
+                              setOfflineView(true);
                               setRoom(cached);
                               setRoomConnection(false);
                               setSelection([]);
@@ -912,11 +927,11 @@ export default function App() {
                           }}
                         >
                           <option value="">
-                            Open a saved campaign without connecting…
+                            Choose a saved campaign (read-only)…
                           </option>
                           {campaigns.map((c) => (
                             <option key={c.id} value={c.id}>
-                              {c.name} · revision {c.revision}
+                              {c.name} · {lastUpdated(cacheTimes[c.id])}
                             </option>
                           ))}
                         </select>

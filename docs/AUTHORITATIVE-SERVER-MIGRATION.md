@@ -1238,6 +1238,38 @@ total }`: the window is always the tail, so the total is `history_start`
   character and a change with nothing visible; the character list for a
   player and for the GM; the offline note.
 
+**4g decisions (13 December 2026).** The GM's encounter drafts stay
+private notes on that computer, editable offline: they never change the
+campaign, and publishing, resolving and cancelling go through the server.
+Saved campaigns stay viewable offline, read-only, with when they were last
+updated. 4g is done in three commits: offline behaviour (4g-1), the batch
+4 acceptance test (4g-2) and the docs (4g-3).
+
+**4g-1 outcome (offline read-only, desktop).**
+
+- **Wording.** "Open campaign offline" is now "View a saved campaign
+  offline", listing each saved campaign with when it was last updated.
+  The toolbar says "Offline · read-only" instead of "Preparing offline".
+  Without a connection the banner always shows, on every page: "Offline:
+  read-only, last updated …. Reconnect to make changes." when a saved
+  campaign was opened offline, or the connection message followed by
+  "Read-only until reconnected; last updated …" after losing the server.
+- **Last updated.** The local cache records when each campaign view was
+  saved (`campaign_cache.cached_at`, added when missing; older rows read as
+  unknown). `campaign_cache_times` lists the times; the app reads them
+  again when the connection drops.
+- **Audit.** Every control that sends a command was already disabled
+  without a connection (Library, sheet editor, point pool, Characters on
+  this computer, workflow room, rewards and GM adjustments, training
+  encounters, battle); no change was needed.
+- **Restoring older backups.** Library tables added without a schema
+  version (`moved` from 4d, `cached_at` now) are recreated after a backup
+  restore as well as on opening. Restoring a backup from before 4d
+  previously left the library without its `moved` table.
+- **Tests.** The offline notices and last-updated wording; the toolbar
+  label; cache times recorded, with an older library gaining the column;
+  an old backup restored with the later tables usable.
+
 ## Public internet assessment
 
 Decision (8 December 2026): the server will be reached over the **public
