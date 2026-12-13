@@ -57,6 +57,9 @@
   color: var(--muted);
   font-size: 13px;
 }
+.profile-hero .profile-meta {
+  margin-block: auto;
+}
 .profile-tabs {
   display: flex;
   flex-wrap: wrap;
