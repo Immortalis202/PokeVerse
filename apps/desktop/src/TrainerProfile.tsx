@@ -3,7 +3,7 @@ import { ArrowRight, Pencil, ShieldCheck, Plus } from "lucide-react";
 import type { Sheet } from "./bindings/Sheet";
 import type { Catalog } from "./catalog";
 import { attributes, ranks } from "./catalog";
-import TrainerPortrait from "./TrainerPortrait";
+import TrainerBanner from "./TrainerBanner";
 import { Sprite } from "./CatalogVisuals";
 import { skills } from "./skills";
 import TrainerDice from "./TrainerDice";
@@ -89,22 +89,19 @@ export default function TrainerProfile({
       className="trainer-profile"
       aria-label={`${trainer.name} character profile`}
     >
-      <header className="profile-hero">
-        <div className="profile-identity">
-          <h2>{trainer.name}</h2>
-          <div className="profile-meta">
-            <span className="pill">{trainer.rank}</span>
-            {build?.age && <span>{build.age}</span>}
-            {trainer.nature && <span>{trainer.nature} nature</span>}
-            {trainer.archived && <span>Archived</span>}
-          </div>
-          <button onClick={onEdit}>
-            <Pencil size={16} />
-            Edit profile
-          </button>
+      <TrainerBanner trainerId={trainer.id} name={trainer.name}>
+        <h2>{trainer.name}</h2>
+        <div className="profile-meta">
+          <span className="pill">{trainer.rank}</span>
+          {build?.age && <span>{build.age}</span>}
+          {trainer.nature && <span>{trainer.nature} nature</span>}
+          {trainer.archived && <span>Archived</span>}
         </div>
-        <TrainerPortrait trainerId={trainer.id} name={trainer.name} />
-      </header>
+        <button onClick={onEdit}>
+          <Pencil size={16} />
+          Edit profile
+        </button>
+      </TrainerBanner>
       <section
         className="profile-resource-strip"
         aria-label="Trainer resources"

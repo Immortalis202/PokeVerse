@@ -247,7 +247,7 @@
   border: 1px solid var(--line);
   border-radius: 18px 18px 0 0;
   overflow: hidden;
-  background: #172936 url("/trainer-field.webp") center 53% / cover;
+  background: #172936 center 53% / cover;
   color: #f1f5f2;
 }
 .profile-hero::before {
