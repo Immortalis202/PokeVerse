@@ -1,3 +1,5 @@
+import PokemonDetails from "./PokemonDetails";
+import { Ratings, Resource } from "./ProfileStats";
 import { useId, useState, type ReactNode } from "react";
 import { ArrowRight, ShieldCheck, Plus, Wallet } from "lucide-react";
 import type { Sheet } from "./bindings/Sheet";
@@ -11,50 +13,6 @@ import "./TrainerProfile.css";
 
 const tabs = ["Overview", "Pokémon", "Bag", "Notes", "Training"] as const;
 type Tab = (typeof tabs)[number];
-
-function Ratings({ values }: { values: [string, number][] }) {
-  return (
-    <dl className="profile-ratings">
-      {values.map(([name, value]) => (
-        <div key={name}>
-          <dt>{name}</dt>
-          <dd>
-            <span className="profile-dots" aria-hidden="true">
-              {Array.from({ length: 5 }, (_, i) => (
-                <span key={i} className={i < value ? "filled" : ""} />
-              ))}
-            </span>
-            <strong>{value}</strong>
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function Resource({
-  label,
-  value,
-  max,
-}: {
-  label: string;
-  value: number;
-  max: number;
-}) {
-  return (
-    <div className="profile-resource">
-      <span className="muted">{label}</span>
-      <p>
-        <strong>{value}</strong> / {max}
-      </p>
-      <progress
-        aria-label={label}
-        value={Math.max(0, Math.min(value, max))}
-        max={Math.max(1, max)}
-      />
-    </div>
-  );
-}
 
 export default function TrainerProfile({
   trainer,
@@ -71,9 +29,15 @@ export default function TrainerProfile({
   onEdit: () => void;
   onPokemon: (sheet: Sheet) => void;
   training: ReactNode;
-  children: ReactNode;
+  children: (select: (sheet: Sheet) => void) => ReactNode;
 }) {
   const [tab, setTab] = useState<Tab>("Overview");
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const selected = pokemon.find((p) => p.id === detailId);
+  function showPokemon(sheet: Sheet) {
+    setDetailId(sheet.id);
+    setTab("Pokémon");
+  }
   const id = useId();
   const build = trainer.workflow;
   const inventory = Object.entries(trainer.inventory).filter(
@@ -232,7 +196,7 @@ export default function TrainerProfile({
                       <button
                         className="profile-companion"
                         key={p.id}
-                        onClick={() => onPokemon(p)}
+                        onClick={() => showPokemon(p)}
                       >
                         <span
                           className="profile-companion-art"
@@ -284,7 +248,10 @@ export default function TrainerProfile({
                   ))}
                   <button
                     className="profile-wide"
-                    onClick={() => setTab("Pokémon")}
+                    onClick={() => {
+                      setDetailId(null);
+                      setTab("Pokémon");
+                    }}
                   >
                     View all Pokémon <ArrowRight size={16} />
                   </button>
@@ -292,7 +259,21 @@ export default function TrainerProfile({
               </div>
             </div>
           )}
-          {name === "Pokémon" && children}
+          {name === "Pokémon" && (
+            <>
+              <div hidden={!!selected}>{children(showPokemon)}</div>
+              {selected && tab === name && (
+                <PokemonDetails
+                  sheet={selected}
+                  pokemon={pokemon}
+                  catalog={catalog}
+                  onSelect={showPokemon}
+                  onEdit={onPokemon}
+                  onBack={() => setDetailId(null)}
+                />
+              )}
+            </>
+          )}
           {name === "Bag" && (
             <section className="panel">
               <div className="section-head">

@@ -19,7 +19,7 @@ import "./MoveCards.css";
 const catalogPageSize = 8;
 const moveDetails = new WeakMap<Catalog, Map<string, Promise<Move | null>>>();
 
-function findMove(catalog: Catalog, name: string) {
+export function findMove(catalog: Catalog, name: string) {
   if (!name) return undefined;
   return (
     catalog.moves.find((move) => move.Name === name) ??
@@ -84,6 +84,7 @@ export function MoveCard({
   opensDialog,
   initialHighlight,
   showPower = false,
+  showDescription,
 }: {
   catalog: Catalog;
   name: string;
@@ -93,6 +94,7 @@ export function MoveCard({
   opensDialog: boolean;
   initialHighlight: boolean;
   showPower?: boolean;
+  showDescription?: boolean;
 }) {
   const type = pokemonTypeVisual(entry?.Type);
   const TypeIcon = type?.icon ?? Circle;
@@ -114,7 +116,10 @@ export function MoveCard({
       data-selected={selected || undefined}
       style={{ "--move-type-color": type?.color ?? "#d8dbe8" } as CSSProperties}
       aria-label={name}
-      aria-pressed={opensDialog ? undefined : selected}
+      aria-pressed={
+        opensDialog || showDescription !== undefined ? undefined : selected
+      }
+      aria-expanded={showDescription}
       aria-haspopup={opensDialog ? "dialog" : undefined}
       aria-describedby={entry ? `${tagsId} ${mechanicsId}` : mechanicsId}
       onClick={(event) => onSelect(name, event.currentTarget)}
@@ -130,6 +135,13 @@ export function MoveCard({
           </span>
         )}
         {selected && <Check size={15} aria-hidden="true" />}
+        {showDescription !== undefined && (
+          <ChevronRight
+            className="move-description-toggle"
+            size={16}
+            aria-hidden="true"
+          />
+        )}
       </span>
       <span className="move-card-body" id={mechanicsId}>
         {move ? (
@@ -163,6 +175,9 @@ export function MoveCard({
                 <span>{move.Effect || "\u2014"}</span>
               </span>
             </span>
+            {showDescription && move.Description && (
+              <span className="move-description">{move.Description}</span>
+            )}
           </>
         ) : (
           <span className="move-card-status">

@@ -624,20 +624,22 @@ export default function App() {
                     />
                   }
                 >
-                  <TrainerRoster
-                    trainer={trainer}
-                    pokemon={squad}
-                    catalog={catalog}
-                    busy={busy}
-                    onPokemon={(sheet) => setEditor(structuredClone(sheet))}
-                    onAdd={() =>
-                      setEditor(
-                        newSheet(library.player_id, "pokemon", trainer.id),
-                      )
-                    }
-                    onCopy={makeCopy}
-                    onSwap={swapPokemon}
-                  />
+                  {(select) => (
+                    <TrainerRoster
+                      trainer={trainer}
+                      pokemon={squad}
+                      catalog={catalog}
+                      busy={busy}
+                      onPokemon={select}
+                      onAdd={() =>
+                        setEditor(
+                          newSheet(library.player_id, "pokemon", trainer.id),
+                        )
+                      }
+                      onCopy={makeCopy}
+                      onSwap={swapPokemon}
+                    />
+                  )}
                 </TrainerProfile>
               )}
             </>

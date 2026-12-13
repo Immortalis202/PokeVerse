@@ -33,6 +33,20 @@ export function browserPreviewLibrary(catalog: Catalog): Library {
       socials: { Tough: 1, Cool: 2, Beauty: 1, Cute: 2, Clever: 3 },
     },
   };
+  const sampleMoves: Record<string, string[]> = {
+    Starly: ["Tackle", "Growl", "Quick Attack", "Wing Attack"],
+    Vulpix: ["Ember", "Quick Attack", "Tail Whip", "Confuse Ray"],
+    Pidgey: ["Gust", "Sand Attack"],
+    Pikachu: ["Thunder Shock", "Growl", "Tail Whip"],
+    Bulbasaur: ["Tackle", "Vine Whip"],
+    Squirtle: ["Tackle", "Water Gun"],
+    Abra: ["Teleport"],
+    Eevee: ["Tackle", "Sand Attack"],
+    Gastly: ["Lick", "Hypnosis"],
+    Growlithe: ["Bite", "Ember"],
+    Oddish: ["Absorb", "Sweet Scent"],
+    Psyduck: ["Scratch", "Water Gun"],
+  };
   const pokemon = [
     "Starly",
     "Vulpix",
@@ -56,6 +70,24 @@ export function browserPreviewLibrary(catalog: Catalog): Library {
         name,
         species_id: species.AppId,
         ability: species.Ability1,
+        moves: sampleMoves[name] ?? [],
+        workflow: { ...newBuild(), will: 3, max_will: 4 },
+        ...(name === "Vulpix"
+          ? {
+              nature: "Timid",
+              gender: "female" as const,
+              held_items: [
+                {
+                  id: "preview-charcoal",
+                  item_id: "charcoal",
+                  name: "Charcoal",
+                  origin_sheet_id: "browser-preview-vulpix",
+                  uses: 0,
+                },
+              ],
+              skills: { Alert: 2, Channel: 2, Evasion: 1 },
+            }
+          : {}),
         squad_order: index,
         hp: index === 1 || index === 7 ? 5 : 6,
         max_hp: 6,

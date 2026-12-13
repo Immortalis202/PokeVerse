@@ -28,7 +28,7 @@ function render(
       onPokemon={() => {}}
       training={<div>Existing transfer workflow</div>}
     >
-      <div>Existing squad controls</div>
+      {() => <div>Existing squad controls</div>}
     </TrainerProfile>,
   );
 }
