@@ -2636,6 +2636,448 @@ async fn batch_3_acceptance_server_admin_and_clients_end_to_end() {
     service.shutdown().await;
 }
 
+/// Sends a command with a chosen ID, to retry it as a lost acknowledgement
+/// would.
+async fn command_with_id(
+    remote: &pokeverse_client::Remote,
+    command_id: &str,
+    revision: u32,
+    action: Action,
+) -> Result<Campaign> {
+    let (reply, response) = tokio::sync::oneshot::channel();
+    remote
+        .sender
+        .send((
+            Command {
+                id: command_id.into(),
+                expected_revision: revision,
+                action,
+            },
+            reply,
+        ))
+        .await
+        .unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(10), response)
+        .await
+        .expect("no answer within 10 seconds")
+        .unwrap()
+}
+fn acceptance_request(sheet: &Sheet, kind: &str, trainer: Option<&Sheet>) -> WorkflowRequest {
+    WorkflowRequest {
+        operation_id: id(),
+        expected_revision: sheet.revision,
+        trainer_revision: trainer.map(|t| t.revision),
+        rules_version: 1,
+        catalog_hash: Catalog::bundled().unwrap().hash,
+        kind: kind.into(),
+        sheet: sheet.clone(),
+        move_name: String::new(),
+        replacement: String::new(),
+        method: "ordinary".into(),
+        target_species: String::new(),
+        amount: 0,
+        reason: "Acceptance".into(),
+    }
+}
+
+/// Batch 4: modifying a client's database cannot modify official state, and
+/// every accepted operation is authorized, validated, persistent and
+/// retry-safe.
+#[cfg(unix)]
+#[tokio::test]
+async fn batch_4_acceptance_characters_live_on_the_server() {
+    let data = tempfile::tempdir().unwrap();
+    let mut config = config(data.path());
+    config.listen = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let config = config;
+    let service = Service::start(&config).await.unwrap();
+    let admin = |request: AdminRequest| {
+        let config = config.clone();
+        async move {
+            tokio::task::spawn_blocking(move || {
+                crate::local::administer(&config, "server-cli", &request)
+            })
+            .await
+            .unwrap()
+        }
+    };
+
+    // 1. A campaign, a GM and two players.
+    let AdminReply::Created { campaign: official } = admin(AdminRequest::CreateCampaign {
+        name: "Official".into(),
+    })
+    .await
+    .unwrap() else {
+        panic!("expected Created")
+    };
+    let (gm, player, other) = (Client::new(), Client::new(), Client::new());
+    for install in [&gm, &player, &other] {
+        install
+            .join(&service, &official.token)
+            .await
+            .unwrap()
+            .0
+            .task
+            .abort();
+    }
+    admin(AdminRequest::AssignGm {
+        campaign_id: official.id.clone(),
+        player_id: gm.player_id(),
+    })
+    .await
+    .unwrap();
+
+    // 2. A player creates a trainer and a Pokémon on the server; the GM's
+    // open view receives them.
+    let views = Arc::new(Mutex::new(Vec::<Campaign>::new()));
+    let sink = views.clone();
+    let notify: Notify = Arc::new(move |event, value| {
+        if event == "room-message" {
+            if let Some(campaign) = value.get("campaign") {
+                sink.lock()
+                    .unwrap()
+                    .push(serde_json::from_value(campaign.clone()).unwrap());
+            }
+        }
+    });
+    let (gm_remote, _) = pokeverse_client::open(
+        gm.store.clone(),
+        gm.catalog.clone(),
+        Client::address(&service),
+        official.id.clone(),
+        notify,
+    )
+    .await
+    .unwrap();
+    let (player_remote, view) = player.open(&service, &official.id).await.unwrap();
+    let mut trainer = crate::workflow_tests::trainer("Rookie");
+    trainer.owner_id = player.player_id();
+    trainer.revision = 0;
+    trainer.workflow.as_mut().unwrap().ledger.clear();
+    let created = command(
+        &player_remote,
+        view.revision,
+        Action::CommitWorkflow {
+            request: Box::new(acceptance_request(&trainer, "create", None)),
+        },
+    )
+    .await
+    .unwrap();
+    let mut pokemon = crate::workflow_tests::pokemon(&created.sheets[&trainer.id], "Pikachu");
+    pokemon.revision = 0;
+    pokemon.workflow.as_mut().unwrap().ledger.clear();
+    let created = command(
+        &player_remote,
+        created.revision,
+        Action::CommitWorkflow {
+            request: Box::new(acceptance_request(
+                &pokemon,
+                "create",
+                Some(&created.sheets[&trainer.id]),
+            )),
+        },
+    )
+    .await
+    .unwrap();
+    let seen = async {
+        while !views
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|c| c.sheets.contains_key(&pokemon.id))
+        {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(5), seen)
+        .await
+        .expect("the GM sees the new characters live");
+
+    // 3. Tampering with the player's own database changes nothing official.
+    let points = |c: &Campaign, id: &str| {
+        c.sheets[id]
+            .workflow
+            .as_ref()
+            .map_or(0, |b| b.training_points)
+    };
+    let mut forged = created.sheets[&trainer.id].clone();
+    forged.workflow.as_mut().unwrap().training_points = 9999;
+    forged.stats.insert("Strength".into(), 5);
+    {
+        let mut cached = created.clone();
+        cached.sheets.insert(forged.id.clone(), forged.clone());
+        player
+            .store
+            .lock()
+            .unwrap()
+            .library
+            .execute(
+                "UPDATE campaign_cache SET data=?2 WHERE id=?1",
+                rusqlite::params![official.id, serde_json::to_string(&cached).unwrap()],
+            )
+            .unwrap();
+    }
+    player_remote.task.abort();
+    let (player_remote, view) = player.open(&service, &official.id).await.unwrap();
+    assert_eq!(points(&view, &trainer.id), 0, "the server's view wins");
+    let cached = player
+        .store
+        .lock()
+        .unwrap()
+        .available_campaigns()
+        .unwrap()
+        .into_iter()
+        .find(|c| c.id == official.id)
+        .unwrap();
+    assert_eq!(points(&cached, &trainer.id), 0, "and replaces the cache");
+    let code = |result: Result<Campaign>| result.err().unwrap().code;
+    assert_eq!(
+        code(
+            command(
+                &player_remote,
+                view.revision,
+                Action::EditSheet {
+                    sheet: Box::new(forged.clone()),
+                    reason: "Forged".into(),
+                },
+            )
+            .await
+        ),
+        "workflow_required"
+    );
+    assert_eq!(
+        code(
+            command(
+                &player_remote,
+                view.revision,
+                Action::Sync {
+                    sheets: vec![SyncSheet {
+                        sheet: forged.clone(),
+                        baseline: Some(view.sheets[&trainer.id].clone()),
+                        resolutions: Default::default(),
+                    }],
+                },
+            )
+            .await
+        ),
+        "provenance"
+    );
+    assert_eq!(
+        code(
+            command(
+                &player_remote,
+                view.revision,
+                Action::ProposeMove {
+                    move_id: id(),
+                    sheets: vec![forged.clone()],
+                    reason: "Forged".into(),
+                },
+            )
+            .await
+        ),
+        "duplicate"
+    );
+    // No command was accepted (the history did not grow) and the GM's live
+    // view still holds the characters as created.
+    let ServerMessage::History { total, .. } = gm_remote
+        .reader
+        .read(ReadRequest::History {
+            before: None,
+            limit: 1,
+        })
+        .await
+        .unwrap()
+    else {
+        panic!("campaign history")
+    };
+    assert_eq!(total, view.revision);
+    let unchanged = views.lock().unwrap().last().unwrap().clone();
+    assert_eq!(unchanged.revision, view.revision);
+    assert_eq!(
+        serde_json::to_value(&unchanged.sheets).unwrap(),
+        serde_json::to_value(&created.sheets).unwrap()
+    );
+
+    // 4. The GM awards points; the player distributes some, and a retried
+    // distribution applies once.
+    let mut award = acceptance_request(&unchanged.sheets[&trainer.id], "award", None);
+    award.amount = 30;
+    let awarded = command(
+        &gm_remote,
+        unchanged.revision,
+        Action::GmAdjust {
+            request: Box::new(award),
+        },
+    )
+    .await
+    .unwrap();
+    let (t, p) = (&awarded.sheets[&trainer.id], &awarded.sheets[&pokemon.id]);
+    let transfer = Action::TransferPoints {
+        request: PointTransferRequest {
+            kind: "point_transfer".into(),
+            operation_id: id(),
+            trainer_id: t.id.clone(),
+            pokemon_id: p.id.clone(),
+            trainer_revision: t.revision,
+            pokemon_revision: p.revision,
+            catalog_hash: player.catalog.hash.clone(),
+            amount: 10,
+            reason: "Acceptance".into(),
+        },
+    };
+    let transfer_id = id();
+    let moved = command_with_id(
+        &player_remote,
+        &transfer_id,
+        awarded.revision,
+        transfer.clone(),
+    )
+    .await
+    .unwrap();
+    let retried = command_with_id(&player_remote, &transfer_id, awarded.revision, transfer)
+        .await
+        .unwrap();
+    assert_eq!(retried.revision, moved.revision);
+    assert_eq!(
+        (points(&retried, &trainer.id), points(&retried, &pokemon.id)),
+        (20, points(&awarded, &pokemon.id) + 10)
+    );
+
+    // 5. The other player moves a character in; the GM accepts it.
+    let newcomer = acceptance_trainer(&other.player_id(), &other.catalog);
+    let (other_remote, _) = other.open(&service, &official.id).await.unwrap();
+    let move_id = id();
+    let asked = command(
+        &other_remote,
+        moved.revision,
+        Action::ProposeMove {
+            move_id: move_id.clone(),
+            sheets: vec![newcomer.clone()],
+            reason: "Joining".into(),
+        },
+    )
+    .await
+    .unwrap();
+    let joined = command(
+        &gm_remote,
+        asked.revision,
+        Action::ResolveMove {
+            move_id,
+            accept: true,
+            reason: "Welcome".into(),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(joined.sheets[&newcomer.id].owner_id, other.player_id());
+    other_remote.task.abort();
+
+    // 6. Characters in a battle are locked until it ends.
+    let fighting = command(
+        &gm_remote,
+        joined.revision,
+        Action::StartBattle {
+            environment: None,
+            sheet_ids: vec![pokemon.id.clone()],
+            sides: Default::default(),
+        },
+    )
+    .await
+    .unwrap();
+    let mut renamed = fighting.sheets[&pokemon.id].clone();
+    renamed.name = "Sparky".into();
+    let rename = |c: &Campaign, sheet: &Sheet| Action::CommitWorkflow {
+        request: Box::new(acceptance_request(
+            sheet,
+            "describe",
+            Some(&c.sheets[&trainer.id]),
+        )),
+    };
+    assert_eq!(
+        code(
+            command(
+                &player_remote,
+                fighting.revision,
+                rename(&fighting, &renamed)
+            )
+            .await
+        ),
+        "battle_locked"
+    );
+    let ended = command(&gm_remote, fighting.revision, Action::EndBattle)
+        .await
+        .unwrap();
+    let mut renamed = ended.sheets[&pokemon.id].clone();
+    renamed.name = "Sparky".into();
+    let last = command(&player_remote, ended.revision, rename(&ended, &renamed))
+        .await
+        .unwrap();
+    gm_remote.task.abort();
+    player_remote.task.abort();
+
+    // 7. After a restart everything is still there, with its history.
+    service.shutdown().await;
+    let service = Service::start(&config).await.unwrap();
+    let (gm_remote, reloaded) = gm.open(&service, &official.id).await.unwrap();
+    assert_eq!(reloaded.revision, last.revision);
+    assert_eq!(reloaded.sheets[&pokemon.id].name, "Sparky");
+    assert_eq!(points(&reloaded, &trainer.id), 20);
+    let ServerMessage::History { total, .. } = gm_remote
+        .reader
+        .read(ReadRequest::History {
+            before: None,
+            limit: 200,
+        })
+        .await
+        .unwrap()
+    else {
+        panic!("campaign history")
+    };
+    assert_eq!(total, reloaded.revision);
+    let ServerMessage::CharacterHistory { entries, .. } = gm_remote
+        .reader
+        .read(ReadRequest::CharacterHistory {
+            sheet_id: trainer.id.clone(),
+            before: None,
+            limit: 100,
+        })
+        .await
+        .unwrap()
+    else {
+        panic!("character history")
+    };
+    // Created, the GM's award and the distribution (the retry not twice).
+    assert_eq!(entries.len(), 3);
+    gm_remote.task.abort();
+
+    // 8. Without the server the player still reads the last view, and
+    // nothing can change.
+    let address = Client::address(&service);
+    service.shutdown().await;
+    let cached = player
+        .store
+        .lock()
+        .unwrap()
+        .available_campaigns()
+        .unwrap()
+        .into_iter()
+        .find(|c| c.id == official.id)
+        .unwrap();
+    assert_eq!(cached.sheets[&pokemon.id].name, "Sparky");
+    assert!(pokeverse_client::open(
+        player.store.clone(),
+        player.catalog.clone(),
+        address,
+        official.id.clone(),
+        quiet(),
+    )
+    .await
+    .is_err());
+}
+
 // ---- Campaign storage split (batch 4a). ----
 
 /// A campaign with three characters and three history entries.

@@ -1270,6 +1270,37 @@ updated. 4g is done in three commits: offline behaviour (4g-1), the batch
   label; cache times recorded, with an older library gaining the column;
   an old backup restored with the later tables usable.
 
+**4g-2 outcome (batch 4 acceptance test).**
+
+`batch_4_acceptance_characters_live_on_the_server` runs the batch 4
+criterion end to end against a real server over WebSockets, with three
+installs:
+
+1. The administrator creates a campaign; a GM and two players join; the
+   GM is appointed.
+2. A player creates a trainer and a Pokémon on the server; the GM's open
+   view receives them live.
+3. **Tampering.** The player inflates Training Points and Strength in its
+   local cache, then reconnects: the server's view comes back and replaces
+   the cache. Sending the forged sheet is refused as a narrative edit
+   (`workflow_required`), as final changes (`provenance`) and as a move
+   (`duplicate`). The history does not grow and the GM's view is
+   unchanged.
+4. The GM awards 30 Training Points; the player distributes 10, and the
+   same command retried applies once.
+5. The other player moves a character in; the GM accepts it and it
+   belongs to that player.
+6. A battle starts: the fighting Pokémon cannot change
+   (`battle_locked`); once it ends, the change goes through.
+7. After a restart, characters, balances and names are there; the
+   campaign history has one event per revision, and the trainer's history
+   has exactly its three changes (created, award, distribution; the retry
+   is not recorded twice).
+8. With the server stopped, the player still reads the last saved view,
+   and opening the campaign fails.
+
+It passed five runs in a row, as did the batch 3 acceptance test.
+
 ## Public internet assessment
 
 Decision (8 December 2026): the server will be reached over the **public
