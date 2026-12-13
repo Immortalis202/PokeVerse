@@ -1,5 +1,17 @@
 import { useState, useEffect, useRef, type CSSProperties } from "react";
-import { ArrowLeft, Pencil } from "lucide-react";
+import {
+  ArrowLeft,
+  Pencil,
+  ChevronsUp,
+  SlidersHorizontal,
+  TriangleAlert,
+} from "lucide-react";
+import { api, desktop } from "./api";
+import PokemonPointEditor, {
+  pointRequest,
+  pointWarnings,
+} from "./PokemonPointEditor";
+import { previewPoints } from "./previewPoints";
 import { type Catalog, attributes, ranks } from "./catalog";
 import type { Sheet } from "./bindings/Sheet";
 import { Sprite } from "./CatalogVisuals";
@@ -53,6 +65,8 @@ function KnownMoves({
 
 export default function PokemonDetails({
   sheet,
+  trainer,
+  onPointsSaved,
   pokemon,
   catalog,
   onSelect,
@@ -60,6 +74,8 @@ export default function PokemonDetails({
   onBack,
 }: {
   sheet: Sheet;
+  trainer: Sheet;
+  onPointsSaved: (sheet: Sheet) => Promise<void>;
   pokemon: Sheet[];
   catalog: Catalog;
   onSelect: (p: Sheet) => void;
@@ -77,6 +93,33 @@ export default function PokemonDetails({
     catalog.species.find((s) => s.AppId === p.species_id);
   const entry = species(sheet);
   const build = sheet.workflow;
+  const [editor, setEditor] = useState<"rank" | "points" | null>(null);
+  const [flags, setFlags] = useState<{ sheet: Sheet; messages: string[] }>();
+  const reviewed = !!build && build.status !== "review";
+  const canEdit = reviewed && !sheet.archived && !trainer.archived;
+  useEffect(() => {
+    if (!reviewed) return;
+    let active = true;
+    const request = pointRequest(sheet, trainer, catalog);
+    (desktop
+      ? api.previewWorkflow(request)
+      : previewPoints(request, sheet, trainer)
+    )
+      .then((result) => {
+        if (active)
+          setFlags({
+            sheet,
+            messages: pointWarnings(result.warnings),
+          });
+      })
+      .catch(() => {
+        if (active)
+          setFlags({ sheet, messages: ["Point limits could not be checked."] });
+      });
+    return () => {
+      active = false;
+    };
+  }, [sheet, trainer, catalog, reviewed]);
   const scene =
     entry?.Type1 === "Fire"
       ? "johto"
@@ -248,17 +291,61 @@ export default function PokemonDetails({
             {!!sheet.conditions.length && <p>{sheet.conditions.join(" · ")}</p>}
           </div>
         </header>
-        <nav className="profile-tabs" aria-label="Pokémon details">
-          {sections.map((s) => (
-            <button
-              key={s}
-              aria-pressed={section === s}
-              onClick={() => setSection(s)}
-            >
-              {s}
-            </button>
-          ))}
-        </nav>
+        <div className="partner-tools">
+          <nav className="profile-tabs" aria-label="Pokémon details">
+            {sections.map((s) => (
+              <button
+                key={s}
+                aria-pressed={section === s}
+                onClick={() => setSection(s)}
+              >
+                {s}
+              </button>
+            ))}
+          </nav>
+          {canEdit && (
+            <div className="partner-point-actions">
+              <strong>{build.training_points} TP</strong>
+              <button onClick={() => setEditor("points")}>
+                <SlidersHorizontal size={14} />
+                Edit points
+              </button>
+              {sheet.rank !== ranks[ranks.length - 1] && (
+                <button className="primary" onClick={() => setEditor("rank")}>
+                  <ChevronsUp size={16} />
+                  Rank up
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {flags?.sheet === sheet && flags.messages.length > 0 && (
+          <details className="partner-point-warning">
+            <summary>
+              <TriangleAlert size={15} />
+              {flags.messages[0].startsWith("Point limits")
+                ? "Point limits unavailable"
+                : "Over the normal point limit"}{" "}
+              · {flags.messages.length}{" "}
+              {flags.messages.length === 1 ? "notice" : "notices"}
+            </summary>
+            <ul>
+              {flags.messages.map((m) => (
+                <li key={m}>{m}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {editor && canEdit && (
+          <PokemonPointEditor
+            sheet={sheet}
+            trainer={trainer}
+            catalog={catalog}
+            rankUp={editor === "rank"}
+            onClose={() => setEditor(null)}
+            onSaved={onPointsSaved}
+          />
+        )}
         {section === "Summary" && (
           <div className="partner-summary">
             <div className="profile-stack">
@@ -273,7 +360,7 @@ export default function PokemonDetails({
                   <h3>Socials</h3>
                   <Ratings
                     values={["Tough", "Cool", "Beauty", "Cute", "Clever"].map(
-                      (a) => [a, build.socials[a] ?? 0],
+                      (a) => [a, sheet.stats[a] ?? 1 + (build.socials[a] ?? 0)],
                     )}
                   />
                 </section>
@@ -321,7 +408,11 @@ export default function PokemonDetails({
                 </>
               )}
             </dl>
-            <button onClick={() => onEdit(sheet)}>Manage training</button>
+            <button onClick={() => onEdit(sheet)}>
+              {reviewed
+                ? "Manage training"
+                : "Review sheet to unlock progression"}
+            </button>
           </section>
         )}
         {section === "Notes" && (

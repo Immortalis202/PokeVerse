@@ -138,6 +138,29 @@ fn move_rank(s: &Sheet, name: &str, c: &Catalog) -> Option<usize> {
         .and_then(|m| rank(m["Learned"].as_str()?))
 }
 
+fn advance_rank(
+    s: &mut Sheet,
+    trainer: Option<&Sheet>,
+    old_rank: usize,
+    errors: &mut Vec<String>,
+) -> i32 {
+    if old_rank == 7 {
+        errors.push("Champion is the highest rank".into());
+        return 0;
+    }
+    s.rank = RANKS[old_rank + 1].into();
+    if s.kind == "trainer" {
+        return 0;
+    }
+    if trainer
+        .and_then(|t| rank(&t.rank))
+        .is_none_or(|r| r < old_rank + 1)
+    {
+        errors.push("Cannot train a Pokemon above its trainer's rank".into());
+    }
+    UP[old_rank]
+}
+
 pub fn preview(
     old: Option<&Sheet>,
     trainer: Option<&Sheet>,
@@ -260,8 +283,8 @@ pub fn preview(
             s.squad_order = req.sheet.squad_order;
             s.archived = req.sheet.archived;
         }
-        "allocate" | "retrain" => {
-            if req.kind == "allocate"
+        "allocate" | "retrain" | "rank_up_allocate" => {
+            if ["allocate", "rank_up_allocate"].contains(&req.kind.as_str())
                 && (b
                     .allocations
                     .iter()
@@ -284,28 +307,22 @@ pub fn preview(
                     cost = RETRAIN[old_rank];
                 }
             }
+            if req.kind == "rank_up_allocate" {
+                if s.kind != "pokemon" {
+                    errors.push("Combined rank advancement is only available for Pokemon".into());
+                }
+                cost = advance_rank(&mut s, trainer, old_rank, &mut errors);
+            }
             b.allocations = draft.allocations.clone();
             b.socials = draft.socials.clone();
             s.skills = req.sheet.skills.clone();
             preserve_moves = true;
         }
         "rank_up" => {
-            if old_rank == 7 {
-                errors.push("Champion is the highest rank".into());
-            } else {
-                s.rank = RANKS[old_rank + 1].into();
-                if s.kind == "trainer" {
-                    approvals.push("GM must confirm completed rank achievements".into());
-                } else {
-                    cost = UP[old_rank];
-                    if trainer
-                        .and_then(|t| rank(&t.rank))
-                        .is_none_or(|r| r < old_rank + 1)
-                    {
-                        errors.push("Cannot train a Pokemon above its trainer's rank".into());
-                    }
-                }
+            if s.kind == "trainer" && old_rank < 7 {
+                approvals.push("GM must confirm completed rank achievements".into());
             }
+            cost = advance_rank(&mut s, trainer, old_rank, &mut errors);
             preserve_moves = true;
         }
         "award" => {
@@ -724,6 +741,20 @@ pub fn preview(
             .unwrap_or_default()
             .into();
     }
+    let allocation_operation =
+        ["allocate", "retrain", "rank_up_allocate"].contains(&req.kind.as_str());
+    let overcap = s.kind == "pokemon"
+        && ((allocation_operation && req.method == "overcap")
+            || (!allocation_operation
+                && !["create", "review", "exception", "evolve"].contains(&req.kind.as_str())
+                && old.is_some_and(|old| {
+                    old.species_id == s.species_id
+                        && rank(&old.rank).is_some_and(|old_rank| old_rank <= ri)
+                        && old.skills == s.skills
+                        && old.workflow.as_ref().is_some_and(|old| {
+                            old.allocations == b.allocations && old.socials == b.socials
+                        })
+                })));
     s.stats.clear();
     for a in ATTRS {
         if s.kind == "trainer" && a == "Special" {
@@ -743,10 +774,16 @@ pub fn preview(
         } + if ri == 7 { 2 } else { 0 };
         let alloc = *b.allocations.get(a).unwrap_or(&0);
         used += alloc;
-        if alloc < 0 || base + alloc > cap {
-            errors.push(format!(
-                "{a} allocation must keep the trained score between {base} and {cap}"
-            ));
+        if alloc < 0 {
+            errors.push(format!("{a} allocation cannot be negative"));
+        } else if base + alloc > cap {
+            let message =
+                format!("{a} allocation must keep the trained score between {base} and {cap}");
+            if overcap {
+                warnings.push(message);
+            } else {
+                errors.push(message);
+            }
         }
         let modifier =
             if a == "Strength" && ["Huge Power", "Pure Power"].contains(&s.ability.as_str()) {
@@ -772,8 +809,15 @@ pub fn preview(
     for a in SOCIALS {
         let alloc = *b.socials.get(a).unwrap_or(&0);
         social_used += alloc;
-        if alloc < 0 || 1 + alloc > if ri == 7 { 7 } else { 5 } {
+        if alloc < 0 {
             errors.push(format!("Invalid {a} allocation"));
+        } else if 1 + alloc > if ri == 7 { 7 } else { 5 } {
+            let message = format!("{a} allocation exceeds its score limit");
+            if overcap {
+                warnings.push(message);
+            } else {
+                errors.push(format!("Invalid {a} allocation"));
+            }
         }
         s.stats.insert(a.into(), 1 + alloc);
     }
@@ -809,8 +853,15 @@ pub fn preview(
         {
             approvals.push(format!("Authorize extra skill {k} and instruction"));
         }
-        if k.trim().is_empty() || k.len() > 50 || *v < 0 || *v > CAPS[ri] {
+        if k.trim().is_empty() || k.len() > 50 || *v < 0 {
             errors.push(format!("Skill {k} must be between 0 and {}", CAPS[ri]));
+        } else if *v > CAPS[ri] {
+            let message = format!("Skill {k} must be between 0 and {}", CAPS[ri]);
+            if overcap {
+                warnings.push(message);
+            } else {
+                errors.push(message);
+            }
         }
     }
     let remaining = BTreeMap::from([
@@ -820,7 +871,12 @@ pub fn preview(
     ]);
     for (k, v) in &remaining {
         if *v < 0 {
-            errors.push(format!("{k} budget exceeded by {} points", -v));
+            let message = format!("{k} budget exceeded by {} points", -v);
+            if overcap {
+                warnings.push(message);
+            } else {
+                errors.push(message);
+            }
         } else if *v > 0 {
             warnings.push(format!("{v} unallocated {k} points"));
         }
@@ -1247,4 +1303,247 @@ pub fn verify_sync(
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod rank_allocation_tests {
+    use super::*;
+    fn id() -> String {
+        uuid::Uuid::new_v4().to_string()
+    }
+    fn catalog() -> Catalog {
+        Catalog::bundled().unwrap()
+    }
+    fn sheet(kind: &str) -> Sheet {
+        Sheet {
+            gender: None,
+            medical: None,
+            id: id(),
+            owner_id: "player".into(),
+            revision: 0,
+            kind: kind.into(),
+            name: "Test".into(),
+            trainer_id: None,
+            species_id: None,
+            rank: "Rookie".into(),
+            nature: "Adamant".into(),
+            ability: String::new(),
+            stats: BTreeMap::new(),
+            skills: BTreeMap::new(),
+            moves: vec![],
+            hp: 1,
+            max_hp: 1,
+            xp: 0,
+            inventory: BTreeMap::new(),
+            held_items: None,
+            stored_items: None,
+            notes: String::new(),
+            archived: false,
+            squad_order: 0,
+            conditions: vec![],
+            workflow: None,
+        }
+    }
+    fn request(s: &Sheet, kind: &str, t: Option<&Sheet>) -> WorkflowRequest {
+        WorkflowRequest {
+            operation_id: id(),
+            expected_revision: s.revision,
+            trainer_revision: t.map(|t| t.revision),
+            rules_version: 1,
+            catalog_hash: catalog().hash,
+            kind: kind.into(),
+            sheet: s.clone(),
+            move_name: String::new(),
+            replacement: String::new(),
+            method: "ordinary".into(),
+            target_species: String::new(),
+            amount: 0,
+            reason: "Reviewed fixture".into(),
+        }
+    }
+    fn trainer(rank: &str) -> Sheet {
+        let mut s = sheet("trainer");
+        s.rank = rank.into();
+        let mut b = super::build(&s, &catalog());
+        b.origin = "starter".into();
+        b.allocations.clear();
+        b.age = "Child".into();
+        s.workflow = Some(b);
+        super::apply(
+            None,
+            None,
+            &request(&s, "create", None),
+            &catalog(),
+            Some(("test", "gm")),
+        )
+        .unwrap()
+    }
+    fn pokemon(t: &Sheet, name: &str) -> Sheet {
+        let mut s = sheet("pokemon");
+        s.owner_id = t.owner_id.clone();
+        s.trainer_id = Some(t.id.clone());
+        s.rank = t.rank.clone();
+        s.species_id = Some(
+            catalog().find("species", "Name", name).unwrap()["AppId"]
+                .as_str()
+                .unwrap()
+                .into(),
+        );
+        let mut b = super::build(&s, &catalog());
+        b.origin = "starter".into();
+        b.allocations.clear();
+        s.workflow = Some(b);
+        super::apply(
+            None,
+            Some(t),
+            &request(&s, "create", Some(t)),
+            &catalog(),
+            None,
+        )
+        .unwrap()
+    }
+    fn award(s: &Sheet, t: &Sheet, amount: i32) -> Sheet {
+        let mut req = request(s, "award", Some(t));
+        req.amount = amount;
+        super::apply(Some(s), Some(t), &req, &catalog(), Some(("test", "gm"))).unwrap()
+    }
+
+    #[test]
+    fn combined_rank_allocation_spends_once_and_replays() {
+        let t = trainer("Standard");
+        let mut p = pokemon(&t, "Pikachu");
+        p.rank = "Rookie".into();
+        p = award(&p, &t, 100);
+        let mut req = request(&p, "rank_up_allocate", Some(&t));
+        req.sheet
+            .workflow
+            .as_mut()
+            .unwrap()
+            .allocations
+            .insert("Strength".into(), 1);
+        let next = super::apply(Some(&p), Some(&t), &req, &catalog(), None).unwrap();
+        assert_eq!(next.rank, "Standard");
+        assert_eq!(next.workflow.as_ref().unwrap().training_points, 85);
+        assert_eq!(next.workflow.as_ref().unwrap().allocations["Strength"], 1);
+        super::verify_sync(Some(&p), &next, Some(&t), &catalog()).unwrap();
+        req.sheet
+            .workflow
+            .as_mut()
+            .unwrap()
+            .allocations
+            .insert("Strength".into(), -1);
+        assert!(super::apply(Some(&p), Some(&t), &req, &catalog(), None).is_err());
+        let poor = {
+            let mut p = p.clone();
+            p.workflow.as_mut().unwrap().training_points = 0;
+            p
+        };
+        assert!(super::apply(
+            Some(&poor),
+            Some(&t),
+            &request(&poor, "rank_up_allocate", Some(&t)),
+            &catalog(),
+            None
+        )
+        .is_err());
+        let low = trainer("Rookie");
+        assert!(super::preview(
+            Some(&p),
+            Some(&low),
+            &request(&p, "rank_up_allocate", Some(&low)),
+            &catalog()
+        )
+        .errors
+        .iter()
+        .any(|e| e.contains("trainer's rank")));
+    }
+    #[test]
+    fn overcap_warns_persists_and_retains_hard_validation() {
+        let mut t = trainer("Standard");
+        let p = pokemon(&t, "Pikachu");
+        t.rank = "Champion".into();
+        let p = award(&p, &t, 100);
+        let mut req = request(&p, "allocate", Some(&t));
+        req.sheet
+            .workflow
+            .as_mut()
+            .unwrap()
+            .allocations
+            .insert("Strength".into(), 20);
+        req.sheet
+            .workflow
+            .as_mut()
+            .unwrap()
+            .socials
+            .insert("Cute".into(), 20);
+        req.sheet.skills.insert("Alert".into(), 20);
+        assert!(!super::preview(Some(&p), Some(&t), &req, &catalog())
+            .errors
+            .is_empty());
+        req.method = "overcap".into();
+        let v = super::preview(Some(&p), Some(&t), &req, &catalog());
+        assert!(v.errors.is_empty(), "{:?}", v.errors);
+        assert!(v.warnings.iter().any(|e| e.contains("budget exceeded")));
+        let next = super::apply(Some(&p), Some(&t), &req, &catalog(), None).unwrap();
+        super::verify_sync(Some(&p), &next, Some(&t), &catalog()).unwrap();
+        let v = super::preview(
+            Some(&next),
+            Some(&t),
+            &request(&next, "rank_up", Some(&t)),
+            &catalog(),
+        );
+        assert!(v.errors.is_empty(), "{:?}", v.errors);
+        assert!(v.warnings.iter().any(|e| e.contains("budget exceeded")));
+        req.sheet.skills.insert("Alert".into(), 1000);
+        assert!(super::preview(Some(&p), Some(&t), &req, &catalog())
+            .errors
+            .iter()
+            .any(|e| e.contains("hard numeric")));
+        req.sheet.skills.insert("Alert".into(), -1);
+        assert!(!super::preview(Some(&p), Some(&t), &req, &catalog())
+            .errors
+            .is_empty());
+    }
+    #[test]
+    fn overcap_retraining_cost_and_operation_guards_remain() {
+        let t = trainer("Champion");
+        let mut p = pokemon(&t, "Pikachu");
+        p.rank = "Rookie".into();
+        let p = award(&p, &t, 100);
+        let mut req = request(&p, "retrain", Some(&t));
+        req.method = "overcap".into();
+        req.sheet.skills.insert("Alert".into(), 15);
+        let next = super::apply(Some(&p), Some(&t), &req, &catalog(), None).unwrap();
+        assert_eq!(next.workflow.as_ref().unwrap().training_points, 90);
+        let mut normal = request(&p, "rank_up", Some(&t));
+        normal.sheet.skills.insert("Alert".into(), 15);
+        let v = super::preview(Some(&p), Some(&t), &normal, &catalog());
+        assert!(v.errors.is_empty());
+        assert_eq!(v.sheet.skills, p.skills);
+        assert_eq!(v.cost, 15);
+        let mut tr = request(&t, "allocate", None);
+        tr.method = "overcap".into();
+        tr.sheet.skills.insert("Alert".into(), 50);
+        assert!(!super::preview(Some(&t), None, &tr, &catalog())
+            .errors
+            .is_empty());
+        assert!(!super::preview(
+            Some(&t),
+            None,
+            &request(&t, "rank_up_allocate", None),
+            &catalog()
+        )
+        .errors
+        .is_empty());
+        let mut cap = p.clone();
+        cap.rank = "Champion".into();
+        assert!(!super::preview(
+            Some(&cap),
+            Some(&t),
+            &request(&cap, "rank_up_allocate", Some(&t)),
+            &catalog()
+        )
+        .errors
+        .is_empty());
+    }
 }

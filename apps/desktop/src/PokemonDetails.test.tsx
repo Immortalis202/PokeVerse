@@ -30,6 +30,8 @@ function render(moves: string[]) {
   };
   return renderToStaticMarkup(
     <PokemonDetails
+      trainer={newSheet("player", "trainer")}
+      onPointsSaved={vi.fn()}
       sheet={sheet}
       pokemon={[sheet]}
       catalog={catalog}

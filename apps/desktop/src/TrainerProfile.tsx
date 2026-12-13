@@ -20,6 +20,7 @@ export default function TrainerProfile({
   catalog,
   onEdit,
   onPokemon,
+  onPointsSaved,
   training,
   children,
 }: {
@@ -28,6 +29,7 @@ export default function TrainerProfile({
   catalog: Catalog;
   onEdit: () => void;
   onPokemon: (sheet: Sheet) => void;
+  onPointsSaved: (sheet: Sheet) => Promise<void>;
   training: ReactNode;
   children: (select: (sheet: Sheet) => void) => ReactNode;
 }) {
@@ -264,6 +266,8 @@ export default function TrainerProfile({
               <div hidden={!!selected}>{children(showPokemon)}</div>
               {selected && tab === name && (
                 <PokemonDetails
+                  trainer={trainer}
+                  onPointsSaved={onPointsSaved}
                   sheet={selected}
                   pokemon={pokemon}
                   catalog={catalog}

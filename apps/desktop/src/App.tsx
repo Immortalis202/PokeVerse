@@ -7,7 +7,7 @@ import TrainingPointPool from "./TrainingPointPool";
 import TrainerProfile from "./TrainerProfile";
 import TrainerRoster from "./TrainerRoster";
 import { swapSquad } from "./squadOrder";
-import { browserPreviewLibrary } from "./browserPreview";
+import { loadBrowserPreview } from "./browserPreview";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
@@ -190,9 +190,10 @@ export default function App() {
     } else
       api
         .catalog()
-        .then((catalog) => {
+        .then(async (catalog) => {
+          const sample = await loadBrowserPreview(catalog);
           setCatalog(catalog);
-          setLibrary(browserPreviewLibrary(catalog));
+          setLibrary(sample);
         })
         .catch((e) => setError(errorOf(e)));
     const listeners = desktop
@@ -614,6 +615,21 @@ export default function App() {
                   catalog={catalog}
                   onEdit={() => setEditor(structuredClone(trainer))}
                   onPokemon={(sheet) => setEditor(structuredClone(sheet))}
+                  onPointsSaved={async (saved) => {
+                    if (desktop) await refresh();
+                    else
+                      setLibrary((current) => ({
+                        ...current,
+                        sheets: current.sheets.map((s) =>
+                          s.id === saved.id ? saved : s,
+                        ),
+                      }));
+                    setToast(
+                      desktop
+                        ? "Pokémon progression saved."
+                        : "Updated for this preview session.",
+                    );
+                  }}
                   training={
                     <TrainingPointPool
                       trainer={trainer}

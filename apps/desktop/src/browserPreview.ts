@@ -1,4 +1,5 @@
-import type { Catalog } from "./catalog";
+import { attributes, type Catalog, type Species } from "./catalog";
+import { api } from "./api";
 import type { Library } from "./bindings/Library";
 import { newBuild, newSheet } from "./sheets";
 
@@ -8,6 +9,7 @@ export function browserPreviewLibrary(catalog: Catalog): Library {
     ...newSheet(playerId, "trainer"),
     id: "browser-preview-ria",
     name: "Ria",
+    rank: "Standard",
     nature: "Jolly",
     hp: 6,
     max_hp: 6,
@@ -71,7 +73,15 @@ export function browserPreviewLibrary(catalog: Catalog): Library {
         species_id: species.AppId,
         ability: species.Ability1,
         moves: sampleMoves[name] ?? [],
-        workflow: { ...newBuild(), will: 3, max_will: 4 },
+        revision: 1,
+        xp: 30,
+        workflow: {
+          ...newBuild(),
+          status: "strict",
+          training_points: 30,
+          will: 3,
+          max_will: 4,
+        },
         ...(name === "Vulpix"
           ? {
               nature: "Timid",
@@ -102,4 +112,32 @@ export function browserPreviewLibrary(catalog: Catalog): Library {
     ];
   });
   return { player_id: playerId, sheets: [trainer, ...pokemon], history: [] };
+}
+
+// Start the interactive sample at the same species baselines as the editor.
+export async function loadBrowserPreview(catalog: Catalog) {
+  const library = browserPreviewLibrary(catalog);
+  await Promise.all(
+    library.sheets.map(async (sheet) => {
+      if (!sheet.species_id || !sheet.workflow) return;
+      const species = await api.catalogEntry<Species>(
+        "species",
+        sheet.species_id,
+      );
+      if (!species) return;
+      for (const name of attributes)
+        sheet.stats[name] = Number(species[name] ?? 0);
+      const hpKey =
+        Number(species.MaxInsight) > Number(species.MaxVitality)
+          ? "Insight"
+          : "Vitality";
+      sheet.workflow.hp_attribute = hpKey;
+      const lost = sheet.max_hp - sheet.hp;
+      sheet.max_hp = species.BaseHP + (sheet.stats[hpKey] ?? 0);
+      sheet.hp = Math.max(0, sheet.max_hp - lost);
+      sheet.workflow.max_will = (sheet.stats.Insight ?? 0) + 3;
+      sheet.workflow.will = sheet.workflow.max_will - 1;
+    }),
+  );
+  return library;
 }

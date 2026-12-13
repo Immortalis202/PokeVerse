@@ -1,0 +1,327 @@
+.point-editor-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(9, 8, 19, 0.78);
+  backdrop-filter: blur(8px);
+}
+.point-editor {
+  width: min(1120px, 100%);
+  max-height: calc(100dvh - 48px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #191725;
+  color: #ece9f8;
+  border: 1px solid #49425f;
+  border-radius: 22px;
+  box-shadow: 0 28px 100px #0009;
+  outline: none;
+}
+.point-editor-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 14px 22px;
+  border-bottom: 1px solid #363044;
+}
+.point-editor-header h2 {
+  margin: 5px 0 8px;
+  font-size: 1.4rem;
+  color: #eee8ff;
+}
+.point-editor-header p {
+  margin: 0;
+  color: #b6aec9;
+  max-width: 70ch;
+  font-size: 0.9rem;
+}
+.point-editor-eyebrow {
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  font-size: 0.72rem;
+  color: #bea6ec;
+  font-weight: 700;
+}
+.point-editor button {
+  cursor: pointer;
+  border: 1px solid #514762;
+  border-radius: 9px;
+  background: #30293f;
+  color: #f0eafa;
+  padding: 9px 15px;
+  font: inherit;
+}
+.point-editor button:hover:not(:disabled) {
+  background: #443653;
+  border-color: #bba0e6;
+}
+.point-editor button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.point-editor .point-editor-close {
+  align-self: flex-start;
+  font-size: 1.5rem;
+  line-height: 1;
+  padding: 5px 10px;
+}
+.point-editor-body {
+  padding: 14px 22px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.point-editor-summary {
+  display: grid;
+  grid-template-columns: 1.5fr repeat(3, 1fr);
+  gap: 12px;
+}
+.point-editor-summary > div {
+  background: #242031;
+  border: 1px solid #3c344e;
+  border-radius: 12px;
+  padding: 9px 14px;
+}
+.point-editor-summary span {
+  display: block;
+  color: #b6aec9;
+  font-size: 0.75rem;
+  margin-bottom: 3px;
+}
+.point-editor-summary strong {
+  font-size: 1.1rem;
+}
+.point-editor-summary small {
+  font-size: 0.72rem;
+  color: #a89cbd;
+  font-weight: 400;
+}
+.point-editor-hint {
+  color: #aaa0bc;
+  font-size: 0.8rem;
+  margin: 10px 0 14px;
+}
+.point-editor-pool {
+  margin-bottom: 14px;
+}
+.point-editor-pool-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 7px;
+}
+.point-editor-pool-heading h3 {
+  margin: 0;
+  color: #d9c8f6;
+  font-size: 1rem;
+}
+.point-editor-pool-heading > span {
+  font-size: 0.78rem;
+  border: 1px solid #4a3e60;
+  background: #2c243c;
+  padding: 5px 10px;
+  border-radius: 20px;
+}
+.point-editor-remaining {
+  color: #c6addf;
+}
+.point-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.point-editor-stat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 10px;
+  border: 1px solid #383144;
+  border-radius: 11px;
+  background: #211d2b;
+}
+.point-editor-stat > div:first-child {
+  min-width: 0;
+}
+.point-editor-stat label {
+  display: block;
+  margin: 0 0 2px;
+  padding: 0;
+  font-weight: 600;
+  font-size: 0.88rem;
+}
+.point-editor-stat small {
+  display: block;
+  color: #a99ebd;
+  font-size: 0.7rem;
+  line-height: 1.55;
+}
+.point-editor-stat small b {
+  color: #e0d1f6;
+}
+.point-editor-stat-over {
+  border-color: #b58a4d;
+  background: #332a25;
+}
+.point-editor-stepper {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 2px;
+}
+.point-editor-stepper button {
+  width: 32px;
+  height: 34px;
+  padding: 0;
+  font-size: 1.15rem;
+}
+.point-editor-stepper input {
+  width: 42px;
+  height: 34px;
+  box-sizing: border-box;
+  text-align: center;
+  border: 0;
+  border-radius: 5px;
+  background: #16131e;
+  color: #eee6fb;
+  font: inherit;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.point-editor-stepper input::-webkit-inner-spin-button,
+.point-editor-stepper input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.point-editor :is(button, input):focus-visible {
+  outline: 2px solid #c9abff;
+  outline-offset: 3px;
+}
+.point-editor-warning,
+.point-editor-stat .point-editor-warning {
+  color: #f3bf79;
+}
+.point-editor-error {
+  color: #ffb1b8;
+  border-left: 3px solid #db7584;
+  padding: 8px 12px;
+  background: #48273155;
+}
+.point-editor-notice {
+  color: #e0cba1;
+  background: #40342677;
+  border: 1px solid #79613f;
+  padding: 12px;
+  border-radius: 9px;
+  font-size: 0.85rem;
+}
+.point-editor-messages p {
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+.point-editor-footer {
+  padding: 12px 22px;
+  border-top: 1px solid #363044;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  background: #1e1a2a;
+}
+.point-editor-footer > span {
+  font-size: 0.8rem;
+  color: #b5a8cb;
+}
+.point-editor-footer > div {
+  display: flex;
+  gap: 6px;
+}
+.point-editor .point-editor-save {
+  background: #b49ada;
+  border-color: #ccb3ef;
+  color: #21172f;
+  font-weight: 700;
+}
+.point-editor .point-editor-save:hover:not(:disabled) {
+  background: #c9b0ee;
+  color: #21172f;
+}
+@media (max-width: 720px) {
+  .point-editor-backdrop {
+    padding: 10px;
+  }
+  .point-editor {
+    max-height: calc(100dvh - 20px);
+    border-radius: 16px;
+  }
+  .point-editor-header {
+    padding: 20px;
+  }
+  .point-editor-header h2 {
+    font-size: 1.4rem;
+  }
+  .point-editor-body {
+    padding: 18px;
+  }
+  .point-editor-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .point-editor-summary > div {
+    padding: 12px;
+  }
+  .point-editor-grid {
+    grid-template-columns: 1fr;
+  }
+  .point-editor-footer {
+    padding: 14px 18px;
+    flex-wrap: wrap;
+  }
+  .point-editor-footer > div {
+    margin-left: auto;
+  }
+  .point-editor-stat {
+    padding: 12px;
+  }
+  .point-editor-header p {
+    font-size: 0.8rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .point-editor-backdrop {
+    backdrop-filter: none;
+  }
+}
+
+@media (min-width: 721px) {
+  .point-editor-pools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 18px;
+  }
+  .point-editor-pool:not(:last-child) .point-editor-grid {
+    grid-template-columns: 1fr;
+  }
+  .point-editor-pool:last-child {
+    grid-column: 1/-1;
+  }
+  .point-editor-header h2 {
+    margin: 2px 0;
+  }
+}
+@media (min-width: 1040px) {
+  .point-editor-pool:last-child .point-editor-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.point-editor-footer > span {
+  max-height: 4.5em;
+  overflow: auto;
+}
+.point-editor-stat label {
+  color: inherit;
+}

@@ -265,3 +265,60 @@
 .partner-moves .move-card .move-description {
   line-height: 1.4;
 }
+.partner-tools,
+.partner-point-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.partner-tools {
+  justify-content: space-between;
+  margin: 6px 0 12px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 5px;
+}
+.partner-tools .profile-tabs {
+  margin: 0;
+  border-bottom: 0;
+}
+.partner-point-actions strong {
+  color: var(--accent-text);
+  font-size: 13px;
+  margin-right: 5px;
+}
+.partner-point-actions button {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.partner-point-warning {
+  margin-bottom: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, #e6a845 45%, var(--line));
+  background: color-mix(in srgb, #e6a845 9%, var(--surface));
+  font-size: 13px;
+}
+.partner-point-warning summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.partner-point-warning svg {
+  vertical-align: middle;
+  color: #e6a845;
+  margin-right: 6px;
+}
+.partner-point-warning ul {
+  margin: 7px 0 0;
+  padding-left: 22px;
+}
+@media (max-width: 600px) {
+  .partner-tools .profile-tabs {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .partner-point-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
