@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { pointRequest, pointWarnings } from "./PokemonPointEditor";
+import { pointErrors, pointRequest, pointWarnings } from "./PokemonPointEditor";
 import { previewPoints } from "./previewPoints";
 import { newSheet } from "./sheets";
 import type { Catalog, Species } from "./catalog";
@@ -53,6 +53,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 describe("Pokémon point editor", () => {
+  it.each([
+    ["Your trainer must reach Standard first.", "Need 15 TP. Available 0 TP."],
+    [
+      "Cannot train a Pokemon above its trainer's rank",
+      "Need 15 Training Points; available 0",
+    ],
+  ])("places rank and TP errors beside their fields for %s", (rank, tp) => {
+    expect(pointErrors([tp, "Trainer revision changed", rank])).toEqual({
+      rank,
+      tp,
+      other: ["Trainer revision changed"],
+    });
+  });
   it("promotes and allocates together, retaining the original revision and showing excess as warnings", async () => {
     const { sheet, trainer } = fixture();
     const draft = structuredClone(sheet);

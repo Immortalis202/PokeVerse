@@ -85,11 +85,45 @@
   border-radius: 12px;
   padding: 9px 14px;
 }
-.point-editor-summary span {
-  display: block;
+.point-editor-summary .point-label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 22px;
+  gap: 4px;
   color: #b6aec9;
   font-size: 0.75rem;
   margin-bottom: 3px;
+}
+.point-editor .point-danger {
+  padding: 2px;
+  min-height: 22px;
+  border: none;
+  background: transparent;
+  color: #ff939f;
+  cursor: help;
+}
+.point-editor-summary > div:has(.point-danger) {
+  border-color: #b65b72;
+}
+.point-explanation {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: -6px;
+  z-index: 1;
+  width: max-content;
+  max-width: calc(100% + 12px);
+  padding: 8px;
+  background: #391e2c;
+  color: #ffd5da;
+  border: 1px solid #b65b72;
+  border-radius: 7px;
+  line-height: 1.4;
+  box-shadow: 0 4px 12px #0006;
+}
+.point-danger:is(:hover, :focus) + .point-explanation {
+  display: block;
 }
 .point-editor-summary strong {
   font-size: 1.1rem;

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { TriangleAlert } from "lucide-react";
 import type { Sheet } from "./bindings/Sheet";
 import type { WorkflowRequest } from "./bindings/WorkflowRequest";
 import type { WorkflowPreview } from "./bindings/WorkflowPreview";
@@ -8,6 +9,45 @@ import { skills } from "./skills";
 import { api, desktop, errorOf } from "./api";
 import { previewPoints } from "./previewPoints";
 import "./PokemonPointEditor.css";
+
+export function pointErrors(errors: string[]) {
+  const rank = errors.find(
+    (message) =>
+      message.startsWith("Your trainer must reach ") ||
+      message === "Cannot train a Pokemon above its trainer's rank",
+  );
+  const tp = errors.find((message) =>
+    /^Need \d+ (TP\. Available |Training Points; available )/.test(message),
+  );
+  return {
+    rank,
+    tp,
+    other: errors.filter((message) => message !== rank && message !== tp),
+  };
+}
+
+function PointLabel({ label, message }: { label: string; message?: string }) {
+  return (
+    <span className="point-label">
+      {label}
+      {message && (
+        <>
+          <button
+            type="button"
+            className="point-danger"
+            aria-label={label + ": " + message}
+            onClick={(event) => event.currentTarget.focus()}
+          >
+            <TriangleAlert size={17} aria-hidden="true" />
+          </button>
+          <span className="point-explanation" aria-hidden="true">
+            {message}
+          </span>
+        </>
+      )}
+    </span>
+  );
+}
 
 export function pointWarnings(warnings: string[]) {
   return warnings
@@ -183,6 +223,7 @@ export default function PokemonPointEditor({
     }
   };
   const warnings = pointWarnings(preview?.warnings ?? []);
+  const { rank, tp, other } = pointErrors(preview?.errors ?? []);
   const pools = [
     {
       name: "Attributes" as const,
@@ -273,14 +314,14 @@ export default function PokemonPointEditor({
         <div className="point-editor-body">
           <div className="point-editor-summary">
             <div>
-              <span>Rank</span>
+              <PointLabel label="Rank" message={rank} />
               <strong>
                 {sheet.rank}
                 {rankUp && <> → {nextRank ?? "Maximum rank"}</>}
               </strong>
             </div>
             <div>
-              <span>Training Points</span>
+              <PointLabel label="Training Points" message={tp} />
               <strong>
                 {original?.training_points ?? sheet.xp} <small>balance</small>
               </strong>
@@ -430,7 +471,7 @@ export default function PokemonPointEditor({
                 {error}
               </p>
             )}
-            {preview?.errors.map((message, i) => (
+            {other.map((message, i) => (
               <p className="point-editor-error" key={`error-${i}`}>
                 {message}
               </p>
@@ -463,8 +504,15 @@ export default function PokemonPointEditor({
               : pending
                 ? "Checking allocations…"
                 : error ||
-                  preview?.errors[0] ||
+                  other[0] ||
                   preview?.approvals[0] ||
+                  (rank && tp
+                    ? "Check rank and training points"
+                    : rank
+                      ? "Check trainer rank"
+                      : tp
+                        ? "Check training points"
+                        : "") ||
                   (warnings.length
                     ? "Above normal limits · Saving allowed"
                     : "Ready to save")}
