@@ -117,6 +117,12 @@ target/                Build output for both apps (untracked)
   through the protocol, catalog and engine, not their version numbers. The
   client reports the shared crates' version as its build in `Hello`.
 - A browser client (`apps/web`) or shared UI packages remain possible later.
+  Decided 13 December 2026: not in batch 5. A browser client would need the
+  server to serve the interface and the catalog over HTTP, check connection
+  origins and answer previews itself, plus a second network client in
+  TypeScript and browser-stored device credentials, for a reduced app. It
+  becomes worthwhile only if players need to play without installing the app
+  (for example on devices without a desktop build).
 - Separate repositories were considered and not chosen: both applications
   must use the identical rules engine and protocol, so a split would need a
   third repository for the shared crates and coordinated releases for every
@@ -186,11 +192,12 @@ extraction; introduce authority changes explicitly in later batches.
    and campaign/battle operations. Ensure linked operations stay atomic.
    Acceptance: modifying a client database cannot modify official server state;
    each accepted operation is authorized, validated, persistent, and retry-safe.
-5. **Adapt clients and offline views.** Introduce common request/subscription
-   interfaces; implement network adapters, authenticated cache partitioning,
-   connection status, and explicit stale/offline states. Acceptance: desktop and
-   browser clients observe the same accepted revisions, and permitted cached
-   views remain usable without a connection.
+5. **Adapt clients and offline views.** Desktop only (decided 13 December
+   2026): implement authenticated cache partitioning, connection status, and
+   explicit stale/offline states. Acceptance: desktop clients on several
+   machines observe the same accepted revisions, and permitted cached views
+   remain usable without a connection. A browser client is not part of this
+   batch; it may become a later batch of its own (see below).
 6. **Migrate existing data.** Back up source databases; import campaigns and
    libraries with identity/ownership mapping and a reviewable conflict report.
    Preserve IDs where valid, progression, receipts, historical engine/catalog
