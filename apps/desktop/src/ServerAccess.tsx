@@ -225,7 +225,8 @@ export function ServerCard({
         </button>
         {confirming === "forget" && (
           <small className="muted">
-            Only this install forgets the sign-in. To block this device, sign it
+            Only this install forgets the sign-in, and it deletes this server's
+            saved campaigns from this computer. To block this device, sign it
             out from another device first.
           </small>
         )}

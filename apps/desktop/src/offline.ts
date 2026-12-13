@@ -16,3 +16,13 @@ export function offlineNotice(
     ? `Offline: read-only, ${lastUpdated(updated)}. Reconnect to make changes.`
     : `${lost} Read-only until reconnected; ${lastUpdated(updated)}.`;
 }
+
+/** Drops retained commands (`pending:<campaign>`) of campaigns no longer
+ * saved on this computer: their access ended or their copy was deleted. */
+export function prunePending(storage: Storage, keep: Set<string>) {
+  for (let i = storage.length - 1; i >= 0; i--) {
+    const key = storage.key(i);
+    if (key?.startsWith("pending:") && !keep.has(key.slice("pending:".length)))
+      storage.removeItem(key);
+  }
+}

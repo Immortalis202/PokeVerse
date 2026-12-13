@@ -4,7 +4,11 @@
 //! with the server.
 use futures_util::{SinkExt, StreamExt};
 pub use pokeverse_core::shared::{lock, Notify, SharedStore};
-use pokeverse_core::{catalog::Catalog, model::*, store::Store};
+use pokeverse_core::{
+    catalog::Catalog,
+    model::*,
+    store::{SavedScope, Store},
+};
 use pokeverse_protocol::*;
 use rusqlite::{params, OptionalExtension};
 use sha2::{Digest, Sha256};
@@ -150,11 +154,24 @@ async fn connect_room(
         engine: ENGINE.into(),
     };
     let (mut socket, campaign, new_credential, device_id) =
-        connect(&request.address, &hello).await?;
+        match connect(&request.address, &hello).await {
+            Ok(connected) => connected,
+            Err(e) => {
+                // Access withdrawn while away: its saved views go too.
+                clear_withdrawn(
+                    &store,
+                    &e.code,
+                    &request.address,
+                    &hello.player_id,
+                    hello.campaign_id.as_deref().unwrap_or_default(),
+                );
+                return Err(e);
+            }
+        };
     hello.credential = Some(new_credential.clone());
     {
         let s = lock(&store)?;
-        s.cache_campaign(&campaign)?;
+        s.save_view(&campaign, Some(&request.address), Some(&hello.player_id))?;
         if device_id.is_some() {
             save_server_session(
                 &s,
@@ -230,7 +247,7 @@ async fn connect_room(
                                     }
                                     false
                                 } else {
-                                    !receive(message,&mut current,&mut pending,&store,&notify)
+                                    !receive(message,&mut current,&mut pending,&store,&notify,(&request.address,&hello.player_id))
                                 }
                             },
                             Err(_)=>false
@@ -254,9 +271,16 @@ async fn connect_room(
                     let _=p.send(Err(AppError::new("disconnected","Room disconnected; state retained. Retry the same command ID after reconnect.")));
                 }
                 if let Some(error) = withdrawn.take() {
+                    let cleared = clear_withdrawn(
+                        &store,
+                        &error.code,
+                        &request.address,
+                        &hello.player_id,
+                        &current.id,
+                    );
                     notify(
                         "room-status",
-                        serde_json::json!({"connected":false,"message":error.message,"code":error.code}),
+                        serde_json::json!({"connected":false,"message":error.message,"code":error.code,"cleared":cleared}),
                     );
                     return;
                 }
@@ -269,7 +293,13 @@ async fn connect_room(
                     tokio::time::sleep(Duration::from_secs(delay)).await;
                     match connect(&request.address, &hello).await {
                         Ok((new_socket, campaign, _, _)) => {
-                            if let Err(e) = lock(&store).and_then(|s| s.cache_campaign(&campaign)) {
+                            if let Err(e) = lock(&store).and_then(|s| {
+                                s.save_view(
+                                    &campaign,
+                                    Some(&request.address),
+                                    Some(&hello.player_id),
+                                )
+                            }) {
                                 pokeverse_core::diagnostics::record(&e.code);
                             }
                             current = campaign.clone();
@@ -294,7 +324,14 @@ async fn connect_room(
                             notify(
                                 "room-status",
                                 if ended {
-                                    serde_json::json!({"connected":false,"message":e.message,"code":e.code})
+                                    let cleared = clear_withdrawn(
+                                        &store,
+                                        &e.code,
+                                        &request.address,
+                                        &hello.player_id,
+                                        &current.id,
+                                    );
+                                    serde_json::json!({"connected":false,"message":e.message,"code":e.code,"cleared":cleared})
                                 } else {
                                     serde_json::json!({"connected":false,"message":e.message})
                                 },
@@ -391,6 +428,7 @@ fn receive(
     pending: &mut Pending,
     store: &SharedStore,
     notify: &Notify,
+    (server, player): (&str, &str),
 ) -> bool {
     let local = match message {
         ServerMessage::Patch {
@@ -462,7 +500,7 @@ fn receive(
         local,
         ServerMessage::Snapshot { .. } | ServerMessage::Accepted { .. }
     ) {
-        if let Err(e) = lock(store).and_then(|s| s.cache_campaign(current)) {
+        if let Err(e) = lock(store).and_then(|s| s.save_view(current, Some(server), Some(player))) {
             pokeverse_core::diagnostics::record(&e.code);
         }
     }
@@ -583,13 +621,96 @@ pub fn known_servers(store: &Store) -> Result<Vec<KnownServer>> {
         .collect())
 }
 
-/// Deletes this install's sign-in for `address`. The device stays valid on
-/// the server until revoked there.
-pub fn forget_server(store: &Store, address: &str) -> Result<()> {
+/// Deletes this install's sign-in for `address` and every campaign view
+/// saved from it, returning those campaigns' IDs. The device stays valid
+/// on the server until revoked there.
+pub fn forget_server(store: &Store, address: &str) -> Result<Vec<String>> {
     store.library.execute(
         "DELETE FROM metadata WHERE key=?1",
         [server_session_key(address)],
     )?;
+    store.clear_saved(SavedScope::Server(address))
+}
+
+/// Deletes the saved views that a withdrawal with `code` ends (`revoked`:
+/// the player's views from that server; `removed` or `not_member`: that
+/// campaign's), and returns their campaign IDs. Other codes clear nothing.
+fn clear_withdrawn(
+    store: &SharedStore,
+    code: &str,
+    server: &str,
+    player: &str,
+    campaign_id: &str,
+) -> Vec<String> {
+    let scope = match code {
+        "revoked" => SavedScope::Player { server, player },
+        "removed" | "not_member" if !campaign_id.is_empty() => SavedScope::Campaign {
+            server,
+            campaign_id,
+        },
+        _ => return vec![],
+    };
+    lock(store)
+        .and_then(|s| s.clear_saved(scope))
+        .unwrap_or_else(|e| {
+            pokeverse_core::diagnostics::record(&e.code);
+            vec![]
+        })
+}
+
+/// The saved campaign views this install may still read offline: those
+/// whose server sign-in exists with the same player, those from rooms
+/// without accounts saved as this install, and those whose server is not
+/// known yet.
+pub fn visible_saved(store: &Store) -> Result<Vec<SavedCampaign>> {
+    let sessions: BTreeMap<String, String> = known_servers(store)?
+        .into_iter()
+        .map(|s| (s.address, s.player_id))
+        .collect();
+    Ok(store
+        .saved_views()?
+        .into_iter()
+        .filter(|v| match (&v.server, &v.player_id) {
+            (Some(server), Some(player)) => match sessions.get(server) {
+                Some(signed_in) => signed_in == player,
+                None => player == &store.player_id,
+            },
+            _ => true,
+        })
+        .collect())
+}
+
+/// Once per library: views saved before batch 5 did not record their
+/// server. Each is assigned the server whose signed-in player is the one
+/// recorded for that campaign, when exactly one matches; the others stay
+/// unknown until opened again.
+pub fn assign_saved_servers(store: &Store) -> Result<()> {
+    let done: bool = store.library.query_row(
+        "SELECT EXISTS(SELECT 1 FROM metadata WHERE key='saved_servers_v1')",
+        [],
+        |r| r.get(0),
+    )?;
+    if done {
+        return Ok(());
+    }
+    let servers = known_servers(store)?;
+    let players = campaign_players(store)?;
+    for view in store
+        .saved_views()?
+        .into_iter()
+        .filter(|v| v.server.is_none())
+    {
+        let Some(player) = players.get(&view.campaign_id) else {
+            continue;
+        };
+        let matching: Vec<_> = servers.iter().filter(|s| &s.player_id == player).collect();
+        if let [only] = matching.as_slice() {
+            store.assign_saved_view(&view.campaign_id, &only.address, player)?;
+        }
+    }
+    store
+        .library
+        .execute("INSERT INTO metadata VALUES ('saved_servers_v1','1')", [])?;
     Ok(())
 }
 
@@ -624,7 +745,13 @@ pub async fn account(
         catalog_hash: catalog.hash.clone(),
         engine: ENGINE.into(),
     };
-    let (mut socket, reply) = handshake(address, &hello).await?;
+    let (mut socket, reply) = match handshake(address, &hello).await {
+        Ok(answer) => answer,
+        Err(e) => {
+            clear_withdrawn(store, &e.code, address, &hello.player_id, "");
+            return Err(e);
+        }
+    };
     let _ = socket.close(None).await;
     if let ServerMessage::Paired {
         player_id,
@@ -632,6 +759,15 @@ pub async fn account(
         ..
     } = &reply
     {
+        // Pairing to another account: the previous one's saved views from
+        // this server are no longer this install's to read.
+        let previous = server_session(&*lock(store)?, address)?.map(|s| s.player_id);
+        if let Some(previous) = previous.filter(|p| p != player_id) {
+            lock(store)?.clear_saved(SavedScope::Player {
+                server: address,
+                player: &previous,
+            })?;
+        }
         save_server_session(
             &*lock(store)?,
             address,

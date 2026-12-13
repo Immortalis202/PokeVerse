@@ -1344,6 +1344,80 @@ automatically by `batch_4_acceptance_characters_live_on_the_server`.
 Native, real-network and pre-batch-4 upgrade checks are listed in the
 server acceptance checklist and remain to be run.
 
+### Batch 5: clients and offline views (in progress, desktop only)
+
+Branch `feat/server-characters`, continuing after batch 4.
+
+Decisions (13 December 2026):
+
+- **Desktop only;** a browser client is not part of this batch (see
+  [Target structure](#target-structure)).
+- **When access ends, saved views are deleted,** not hidden: forgetting a
+  server, being signed out, being removed from a campaign, or pairing to
+  another account on that server.
+- **Saved views from before batch 5** are assigned once to the server whose
+  signed-in account is the campaign's recorded player, when exactly one
+  matches; the others stay "server unknown", can be deleted by hand, and
+  are assigned when opened again.
+- **A server the app cannot talk to** (protocol, catalog or engine
+  mismatch) stops the retries, with a message to update the app and a
+  "Try now".
+- **No shared client interface** in the frontend: with one client it adds
+  indirection for little gain.
+
+Steps, each its own commit:
+
+| Step | Scope                                                                        |
+| ---- | ---------------------------------------------------------------------------- |
+| 5a   | Saved views per account, deleted when access ends (done)                     |
+| 5b   | One connection state: reconnecting with retry times, withdrawn, incompatible |
+| 5c   | Acceptance test with several desktop clients, and docs                       |
+
+**5a outcome (saved views per account).**
+
+- **Where each view came from.** `campaign_cache` gains `server` and
+  `player_id` (added when missing, also after restoring older backups).
+  The client records the server address and player it connected with each
+  time it saves a view (`Store::save_view`); an older view never replaces
+  a newer one.
+- **What is listed.** `saved_campaigns` (replacing `campaign_cache_times`)
+  and the campaign list show only views whose server sign-in still exists
+  with the same player, views of rooms without accounts saved as this
+  install, and views whose server is not known yet. Campaigns this
+  computer hosted are listed as before.
+- **Deleting** (`Store::clear_saved`, returning the campaigns deleted):
+  - Forget this server: every view from it.
+  - Signed out (`revoked`), detected while connected, when reconnecting,
+    when opening a campaign or on an account request: that player's
+    views from the server.
+  - Removed (`removed`, `not_member`): that campaign's view.
+  - Pairing to another account: the previous account's views from that
+    server.
+  - **Delete saved copy** (new): one view.
+  - The deleted campaigns travel in the `room-status` event; the app
+    reloads its lists, drops retained commands of campaigns no longer
+    saved (`pending:<id>`), and leaves a campaign viewed offline whose
+    copy is gone.
+- **Older views** are assigned once at startup (`assign_saved_servers`,
+  marked `saved_servers_v1`).
+- **Interface.** The Room page's saved-campaign list shows each copy's
+  server (or "Server unknown") and last update, with **View offline** and
+  **Delete saved copy** (confirmed by a second click). Forget this server
+  says it also deletes the server's saved campaigns.
+- **Tests.**
+  - Store: views record server and player; an older view does not replace
+    a newer one; each deleting scope deletes exactly its views.
+  - Listing and assignment: only current sign-ins' views (and
+    account-less rooms saved as this install, and unknown ones) are
+    listed; assignment with one, several or no matches, once; forgetting
+    a server deletes its views.
+  - Real server: a removed client loses that campaign's view, a signed-out
+    device loses its account's views (and the event names them), pairing
+    deletes the previous account's views and later views are saved as the
+    new account.
+  - Frontend: the saved-campaign list (server, unknown server, hosted,
+    deletion) and dropping retained commands.
+
 ## Public internet assessment
 
 Decision (8 December 2026): the server will be reached over the **public

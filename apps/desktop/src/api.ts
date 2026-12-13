@@ -4,6 +4,7 @@ import type { CompendiumDetail } from "./bindings/CompendiumDetail";
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import type { Library } from "./bindings/Library";
 import type { LocalCharacter } from "./bindings/LocalCharacter";
+import type { SavedCampaign } from "./bindings/SavedCampaign";
 import type { Campaign } from "./bindings/Campaign";
 import type { Command } from "./bindings/Command";
 import type { KnownServer } from "./bindings/KnownServer";
@@ -123,8 +124,11 @@ export const api = {
   previewCampaignWorkflow: (campaign: Campaign, request: WorkflowRequest) =>
     call<WorkflowPreview>("preview_campaign_workflow", { campaign, request }),
   library: () => call<Library>("get_library"),
-  /** When each saved campaign view was last updated (seconds; 0 unknown). */
-  cacheTimes: () => call<Record<string, number>>("campaign_cache_times"),
+  /** Campaign views saved on this computer that it may still read. */
+  savedCampaigns: () => call<SavedCampaign[]>("saved_campaigns"),
+  /** Deletes one saved campaign view; returns the campaigns deleted. */
+  deleteSavedCampaign: (campaignId: string) =>
+    call<string[]>("delete_saved_campaign", { campaignId }),
   /** Each library character's status: campaign, local changes, moved. */
   localCharacters: () => call<LocalCharacter[]>("local_characters"),
   /** Records library characters as moved into a campaign for good. */
@@ -152,7 +156,8 @@ export const api = {
   /** Servers this install is signed in to. */
   servers: () => call<KnownServer[]>("list_servers"),
   /** Drops this install's sign-in; the device stays valid on the server. */
-  forgetServer: (address: string) => call<void>("forget_server", { address }),
+  forgetServer: (address: string) =>
+    call<string[]>("forget_server", { address }),
   serverAccount: (address: string, request: AccountRequest) =>
     call<ServerMessage>("server_account", { address, request }),
   /** Opens a campaign the signed-in account belongs to, without a token. */

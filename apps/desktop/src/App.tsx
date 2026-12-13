@@ -44,7 +44,9 @@ import type { KnownServer } from "./bindings/KnownServer";
 import type { LocalCharacter } from "./bindings/LocalCharacter";
 import LocalCharacters from "./LocalCharacters";
 import CharacterHistory from "./CharacterHistory";
-import { lastUpdated, offlineNotice } from "./offline";
+import { offlineNotice, prunePending } from "./offline";
+import SavedCampaigns from "./SavedCampaigns";
+import type { SavedCampaign } from "./bindings/SavedCampaign";
 
 export default function App() {
   const [page, setPage] = useState("Library");
@@ -87,7 +89,10 @@ export default function App() {
   const [toast, setToast] = useState("");
   const [editor, setEditor] = useState<Sheet | null>(null);
   // When each saved campaign view was last updated (seconds; 0 unknown).
-  const [cacheTimes, setCacheTimes] = useState<Record<string, number>>({});
+  const [saved, setSaved] = useState<SavedCampaign[]>([]);
+  const cacheTimes = Object.fromEntries(
+    saved.map((s) => [s.campaign_id, s.cached_at]),
+  );
   // This computer's characters: campaign, local changes, moved.
   const [local, setLocal] = useState<LocalCharacter[]>([]);
   const [trainerId, setTrainerId] = useState("");
@@ -174,15 +179,33 @@ export default function App() {
       api.localCharacters(),
       api.servers(),
       api.campaignPlayers(),
-      api.cacheTimes(),
+      api.savedCampaigns(),
     ]);
     setLibrary(l);
     setCampaigns(cs);
     setLocal(lc);
-    setCacheTimes(ct);
+    setSaved(ct);
+    // Retained commands of campaigns no longer saved here go with them.
+    prunePending(localStorage, new Set(cs.map((c) => c.id)));
     setServers(ss);
     setCampaignPlayers(ps);
   };
+  // The latest refresh, for event listeners registered once.
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  // A saved campaign viewed offline whose copy was deleted is left.
+  useEffect(() => {
+    if (
+      offlineView &&
+      campaign &&
+      !campaigns.some((c) => c.id === campaign.id)
+    ) {
+      setCampaign(null);
+      campaignRef.current = null;
+      setOfflineView(false);
+      setPending(null);
+    }
+  }, [campaigns, campaign, offlineView]);
   async function run(work: () => Promise<void>) {
     setBusy(true);
     setError(null);
@@ -206,7 +229,7 @@ export default function App() {
         api.localCharacters(),
         api.servers(),
         api.campaignPlayers(),
-        api.cacheTimes(),
+        api.savedCampaigns(),
       ])
         .then(([c, l, cs, bs, lc, ss, ps, ct]) => {
           setCatalog(c);
@@ -214,7 +237,8 @@ export default function App() {
           setCampaigns(cs);
           setBackups(bs);
           setLocal(lc);
-          setCacheTimes(ct);
+          setSaved(ct);
+          prunePending(localStorage, new Set(cs.map((c) => c.id)));
           setServers(ss);
           setCampaignPlayers(ps);
         })
@@ -231,22 +255,26 @@ export default function App() {
             if ("campaign" in m) setRoom(m.campaign);
             if (m.type === "error" && !m.command_id) setError(m.error);
           }),
-          listen<{ connected: boolean; message: string; code?: string }>(
-            "room-status",
-            (event) => {
-              setRoomConnection(event.payload.connected);
-              setConnectionMessage(event.payload.message);
-              setRoomEnded(
-                event.payload.connected ? null : (event.payload.code ?? null),
-              );
-              // Offline notices show when the saved view was last updated.
-              if (!event.payload.connected)
-                api
-                  .cacheTimes()
-                  .then(setCacheTimes)
-                  .catch(() => {});
-            },
-          ),
+          listen<{
+            connected: boolean;
+            message: string;
+            code?: string;
+            cleared?: string[];
+          }>("room-status", (event) => {
+            setRoomConnection(event.payload.connected);
+            setConnectionMessage(event.payload.message);
+            setRoomEnded(
+              event.payload.connected ? null : (event.payload.code ?? null),
+            );
+            // Offline notices show when the saved view was last updated;
+            // withdrawn access also deletes saved views.
+            if (event.payload.cleared?.length) refreshRef.current();
+            else if (!event.payload.connected)
+              api
+                .savedCampaigns()
+                .then(setSaved)
+                .catch(() => {});
+          }),
         ]
       : [];
     return () => {
@@ -907,36 +935,25 @@ export default function App() {
                         must allow this app through its firewall.
                       </p>
                     </div>
-                    <div className="panel">
-                      {" "}
-                      <label>
-                        View a saved campaign offline
-                        <select
-                          value=""
-                          onChange={(e) => {
-                            const cached = campaigns.find(
-                              (c) => c.id === e.target.value,
-                            );
-                            if (cached) {
-                              setOfflineView(true);
-                              setRoom(cached);
-                              setRoomConnection(false);
-                              setSelection([]);
-                              loadPending(cached.id);
-                            }
-                          }}
-                        >
-                          <option value="">
-                            Choose a saved campaign (read-only)…
-                          </option>
-                          {campaigns.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.name} · {lastUpdated(cacheTimes[c.id])}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    </div>
+                    <SavedCampaigns
+                      campaigns={campaigns}
+                      saved={saved}
+                      busy={busy}
+                      onView={(cached) => {
+                        setOfflineView(true);
+                        setRoom(cached);
+                        setRoomConnection(false);
+                        setSelection([]);
+                        loadPending(cached.id);
+                      }}
+                      onDelete={(campaignId) =>
+                        run(async () => {
+                          await api.deleteSavedCampaign(campaignId);
+                          await refresh();
+                          setToast("Saved copy deleted from this computer.");
+                        })
+                      }
+                    />
                   </div>
                   <CampaignExport
                     campaigns={campaigns}

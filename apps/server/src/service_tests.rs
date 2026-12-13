@@ -1535,6 +1535,16 @@ async fn a_revoked_desktop_client_stops_reconnecting() {
         .expect("the client gives up once its device is signed out")
         .unwrap();
     assert_eq!(last_code(&seen).as_deref(), Some("revoked"));
+    // The signed-out device keeps nothing of that account's campaigns.
+    let cleared = seen.lock().unwrap().last().unwrap()["cleared"].clone();
+    assert_eq!(cleared, serde_json::json!([testing.campaign.id]));
+    assert!(laptop
+        .store
+        .lock()
+        .unwrap()
+        .saved_views()
+        .unwrap()
+        .is_empty());
     service.shutdown().await;
 }
 
@@ -1903,7 +1913,215 @@ async fn a_removed_desktop_client_stops_reconnecting() {
         .expect("the client gives up once it is no longer a member")
         .unwrap();
     assert_eq!(last_code(&seen).as_deref(), Some("removed"));
+    // That campaign's saved view goes with the membership.
+    assert!(player
+        .store
+        .lock()
+        .unwrap()
+        .saved_views()
+        .unwrap()
+        .is_empty());
     service.shutdown().await;
+}
+
+#[tokio::test]
+async fn pairing_to_another_account_deletes_the_previous_accounts_saved_views() {
+    let (_data, official, _testing, service) = serve_two().await;
+    let (phone, laptop) = (Client::new(), Client::new());
+    phone
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    // The laptop first joins as itself, which saves its own view.
+    laptop
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    let own = laptop.store.lock().unwrap().saved_views().unwrap();
+    assert_eq!(own.len(), 1);
+    assert_eq!(
+        own[0].player_id.as_deref(),
+        Some(laptop.player_id().as_str())
+    );
+    let code = phone.pairing_code(&service).await;
+    laptop.account(&service, redeem(&code)).await.unwrap();
+    assert!(laptop
+        .store
+        .lock()
+        .unwrap()
+        .saved_views()
+        .unwrap()
+        .is_empty());
+    // Opening the campaign again saves it as the paired account.
+    let (remote, _) = laptop.open(&service, &official.campaign.id).await.unwrap();
+    remote.task.abort();
+    let paired = laptop.store.lock().unwrap().saved_views().unwrap();
+    assert_eq!(paired[0].player_id, Some(phone.player_id()));
+    service.shutdown().await;
+}
+
+// ---- Saved views per account (batch 5a). ----
+
+fn sign_in(store: &Store, server: &str, player: &str) {
+    store
+        .library
+        .execute(
+            "INSERT INTO metadata VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            rusqlite::params![
+                format!("server-session:{server}"),
+                serde_json::json!({"player_id": player, "credential": "secret"}).to_string()
+            ],
+        )
+        .unwrap();
+}
+fn saved(store: &Store) -> Vec<(String, Option<String>, Option<String>)> {
+    let mut views: Vec<_> = store
+        .saved_views()
+        .unwrap()
+        .into_iter()
+        .map(|v| (v.name, v.server, v.player_id))
+        .collect();
+    views.sort();
+    views
+}
+
+#[test]
+fn saved_views_record_where_they_came_from_and_clear_by_scope() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    let campaign = |name: &str| {
+        let mut c = Campaign::new(name.into(), "gm".into(), Catalog::bundled().unwrap().hash);
+        c.revision = 5;
+        c
+    };
+    let (a, b, c, d) = (campaign("A"), campaign("B"), campaign("C"), campaign("D"));
+    store.save_view(&a, Some("ws://one"), Some("p1")).unwrap();
+    store.save_view(&b, Some("ws://one"), Some("p2")).unwrap();
+    store.save_view(&c, Some("ws://two"), Some("p1")).unwrap();
+    store.cache_campaign(&d).unwrap();
+    assert_eq!(
+        saved(&store),
+        vec![
+            ("A".into(), Some("ws://one".into()), Some("p1".into())),
+            ("B".into(), Some("ws://one".into()), Some("p2".into())),
+            ("C".into(), Some("ws://two".into()), Some("p1".into())),
+            ("D".into(), None, None),
+        ]
+    );
+    // An older view never replaces a newer one; saving without an origin
+    // keeps the known one.
+    let mut older = a.clone();
+    older.revision = 1;
+    older.name = "Old A".into();
+    store
+        .save_view(&older, Some("ws://one"), Some("p1"))
+        .unwrap();
+    store.cache_campaign(&a).unwrap();
+    assert_eq!(
+        saved(&store)[0],
+        ("A".into(), Some("ws://one".into()), Some("p1".into()))
+    );
+
+    use pokeverse_core::store::SavedScope;
+    let clear = |scope| store.clear_saved(scope).unwrap();
+    assert_eq!(
+        clear(SavedScope::Campaign {
+            server: "ws://one",
+            campaign_id: &a.id
+        }),
+        vec![a.id.clone()]
+    );
+    assert_eq!(
+        clear(SavedScope::Player {
+            server: "ws://one",
+            player: "p2"
+        }),
+        vec![b.id.clone()]
+    );
+    assert_eq!(clear(SavedScope::Server("ws://two")), vec![c.id.clone()]);
+    assert_eq!(clear(SavedScope::One(&d.id)), vec![d.id.clone()]);
+    assert!(store.saved_views().unwrap().is_empty());
+}
+
+#[test]
+fn only_views_of_current_sign_ins_are_listed_and_old_views_are_assigned_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    let me = store.player_id.clone();
+    let campaign =
+        |name: &str| Campaign::new(name.into(), "gm".into(), Catalog::bundled().unwrap().hash);
+    let (one, two, alone, unknown, own, gone) = (
+        campaign("One"),
+        campaign("Two"),
+        campaign("Alone"),
+        campaign("Unknown"),
+        campaign("Own"),
+        campaign("Gone"),
+    );
+    // Views saved before batch 5, with the player recorded per campaign.
+    for (c, player) in [(&one, "p1"), (&two, "p1"), (&alone, "p3")] {
+        store.cache_campaign(c).unwrap();
+        store
+            .library
+            .execute(
+                "INSERT INTO metadata VALUES (?1,?2)",
+                rusqlite::params![format!("campaign-player:{}", c.id), player],
+            )
+            .unwrap();
+    }
+    store.cache_campaign(&unknown).unwrap();
+    sign_in(&store, "ws://a", "p1");
+    sign_in(&store, "ws://b", "p1");
+    sign_in(&store, "ws://c", "p3");
+    pokeverse_client::assign_saved_servers(&store).unwrap();
+    let server = |name: &str| {
+        store
+            .saved_views()
+            .unwrap()
+            .into_iter()
+            .find(|v| v.name == name)
+            .unwrap()
+            .server
+    };
+    // p1 is signed in to two servers: ambiguous, left unknown.
+    assert_eq!((server("One"), server("Two")), (None, None));
+    assert_eq!(server("Alone").as_deref(), Some("ws://c"));
+    assert_eq!(server("Unknown"), None);
+    // It runs once: a later single match is left for opening to assign.
+    store
+        .library
+        .execute("DELETE FROM metadata WHERE key='server-session:ws://b'", [])
+        .unwrap();
+    pokeverse_client::assign_saved_servers(&store).unwrap();
+    assert_eq!(server("One"), None);
+
+    // Views of rooms without accounts count when saved as this install.
+    store.save_view(&own, Some("ws://lan"), Some(&me)).unwrap();
+    store.save_view(&gone, Some("ws://a"), Some("p2")).unwrap();
+    let names = |store: &Store| {
+        let mut names: Vec<_> = pokeverse_client::visible_saved(store)
+            .unwrap()
+            .into_iter()
+            .map(|v| v.name)
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(names(&store), ["Alone", "One", "Own", "Two", "Unknown"]);
+    // Another player now signed in to ws://c: its earlier view is hidden.
+    sign_in(&store, "ws://c", "p9");
+    assert!(!names(&store).contains(&"Alone".to_string()));
+    // Forgetting a server deletes its views and says which.
+    assert_eq!(
+        pokeverse_client::forget_server(&store, "ws://a").unwrap(),
+        vec![gone.id.clone()]
+    );
 }
 
 #[tokio::test]

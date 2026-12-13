@@ -31,7 +31,38 @@ fn library_tables(library: &Connection) -> Result<()> {
             "ALTER TABLE campaign_cache ADD COLUMN cached_at INTEGER NOT NULL DEFAULT 0;",
         )?;
     }
+    // Which server and player each saved view belongs to (batch 5), so
+    // views can be listed and cleared per signed-in account. Older rows have
+    // none until assigned or opened again.
+    for column in ["server", "player_id"] {
+        let present: bool = library.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('campaign_cache') WHERE name=?1)",
+            [column],
+            |r| r.get(0),
+        )?;
+        if !present {
+            library.execute_batch(&format!(
+                "ALTER TABLE campaign_cache ADD COLUMN {column} TEXT;"
+            ))?;
+        }
+    }
     Ok(())
+}
+
+/// Which saved campaign views to delete when access to them ends.
+pub enum SavedScope<'a> {
+    /// Every view saved from this server (forgetting it).
+    Server(&'a str),
+    /// The views a player saved from this server (signed out, or replaced by
+    /// pairing to another account).
+    Player { server: &'a str, player: &'a str },
+    /// One campaign's view from this server (removed from it).
+    Campaign {
+        server: &'a str,
+        campaign_id: &'a str,
+    },
+    /// One view, whatever its server (deleted by hand).
+    One(&'a str),
 }
 /// Seconds since the Unix epoch.
 fn now() -> i64 {
@@ -1249,7 +1280,18 @@ impl Store {
             .map(|row| read_campaign_with(&self.campaigns, &row, Some(RECENT_EVENTS)))
             .transpose()
     }
+    /// Saves a view without saying where it came from (legacy paths).
     pub fn cache_campaign(&self, c: &Campaign) -> Result<()> {
+        self.save_view(c, None, None)
+    }
+    /// Saves the latest view of a campaign received from `server` as
+    /// `player`, unless a newer one is already saved.
+    pub fn save_view(
+        &self,
+        c: &Campaign,
+        server: Option<&str>,
+        player: Option<&str>,
+    ) -> Result<()> {
         let prior: Option<String> = self
             .library
             .query_row(
@@ -1266,8 +1308,77 @@ impl Store {
         {
             return Ok(());
         }
-        self.library.execute("INSERT INTO campaign_cache(id,data,cached_at) VALUES (?1,?2,?3) ON CONFLICT(id) DO UPDATE SET data=excluded.data,cached_at=excluded.cached_at",params![c.id,serde_json::to_string(c)?,now()])?;
+        self.library.execute(
+            "INSERT INTO campaign_cache(id,data,cached_at,server,player_id) VALUES (?1,?2,?3,?4,?5)
+             ON CONFLICT(id) DO UPDATE SET data=excluded.data,cached_at=excluded.cached_at,
+               server=coalesce(excluded.server,server),player_id=coalesce(excluded.player_id,player_id)",
+            params![c.id, serde_json::to_string(c)?, now(), server, player],
+        )?;
         Ok(())
+    }
+    /// Every saved view with where it came from, newest first. Callers
+    /// decide which are still visible (their sign-in must still exist).
+    pub fn saved_views(&self) -> Result<Vec<SavedCampaign>> {
+        let mut query = self.library.prepare(
+            "SELECT id,data,cached_at,server,player_id FROM campaign_cache ORDER BY cached_at DESC",
+        )?;
+        let rows = query
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                ))
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        rows.into_iter()
+            .map(|(campaign_id, text, cached_at, server, player_id)| {
+                let c: Campaign = serde_json::from_str(&text)?;
+                Ok(SavedCampaign {
+                    campaign_id,
+                    name: c.name,
+                    revision: c.revision,
+                    cached_at,
+                    server,
+                    player_id,
+                })
+            })
+            .collect()
+    }
+    /// Records where an older saved view came from.
+    pub fn assign_saved_view(&self, campaign_id: &str, server: &str, player: &str) -> Result<()> {
+        self.library.execute(
+            "UPDATE campaign_cache SET server=?2,player_id=?3 WHERE id=?1 AND server IS NULL",
+            params![campaign_id, server, player],
+        )?;
+        Ok(())
+    }
+    /// Deletes the saved views in `scope` and returns their campaign IDs.
+    pub fn clear_saved(&self, scope: SavedScope) -> Result<Vec<String>> {
+        let (filter, args): (&str, Vec<&str>) = match scope {
+            SavedScope::Server(server) => ("server=?1", vec![server]),
+            SavedScope::Player { server, player } => {
+                ("server=?1 AND player_id=?2", vec![server, player])
+            }
+            SavedScope::Campaign {
+                server,
+                campaign_id,
+            } => ("server=?1 AND id=?2", vec![server, campaign_id]),
+            SavedScope::One(campaign_id) => ("id=?1", vec![campaign_id]),
+        };
+        let mut query = self
+            .library
+            .prepare(&format!("SELECT id FROM campaign_cache WHERE {filter}"))?;
+        let ids = query
+            .query_map(rusqlite::params_from_iter(&args), |r| r.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        self.library.execute(
+            &format!("DELETE FROM campaign_cache WHERE {filter}"),
+            rusqlite::params_from_iter(&args),
+        )?;
+        Ok(ids)
     }
     /// When each cached campaign view was saved, in seconds since the Unix
     /// epoch (0 when unknown): what offline views show as their last update.
