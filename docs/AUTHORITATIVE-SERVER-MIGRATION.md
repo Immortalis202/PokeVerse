@@ -1070,6 +1070,25 @@ moved_at)`, created if missing when the library opens. Nothing is
   code (bags, forms, ability inheritance mid-battle), so it is a later
   batch, after 4g, with its own engine version.
 
+Decided (13 December 2026): **a battle works on its own copies and writes
+its results back once, when it ends.**
+
+- **At the start** the battle copies its combatants and the bags they may
+  draw from.
+- **During the fight** HP, Will, conditions and items (consumed, flung,
+  lost, capture balls) change only in the battle's copies; campaign
+  sheets stay untouched. Rollback works within the battle, so its steps
+  no longer save sheet resources.
+- **At the end** each Pokémon receives its HP, Will and lasting conditions
+  (temporary ones such as Confusion, Flinch, Disable and In Love are
+  dropped, as today), and each trainer's bag loses the items actually
+  used.
+- To confirm when that batch is planned (recommended): used items are
+  written back as amounts to subtract, not as a replaced bag, so
+  inventory the GM grants during the fight survives; Pokémon in the fight
+  stay locked until it ends, as today, while trainers' bags may still
+  change.
+
 4e is done in two commits: storage (4e-1), then lean views (4e-2).
 
 **4e-1 outcome (storage, protocol 113).**
