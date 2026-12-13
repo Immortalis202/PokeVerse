@@ -1,3 +1,4 @@
+import { HeldItemPicker } from "./TrainerBag";
 import { useState, useEffect, useRef, type CSSProperties } from "react";
 import {
   ArrowLeft,
@@ -66,7 +67,7 @@ function KnownMoves({
 export default function PokemonDetails({
   sheet,
   trainer,
-  onPointsSaved,
+  onSheetSaved,
   pokemon,
   catalog,
   onSelect,
@@ -75,7 +76,7 @@ export default function PokemonDetails({
 }: {
   sheet: Sheet;
   trainer: Sheet;
-  onPointsSaved: (sheet: Sheet) => Promise<void>;
+  onSheetSaved: (sheet: Sheet, updatedTrainer?: Sheet) => Promise<void>;
   pokemon: Sheet[];
   catalog: Catalog;
   onSelect: (p: Sheet) => void;
@@ -267,16 +268,24 @@ export default function PokemonDetails({
               {[
                 ["Nature", sheet.nature],
                 ["Ability", sheet.ability],
-                [
-                  "Held item",
-                  sheet.held_items?.map((item) => item.name).join(", "),
-                ],
               ].map(([label, value]) => (
                 <div key={label}>
                   <dt>{label}</dt>
                   <dd>{value || "—"}</dd>
                 </div>
               ))}
+              <div>
+                <dt>Held item</dt>
+                <dd>
+                  <HeldItemPicker
+                    key={sheet.id}
+                    sheet={sheet}
+                    trainer={trainer}
+                    catalog={catalog}
+                    onSaved={onSheetSaved}
+                  />
+                </dd>
+              </div>
             </dl>
             <div className="partner-bars">
               <Resource label="Health" value={sheet.hp} max={sheet.max_hp} />
@@ -343,7 +352,7 @@ export default function PokemonDetails({
             catalog={catalog}
             rankUp={editor === "rank"}
             onClose={() => setEditor(null)}
-            onSaved={onPointsSaved}
+            onSaved={onSheetSaved}
           />
         )}
         {section === "Summary" && (

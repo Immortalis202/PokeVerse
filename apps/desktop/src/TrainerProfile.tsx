@@ -1,3 +1,4 @@
+import TrainerBag from "./TrainerBag";
 import PokemonDetails from "./PokemonDetails";
 import { Ratings, Resource } from "./ProfileStats";
 import { useId, useState, type ReactNode } from "react";
@@ -20,7 +21,7 @@ export default function TrainerProfile({
   catalog,
   onEdit,
   onPokemon,
-  onPointsSaved,
+  onSheetSaved,
   training,
   children,
 }: {
@@ -29,7 +30,7 @@ export default function TrainerProfile({
   catalog: Catalog;
   onEdit: () => void;
   onPokemon: (sheet: Sheet) => void;
-  onPointsSaved: (sheet: Sheet) => Promise<void>;
+  onSheetSaved: (sheet: Sheet, updatedTrainer?: Sheet) => Promise<void>;
   training: ReactNode;
   children: (select: (sheet: Sheet) => void) => ReactNode;
 }) {
@@ -42,10 +43,6 @@ export default function TrainerProfile({
   }
   const id = useId();
   const build = trainer.workflow;
-  const inventory = Object.entries(trainer.inventory).filter(
-    (entry): entry is [string, number] =>
-      typeof entry[1] === "number" && entry[1] > 0,
-  );
   const squad = pokemon
     .filter((p) => p.trainer_id === trainer.id && !p.archived)
     .sort((a, b) => a.squad_order - b.squad_order)
@@ -267,7 +264,7 @@ export default function TrainerProfile({
               {selected && tab === name && (
                 <PokemonDetails
                   trainer={trainer}
-                  onPointsSaved={onPointsSaved}
+                  onSheetSaved={onSheetSaved}
                   sheet={selected}
                   pokemon={pokemon}
                   catalog={catalog}
@@ -279,24 +276,7 @@ export default function TrainerProfile({
             </>
           )}
           {name === "Bag" && (
-            <section className="panel">
-              <div className="section-head">
-                <h3>Bag</h3>
-                <button onClick={onEdit}>Manage inventory</button>
-              </div>
-              {inventory.length ? (
-                <dl className="profile-inventory">
-                  {inventory.map(([item, quantity]) => (
-                    <div key={item}>
-                      <dt>{item}</dt>
-                      <dd>× {quantity}</dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : (
-                <p className="muted">No items recorded.</p>
-              )}
-            </section>
+            <TrainerBag trainer={trainer} catalog={catalog} onEdit={onEdit} />
           )}
           {name === "Notes" && (
             <section className="panel">

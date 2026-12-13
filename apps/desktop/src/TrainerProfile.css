@@ -237,20 +237,6 @@
   font-size: 12px;
   color: var(--muted);
 }
-.profile-inventory {
-  margin: 0;
-}
-.profile-inventory > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-  overflow-wrap: anywhere;
-}
-.profile-inventory dd {
-  flex-shrink: 0;
-}
 .profile-notes {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

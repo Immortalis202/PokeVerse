@@ -1,12 +1,101 @@
-//! Accepted trainer pools, one-way conserved transfers and atomic chain replay.
+//! Linked trainer and Pokemon transfers with atomic chain replay.
 use crate::{catalog::Catalog, creation, model::*, store::Store};
 use rusqlite::{params, OptionalExtension};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub fn transfer_record(record: &WorkflowRecord) -> Option<PointTransferRequest> {
-    serde_json::from_str::<PointTransferRequest>(&record.input_json)
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ItemChange {
+    pub give: Option<String>,
+    pub take: Option<String>,
+}
+
+// Flatten the existing metadata so old point receipts and ledger inputs remain readable.
+#[derive(Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+struct Transfer {
+    #[serde(flatten)]
+    meta: PointTransferRequest,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    item: Option<ItemChange>,
+}
+fn transfer_record(record: &WorkflowRecord) -> Option<Transfer> {
+    serde_json::from_str::<Transfer>(&record.input_json)
         .ok()
-        .filter(|r| r.kind == "point_transfer")
+        .filter(|r| matches!(r.meta.kind.as_str(), "point_transfer" | "item_transfer"))
+}
+
+fn move_item(
+    next: &mut PointTransferResult,
+    change: &ItemChange,
+    operation: &str,
+    cat: &Catalog,
+) -> Result<()> {
+    use crate::combat::items::{validate_equipment, HeldItem};
+    let trainer = &mut next.trainer;
+    let pokemon = &mut next.pokemon;
+    if change.give.is_none() && change.take.is_none() {
+        return Err(AppError::new("validation", "Choose an item"));
+    }
+    // Draw the new unit first. An item being returned cannot fund its own swap.
+    let incoming = if let Some(name) = &change.give {
+        if let Some(index) = trainer
+            .stored_items
+            .iter()
+            .flatten()
+            .position(|unit| &unit.name == name)
+        {
+            let stored = trainer.stored_items.as_mut().unwrap();
+            let unit = stored.remove(index);
+            if stored.is_empty() {
+                trainer.stored_items = None;
+            }
+            Some(unit)
+        } else {
+            let count = trainer
+                .inventory
+                .get_mut(name)
+                .filter(|n| **n > 0)
+                .ok_or_else(|| {
+                    AppError::new("inventory", "That item is no longer in the trainer's bag")
+                })?;
+            let entry = cat
+                .find("items", "Name", name)
+                .ok_or_else(|| AppError::new("item", "Unknown catalog item"))?;
+            *count -= 1;
+            if *count == 0 {
+                trainer.inventory.remove(name);
+            }
+            Some(HeldItem {
+                id: operation.into(),
+                item_id: entry["AppId"]
+                    .as_str()
+                    .ok_or_else(|| AppError::new("item", "Missing catalog ID"))?
+                    .into(),
+                name: name.clone(),
+                origin_sheet_id: trainer.id.clone(),
+                uses: 0,
+                flavor: None,
+            })
+        }
+    } else {
+        None
+    };
+    if let Some(id) = &change.take {
+        let held = pokemon.held_items.get_or_insert_default();
+        let index = held
+            .iter()
+            .position(|u| &u.id == id)
+            .ok_or_else(|| AppError::new("item", "Select a currently held item"))?;
+        let unit = held.remove(index);
+        if held.is_empty() {
+            pokemon.held_items = None;
+        }
+        trainer.stored_items.get_or_insert_default().push(unit);
+    }
+    if let Some(unit) = incoming {
+        pokemon.held_items.get_or_insert_default().push(unit);
+    }
+    validate_equipment(trainer, cat)?;
+    validate_equipment(pokemon, cat)
 }
 pub fn has_transfers<'a>(mut sheets: impl Iterator<Item = &'a Sheet>) -> bool {
     sheets.any(|s| {
@@ -21,7 +110,27 @@ pub fn apply(
     req: &PointTransferRequest,
     catalog: &Catalog,
 ) -> Result<PointTransferResult> {
-    if req.kind != "point_transfer"
+    apply_transfer(
+        trainer,
+        pokemon,
+        &Transfer {
+            meta: req.clone(),
+            item: None,
+        },
+        catalog,
+    )
+}
+fn apply_transfer(
+    trainer: &Sheet,
+    pokemon: &Sheet,
+    transfer: &Transfer,
+    catalog: &Catalog,
+) -> Result<PointTransferResult> {
+    let req = &transfer.meta;
+    if !matches!(
+        (req.kind.as_str(), &transfer.item),
+        ("point_transfer", None) | ("item_transfer", Some(_))
+    ) || (transfer.item.is_some() && req.amount != 1)
         || req.operation_id.trim().is_empty()
         || req.operation_id.len() > 200
         || req.reason.trim().is_empty()
@@ -67,7 +176,7 @@ pub fn apply(
         }) {
             return Err(AppError::new(
                 "review_required",
-                "Review both sheets before distributing points; reconcile full ledgers",
+                "Review both sheets before transferring resources; reconcile full ledgers",
             ));
         }
     }
@@ -75,24 +184,30 @@ pub fn apply(
         trainer: trainer.clone(),
         pokemon: pokemon.clone(),
     };
-    let balance = trainer.workflow.as_ref().unwrap().training_points;
-    if balance < req.amount {
-        return Err(AppError::new(
-            "insufficient_points",
-            "Trainer pool has insufficient Training Points",
-        ));
+    if let Some(change) = &transfer.item {
+        move_item(&mut next, change, &req.operation_id, catalog)?;
+    } else {
+        let balance = trainer.workflow.as_ref().unwrap().training_points;
+        if balance < req.amount {
+            return Err(AppError::new(
+                "insufficient_points",
+                "Trainer pool has insufficient Training Points",
+            ));
+        }
+        let received = pokemon
+            .workflow
+            .as_ref()
+            .unwrap()
+            .training_points
+            .checked_add(req.amount)
+            .filter(|n| *n <= 1_000_000)
+            .ok_or_else(|| {
+                AppError::new("limit", "Pokemon Training Point balance exceeds limit")
+            })?;
+        next.trainer.workflow.as_mut().unwrap().training_points = balance - req.amount;
+        next.pokemon.workflow.as_mut().unwrap().training_points = received;
+        next.pokemon.xp = received; // Trainer XP remains legacy data.
     }
-    let received = pokemon
-        .workflow
-        .as_ref()
-        .unwrap()
-        .training_points
-        .checked_add(req.amount)
-        .filter(|n| *n <= 1_000_000)
-        .ok_or_else(|| AppError::new("limit", "Pokemon Training Point balance exceeds limit"))?;
-    next.trainer.workflow.as_mut().unwrap().training_points = balance - req.amount;
-    next.pokemon.workflow.as_mut().unwrap().training_points = received;
-    next.pokemon.xp = received; // Trainer XP remains legacy data.
     for (before, after) in [(trainer, &mut next.trainer), (pokemon, &mut next.pokemon)] {
         if before
             .workflow
@@ -119,7 +234,7 @@ pub fn apply(
             .push(WorkflowRecord {
                 id: req.operation_id.clone(),
                 before_fingerprint: creation::fingerprint(before)?,
-                input_json: serde_json::to_string(req)?,
+                input_json: serde_json::to_string(transfer)?,
                 cost: 0,
                 trainer_fingerprint: if before.kind == "pokemon" {
                     Some(creation::fingerprint(trainer)?)
@@ -137,7 +252,7 @@ pub fn apply(
 }
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Receipt {
-    request: PointTransferRequest,
+    request: Transfer,
     result: PointTransferResult,
 }
 impl Store {
@@ -187,8 +302,8 @@ impl Store {
                         for record in &build.ledger {
                             if !accepted.contains(&record.id) {
                                 if let Some(req) = transfer_record(record) {
-                                    linked.insert(req.trainer_id);
-                                    linked.insert(req.pokemon_id);
+                                    linked.insert(req.meta.trainer_id);
+                                    linked.insert(req.meta.pokemon_id);
                                 }
                             }
                         }
@@ -213,6 +328,20 @@ impl Store {
         request: &PointTransferRequest,
         catalog: &Catalog,
     ) -> Result<PointTransferResult> {
+        self.preview_transfer(
+            &Transfer {
+                meta: request.clone(),
+                item: None,
+            },
+            catalog,
+        )
+    }
+    fn preview_transfer(
+        &self,
+        transfer: &Transfer,
+        catalog: &Catalog,
+    ) -> Result<PointTransferResult> {
+        let request = &transfer.meta;
         let trainer = self
             .sheet(&request.trainer_id)?
             .ok_or_else(|| AppError::new("missing", "Trainer missing"))?;
@@ -222,7 +351,7 @@ impl Store {
         if trainer.owner_id != self.player_id || pokemon.owner_id != self.player_id {
             return Err(AppError::new(
                 "ownership",
-                "Cannot distribute another player's points",
+                "Cannot transfer another player's resources",
             ));
         }
         // Do not let an offline command bypass battle-frozen campaign sheets.
@@ -237,17 +366,45 @@ impl Store {
             }) {
                 return Err(AppError::new(
                     "battle_locked",
-                    "Distribute points after the battle ends",
+                    "Transfer resources after the battle ends",
                 ));
             }
         }
-        apply(&trainer, &pokemon, request, catalog)
+        apply_transfer(&trainer, &pokemon, transfer, catalog)
     }
     pub fn commit_point_transfer(
         &mut self,
         request: &PointTransferRequest,
         catalog: &Catalog,
     ) -> Result<PointTransferResult> {
+        self.commit_transfer(
+            Transfer {
+                meta: request.clone(),
+                item: None,
+            },
+            catalog,
+        )
+    }
+    pub fn commit_item_transfer(
+        &mut self,
+        meta: PointTransferRequest,
+        item: ItemChange,
+        catalog: &Catalog,
+    ) -> Result<PointTransferResult> {
+        self.commit_transfer(
+            Transfer {
+                meta,
+                item: Some(item),
+            },
+            catalog,
+        )
+    }
+    fn commit_transfer(
+        &mut self,
+        transfer: Transfer,
+        catalog: &Catalog,
+    ) -> Result<PointTransferResult> {
+        let request = &transfer.meta;
         if let Some(text) = self
             .library
             .query_row(
@@ -259,7 +416,7 @@ impl Store {
         {
             let receipt: Receipt = serde_json::from_str(&text)
                 .map_err(|_| AppError::new("duplicate", "Operation ID already accepted"))?;
-            if receipt.request != *request {
+            if receipt.request != transfer {
                 return Err(AppError::new(
                     "duplicate",
                     "Operation ID reused with different transfer",
@@ -267,7 +424,7 @@ impl Store {
             }
             return Ok(receipt.result);
         }
-        let result = self.preview_point_transfer(request, catalog)?;
+        let result = self.preview_transfer(&transfer, catalog)?;
         let trainer = self.sheet(&request.trainer_id)?.unwrap();
         let pokemon = self.sheet(&request.pokemon_id)?.unwrap();
         let tx = self.library.transaction()?;
@@ -283,8 +440,14 @@ impl Store {
                 id: format!("{}:{role}", request.operation_id),
                 sheet_id: after.id.clone(),
                 revision: after.revision,
-                description: format!("Training Point transfer {role}: {}", request.reason),
-                xp_cost: if role == "debit" {
+                description: if transfer.item.is_some() {
+                    request.reason.clone()
+                } else {
+                    format!("Training Point transfer {role}: {}", request.reason)
+                },
+                xp_cost: if transfer.item.is_some() {
+                    0
+                } else if role == "debit" {
                     request.amount
                 } else {
                     -request.amount
@@ -302,7 +465,7 @@ impl Store {
             params![
                 request.operation_id,
                 serde_json::to_string(&Receipt {
-                    request: request.clone(),
+                    request: transfer.clone(),
                     result: result.clone()
                 })?
             ],
@@ -386,7 +549,8 @@ pub fn verify_batch(
             {
                 continue;
             }
-            if let Some(mut req) = transfer_record(&record) {
+            if let Some(mut transfer) = transfer_record(&record) {
+                let req = &transfer.meta;
                 if id != req.trainer_id {
                     continue;
                 }
@@ -394,7 +558,7 @@ pub fn verify_batch(
                 if partner.id != record.id {
                     continue; // Its earlier purchases must replay before this transfer.
                 }
-                if transfer_record(partner).as_ref() != Some(&req)
+                if transfer_record(partner).as_ref() != Some(&transfer)
                     || partner.id != record.id
                     || record.id != req.operation_id
                     || record.cost != 0
@@ -421,9 +585,10 @@ pub fn verify_batch(
                         "Transfer operation ID already accepted",
                     ));
                 }
-                req.trainer_revision = t.revision;
-                req.pokemon_revision = p.revision;
-                let result = apply(t, p, &req, catalog)?;
+                transfer.meta.trainer_revision = t.revision;
+                transfer.meta.pokemon_revision = p.revision;
+                let result = apply_transfer(t, p, &transfer, catalog)?;
+                let req = transfer.meta;
                 pending.get_mut(&req.trainer_id).unwrap().remove(0);
                 pending.get_mut(&req.pokemon_id).unwrap().remove(0);
                 current.insert(req.trainer_id, result.trainer);

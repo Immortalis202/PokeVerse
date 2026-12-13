@@ -615,18 +615,24 @@ export default function App() {
                   catalog={catalog}
                   onEdit={() => setEditor(structuredClone(trainer))}
                   onPokemon={(sheet) => setEditor(structuredClone(sheet))}
-                  onPointsSaved={async (saved) => {
+                  onSheetSaved={async (saved, updatedTrainer) => {
                     if (desktop) await refresh();
                     else
                       setLibrary((current) => ({
                         ...current,
                         sheets: current.sheets.map((s) =>
-                          s.id === saved.id ? saved : s,
+                          s.id === saved.id
+                            ? saved
+                            : updatedTrainer?.id === s.id
+                              ? updatedTrainer
+                              : s,
                         ),
                       }));
                     setToast(
                       desktop
-                        ? "Pokémon progression saved."
+                        ? updatedTrainer
+                          ? "Held item updated."
+                          : "Pokémon progression saved."
                         : "Updated for this preview session.",
                     );
                   }}

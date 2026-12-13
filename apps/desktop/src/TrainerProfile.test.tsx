@@ -26,7 +26,7 @@ function render(
       catalog={catalog}
       onEdit={() => {}}
       onPokemon={() => {}}
-      onPointsSaved={async () => {}}
+      onSheetSaved={async () => {}}
       training={<div>Existing transfer workflow</div>}
     >
       {() => <div>Existing squad controls</div>}

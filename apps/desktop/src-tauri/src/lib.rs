@@ -191,6 +191,14 @@ fn preview_point_transfer(
     store.preview_point_transfer(&request, &state.catalog)
 }
 #[tauri::command]
+fn commit_item_transfer(
+    state: State<AppState>,
+    request: PointTransferRequest,
+    item: pokeverse_core::points::ItemChange,
+) -> Result<PointTransferResult> {
+    client::lock(&state.store)?.commit_item_transfer(request, item, &state.catalog)
+}
+#[tauri::command]
 fn commit_point_transfer(
     state: State<AppState>,
     request: PointTransferRequest,
@@ -472,6 +480,7 @@ pub fn run() {
             preview_battle_action,
             preview_point_transfer,
             commit_point_transfer,
+            commit_item_transfer,
             save_workflow_draft,
             list_workflow_drafts,
             delete_workflow_draft,

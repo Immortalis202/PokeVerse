@@ -24,7 +24,14 @@ export function browserPreviewLibrary(catalog: Catalog): Library {
       Throw: 2,
       Medicine: 1,
     },
-    inventory: { Potion: 3, "Poké Ball": 5, Antidote: 2 },
+    inventory: {
+      Potion: 3,
+      Pokeball: 5,
+      Antidote: 2,
+      "Oran Berry": 4,
+      Leftovers: 1,
+      "Quick Claw": 1,
+    },
     notes:
       "Sample trainer for the browser preview. Ria and her companions are setting out to explore the region.",
     workflow: {
@@ -89,7 +96,9 @@ export function browserPreviewLibrary(catalog: Catalog): Library {
               held_items: [
                 {
                   id: "preview-charcoal",
-                  item_id: "charcoal",
+                  item_id:
+                    catalog.items.find((i) => i.Name === "Charcoal")?.AppId ??
+                    "charcoal",
                   name: "Charcoal",
                   origin_sheet_id: "browser-preview-vulpix",
                   uses: 0,
