@@ -40,6 +40,12 @@ export function browserPreviewLibrary(catalog: Catalog): Library {
     "Pikachu",
     "Bulbasaur",
     "Squirtle",
+    "Abra",
+    "Eevee",
+    "Gastly",
+    "Growlithe",
+    "Oddish",
+    "Psyduck",
   ].flatMap((name, index) => {
     const species = catalog.species.find((entry) => entry.Name === name);
     if (!species) return [];
@@ -51,7 +57,7 @@ export function browserPreviewLibrary(catalog: Catalog): Library {
         species_id: species.AppId,
         ability: species.Ability1,
         squad_order: index,
-        hp: index === 1 ? 5 : 6,
+        hp: index === 1 || index === 7 ? 5 : 6,
         max_hp: 6,
         stats: {
           Strength: 2,

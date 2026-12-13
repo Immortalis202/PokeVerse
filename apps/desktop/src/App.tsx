@@ -5,7 +5,8 @@ import { DiceEventCursor, type DicePresentation } from "./dicePresentation";
 import { canViewBattleHp } from "./battleHpVisibility";
 import TrainingPointPool from "./TrainingPointPool";
 import TrainerProfile from "./TrainerProfile";
-import { Sprite } from "./CatalogVisuals";
+import TrainerRoster from "./TrainerRoster";
+import { swapSquad } from "./squadOrder";
 import { browserPreviewLibrary } from "./browserPreview";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
@@ -15,7 +16,6 @@ import {
   History,
   Plus,
   ArrowUpRight,
-  Copy,
   Download,
   Upload,
   RefreshCw,
@@ -23,7 +23,6 @@ import {
   Check,
   X,
   WifiOff,
-  Search,
 } from "lucide-react";
 import { api, call, desktop, download, errorOf } from "./api";
 import type { Catalog } from "./catalog";
@@ -34,7 +33,7 @@ import type { Action } from "./bindings/Action";
 import type { Command } from "./bindings/Command";
 import type { AppError } from "./bindings/AppError";
 import type { ServerMessage } from "./bindings/ServerMessage";
-import { cloneTrainer, genderLabel, newSheet, sheetValues } from "./sheets";
+import { cloneTrainer, newSheet, sheetValues } from "./sheets";
 import SheetEditor from "./SheetEditor";
 import CatalogView from "./CatalogView";
 import BattleView from "./BattleView";
@@ -92,7 +91,6 @@ export default function App() {
     null,
   );
   const [trainerId, setTrainerId] = useState("");
-  const [search, setSearch] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [address, setAddress] = useState("");
   const [token, setToken] = useState("");
@@ -125,8 +123,7 @@ export default function App() {
       (s) =>
         s.kind === "pokemon" &&
         s.trainer_id === trainer?.id &&
-        (showArchived || !s.archived) &&
-        s.name.toLowerCase().includes(search.toLowerCase()),
+        (showArchived || !s.archived),
     )
     .sort((a, b) => a.squad_order - b.squad_order);
   const setRoom = (next: Campaign) => {
@@ -294,10 +291,43 @@ export default function App() {
       }
     });
   }
+  function swapPokemon(first: string, second: string) {
+    if (busy || !trainer || trainer.archived) return;
+    const ordered = swapSquad(squad, first, second);
+    if (!ordered) return;
+    if (!desktop) {
+      const positions = new Map(ordered.map((sheet, i) => [sheet.id, i]));
+      setLibrary((current) => ({
+        ...current,
+        sheets: current.sheets.map((sheet) => {
+          const index = positions.get(sheet.id);
+          return index === undefined ? sheet : { ...sheet, squad_order: index };
+        }),
+      }));
+      return;
+    }
+    void run(async () => {
+      await call<void>("reorder_squad", {
+        trainerId: trainer.id,
+        ordered: ordered.map((sheet) => [sheet.id, sheet.revision]),
+      });
+      setLibrary(await api.library());
+    });
+  }
   const makeCopy = () =>
     run(async () => {
       if (!trainer) return;
-      for (const sheet of cloneTrainer(library.sheets, trainer))
+      const copies = cloneTrainer(library.sheets, trainer);
+      if (!desktop) {
+        setLibrary((current) => ({
+          ...current,
+          sheets: [...current.sheets, ...copies],
+        }));
+        setTrainerId(copies[0].id);
+        setToast("Trainer copied for this preview session.");
+        return;
+      }
+      for (const sheet of copies)
         await api.save({
           operation_id: crypto.randomUUID(),
           sheet,
@@ -580,144 +610,34 @@ export default function App() {
                 <TrainerProfile
                   key={trainer.id}
                   trainer={trainer}
-                  pokemon={library.sheets.filter(
-                    (s) =>
-                      s.kind === "pokemon" &&
-                      s.trainer_id === trainer.id &&
-                      (showArchived || !s.archived),
-                  )}
+                  pokemon={squad}
                   catalog={catalog}
                   onEdit={() => setEditor(structuredClone(trainer))}
                   onPokemon={(sheet) => setEditor(structuredClone(sheet))}
                   training={
                     <TrainingPointPool
                       trainer={trainer}
-                      pokemon={library.sheets.filter(
-                        (s) =>
-                          s.kind === "pokemon" &&
-                          s.trainer_id === trainer.id &&
-                          !s.archived,
-                      )}
+                      pokemon={squad.filter((s) => !s.archived)}
                       catalogHash={catalog.hash}
                       onChanged={refresh}
                       disabled={busy || !desktop || trainer.archived}
                     />
                   }
                 >
-                  <div className="section-head">
-                    <div>
-                      <h2>
-                        {trainer.name}’s squad <span>{squad.length}</span>
-                      </h2>
-                      <p className="muted">
-                        Personal sheets · saved on this device
-                      </p>
-                    </div>
-                    <div className="inline">
-                      <button
-                        className="icon"
-                        title="Copy trainer and squad"
-                        aria-label="Copy trainer and squad"
-                        disabled={busy}
-                        onClick={makeCopy}
-                      >
-                        <Copy size={17} />
-                      </button>
-                      <button
-                        onClick={() => setEditor(structuredClone(trainer))}
-                      >
-                        Edit trainer
-                      </button>
-                      <button
-                        className="primary"
-                        disabled={trainer.archived}
-                        onClick={() =>
-                          setEditor(
-                            newSheet(library.player_id, "pokemon", trainer.id),
-                          )
-                        }
-                      >
-                        <Plus size={16} /> Add Pokémon
-                      </button>
-                    </div>
-                  </div>
-                  <div className="toolbar">
-                    <div className="search">
-                      <Search size={16} />
-                      <input
-                        aria-label="Search squad"
-                        placeholder="Find a partner…"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                  <div className="pokemon-grid">
-                    {squad.map((p) => {
-                      const species = catalog.species.find(
-                        (s) => s.AppId === p.species_id,
-                      );
-                      return (
-                        <button
-                          className="pokemon-card"
-                          key={p.id}
-                          onClick={() => setEditor(structuredClone(p))}
-                        >
-                          <div className="inline between">
-                            <span className="pill">{p.rank}</span>
-                            <span className="muted">
-                              {p.archived
-                                ? "Archived"
-                                : `#${species?.DexID ?? "—"}`}
-                            </span>
-                          </div>
-                          <div className="pokemon-art" aria-hidden="true">
-                            <Sprite entry={species ?? { Name: p.name }} trim />
-                          </div>
-                          <h3>{p.name}</h3>
-                          <p>
-                            {species?.Name} · {genderLabel(p)}
-                          </p>
-                          <div className="type-row">
-                            <span className="type">{species?.Type1}</span>
-                            {species?.Type2 && (
-                              <span className="type">{species.Type2}</span>
-                            )}
-                          </div>
-                          <div className="card-footer">
-                            <span>
-                              HP{" "}
-                              <strong>
-                                {p.hp}/{p.max_hp}
-                              </strong>
-                            </span>
-                            <span>
-                              TP{" "}
-                              <strong>
-                                {p.workflow?.training_points ?? p.xp}
-                              </strong>
-                            </span>
-                            <ArrowUpRight size={16} />
-                          </div>
-                        </button>
-                      );
-                    })}
-                    <button
-                      className="add-card"
-                      disabled={trainer.archived}
-                      onClick={() =>
-                        setEditor(
-                          newSheet(library.player_id, "pokemon", trainer.id),
-                        )
-                      }
-                    >
-                      <div>
-                        <Plus size={25} />
-                      </div>
-                      <strong>A new companion</strong>
-                      <span>Grow your squad</span>
-                    </button>
-                  </div>
+                  <TrainerRoster
+                    trainer={trainer}
+                    pokemon={squad}
+                    catalog={catalog}
+                    busy={busy}
+                    onPokemon={(sheet) => setEditor(structuredClone(sheet))}
+                    onAdd={() =>
+                      setEditor(
+                        newSheet(library.player_id, "pokemon", trainer.id),
+                      )
+                    }
+                    onCopy={makeCopy}
+                    onSwap={swapPokemon}
+                  />
                 </TrainerProfile>
               )}
             </>

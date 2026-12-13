@@ -1,0 +1,386 @@
+.trainer-roster {
+  --roster-border: var(--line);
+  color: var(--text, #e4e6f4);
+}
+.trainer-roster-toolbar {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) 160px 160px 150px;
+  gap: 10px;
+  margin: 10px 0 12px;
+}
+.trainer-roster-toolbar input,
+.trainer-roster-toolbar select {
+  width: 100%;
+  min-width: 0;
+  height: 38px;
+  border: 1px solid var(--roster-border);
+  border-radius: 8px;
+  background: var(--bg, #10121c);
+  color: inherit;
+  padding: 0 11px;
+  font-size: 13px;
+}
+.trainer-roster-add {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent, #9586db);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.trainer-roster-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: start;
+}
+.trainer-roster-panel {
+  min-width: 0;
+  padding: 14px 14px 12px;
+  background: var(--surface, #242631);
+  border: 1px solid var(--roster-border);
+  border-radius: 9px;
+}
+.trainer-roster-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.trainer-roster-panel h3 {
+  margin: 0;
+  font-size: 15px;
+  line-height: 20px;
+}
+.trainer-roster-panel > header > span {
+  color: var(--muted, #afb7d0);
+  font-size: 12px;
+}
+.trainer-roster-list {
+  min-width: 0;
+}
+.trainer-roster-reserve .trainer-roster-list,
+.trainer-roster-archived .trainer-roster-list {
+  max-height: 456px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.trainer-roster-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  position: relative;
+  border-bottom: 1px solid var(--roster-border);
+  min-height: 74px;
+  transition: background 0.12s;
+}
+.trainer-roster-row:last-child {
+  border-bottom: 0;
+}
+.trainer-roster-row.is-drop-target {
+  background: color-mix(in srgb, var(--accent, #9586db) 20%, transparent);
+  outline: 2px solid var(--accent, #9586db);
+  outline-offset: -2px;
+}
+.trainer-roster-row.is-dragging {
+  opacity: 0.5;
+}
+.trainer-roster-detail {
+  display: grid;
+  grid-template-columns: 62px minmax(90px, 1.2fr) minmax(80px, 1.1fr) minmax(
+      80px,
+      1fr
+    );
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  color: inherit;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  padding: 6px 8px;
+  cursor: pointer;
+}
+.trainer-roster-detail:hover {
+  background: color-mix(in srgb, var(--text, #e4e6f4) 4%, transparent);
+}
+.trainer-roster-art {
+  pointer-events: none;
+  user-select: none;
+  width: 62px;
+  height: 62px;
+  border-radius: 9px;
+  background: var(--bg, #191c27);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.trainer-roster-art .compendium-sprite {
+  width: 48px;
+  height: 48px;
+  max-width: 48px;
+  max-height: 48px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.trainer-roster-name {
+  min-width: 0;
+}
+.trainer-roster-name strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 15px;
+}
+.trainer-roster-name small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted, #afb7d0);
+  font-size: 12px;
+  margin-top: 2px;
+}
+.trainer-roster-name small img {
+  width: 16px;
+  height: 16px;
+  object-fit: contain;
+}
+.trainer-roster-types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.trainer-roster-types > span {
+  color: var(--roster-type);
+  background: color-mix(in srgb, var(--roster-type) 12%, transparent);
+  border-radius: 5px;
+  padding: 4px 8px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+}
+.trainer-roster-health {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  text-align: right;
+  color: var(--muted, #afb7d0);
+  font-size: 12px;
+}
+.trainer-roster-health progress {
+  display: block;
+  width: 100%;
+  height: 3px;
+  appearance: none;
+  border: 0;
+  background: var(--bg, #10121c);
+  accent-color: var(--success, #83cfa3);
+}
+.trainer-roster-health progress::-webkit-progress-bar {
+  background: var(--bg, #10121c);
+}
+.trainer-roster-health progress::-webkit-progress-value {
+  background: var(--success, #83cfa3);
+}
+.trainer-roster-health progress::-moz-progress-bar {
+  background: var(--success, #83cfa3);
+}
+.trainer-roster-actions {
+  position: relative;
+  flex: 0 0 32px;
+}
+.trainer-roster-more {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 36px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--muted, #afb7d0);
+  background: transparent;
+  cursor: pointer;
+}
+.trainer-roster-more:hover {
+  background: var(--bg, #191c27);
+}
+.trainer-roster-menu {
+  position: fixed;
+  z-index: 100;
+  width: 250px;
+  padding: 8px;
+  border: 1px solid var(--roster-border);
+  border-radius: 8px;
+  background: var(--surface, #242631);
+  box-shadow: 0 10px 30px #0005;
+}
+.trainer-roster-menu button {
+  width: 100%;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  padding: 8px;
+  border: 0;
+  border-radius: 4px;
+}
+.trainer-roster-menu label {
+  display: grid;
+  gap: 5px;
+  padding: 8px;
+  font-size: 12px;
+}
+.trainer-roster-menu select {
+  width: 100%;
+  min-width: 0;
+  padding: 7px;
+  color: inherit;
+  background: var(--bg, #10121c);
+  border: 1px solid var(--roster-border);
+  border-radius: 5px;
+}
+.trainer-roster-empty {
+  color: var(--muted, #afb7d0);
+  padding: 24px 8px;
+  font-size: 13px;
+}
+.trainer-roster-archived {
+  margin-top: 12px;
+}
+.trainer-roster-footer {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: 8px;
+}
+.trainer-roster-footer button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0 6px 10px;
+  background: transparent;
+  border: 0;
+  color: var(--muted, #afb7d0);
+  font-size: 12px;
+  cursor: pointer;
+}
+.trainer-roster button:disabled,
+.trainer-roster select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.trainer-roster :focus-visible {
+  outline: 2px solid var(--accent, #9586db);
+  outline-offset: 3px;
+}
+@media (max-width: 1200px) {
+  .trainer-roster-detail {
+    grid-template-columns: 54px minmax(70px, 1fr) minmax(70px, 1fr);
+    gap: 9px;
+  }
+  .trainer-roster-art {
+    width: 54px;
+    height: 58px;
+  }
+  .trainer-roster-health {
+    grid-column: 2 / 4;
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    margin-top: -5px;
+  }
+  .trainer-roster-health progress {
+    flex: 1;
+  }
+  .trainer-roster-detail {
+    padding: 6px 4px;
+  }
+}
+@media (max-width: 850px) {
+  .trainer-roster-columns {
+    grid-template-columns: 1fr;
+  }
+  .trainer-roster-toolbar {
+    grid-template-columns: 1fr 1fr;
+  }
+  .trainer-roster-toolbar input {
+    grid-column: 1 / -1;
+  }
+  .trainer-roster-add {
+    min-height: 38px;
+    grid-column: 1 / -1;
+  }
+  .trainer-roster-detail {
+    grid-template-columns: 62px minmax(85px, 1.2fr) minmax(80px, 1fr) minmax(
+        80px,
+        1fr
+      );
+  }
+  .trainer-roster-art {
+    width: 62px;
+    height: 62px;
+  }
+  .trainer-roster-health {
+    grid-column: auto;
+    flex-direction: column;
+    margin-top: 0;
+    align-items: stretch;
+  }
+  .trainer-roster-health progress {
+    flex: auto;
+  }
+}
+@media (max-width: 580px) {
+  .trainer-roster-panel {
+    padding: 12px 8px;
+  }
+  .trainer-roster-detail {
+    grid-template-columns: 48px minmax(0, 1fr);
+    gap: 5px 8px;
+  }
+  .trainer-roster-art {
+    grid-row: span 2;
+    width: 48px;
+    height: 54px;
+  }
+  .trainer-roster-art .compendium-sprite {
+    width: 40px;
+    height: 44px;
+  }
+  .trainer-roster-health {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    gap: 8px;
+    align-items: center;
+    margin-top: 0;
+  }
+  .trainer-roster-health progress {
+    flex: 1;
+  }
+  .trainer-roster-name strong {
+    font-size: 14px;
+  }
+  .trainer-roster-types > span {
+    padding: 3px 5px;
+    font-size: 10px;
+  }
+}
+
+/* Keep row actions reachable beside the floating dice control. */
+.trainer-roster-reserve .trainer-roster-row,
+.trainer-roster-archived .trainer-roster-row {
+  padding-right: 48px;
+}
+@media (max-width: 850px) {
+  .trainer-roster-panel .trainer-roster-row {
+    padding-right: 44px;
+  }
+  .trainer-roster-footer {
+    padding-bottom: 60px;
+  }
+}

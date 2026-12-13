@@ -138,6 +138,14 @@ fn get_library(state: State<AppState>) -> Result<Library> {
     client::lock(&state.store)?.library()
 }
 #[tauri::command]
+fn reorder_squad(
+    state: State<AppState>,
+    trainer_id: String,
+    ordered: Vec<(String, u32)>,
+) -> Result<()> {
+    client::lock(&state.store)?.reorder_squad(&trainer_id, &ordered)
+}
+#[tauri::command]
 fn save_sheet(state: State<AppState>, request: SaveRequest) -> Result<Sheet> {
     let mut store = client::lock(&state.store)?;
     if store.sheet(&request.sheet.id)?.is_none() && request.sheet.workflow.is_none() {
@@ -456,6 +464,7 @@ pub fn run() {
             delete_encounter_draft,
             preview_capture,
             get_library,
+            reorder_squad,
             save_sheet,
             preview_workflow,
             preview_campaign_workflow,
