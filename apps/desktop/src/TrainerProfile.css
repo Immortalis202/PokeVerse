@@ -21,6 +21,22 @@
 .profile-identity {
   flex: 1;
   min-width: 0;
+  align-self: stretch;
+  padding-top: 0;
+}
+.profile-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.profile-name-row > .pill {
+  white-space: nowrap;
+}
+.profile-meta .profile-money {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .profile-identity h2 {
   font-size: 28px;
@@ -233,6 +249,12 @@
 .profile-notes {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.profile-background h4 {
+  margin: 0 0 6px;
+}
+.profile-background p {
+  margin: 0 0 12px;
 }
 .trainer-profile [hidden] {
   display: none !important;

@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { ArrowRight, Pencil, ShieldCheck, Plus } from "lucide-react";
+import { ArrowRight, Pencil, ShieldCheck, Plus, Wallet } from "lucide-react";
 import type { Sheet } from "./bindings/Sheet";
 import type { Catalog } from "./catalog";
 import { attributes, ranks } from "./catalog";
@@ -90,11 +90,15 @@ export default function TrainerProfile({
       aria-label={`${trainer.name} character profile`}
     >
       <TrainerBanner trainerId={trainer.id} name={trainer.name}>
-        <h2>{trainer.name}</h2>
-        <div className="profile-meta">
+        <div className="profile-name-row">
+          <h2>{trainer.name}</h2>
           <span className="pill">{trainer.rank}</span>
-          {build?.age && <span>{build.age}</span>}
+        </div>
+        <div className="profile-meta">
           {trainer.nature && <span>{trainer.nature} nature</span>}
+          <span className="profile-money" aria-label="Money not recorded">
+            <Wallet size={15} aria-hidden="true" /> Money —
+          </span>
           {trainer.archived && <span>Archived</span>}
         </div>
         <button onClick={onEdit}>
@@ -319,6 +323,14 @@ export default function TrainerProfile({
                 <h3>Character notes</h3>
                 <button onClick={onEdit}>Edit notes</button>
               </div>
+              {build?.age && (
+                <div className="profile-background">
+                  <h4>Background</h4>
+                  <p>
+                    <span className="muted">Age</span> {build.age}
+                  </p>
+                </div>
+              )}
               <p className="profile-notes">
                 {trainer.notes || "No character notes yet."}
               </p>
