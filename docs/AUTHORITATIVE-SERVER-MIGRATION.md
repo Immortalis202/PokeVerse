@@ -797,7 +797,7 @@ Steps, each its own commit:
 | 4c   | Point transfers, inventory, captures and rewards on the server; linked operations atomic (done)                                                    |
 | 4d   | Sync and merge removed ("Bring your sheets", pulling outcomes, baselines); final sync and "Move to campaign"; GM opponents as GM characters (done) |
 | 4e   | The battle as its own record and revision, with its checkpoints (done)                                                                             |
-| 4f   | History paging                                                                                                                                     |
+| 4f   | History paging (done)                                                                                                                              |
 | 4g   | Offline read-only behaviour, acceptance tests and docs                                                                                             |
 
 **4a outcome (storage split).**
@@ -1211,6 +1211,32 @@ total }`: the window is always the tail, so the total is `history_start`
   - Over a real connection: joining sends the window (and the cache keeps
     it), the client reads the older page, and another player's character
     history is refused.
+
+**4f-2 outcome (desktop).**
+
+- **Battle log.** Pages within the recent window work as before. On the
+  oldest page, **Load older events** reads the previous 100 from the
+  server and shows them. Pages already read stay joined to the window as
+  new events push old ones out of it; after a long reconnect, if the two
+  no longer meet, they are dropped and can be read again. Offline the
+  button is disabled with "Older history needs a connection".
+- **History page.** With a campaign open it shows **Character history**:
+  pick one of your characters (every character for the GM) and read its
+  entries newest first, 25 at a time with **Load more**. Each entry gives
+  the change's description, what changed (name, species, rank,
+  attributes, skills, moves learned or forgotten, ability, Training
+  Points, HP, Will, conditions, items, archiving, notes), who made it
+  (you, the GM or another player), when, and the revision. It needs a
+  connection. Without a campaign the page shows this computer's old
+  journal, read-only.
+- **The dice animation** keeps working on the recent events.
+- **Code.** `history.ts` (joining older pages to the moving window,
+  adding pages, summarizing a change), `CharacterHistory.tsx`, and the
+  battle log's `olderEvents` loader passed through the battle view.
+- **Tests (frontend).** Older pages follow the window and are dropped on
+  a gap; pages are added in front; change summaries, including a new
+  character and a change with nothing visible; the character list for a
+  player and for the GM; the offline note.
 
 ## Public internet assessment
 

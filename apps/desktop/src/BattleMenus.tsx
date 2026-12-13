@@ -20,9 +20,21 @@ import { battleMenuPosition } from "./battleMenuPosition";
 import type { Action } from "./bindings/Action";
 import type { Campaign } from "./bindings/Campaign";
 import type { Combatant } from "./bindings/Combatant";
+import type { Event as CampaignEvent } from "./bindings/Event";
+import { errorOf } from "./api";
+import { followWindow, prependPage, type OlderHistory } from "./history";
 import { battleAppearance } from "./sheets";
 
 const eventsPerPage = 100;
+
+/** Reading history older than the campaign's recent window. */
+export type OlderEvents = {
+  load: (
+    before: number,
+  ) => Promise<{ events: CampaignEvent[]; first_position: number }>;
+  /** Not connected: older history cannot be read. */
+  offline: boolean;
+};
 
 export default function BattleMenus({
   campaign,
@@ -31,6 +43,7 @@ export default function BattleMenus({
   combatants,
   initiativeControls,
   management,
+  olderEvents,
 }: {
   campaign: Campaign;
   heading?: ReactNode;
@@ -41,7 +54,21 @@ export default function BattleMenus({
     disabled: boolean;
     execute: (action: Action) => Promise<boolean>;
   };
+  olderEvents?: OlderEvents;
 }) {
+  // Older pages read from the server, joined to the recent window.
+  const [older, setOlder] = useState<OlderHistory | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState("");
+  const shownWindow = useRef({
+    start: campaign.history_start,
+    events: campaign.events,
+  });
+  useEffect(() => {
+    const next = { start: campaign.history_start, events: campaign.events };
+    setOlder((known) => followWindow(known, shownWindow.current, next));
+    shownWindow.current = next;
+  }, [campaign.history_start, campaign.events]);
   const toolsId = useId();
   const combatantsId = useId();
   const combatantsButton = useRef<HTMLButtonElement>(null);
@@ -66,15 +93,33 @@ export default function BattleMenus({
   const [olderPage, setOlderPage] = useState(0);
   const logOpen = openMenu === "log";
   const managementOpen = openMenu === "management";
-  const totalEvents = campaign.events.length;
+  const allEvents = older
+    ? [...older.events, ...campaign.events]
+    : campaign.events;
+  const oldestKnown = older?.start ?? campaign.history_start;
+  const totalEvents = allEvents.length;
   const lastPage = Math.max(0, Math.ceil(totalEvents / eventsPerPage) - 1);
   const page = Math.min(olderPage, lastPage);
   const lastEvent = totalEvents - page * eventsPerPage;
   const events = logOpen
-    ? campaign.events
+    ? allEvents
         .slice(Math.max(0, lastEvent - eventsPerPage), lastEvent)
         .reverse()
     : [];
+  const loadOlder = async () => {
+    if (!olderEvents) return;
+    setLoadingOlder(true);
+    setOlderError("");
+    try {
+      const read = await olderEvents.load(oldestKnown);
+      setOlder((known) => prependPage(known, campaign.history_start, read));
+      setOlderPage(lastPage + 1);
+    } catch (e) {
+      setOlderError(errorOf(e).message);
+    } finally {
+      setLoadingOlder(false);
+    }
+  };
   const battle = campaign.battle?.active ? campaign.battle : null;
   const opensAbove = !!battle;
   const flow = battle?.flow;
@@ -325,6 +370,27 @@ export default function BattleMenus({
                 >
                   Older events
                 </button>
+              </div>
+            )}
+            {olderEvents && page === lastPage && oldestKnown > 0 && (
+              <div className="battle-log-older">
+                <button
+                  type="button"
+                  disabled={olderEvents.offline || loadingOlder}
+                  onClick={loadOlder}
+                >
+                  Load older events
+                </button>
+                {olderEvents.offline && (
+                  <span className="muted">
+                    Older history needs a connection.
+                  </span>
+                )}
+                {olderError && (
+                  <span className="error" role="alert">
+                    {olderError}
+                  </span>
+                )}
               </div>
             )}
           </>

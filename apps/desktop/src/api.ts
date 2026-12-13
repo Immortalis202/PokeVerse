@@ -166,6 +166,29 @@ export const api = {
       dice_appearance?: import("./diceAppearance").DiceAppearance | null;
     },
   ) => call<Campaign>("room_command", { command }),
+  /** Older campaign history from the open campaign's server. */
+  campaignHistory: async (before: number | null, limit: number) => {
+    const reply = await call<ServerMessage>("campaign_history", {
+      before,
+      limit,
+    });
+    if (reply.type !== "history") throw new Error("Unexpected reply");
+    return reply;
+  },
+  /** One character's history, newest first; owner and GM only. */
+  characterHistory: async (
+    sheetId: string,
+    before: number | null,
+    limit: number,
+  ) => {
+    const reply = await call<ServerMessage>("character_history", {
+      sheetId,
+      before,
+      limit,
+    });
+    if (reply.type !== "character_history") throw new Error("Unexpected reply");
+    return reply;
+  },
   prepareSync: (
     sheetIds: string[],
     campaignId: string,

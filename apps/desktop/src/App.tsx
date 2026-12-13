@@ -43,6 +43,7 @@ import CampaignExport, { exportFileName } from "./CampaignExport";
 import type { KnownServer } from "./bindings/KnownServer";
 import type { LocalCharacter } from "./bindings/LocalCharacter";
 import LocalCharacters from "./LocalCharacters";
+import CharacterHistory from "./CharacterHistory";
 
 export default function App() {
   const [page, setPage] = useState("Library");
@@ -1112,17 +1113,51 @@ export default function App() {
               catalog={catalog}
               execute={execute}
               disabled={busy || !connected || !!pending}
+              olderEvents={
+                desktop
+                  ? {
+                      offline: !connected,
+                      load: (before) => api.campaignHistory(before, 100),
+                    }
+                  : undefined
+              }
             />
           )}
-          {page === "History" && (
+          {page === "History" && campaign && (
             <>
               <div className="page-head">
                 <div>
-                  <span className="eyebrow">EVERY STEP COUNTS</span>
+                  <span className="eyebrow">{campaign.name.toUpperCase()}</span>
+                  <h1>Character history</h1>
+                  <p>
+                    {campaign.gm_id === me
+                      ? "Every change to the campaign's characters, as the server recorded it."
+                      : "Every change to your characters in this campaign, as the server recorded it."}
+                  </p>
+                </div>
+              </div>
+              <CharacterHistory
+                key={campaign.id}
+                campaign={campaign}
+                playerId={me}
+                catalog={catalog}
+                connected={connected && desktop}
+                load={(sheetId, before) =>
+                  api.characterHistory(sheetId, before, 25)
+                }
+              />
+            </>
+          )}
+          {page === "History" && !campaign && (
+            <>
+              <div className="page-head">
+                <div>
+                  <span className="eyebrow">ON THIS COMPUTER</span>
                   <h1>Your progression journal</h1>
                   <p>
-                    Saved edits, training, and campaign reconciliation on this
-                    device.
+                    What this computer recorded before characters moved to
+                    campaigns. Open a campaign to see its characters&apos;
+                    history.
                   </p>
                 </div>
               </div>
@@ -1170,7 +1205,7 @@ export default function App() {
                   <div className="empty">
                     <History size={30} />
                     <h3>Your story is still unwritten.</h3>
-                    <p>Create a trainer to begin your journal.</p>
+                    <p>Nothing was recorded on this computer.</p>
                   </div>
                 )}
               </div>
