@@ -153,6 +153,7 @@ export const api = {
   join: (address: string, token: string) =>
     call<Campaign>("join_room", { request: { address, token } }),
   leave: () => call<void>("leave_room"),
+  retryRoom: () => call<void>("retry_room"),
   /** Servers this install is signed in to. */
   servers: () => call<KnownServer[]>("list_servers"),
   /** Drops this install's sign-in; the device stays valid on the server. */

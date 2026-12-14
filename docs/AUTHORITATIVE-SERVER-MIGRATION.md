@@ -1372,12 +1372,12 @@ Decisions (13 December 2026):
 
 Steps, each its own commit:
 
-| Step | Scope                                                                        |
-| ---- | ---------------------------------------------------------------------------- |
-| 5a   | Saved views per account, deleted when access ends (done)                     |
-| 5b   | Built-in server address; client addresses behind Cloudflare Tunnel (done)    |
-| 5c   | One connection state: reconnecting with retry times, withdrawn, incompatible |
-| 5d   | Acceptance test with several desktop clients, and docs                       |
+| Step | Scope                                                                               |
+| ---- | ----------------------------------------------------------------------------------- |
+| 5a   | Saved views per account, deleted when access ends (done)                            |
+| 5b   | Built-in server address; client addresses behind Cloudflare Tunnel (done)           |
+| 5c   | One connection state: reconnecting with retry times, withdrawn, incompatible (done) |
+| 5d   | Acceptance test with several desktop clients, and docs                              |
 
 **5a outcome (saved views per account).**
 
@@ -1448,30 +1448,55 @@ Steps, each its own commit:
   address field with the built-in server, another server and no built-in
   server; server names.
 
-**5c scope (planned, not started; show the detailed plan before coding).**
+**5c outcome (one connection state).**
 
-- **Starting point.** The Rust client reports `room-status` as
-  `{connected, message, code?, cleared?}`. The app keeps `connected`,
-  `connectionMessage`, `roomEnded`, `offlineView` and `pending` as
-  separate state in `App.tsx`. The client retries every 2–30 s on any
-  error except `revoked` and `not_member`, including a protocol, catalog
-  or engine mismatch that retrying cannot fix.
-- **Client state.** The Rust client reports a structured state:
-  `connecting`, `connected`, `reconnecting { attempt, retry_at }`,
-  `withdrawn { code }` (signed out or removed) and `incompatible { code }`
-  (protocol, catalog or engine mismatch: it stops retrying, as decided).
-  A **Try now** action makes a reconnecting or incompatible client retry
-  at once.
-- **App.** One connection state (plus "viewing a saved campaign offline")
-  replaces the five flags; the toolbar, banner and every disabled control
-  read it. While reconnecting the banner says, for example, "Reconnecting
-  (attempt 3, next try in 8 s); showing revision 412, last updated 14:02",
-  with **Try now**. `incompatible` says to update the app and names what
-  differs. Retained commands keep their notice and retry button within the
-  same state.
-- **Tests.** Rust: the client's state sequence while the server stops,
-  restarts and is replaced by an incompatible one; Try now; the withdrawn
-  codes. Frontend: wording and controls for every state.
+Decisions (14 December 2026): the server names what differs; **Try now**
+while reconnecting attempts at once but keeps the growing wait; a
+handshake from another protocol is answered as a version mismatch.
+
+- **Client state.** The Rust client reports a `RoomStatus` (protocol
+  crate, exported to TypeScript; not sent over the network): a
+  `ConnectionState` — `connecting` (set by the app while joining or
+  opening), `connected`, `reconnecting { attempt, retry_at }` (Unix
+  milliseconds), `withdrawn { code }` and `incompatible { differs }` — with
+  a message and the campaigns whose saved views a withdrawal deleted.
+- **Reconnecting.** Unchanged schedule, 2 s doubling to 30 s
+  (`client::Retry`; tests use milliseconds through `join_with` and
+  `open_with`). `revoked`, `removed` and `not_member` end the client, as
+  before (`removed` on reconnect now too). `version` stops it: it waits
+  for **Try now** (`Remote::retry`, the desktop command `retry_room`),
+  then attempts once; a server that answers otherwise puts it back on
+  the usual schedule. Try now does nothing while connected or attempting.
+- **Server.** A refused handshake lists the parts that differ in the
+  error's `conflicts` (`protocol`, `catalog`, `engine`) and gives both
+  sides' protocol and engine in its message. A handshake this server
+  cannot read that carries another `protocol` is refused with `version`
+  instead of `format`, so it no longer counts towards the address lockout.
+- **App.** One `connection` state (plus "viewing a saved campaign
+  offline") replaces `connected`, `connectionMessage` and `roomEnded`;
+  `connected` is derived from it for the controls that need a connection.
+  The new `ConnectionBanner` shows, for example, "Reconnecting (attempt 3,
+  next try in 8 s). Read-only, showing revision 412, last updated …"
+  with a live countdown and **Try now**; withdrawn access with **Leave
+  room**; an incompatible server names what differs, says to update the
+  app (or the server, if the app is current) and offers **Try now**. The
+  toolbar says Connected, Connecting…, Reconnecting…, Signed out, Removed,
+  Update needed or Offline · read-only. Retained commands keep their own
+  notice; retrying them still needs a connection.
+- **Tests.**
+  - Real server: attempts are numbered with increasing start times while
+    the server is down, and the client is connected again once it
+    restarts on the same address; an incompatible server (another
+    catalog) stops the attempts, Try now makes exactly one, and with the
+    real server back Try now reconnects; Try now connects before a 60 s
+    wait; a member removed (and the token rotated) while away is
+    `withdrawn` with `not_member` and their saved view cleared; the
+    revoked and removed tests check the `withdrawn` state.
+  - Server: every differing part is named; handshakes of another protocol
+    (readable or not) get `version`, malformed ones of this protocol
+    `format`.
+  - Frontend: notices, labels and actions for every state, the countdown
+    and older servers that do not say what differs.
 
 ## Public internet assessment
 

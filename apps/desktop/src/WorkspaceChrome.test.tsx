@@ -38,7 +38,7 @@ describe("Nocturne workspace navigation", () => {
           page="Battle"
           campaign={campaign}
           playerId={playerId}
-          connected
+          connection={{ state: "connected", message: "", cleared: [] }}
           avatar="P"
         />,
       );
@@ -54,12 +54,18 @@ describe("Nocturne workspace navigation", () => {
         page="Training encounters"
         campaign={campaign}
         playerId="gm"
-        connected={false}
+        connection={{
+          state: "reconnecting",
+          attempt: 2,
+          retry_at: 0,
+          message: "",
+          cleared: [],
+        }}
         avatar="G"
       />,
     );
     expect(html).toContain('title="A very long campaign name"');
-    expect(html).toContain("Server unavailable");
+    expect(html).toContain("Reconnecting…");
     expect(html).toContain("Training encounters");
   });
   it("labels a saved campaign viewed offline as read-only", () => {
@@ -68,7 +74,7 @@ describe("Nocturne workspace navigation", () => {
         page="Library"
         campaign={campaign}
         playerId="gm"
-        connected={false}
+        connection={null}
         offlineView
         avatar="G"
       />,

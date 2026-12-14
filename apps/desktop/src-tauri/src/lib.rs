@@ -332,6 +332,14 @@ async fn leave_room(state: State<'_, AppState>) -> Result<()> {
     }
     Ok(())
 }
+/// "Try now": the open campaign's client reconnects at once.
+#[tauri::command]
+async fn retry_room(state: State<'_, AppState>) -> Result<()> {
+    if let Session::Remote(remote) = &*state.session.lock().await {
+        remote.retry.now();
+    }
+    Ok(())
+}
 #[tauri::command]
 async fn room_command(state: State<'_, AppState>, command: RoomCommand) -> Result<Campaign> {
     let session = state.session.lock().await;
@@ -512,6 +520,7 @@ pub fn run() {
             open_server_campaign,
             join_room,
             leave_room,
+            retry_room,
             room_command,
             campaign_history,
             character_history,

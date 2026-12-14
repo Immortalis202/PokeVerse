@@ -11,6 +11,7 @@ import {
   Dice5,
 } from "lucide-react";
 import type { Campaign } from "./bindings/Campaign";
+import { connectionLabel, type Connection } from "./ConnectionBanner";
 
 const pages = [
   { name: "Library", icon: Users },
@@ -102,18 +103,19 @@ export function WorkspaceToolbar({
   page,
   campaign,
   playerId,
-  connected,
+  connection,
   offlineView = false,
   avatar,
 }: {
   page: string;
   campaign: Campaign | null;
   playerId: string;
-  connected: boolean;
+  connection: Connection;
   /** A saved campaign opened without connecting: read-only. */
   offlineView?: boolean;
   avatar: string;
 }) {
+  const connected = !offlineView && connection?.state === "connected";
   return (
     <header className="topbar">
       <div className="workspace-heading">
@@ -149,11 +151,7 @@ export function WorkspaceToolbar({
             aria-hidden="true"
           />
           {campaign
-            ? connected
-              ? "Connected"
-              : offlineView
-                ? "Offline · read-only"
-                : "Server unavailable"
+            ? connectionLabel(connection, offlineView)
             : "Offline ready"}
         </span>
         <div className="avatar" aria-hidden="true">

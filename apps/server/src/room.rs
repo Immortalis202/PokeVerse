@@ -1091,14 +1091,58 @@ fn unsupported() -> AppError {
 /// Clients interoperate when they speak the same protocol, use the same
 /// catalog and run the same rules engine. The application build is only
 /// informational, so interface-only releases need no coordinated upgrade.
-fn check_compatible(hello: &Hello, catalog: &Catalog) -> Result<()> {
-    if hello.protocol != PROTOCOL || hello.catalog_hash != catalog.hash || hello.engine != ENGINE {
-        return Err(AppError::new(
-            "version",
-            "Protocol, catalog, or rules-engine mismatch; install a compatible build",
+/// A refusal names what differs in `conflicts` (`protocol`, `catalog`,
+/// `engine`) so the client can say so, and stop retrying.
+pub(crate) fn check_compatible(hello: &Hello, catalog: &Catalog) -> Result<()> {
+    let mut differs = vec![];
+    let mut parts = vec![];
+    if hello.protocol != PROTOCOL {
+        differs.push("protocol");
+        parts.push(format!(
+            "protocol {PROTOCOL} (this app: {})",
+            hello.protocol
         ));
     }
-    Ok(())
+    if hello.catalog_hash != catalog.hash {
+        differs.push("catalog");
+        parts.push("another catalog".into());
+    }
+    if hello.engine != ENGINE {
+        differs.push("engine");
+        parts.push(format!(
+            "rules engine {ENGINE} (this app: {})",
+            hello.engine
+        ));
+    }
+    if differs.is_empty() {
+        return Ok(());
+    }
+    Err(incompatible(&differs, &parts.join(", ")))
+}
+
+fn incompatible(differs: &[&str], parts: &str) -> AppError {
+    let mut error = AppError::new(
+        "version",
+        format!("The server runs {parts}; install a compatible build"),
+    );
+    error.conflicts = differs.iter().map(|d| d.to_string()).collect();
+    error
+}
+
+/// A handshake this server cannot read. One from another protocol is a
+/// version mismatch, not a malformed message: it is answered as such and
+/// does not count towards the address lockout.
+fn unreadable_hello(text: &str) -> AppError {
+    let protocol = serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .and_then(|v| v.get("protocol")?.as_u64());
+    match protocol {
+        Some(protocol) if protocol != u64::from(PROTOCOL) => incompatible(
+            &["protocol"],
+            &format!("protocol {PROTOCOL} (this app: {protocol})"),
+        ),
+        _ => AppError::new("format", "Expected room handshake"),
+    }
 }
 
 /// Engines this build can host; historical campaigns keep their own engine.
@@ -1239,8 +1283,9 @@ async fn send(socket: &mut WebSocket, msg: ServerMessage) -> bool {
 async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Ticket) {
     let address = ticket.address;
     let hello = match tokio::time::timeout(rooms.policy.handshake_timeout, socket.recv()).await {
-        Ok(Some(Ok(Message::Text(t)))) => serde_json::from_str::<Hello>(&t)
-            .map_err(|_| AppError::new("format", "Expected room handshake")),
+        Ok(Some(Ok(Message::Text(t)))) => {
+            serde_json::from_str::<Hello>(&t).map_err(|_| unreadable_hello(&t))
+        }
         Ok(_) => return,
         Err(_) => Err(AppError::new("timeout", "No room handshake received")),
     };

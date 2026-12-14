@@ -58,7 +58,62 @@ pub struct Remote {
     pub sender: CommandSender,
     pub reader: ReadSender,
     pub task: tokio::task::JoinHandle<()>,
+    pub retry: RetryNow,
 }
+
+/// How long a client waits before reconnecting: `first` after losing the
+/// server, doubling up to `max`.
+#[derive(Debug, Clone, Copy)]
+pub struct Retry {
+    pub first: Duration,
+    pub max: Duration,
+}
+impl Default for Retry {
+    fn default() -> Self {
+        Self {
+            first: Duration::from_secs(2),
+            max: Duration::from_secs(30),
+        }
+    }
+}
+
+/// "Try now": a reconnecting client attempts at once (keeping its growing
+/// wait for later attempts); one stopped by an incompatible server tries
+/// once more. Does nothing while connected or attempting.
+#[derive(Clone, Default)]
+pub struct RetryNow(Arc<tokio::sync::Notify>);
+impl RetryNow {
+    pub fn now(&self) {
+        self.0.notify_waiters();
+    }
+}
+
+/// Reports the connection state to the interface (`room-status`).
+fn report(notify: &Notify, state: ConnectionState, message: &str, cleared: Vec<String>) {
+    let status = RoomStatus {
+        state,
+        message: message.into(),
+        cleared,
+    };
+    notify(
+        "room-status",
+        serde_json::to_value(status).unwrap_or_default(),
+    );
+}
+
+/// Codes after which reconnecting cannot get back in: the device was
+/// signed out (`revoked`) or the player removed from the campaign.
+fn withdrawn_code(code: &str) -> bool {
+    matches!(code, "revoked" | "removed" | "not_member")
+}
+
+fn unix_millis() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or_default()
+}
+
 /// Joins a campaign with its join token (an invitation, or a desktop LAN
 /// room's token).
 pub async fn join(
@@ -67,7 +122,18 @@ pub async fn join(
     request: JoinRequest,
     notify: Notify,
 ) -> Result<(Remote, Campaign)> {
-    connect_room(store, catalog, request, None, notify).await
+    join_with(store, catalog, request, notify, Retry::default()).await
+}
+
+/// [`join`] with its own reconnect timing.
+pub async fn join_with(
+    store: SharedStore,
+    catalog: Arc<Catalog>,
+    request: JoinRequest,
+    notify: Notify,
+    retry: Retry,
+) -> Result<(Remote, Campaign)> {
+    connect_room(store, catalog, request, None, notify, retry).await
 }
 
 /// Opens a campaign the account signed in at `address` already belongs to,
@@ -79,6 +145,26 @@ pub async fn open(
     campaign_id: String,
     notify: Notify,
 ) -> Result<(Remote, Campaign)> {
+    open_with(
+        store,
+        catalog,
+        address,
+        campaign_id,
+        notify,
+        Retry::default(),
+    )
+    .await
+}
+
+/// [`open`] with its own reconnect timing.
+pub async fn open_with(
+    store: SharedStore,
+    catalog: Arc<Catalog>,
+    address: String,
+    campaign_id: String,
+    notify: Notify,
+    retry: Retry,
+) -> Result<(Remote, Campaign)> {
     if server_session(&*lock(&store)?, &address)?.is_none() {
         return Err(signed_out());
     }
@@ -86,7 +172,7 @@ pub async fn open(
         address,
         token: String::new(),
     };
-    connect_room(store, catalog, request, Some(campaign_id), notify).await
+    connect_room(store, catalog, request, Some(campaign_id), notify, retry).await
 }
 
 fn signed_out() -> AppError {
@@ -102,6 +188,7 @@ async fn connect_room(
     request: JoinRequest,
     campaign_id: Option<String>,
     notify: Notify,
+    retry: Retry,
 ) -> Result<(Remote, Campaign)> {
     check_join_address(&request.address)?;
     // Pin ring for wss:// joins. rustls 0.23.48 deprecates it only for lacking
@@ -195,6 +282,9 @@ async fn connect_room(
     let (reader, mut reads) =
         mpsc::channel::<(ReadRequest, oneshot::Sender<Result<ServerMessage>>)>(8);
     let mut current = campaign.clone();
+    let retry_now = RetryNow::default();
+    let wake = retry_now.0.clone();
+    report(&notify, ConnectionState::Connected, "Connected", vec![]);
     let task = tokio::spawn(async move {
         // `current` is the view this client holds; server patches apply to it.
         let mut pending = BTreeMap::<String, oneshot::Sender<Result<Campaign>>>::new();
@@ -278,19 +368,33 @@ async fn connect_room(
                         &hello.player_id,
                         &current.id,
                     );
-                    notify(
-                        "room-status",
-                        serde_json::json!({"connected":false,"message":error.message,"code":error.code,"cleared":cleared}),
-                    );
+                    let state = ConnectionState::Withdrawn { code: error.code };
+                    report(&notify, state, &error.message, cleared);
                     return;
                 }
-                notify(
-                    "room-status",
-                    serde_json::json!({"connected":false,"message":"Server unavailable; battle paused. Reconnecting…"}),
-                );
-                let mut delay = 2;
+                let mut message = "Server unavailable; battle paused.".to_string();
+                let mut delay = retry.first;
+                let mut attempt = 0;
+                // Set while the server is incompatible: retrying cannot
+                // help, so the next attempt waits for "Try now".
+                let mut stopped = false;
                 loop {
-                    tokio::time::sleep(Duration::from_secs(delay)).await;
+                    if stopped {
+                        wake.notified().await;
+                    } else {
+                        attempt += 1;
+                        let retry_at = unix_millis() + delay.as_millis() as u64;
+                        report(
+                            &notify,
+                            ConnectionState::Reconnecting { attempt, retry_at },
+                            &message,
+                            vec![],
+                        );
+                        tokio::select! {
+                            _ = tokio::time::sleep(delay) => {}
+                            _ = wake.notified() => {}
+                        }
+                    }
                     match connect(&request.address, &hello).await {
                         Ok((new_socket, campaign, _, _)) => {
                             if let Err(e) = lock(&store).and_then(|s| {
@@ -310,36 +414,38 @@ async fn connect_room(
                                 serde_json::to_value(ServerMessage::Snapshot { campaign })
                                     .unwrap_or_default(),
                             );
-                            notify(
-                                "room-status",
-                                serde_json::json!({"connected":true,"message":"Reconnected"}),
-                            );
+                            report(&notify, ConnectionState::Connected, "Reconnected", vec![]);
                             break;
                         }
-                        Err(e) => {
-                            // A signed-out device or a removed member cannot
-                            // get back in by retrying; the code tells the
-                            // interface that reconnecting stopped.
-                            let ended = matches!(e.code.as_str(), "revoked" | "not_member");
-                            notify(
-                                "room-status",
-                                if ended {
-                                    let cleared = clear_withdrawn(
-                                        &store,
-                                        &e.code,
-                                        &request.address,
-                                        &hello.player_id,
-                                        &current.id,
-                                    );
-                                    serde_json::json!({"connected":false,"message":e.message,"code":e.code,"cleared":cleared})
-                                } else {
-                                    serde_json::json!({"connected":false,"message":e.message})
-                                },
+                        // A signed-out device or a removed member cannot
+                        // get back in by retrying: the client stops.
+                        Err(e) if withdrawn_code(&e.code) => {
+                            let cleared = clear_withdrawn(
+                                &store,
+                                &e.code,
+                                &request.address,
+                                &hello.player_id,
+                                &current.id,
                             );
-                            if ended {
-                                return;
+                            let state = ConnectionState::Withdrawn { code: e.code };
+                            report(&notify, state, &e.message, cleared);
+                            return;
+                        }
+                        Err(e) if e.code == "version" => {
+                            let state = ConnectionState::Incompatible {
+                                differs: e.conflicts,
+                            };
+                            report(&notify, state, &e.message, vec![]);
+                            stopped = true;
+                        }
+                        Err(e) => {
+                            message = e.message;
+                            if stopped {
+                                // The server changed: retry on the usual schedule.
+                                stopped = false;
+                            } else {
+                                delay = (delay * 2).min(retry.max);
                             }
-                            delay = (delay * 2).min(30);
                         }
                     }
                 }
@@ -351,6 +457,7 @@ async fn connect_room(
             sender: CommandSender(sender),
             reader: ReadSender(reader),
             task,
+            retry: retry_now,
         },
         campaign,
     ))

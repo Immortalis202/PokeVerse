@@ -5,16 +5,9 @@ export function lastUpdated(seconds: number | undefined): string {
     : "last update unknown";
 }
 
-/** The notice for a campaign shown without a connection: always
- * read-only, opened on purpose or after losing the server. */
-export function offlineNotice(
-  offlineView: boolean,
-  updated: number | undefined,
-  lost: string,
-): string {
-  return offlineView
-    ? `Offline: read-only, ${lastUpdated(updated)}. Reconnect to make changes.`
-    : `${lost} Read-only until reconnected; ${lastUpdated(updated)}.`;
+/** The notice for a saved campaign opened without connecting. */
+export function offlineNotice(updated: number | undefined): string {
+  return `Offline: read-only, ${lastUpdated(updated)}. Reconnect to make changes.`;
 }
 
 /** Drops retained commands (`pending:<campaign>`) of campaigns no longer

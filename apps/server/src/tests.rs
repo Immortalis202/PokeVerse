@@ -1678,9 +1678,64 @@ async fn malformed_and_mismatched_handshakes_are_rejected() {
         .unwrap();
     let text = socket.next().await.unwrap().unwrap().into_text().unwrap();
     let error: ServerMessage = serde_json::from_str(&text).unwrap();
-    assert!(matches!(error,ServerMessage::Error{error:AppError{code,..},..} if code=="version"));
+    // The refusal names what differs, with both sides' protocol.
+    let ServerMessage::Error { error, .. } = error else {
+        panic!("expected a refusal")
+    };
+    assert_eq!(error.code, "version");
+    assert_eq!(error.conflicts, ["protocol"]);
+    assert!(error
+        .message
+        .contains(&format!("protocol {PROTOCOL} (this app: 999)")));
+    // A handshake from another protocol that this server cannot read is a
+    // version mismatch too; unreadable text of this protocol is malformed.
+    for (text, code) in [
+        (r#"{"protocol":999,"shape":"new"}"#.to_string(), "version"),
+        (format!(r#"{{"protocol":{PROTOCOL}}}"#), "format"),
+        ("not json".to_string(), "format"),
+    ] {
+        let (mut socket, _) = tokio_tungstenite::connect_async(&address).await.unwrap();
+        socket
+            .send(tokio_tungstenite::tungstenite::Message::Text(text.into()))
+            .await
+            .unwrap();
+        let reply = socket.next().await.unwrap().unwrap().into_text().unwrap();
+        let ServerMessage::Error { error, .. } = serde_json::from_str(&reply).unwrap() else {
+            panic!("expected a refusal")
+        };
+        assert_eq!(error.code, code);
+    }
     let _ = host.host.shutdown.send(true);
     let _ = host.stop.take().unwrap().send(());
+}
+
+#[test]
+fn incompatible_handshakes_name_every_part_that_differs() {
+    let catalog = catalog();
+    let hello = Hello {
+        player_id: id(),
+        token: String::new(),
+        campaign_id: None,
+        credential: None,
+        request: None,
+        protocol: PROTOCOL,
+        build_version: String::new(),
+        catalog_hash: catalog.hash.clone(),
+        engine: ENGINE.into(),
+    };
+    assert!(room::check_compatible(&hello, &catalog).is_ok());
+    let other = Hello {
+        protocol: PROTOCOL + 1,
+        catalog_hash: "other".into(),
+        engine: "0.1.0-core".into(),
+        ..hello
+    };
+    let error = room::check_compatible(&other, &catalog).unwrap_err();
+    assert_eq!(error.code, "version");
+    assert_eq!(error.conflicts, ["protocol", "catalog", "engine"]);
+    assert!(error
+        .message
+        .contains(&format!("rules engine {ENGINE} (this app: 0.1.0-core)")));
 }
 
 #[test]

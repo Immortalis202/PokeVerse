@@ -354,6 +354,46 @@ pub struct KnownServer {
     pub player_id: String,
 }
 
+/// Where a client's connection to its campaign stands, as the client
+/// reports it to the interface (the `room-status` event). Not sent over
+/// the network.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "state", rename_all = "snake_case")]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub enum ConnectionState {
+    /// Joining or opening the campaign.
+    Connecting,
+    Connected,
+    /// Lost the server; attempt `attempt` starts at `retry_at` (Unix
+    /// milliseconds) unless "Try now" starts it sooner.
+    Reconnecting {
+        attempt: u32,
+        #[ts(type = "number")]
+        retry_at: u64,
+    },
+    /// Access ended (`revoked`, `removed`, `not_member`): the client stopped.
+    Withdrawn {
+        code: String,
+    },
+    /// The server runs another protocol, catalog or rules engine (`differs`
+    /// names which): retrying cannot help, so the client waits for "Try now".
+    Incompatible {
+        differs: Vec<String>,
+    },
+}
+
+/// The `room-status` event: the connection state, the server's or client's
+/// explanation, and the campaigns whose saved views a withdrawal deleted.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct RoomStatus {
+    #[serde(flatten)]
+    pub state: ConnectionState,
+    pub message: String,
+    #[serde(default)]
+    pub cleared: Vec<String>,
+}
+
 /// Message carrying the change from `previous` (the view last sent at
 /// `base_revision`) to `next`: a patch when it is smaller than the full view,
 /// otherwise a snapshot. Also returns `next` as JSON, the new `previous`.

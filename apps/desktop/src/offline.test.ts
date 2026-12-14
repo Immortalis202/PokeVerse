@@ -9,14 +9,9 @@ describe("offline notices", () => {
     expect(lastUpdated(1_765_000_000)).toBe(`last updated ${when}`);
   });
 
-  it("are read-only whether opened offline or after losing the server", () => {
-    expect(offlineNotice(true, 0, "ignored")).toBe(
+  it("are read-only for a saved campaign opened offline", () => {
+    expect(offlineNotice(0)).toBe(
       "Offline: read-only, last update unknown. Reconnect to make changes.",
-    );
-    expect(
-      offlineNotice(false, 0, "Server unavailable; battle is paused."),
-    ).toBe(
-      "Server unavailable; battle is paused. Read-only until reconnected; last update unknown.",
     );
   });
 });

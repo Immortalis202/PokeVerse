@@ -18,7 +18,6 @@ import {
   Leaf,
   Check,
   X,
-  WifiOff,
   Search,
 } from "lucide-react";
 import { api, call, desktop, download, errorOf } from "./api";
@@ -38,13 +37,15 @@ import WorkflowRoom from "./WorkflowRoom";
 import TrainingEncounters from "./TrainingEncounters";
 import ThemeSettings from "./ThemeSettings";
 import { WorkspaceRail, WorkspaceToolbar } from "./WorkspaceChrome";
-import ServerAccess, { withdrawnNotice } from "./ServerAccess";
+import ServerAccess from "./ServerAccess";
+import ConnectionBanner, { type Connection } from "./ConnectionBanner";
+import type { RoomStatus } from "./bindings/RoomStatus";
 import CampaignExport, { exportFileName } from "./CampaignExport";
 import type { KnownServer } from "./bindings/KnownServer";
 import type { LocalCharacter } from "./bindings/LocalCharacter";
 import LocalCharacters from "./LocalCharacters";
 import CharacterHistory from "./CharacterHistory";
-import { offlineNotice, prunePending } from "./offline";
+import { prunePending } from "./offline";
 import SavedCampaigns from "./SavedCampaigns";
 import ServerAddressField from "./ServerAddressField";
 import { defaultServer } from "./server";
@@ -62,7 +63,10 @@ export default function App() {
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [offlineView, setOfflineView] = useState(false);
   const [historySheet, setHistorySheet] = useState("");
-  const [connected, setConnected] = useState(false);
+  // The open campaign's connection as the client reports it (`null` when
+  // none is open or a saved copy is viewed offline).
+  const [connection, setConnection] = useState<Connection>(null);
+  const connected = !offlineView && connection?.state === "connected";
   const diceCursor = useRef(new DiceEventCursor());
   const diceLive = useRef(false);
   const [diceRolls, setDiceRolls] = useState<DicePresentation[]>([]);
@@ -70,17 +74,20 @@ export default function App() {
     () => setDiceRolls((previous) => previous.slice(1)),
     [],
   );
-  const setRoomConnection = (live: boolean) => {
+  const setRoomConnection = (status: Connection) => {
+    const live = status?.state === "connected";
     diceLive.current = live;
     if (!live) {
       diceCursor.current.reset();
       setDiceRolls([]);
     }
-    setConnected(live);
+    setConnection(status);
   };
-  const [connectionMessage, setConnectionMessage] = useState("");
-  // Why reconnecting stopped (`revoked`, `removed`, `not_member`), if it did.
-  const [roomEnded, setRoomEnded] = useState<string | null>(null);
+  const connecting: Connection = {
+    state: "connecting",
+    message: "",
+    cleared: [],
+  };
   const [servers, setServers] = useState<KnownServer[]>([]);
   // The player this install acts as in each campaign it joined.
   const [campaignPlayers, setCampaignPlayers] = useState<
@@ -257,21 +264,12 @@ export default function App() {
             if ("campaign" in m) setRoom(m.campaign);
             if (m.type === "error" && !m.command_id) setError(m.error);
           }),
-          listen<{
-            connected: boolean;
-            message: string;
-            code?: string;
-            cleared?: string[];
-          }>("room-status", (event) => {
-            setRoomConnection(event.payload.connected);
-            setConnectionMessage(event.payload.message);
-            setRoomEnded(
-              event.payload.connected ? null : (event.payload.code ?? null),
-            );
+          listen<RoomStatus>("room-status", (event) => {
+            setRoomConnection(event.payload);
             // Offline notices show when the saved view was last updated;
             // withdrawn access also deletes saved views.
-            if (event.payload.cleared?.length) refreshRef.current();
-            else if (!event.payload.connected)
+            if (event.payload.cleared.length) refreshRef.current();
+            else if (event.payload.state !== "connected")
               api
                 .savedCampaigns()
                 .then(setSaved)
@@ -330,6 +328,25 @@ export default function App() {
   const execute = (action: Action) =>
     run(async () => {
       await send(action);
+    });
+  // Joins or opens a campaign: connecting until the client reports.
+  async function connectTo(open: () => Promise<Campaign>) {
+    setRoomConnection(connecting);
+    try {
+      return await open();
+    } catch (e) {
+      setRoomConnection(null);
+      throw e;
+    }
+  }
+  const leaveRoom = () =>
+    run(async () => {
+      await api.leave();
+      setCampaign(null);
+      campaignRef.current = null;
+      setRoomConnection(null);
+      setPending(null);
+      await refresh();
     });
   // Finishes moving characters already in the open campaign: brings their
   // last local changes (one final synchronization), then records them as
@@ -436,7 +453,7 @@ export default function App() {
             page={page}
             campaign={campaign}
             playerId={me}
-            connected={connected}
+            connection={connection}
             avatar={trainer?.name[0]?.toUpperCase() ?? "P"}
           />
         )}
@@ -491,17 +508,17 @@ export default function App() {
               </button>
             </div>
           )}
-          {campaign && !connected && (
-            <div className="notice" role={activeBattle ? "status" : undefined}>
-              <WifiOff size={16} />
-              {offlineNotice(
-                offlineView,
-                cacheTimes[campaign.id],
-                withdrawnNotice(roomEnded) ??
-                  (connectionMessage ||
-                    "Server unavailable; battle is paused."),
-              )}
-            </div>
+          {campaign && (
+            <ConnectionBanner
+              connection={connection}
+              offlineView={offlineView}
+              revision={campaign.revision}
+              updated={cacheTimes[campaign.id]}
+              busy={busy}
+              live={activeBattle}
+              onRetry={() => run(api.retryRoom)}
+              onLeave={leaveRoom}
+            />
           )}
           {pending && campaign && (
             <div className="notice">
@@ -843,20 +860,7 @@ export default function App() {
                   </p>
                 </div>
                 {campaign && (
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      run(async () => {
-                        await api.leave();
-                        setRoomEnded(null);
-                        setCampaign(null);
-                        campaignRef.current = null;
-                        setRoomConnection(false);
-                        setPending(null);
-                        await refresh();
-                      })
-                    }
-                  >
+                  <button disabled={busy} onClick={leaveRoom}>
                     Leave room
                   </button>
                 )}
@@ -872,15 +876,12 @@ export default function App() {
                       onServersChanged={refresh}
                       onOpen={(address, campaignId) =>
                         run(async () => {
-                          const c = await api.openServerCampaign(
-                            address,
-                            campaignId,
+                          const c = await connectTo(() =>
+                            api.openServerCampaign(address, campaignId),
                           );
                           await refresh();
-                          setRoomEnded(null);
                           setRoom(c);
                           setOfflineView(false);
-                          setRoomConnection(true);
                           loadPending(c.id);
                           setSelection([]);
                         })
@@ -916,12 +917,12 @@ export default function App() {
                         disabled={busy || !address || !token}
                         onClick={() =>
                           run(async () => {
-                            const c = await api.join(address, token);
+                            const c = await connectTo(() =>
+                              api.join(address, token),
+                            );
                             await refresh();
-                            setRoomEnded(null);
                             setRoom(c);
                             setOfflineView(false);
-                            setRoomConnection(true);
                             loadPending(c.id);
                             setSelection([]);
                           })
@@ -942,7 +943,7 @@ export default function App() {
                       onView={(cached) => {
                         setOfflineView(true);
                         setRoom(cached);
-                        setRoomConnection(false);
+                        setRoomConnection(null);
                         setSelection([]);
                         loadPending(cached.id);
                       }}

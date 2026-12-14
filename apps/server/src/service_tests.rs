@@ -1559,6 +1559,7 @@ async fn a_revoked_desktop_client_stops_reconnecting() {
         .expect("the client gives up once its device is signed out")
         .unwrap();
     assert_eq!(last_code(&seen).as_deref(), Some("revoked"));
+    assert_eq!(state(seen.lock().unwrap().last().unwrap()), "withdrawn");
     // The signed-out device keeps nothing of that account's campaigns.
     let cleared = seen.lock().unwrap().last().unwrap()["cleared"].clone();
     assert_eq!(cleared, serde_json::json!([testing.campaign.id]));
@@ -1937,6 +1938,7 @@ async fn a_removed_desktop_client_stops_reconnecting() {
         .expect("the client gives up once it is no longer a member")
         .unwrap();
     assert_eq!(last_code(&seen).as_deref(), Some("removed"));
+    assert_eq!(state(seen.lock().unwrap().last().unwrap()), "withdrawn");
     // That campaign's saved view goes with the membership.
     assert!(player
         .store
@@ -4242,5 +4244,235 @@ async fn a_players_character_changes_reach_the_gm_live() {
         .expect("the GM receives both sides of the transfer live");
     gm_remote.task.abort();
     player_remote.task.abort();
+    service.shutdown().await;
+}
+
+/// A config whose address stays the same across restarts.
+fn fixed_address_config(data_dir: &Path) -> Config {
+    let mut config = config(data_dir);
+    config.listen = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    config
+}
+/// Reconnects quickly, so tests see several attempts.
+const FAST: pokeverse_client::Retry = pokeverse_client::Retry {
+    first: std::time::Duration::from_millis(100),
+    max: std::time::Duration::from_millis(400),
+};
+impl Client {
+    async fn join_retrying(
+        &self,
+        service: &Service,
+        token: &str,
+        retry: pokeverse_client::Retry,
+    ) -> (pokeverse_client::Remote, Arc<Mutex<Vec<serde_json::Value>>>) {
+        let (notify, seen) = statuses();
+        let (remote, _) = pokeverse_client::join_with(
+            self.store.clone(),
+            self.catalog.clone(),
+            JoinRequest {
+                address: Self::address(service),
+                token: token.into(),
+            },
+            notify,
+            retry,
+        )
+        .await
+        .unwrap();
+        (remote, seen)
+    }
+}
+/// Waits up to 5 s for a status matching `wanted`, reported as the
+/// `from`th or later, and returns it.
+async fn status_where(
+    seen: &Mutex<Vec<serde_json::Value>>,
+    from: usize,
+    wanted: impl Fn(&serde_json::Value) -> bool,
+) -> serde_json::Value {
+    for _ in 0..100 {
+        if let Some(found) = seen.lock().unwrap().iter().skip(from).find(|s| wanted(s)) {
+            return found.clone();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("no such status in {:?}", seen.lock().unwrap());
+}
+fn state(status: &serde_json::Value) -> &str {
+    status["state"].as_str().unwrap_or_default()
+}
+fn statuses_since(seen: &Mutex<Vec<serde_json::Value>>, from: usize) -> Vec<serde_json::Value> {
+    seen.lock().unwrap()[from..].to_vec()
+}
+
+#[tokio::test]
+async fn a_desktop_client_reports_each_reconnect_attempt_until_the_server_returns() {
+    let data = tempfile::tempdir().unwrap();
+    let config = fixed_address_config(data.path());
+    let official = DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .create_campaign("Official")
+        .unwrap();
+    let service = Service::start(&config).await.unwrap();
+    let player = Client::new();
+    let (remote, seen) = player.join_retrying(&service, &official.token, FAST).await;
+    assert_eq!(state(&seen.lock().unwrap()[0]), "connected");
+
+    service.shutdown().await;
+    let started = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    status_where(&seen, 0, |s| s["attempt"] == 3).await;
+    // Each attempt is numbered and says when it starts.
+    let attempts: Vec<_> = statuses_since(&seen, 1)
+        .into_iter()
+        .filter(|s| state(s) == "reconnecting")
+        .collect();
+    assert_eq!(attempts[0]["attempt"], 1);
+    assert_eq!(attempts[1]["attempt"], 2);
+    assert!(attempts[0]["retry_at"].as_u64().unwrap() >= started);
+    assert!(attempts[1]["retry_at"].as_u64() > attempts[0]["retry_at"].as_u64());
+
+    let from = seen.lock().unwrap().len();
+    let service = Service::start(&config).await.unwrap();
+    status_where(&seen, from, |s| state(s) == "connected").await;
+    assert!(statuses_since(&seen, from)
+        .iter()
+        .all(|s| matches!(state(s), "reconnecting" | "connected")));
+    remote.task.abort();
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_incompatible_server_stops_reconnecting_until_try_now() {
+    use futures_util::{SinkExt, StreamExt};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let data = tempfile::tempdir().unwrap();
+    let config = fixed_address_config(data.path());
+    let official = DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .create_campaign("Official")
+        .unwrap();
+    let service = Service::start(&config).await.unwrap();
+    let player = Client::new();
+    let (remote, seen) = player.join_retrying(&service, &official.token, FAST).await;
+    service.shutdown().await;
+
+    // A server with another catalog takes the address: it refuses every
+    // handshake, as a real one would.
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let listener = tokio::net::TcpListener::bind(config.listen).await.unwrap();
+    let mut newer = Catalog::bundled().unwrap();
+    newer.hash = "newer".into();
+    let counted = attempts.clone();
+    let stub = tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let Ok(mut socket) = tokio_tungstenite::accept_async(stream).await else {
+                continue;
+            };
+            counted.fetch_add(1, Ordering::SeqCst);
+            let Some(Ok(message)) = socket.next().await else {
+                continue;
+            };
+            let hello: pokeverse_protocol::Hello =
+                serde_json::from_str(message.to_text().unwrap()).unwrap();
+            let error = room::check_compatible(&hello, &newer).unwrap_err();
+            let reply = pokeverse_protocol::ServerMessage::Error {
+                command_id: None,
+                error,
+            };
+            let _ = socket
+                .send(tokio_tungstenite::tungstenite::Message::Text(
+                    serde_json::to_string(&reply).unwrap().into(),
+                ))
+                .await;
+        }
+    });
+
+    let incompatible = status_where(&seen, 0, |s| state(s) == "incompatible").await;
+    assert_eq!(incompatible["differs"], serde_json::json!(["catalog"]));
+    assert!(incompatible["message"]
+        .as_str()
+        .unwrap()
+        .contains("another catalog"));
+    // Retrying cannot help, so the client stops.
+    let tried = attempts.load(Ordering::SeqCst);
+    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+    assert_eq!(attempts.load(Ordering::SeqCst), tried);
+
+    // Try now makes one attempt, and the client stays stopped.
+    let from = seen.lock().unwrap().len();
+    remote.retry.now();
+    status_where(&seen, from, |s| state(s) == "incompatible").await;
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    assert_eq!(attempts.load(Ordering::SeqCst), tried + 1);
+
+    // The compatible server is back: Try now reconnects.
+    stub.abort();
+    let _ = stub.await;
+    let service = Service::start(&config).await.unwrap();
+    let from = seen.lock().unwrap().len();
+    remote.retry.now();
+    status_where(&seen, from, |s| state(s) == "connected").await;
+    remote.task.abort();
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn try_now_reconnects_before_the_next_scheduled_attempt() {
+    let data = tempfile::tempdir().unwrap();
+    let config = fixed_address_config(data.path());
+    let official = DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .create_campaign("Official")
+        .unwrap();
+    let service = Service::start(&config).await.unwrap();
+    let player = Client::new();
+    let slow = pokeverse_client::Retry {
+        first: std::time::Duration::from_secs(60),
+        max: std::time::Duration::from_secs(60),
+    };
+    let (remote, seen) = player.join_retrying(&service, &official.token, slow).await;
+    service.shutdown().await;
+    status_where(&seen, 0, |s| state(s) == "reconnecting").await;
+    let service = Service::start(&config).await.unwrap();
+    let from = seen.lock().unwrap().len();
+    remote.retry.now();
+    status_where(&seen, from, |s| state(s) == "connected").await;
+    remote.task.abort();
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_member_removed_while_away_is_withdrawn_on_reconnect() {
+    let data = tempfile::tempdir().unwrap();
+    let config = fixed_address_config(data.path());
+    let official = DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .create_campaign("Official")
+        .unwrap();
+    let service = Service::start(&config).await.unwrap();
+    let player = Client::new();
+    let (remote, seen) = player.join_retrying(&service, &official.token, FAST).await;
+    service.shutdown().await;
+    {
+        // Removed, and the token they joined with no longer admits anyone.
+        let admin = DataDir::open(&config.data_dir, &config.catalog).unwrap();
+        admin
+            .remove_member(&official.campaign.id, &player.player_id())
+            .unwrap();
+        admin.rotate_token(&official.campaign.id).unwrap();
+    }
+    let service = Service::start(&config).await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(8), remote.task)
+        .await
+        .expect("the client stops once it is no longer a member")
+        .unwrap();
+    let last = seen.lock().unwrap().last().unwrap().clone();
+    assert_eq!(state(&last), "withdrawn");
+    assert_eq!(last["code"], "not_member");
+    assert_eq!(last["cleared"], serde_json::json!([official.campaign.id]));
     service.shutdown().await;
 }
