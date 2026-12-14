@@ -1723,6 +1723,28 @@ earlier development builds are refused naming the file
 acceptance tests pass with characters created only in campaigns. Batch 7
 (verifying the complete workflow and documenting operations) is next.
 
+### Batch 7: complete workflow and operations (in progress)
+
+Branch `feat/workflow-acceptance`, from `feat/no-legacy-data`.
+
+Decisions (14 December 2026):
+
+- **Server backups are restored with a command,** `restore-backup <ID>`
+  (server stopped), which checks the backup and keeps a safety copy,
+  instead of copying files by hand.
+- **A full campaign view from the server replaces the saved copy**
+  whatever its revision: after a server restore, saved copies follow the
+  server back. Live updates within a connection still never replace a
+  newer copy.
+
+Steps, each its own commit:
+
+| Step | Scope                                                             |
+| ---- | ----------------------------------------------------------------- |
+| 7a   | Complete-workflow acceptance test; saved copies follow the server |
+| 7b   | `restore-backup` on the server                                    |
+| 7c   | Operations runbook, acceptance checklist, closing the migration   |
+
 ## Public internet assessment
 
 Decision (8 December 2026): the server will be reached over the **public
