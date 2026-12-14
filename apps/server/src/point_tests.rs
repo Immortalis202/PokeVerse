@@ -416,3 +416,92 @@ fn reconciliation_selects_complete_chain_and_never_leaves_half_a_transfer() {
         .unwrap();
     assert_eq!(payload.len(), 1);
 }
+
+#[test]
+fn bag_transfer_conserves_units_and_replays_both_sheets() {
+    let dir = tempfile::tempdir().unwrap();
+    let cat = catalog();
+    let mut store = Store::open(dir.path()).unwrap();
+    let mut t = funded(&store.player_id);
+    t.inventory.insert("Charcoal".into(), 1);
+    t.inventory.insert("Leftovers".into(), 2);
+    let p = pokemon(&t, "Pikachu");
+    for s in [&t, &p] {
+        store
+            .library
+            .execute(
+                "INSERT INTO sheets VALUES (?1,?2)",
+                rusqlite::params![s.id, serde_json::to_string(s).unwrap()],
+            )
+            .unwrap();
+    }
+    let order = |a: &Sheet, b: &Sheet| PointTransferRequest {
+        kind: "item_transfer".into(),
+        reason: "Change held item".into(),
+        ..transfer(a, b, 1)
+    };
+    let change = |give: Option<&str>, take: Option<&str>| points::ItemChange {
+        give: give.map(String::from),
+        take: take.map(String::from),
+    };
+    let req = order(&t, &p);
+    let charcoal = change(Some("Charcoal"), None);
+    let first = store
+        .commit_item_transfer(req.clone(), charcoal.clone(), &cat)
+        .unwrap();
+    store
+        .commit_item_transfer(req.clone(), charcoal.clone(), &cat)
+        .unwrap();
+    assert!(!first.trainer.inventory.contains_key("Charcoal"));
+    assert_eq!(
+        first.pokemon.held_items.as_ref().unwrap()[0].origin_sheet_id,
+        t.id
+    );
+    let swap = order(&first.trainer, &first.pokemon);
+    assert!(store
+        .commit_item_transfer(swap.clone(), charcoal, &cat)
+        .is_err());
+    assert!(store
+        .commit_item_transfer(swap.clone(), change(Some("Leftovers"), None), &cat)
+        .is_err());
+    assert_eq!(
+        store.sheet(&t.id).unwrap().unwrap().inventory["Leftovers"],
+        2
+    );
+    let second = store
+        .commit_item_transfer(
+            swap.clone(),
+            change(Some("Leftovers"), Some(&req.operation_id)),
+            &cat,
+        )
+        .unwrap();
+    assert_eq!(second.trainer.inventory["Leftovers"], 1);
+    assert_eq!(
+        second.trainer.stored_items.as_ref().unwrap()[0].id,
+        req.operation_id
+    );
+    let back = store
+        .commit_item_transfer(
+            order(&second.trainer, &second.pokemon),
+            change(None, Some(&swap.operation_id)),
+            &cat,
+        )
+        .unwrap();
+    assert!(back.pokemon.held_items.is_none());
+    let last = store
+        .commit_item_transfer(
+            order(&back.trainer, &back.pokemon),
+            change(Some("Leftovers"), None),
+            &cat,
+        )
+        .unwrap();
+    assert_eq!(
+        last.pokemon.held_items.as_ref().unwrap()[0].id,
+        swap.operation_id
+    );
+    assert_eq!(last.trainer.inventory["Leftovers"], 1);
+    let old = map(&[t.clone(), p.clone()]);
+    let proposed = map(&[last.trainer, last.pokemon]);
+    points::verify_batch(&old, &proposed, &[t.id.clone(), p.id.clone()], &cat).unwrap();
+    assert!(points::verify_batch(&old, &proposed, &[p.id], &cat).is_err());
+}

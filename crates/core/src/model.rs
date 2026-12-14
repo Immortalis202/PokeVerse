@@ -244,6 +244,32 @@ pub enum PokemonGender {
     Genderless,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, TS)]
+#[serde(default)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct TrainerBio {
+    pub middle_name: String,
+    pub surname: String,
+    pub nickname: String,
+    pub pronouns: String,
+    pub age: String,
+    pub birthday: String,
+    pub height: String,
+    pub weight: String,
+    pub hair: String,
+    pub eyes: String,
+    pub appearance: String,
+    pub hometown: String,
+    pub region: String,
+    pub occupation: String,
+    pub affiliation: String,
+    pub personality: String,
+    pub goals: String,
+    pub bonds: String,
+    pub flaws: String,
+    pub backstory: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub struct Sheet {
@@ -278,6 +304,9 @@ pub struct Sheet {
     #[ts(optional)]
     pub stored_items: Option<Vec<crate::combat::items::HeldItem>>,
     pub notes: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub trainer_bio: Option<TrainerBio>,
     pub archived: bool,
     pub squad_order: i32,
     pub conditions: Vec<String>,
@@ -898,6 +927,15 @@ pub enum Action {
         sheet: Box<Sheet>,
         reason: String,
     },
+    ReorderSquad {
+        trainer_id: String,
+        ordered: Vec<(String, u32)>,
+    },
+    TransferItem {
+        request: PointTransferRequest,
+        give: Option<String>,
+        take: Option<String>,
+    },
     /// One-way distribution of accepted Training Points from the actor's
     /// trainer pool to one of that trainer's Pokémon. Both sheets change in
     /// the same command.
@@ -1035,6 +1073,8 @@ impl Action {
             Action::CommitWorkflow { .. }
                 | Action::EditSheet { .. }
                 | Action::ApproveWorkflow { accept: true, .. }
+                | Action::ReorderSquad { .. }
+                | Action::TransferItem { .. }
                 | Action::TransferPoints { .. }
                 | Action::GmAdjust { .. }
                 | Action::ResolveMove { accept: true, .. }

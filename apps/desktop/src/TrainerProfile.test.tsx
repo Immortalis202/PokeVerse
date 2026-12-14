@@ -26,9 +26,10 @@ function render(
       catalog={catalog}
       onEdit={() => {}}
       onPokemon={() => {}}
+      onSheetSaved={async () => {}}
       training={<div>Existing transfer workflow</div>}
     >
-      <div>Existing squad controls</div>
+      {() => <div>Existing squad controls</div>}
     </TrainerProfile>,
   );
 }
@@ -50,6 +51,11 @@ describe("trainer profile", () => {
     expect(html).toContain("Potion");
     expect(html).not.toContain("Antidote");
     expect(html).toContain("Find the old observatory.");
+    expect(html).toContain("Edit sheet");
+    expect(html).toContain("Age group");
+    expect(html).toContain("Nickname");
+    expect(html).toContain("Height");
+    expect(html).toContain("Weight");
     expect(html).toContain("19");
     expect(html).not.toContain("Alex Rowan");
     expect(html).toContain("Existing transfer workflow");

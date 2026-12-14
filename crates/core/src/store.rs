@@ -842,6 +842,89 @@ impl Store {
             .map(|s| serde_json::from_str(&s).map_err(Into::into))
             .transpose()
     }
+    /// Reorders the complete active local roster atomically, with optimistic revisions.
+    pub fn reorder_squad(&mut self, trainer_id: &str, ordered: &[(String, u32)]) -> Result<()> {
+        let player_id = self.player_id.clone();
+        let tx = self
+            .library
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let sheets: Vec<Sheet> = {
+            let mut query = tx.prepare("SELECT data FROM sheets")?;
+            let texts = query
+                .query_map([], |r| r.get::<_, String>(0))?
+                .collect::<std::result::Result<Vec<_>, _>>()?;
+            texts
+                .into_iter()
+                .map(|text| serde_json::from_str(&text).map_err(Into::into))
+                .collect::<Result<_>>()?
+        };
+        let trainer = sheets
+            .iter()
+            .find(|s| s.id == trainer_id)
+            .ok_or_else(|| AppError::new("missing", "Unknown trainer"))?;
+        if trainer.kind != "trainer" || trainer.archived || trainer.owner_id != player_id {
+            return Err(AppError::new("ownership", "Select an active local trainer"));
+        }
+        let roster: BTreeMap<_, _> = sheets
+            .iter()
+            .filter(|s| {
+                s.kind == "pokemon" && !s.archived && s.trainer_id.as_deref() == Some(trainer_id)
+            })
+            .map(|s| (s.id.as_str(), s))
+            .collect();
+        let mut seen = std::collections::BTreeSet::new();
+        if ordered.len() != roster.len() {
+            return Err(AppError::new(
+                "stale",
+                "Squad changed; reload before reordering",
+            ));
+        }
+        for (id, revision) in ordered {
+            let sheet = roster
+                .get(id.as_str())
+                .ok_or_else(|| AppError::new("stale", "Squad changed; reload before reordering"))?;
+            if !seen.insert(id) || sheet.owner_id != player_id || sheet.revision != *revision {
+                return Err(AppError::new(
+                    "stale",
+                    "Squad changed; reload before reordering",
+                ));
+            }
+        }
+        for (index, (id, _)) in ordered.iter().enumerate() {
+            let order =
+                i32::try_from(index).map_err(|_| AppError::new("limit", "Squad too large"))?;
+            let sheet = roster[id.as_str()];
+            if sheet.squad_order != order {
+                let mut next = sheet.clone();
+                next.squad_order = order;
+                next.revision = next
+                    .revision
+                    .checked_add(1)
+                    .ok_or_else(|| AppError::new("limit", "Revision exhausted"))?;
+                tx.execute(
+                    "UPDATE sheets SET data=?2 WHERE id=?1",
+                    params![id, serde_json::to_string(&next)?],
+                )?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+    fn append_new_pokemon(&self, sheet: &mut Sheet) -> Result<()> {
+        if sheet.kind == "pokemon" {
+            sheet.squad_order = self
+                .library()?
+                .sheets
+                .iter()
+                .filter(|s| s.kind == "pokemon" && !s.archived && s.trainer_id == sheet.trainer_id)
+                .map(|s| s.squad_order)
+                .max()
+                .unwrap_or(-1)
+                .checked_add(1)
+                .ok_or_else(|| AppError::new("limit", "Squad order exhausted"))?;
+        }
+        Ok(())
+    }
     pub fn preview_workflow(
         &self,
         request: &WorkflowRequest,
@@ -925,7 +1008,11 @@ impl Store {
             .map(|id| self.sheet(id))
             .transpose()?
             .flatten();
-        let next = crate::creation::apply(old.as_ref(), trainer.as_ref(), request, catalog, None)?;
+        let mut next =
+            crate::creation::apply(old.as_ref(), trainer.as_ref(), request, catalog, None)?;
+        if old.is_none() {
+            self.append_new_pokemon(&mut next)?;
+        }
         catalog.validate(&next)?;
         let history = Progression {
             id: request.operation_id.clone(),
@@ -1028,6 +1115,9 @@ impl Store {
             }
         } else if request.xp_cost > 0 {
             return Err(AppError::new("validation", "New sheets cannot spend XP"));
+        }
+        if before.is_none() {
+            self.append_new_pokemon(&mut next)?;
         }
         next.revision = request
             .expected_revision
@@ -1483,5 +1573,105 @@ impl Store {
         }
         tx.commit()?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod squad_order_tests {
+    use super::*;
+
+    fn fixture() -> (tempfile::TempDir, Store) {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        for (id, kind, archived, order) in [
+            ("t", "trainer", false, 0),
+            ("a", "pokemon", false, 0),
+            ("b", "pokemon", false, 1),
+            ("old", "pokemon", true, 9),
+        ] {
+            let sheet: Sheet = serde_json::from_value(serde_json::json!({
+                "id": id, "owner_id": store.player_id, "revision": 1, "kind": kind,
+                "name": id, "trainer_id": "t", "species_id": null, "rank": "Starter",
+                "nature": "Hardy", "ability": "", "stats": {}, "skills": {}, "moves": [],
+                "hp": 1, "max_hp": 1, "xp": 0, "inventory": {}, "notes": "",
+                "archived": archived, "squad_order": order, "conditions": []
+            }))
+            .unwrap();
+            store
+                .library
+                .execute(
+                    "INSERT INTO sheets VALUES (?1,?2)",
+                    params![id, serde_json::to_string(&sheet).unwrap()],
+                )
+                .unwrap();
+        }
+        (dir, store)
+    }
+
+    #[test]
+    fn reorder_changes_only_order_and_revision_and_supports_noop() {
+        let (_dir, mut store) = fixture();
+        let before = store.sheet("a").unwrap().unwrap();
+        store
+            .reorder_squad("t", &[("b".into(), 1), ("a".into(), 1)])
+            .unwrap();
+        let mut expected = before;
+        expected.squad_order = 1;
+        expected.revision = 2;
+        assert_eq!(store.sheet("a").unwrap().unwrap(), expected);
+        assert_eq!(store.sheet("old").unwrap().unwrap().revision, 1);
+        store
+            .reorder_squad("t", &[("b".into(), 2), ("a".into(), 2)])
+            .unwrap();
+        assert_eq!(store.sheet("a").unwrap().unwrap().revision, 2);
+    }
+
+    #[test]
+    fn invalid_roster_or_revision_is_atomic() {
+        let (_dir, mut store) = fixture();
+        let before = serde_json::to_string(&store.library().unwrap()).unwrap();
+        for order in [
+            vec![("b".into(), 1), ("a".into(), 0)],
+            vec![("a".into(), 1), ("a".into(), 1)],
+            vec![("a".into(), 1)],
+            vec![("old".into(), 1), ("a".into(), 1)],
+        ] {
+            assert!(store.reorder_squad("t", &order).is_err());
+            assert_eq!(
+                serde_json::to_string(&store.library().unwrap()).unwrap(),
+                before
+            );
+        }
+        assert!(store.reorder_squad("missing", &[]).is_err());
+        assert!(store.reorder_squad("a", &[]).is_err());
+    }
+
+    #[test]
+    fn later_failure_rolls_back_earlier_updates() {
+        let (_dir, mut store) = fixture();
+        let mut exhausted = store.sheet("a").unwrap().unwrap();
+        exhausted.revision = u32::MAX;
+        store
+            .library
+            .execute(
+                "UPDATE sheets SET data=?2 WHERE id=?1",
+                params![exhausted.id, serde_json::to_string(&exhausted).unwrap()],
+            )
+            .unwrap();
+        assert!(store
+            .reorder_squad("t", &[("b".into(), 1), ("a".into(), u32::MAX)])
+            .is_err());
+        let unchanged = store.sheet("b").unwrap().unwrap();
+        assert_eq!(unchanged.revision, 1);
+        assert_eq!(unchanged.squad_order, 1);
+    }
+
+    #[test]
+    fn new_pokemon_appends_after_active_roster() {
+        let (_dir, store) = fixture();
+        let mut next = store.sheet("a").unwrap().unwrap();
+        next.id = "new".into();
+        store.append_new_pokemon(&mut next).unwrap();
+        assert_eq!(next.squad_order, 2);
     }
 }

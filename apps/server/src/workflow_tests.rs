@@ -14,6 +14,50 @@ fn catalog() -> Catalog {
 }
 
 #[test]
+fn trainer_bio_round_trip_preserves_progression_and_legacy_notes() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let mut t = trainer("Rookie");
+    t.owner_id = store.player_id.clone();
+    t.notes = "Keep the old journal".into();
+    let legacy = serde_json::to_string(&t).unwrap();
+    assert!(!legacy.contains("trainer_bio"));
+    store
+        .library
+        .execute(
+            "INSERT INTO sheets VALUES (?1,?2)",
+            rusqlite::params![t.id, legacy],
+        )
+        .unwrap();
+    let mut updated = store.sheet(&t.id).unwrap().unwrap();
+    updated.trainer_bio = Some(TrainerBio {
+        surname: "Vale".into(),
+        age: "10".into(),
+        ..Default::default()
+    });
+    assert_eq!(
+        rules::fingerprint(&t).unwrap(),
+        rules::fingerprint(&updated).unwrap()
+    );
+    let req = SaveRequest {
+        operation_id: id(),
+        sheet: updated,
+        expected_revision: t.revision,
+        xp_cost: 0,
+        description: "Edit trainer biography".into(),
+    };
+    let saved = store.save(req.clone(), &catalog()).unwrap();
+    let loaded = store.sheet(&t.id).unwrap().unwrap();
+    assert_eq!(loaded, saved);
+    assert_eq!(loaded.trainer_bio.unwrap().surname, "Vale");
+    assert_eq!(loaded.notes, t.notes);
+    assert_eq!(loaded.workflow, t.workflow);
+    let mut stale = req;
+    stale.operation_id = id();
+    assert_eq!(store.save(stale, &catalog()).unwrap_err().code, "stale");
+}
+
+#[test]
 fn all_rank_prices_and_champion_limits_match_reviewed_manual_fixtures() {
     let fixture: serde_json::Value =
         serde_json::from_str(include_str!("../../../rules/manual-fixtures.json")).unwrap();
@@ -611,6 +655,7 @@ fn sheet(kind: &str) -> Sheet {
         held_items: None,
         stored_items: None,
         notes: String::new(),
+        trainer_bio: None,
         archived: false,
         squad_order: 0,
         conditions: vec![],
@@ -2946,4 +2991,45 @@ fn cached_campaigns_record_when_they_were_saved() {
         .as_secs() as i64;
     store.cache_campaign(&c).unwrap();
     assert!(store.cache_times().unwrap()[&c.id] >= before);
+}
+
+#[test]
+fn server_roster_and_equipment_are_owned_and_revision_checked() {
+    let (mut c, t, p) = campaign_with_characters("player");
+    let other = new_pokemon(&c.sheets[&t]);
+    c = commit(&c, "player", request(&other, "create", Some(&c.sheets[&t]))).unwrap();
+    assert_eq!(c.sheets[&p].squad_order, 0);
+    assert_eq!(c.sheets[&other.id].squad_order, 1);
+    c.sheets
+        .get_mut(&t)
+        .unwrap()
+        .inventory
+        .insert("Leftovers".into(), 1);
+    let mut request = transfer_request(&c.sheets[&t], &c.sheets[&p], 1);
+    request.kind = "item_transfer".into();
+    let equip = Action::TransferItem {
+        request,
+        give: Some("Leftovers".into()),
+        take: None,
+    };
+    assert!(act(&c, "stranger", equip.clone()).is_err());
+    let next = act(&c, "player", equip.clone()).unwrap();
+    assert!(!next.sheets[&t].inventory.contains_key("Leftovers"));
+    assert_eq!(
+        next.sheets[&p].held_items.as_ref().unwrap()[0].name,
+        "Leftovers"
+    );
+    assert!(act(&next, "player", equip).is_err());
+    let reorder = |state: &Campaign| Action::ReorderSquad {
+        trainer_id: t.clone(),
+        ordered: vec![
+            (other.id.clone(), state.sheets[&other.id].revision),
+            (p.clone(), state.sheets[&p].revision),
+        ],
+    };
+    assert!(act(&next, "player", reorder(&c)).is_err());
+    assert!(act(&next, "stranger", reorder(&next)).is_err());
+    let swapped = act(&next, "player", reorder(&next)).unwrap();
+    assert_eq!(swapped.sheets[&other.id].squad_order, 0);
+    assert_eq!(swapped.sheets[&p].squad_order, 1);
 }

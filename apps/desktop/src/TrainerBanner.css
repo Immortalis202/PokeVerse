@@ -1,0 +1,67 @@
+.profile-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 0;
+  padding-top: 6px;
+}
+.trainer-canvases {
+  width: min(840px, 94vw);
+  max-height: 88dvh;
+  padding: 16px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.trainer-canvases::backdrop {
+  background: #070816bc;
+}
+.trainer-canvases header,
+.canvas-gallery span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.trainer-canvases h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.canvas-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.canvas-gallery button {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface-inset);
+}
+.canvas-gallery button:is(:hover, [aria-pressed="true"]) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.canvas-gallery img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3;
+  object-fit: cover;
+}
+.canvas-gallery span {
+  padding: 8px 10px;
+}
+@media (max-width: 520px) {
+  .canvas-gallery {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .canvas-gallery img {
+    aspect-ratio: 2;
+  }
+  .profile-hero .profile-banner-actions > button {
+    padding-inline: 5px;
+    gap: 4px;
+  }
+}

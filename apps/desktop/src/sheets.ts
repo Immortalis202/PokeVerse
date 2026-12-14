@@ -107,6 +107,11 @@ export function cloneTrainer(sheets: Sheet[], trainer: Sheet): Sheet[] {
     },
     ...sheets
       .filter((s) => s.trainer_id === trainer.id)
+      .sort(
+        (a, b) =>
+          Number(a.archived) - Number(b.archived) ||
+          a.squad_order - b.squad_order,
+      )
       .map((s) => ({
         ...structuredClone(s),
         id: crypto.randomUUID(),

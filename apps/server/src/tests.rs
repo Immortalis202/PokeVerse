@@ -55,6 +55,7 @@ fn trainer(owner: &str) -> Sheet {
         held_items: None,
         stored_items: None,
         notes: "".into(),
+        trainer_bio: None,
         archived: false,
         squad_order: 0,
         conditions: vec![],

@@ -1,5 +1,4 @@
 .trainer-profile {
-  margin-top: 24px;
   min-width: 0;
 }
 .profile-hero {
@@ -20,8 +19,26 @@
   color: var(--accent-text);
 }
 .profile-identity {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
+  align-self: stretch;
+  padding-top: 0;
+}
+.profile-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.profile-name-row > .pill {
+  white-space: nowrap;
+}
+.profile-meta .profile-money {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 .profile-identity h2 {
   font-size: 28px;
@@ -40,6 +57,9 @@
   color: var(--muted);
   font-size: 13px;
 }
+.profile-hero .profile-meta {
+  margin-block: auto;
+}
 .profile-tabs {
   display: flex;
   flex-wrap: wrap;
@@ -52,7 +72,7 @@
   border-radius: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
-  padding: 10px 0 12px;
+  padding: 7px 0 8px;
   color: var(--muted);
 }
 .profile-tabs button[aria-selected="true"] {
@@ -70,15 +90,24 @@
 .profile-stack {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 10px;
   min-width: 0;
 }
 .trainer-profile .panel {
   margin: 0;
   min-width: 0;
 }
-.trainer-profile h3 {
-  margin-top: 0;
+.trainer-profile .panel h3 {
+  margin: 0 0 8px;
+}
+.trainer-profile .section-head {
+  margin: 0 0 8px;
+}
+.trainer-profile .section-head h3 {
+  margin: 0;
+}
+.trainer-profile .panel > .muted {
+  margin: 6px 0;
 }
 .profile-resources,
 .profile-attributes {
@@ -142,7 +171,7 @@
   justify-content: space-between;
   gap: 12px;
   align-items: center;
-  padding: 7px 0;
+  padding: 3px 0;
 }
 .profile-ratings dt {
   overflow-wrap: anywhere;
@@ -185,12 +214,6 @@
   border-radius: 0;
   padding: 10px 0;
 }
-.profile-companion img {
-  width: 50px;
-  height: 50px;
-  object-fit: contain;
-  flex-shrink: 0;
-}
 .profile-companion > span {
   flex: 1;
   min-width: 0;
@@ -203,7 +226,7 @@
 }
 .profile-wide {
   width: 100%;
-  margin-top: 16px;
+  margin-top: 10px;
 }
 .profile-point-balance {
   font-size: 28px;
@@ -214,24 +237,6 @@
   font-size: 12px;
   color: var(--muted);
 }
-.profile-inventory {
-  margin: 0;
-}
-.profile-inventory > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--line);
-  overflow-wrap: anywhere;
-}
-.profile-inventory dd {
-  flex-shrink: 0;
-}
-.profile-notes {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 .trainer-profile [hidden] {
   display: none !important;
 }
@@ -240,13 +245,12 @@
 .profile-hero {
   position: relative;
   isolation: isolate;
-  min-height: 230px;
-  padding: 28px 32px;
+  padding: 10px 20px;
   margin-bottom: 0;
   border: 1px solid var(--line);
   border-radius: 18px 18px 0 0;
   overflow: hidden;
-  background: #172936 url("/trainer-field.webp") center 53% / cover;
+  background: #172936 center 53% / cover;
   color: #f1f5f2;
 }
 .profile-hero::before {
@@ -262,7 +266,8 @@
   );
 }
 .profile-identity h2 {
-  font-size: clamp(30px, 4vw, 42px);
+  font-size: clamp(24px, 3vw, 34px);
+  margin: 0 0 4px;
   letter-spacing: -0.8px;
 }
 .profile-hero .muted,
@@ -274,8 +279,8 @@
   letter-spacing: 2px;
   font-size: 10px;
 }
-.profile-identity > button {
-  margin-top: 16px;
+.profile-banner-actions > button {
+  margin-top: 10px;
   font-size: 12px;
   background: rgba(15, 29, 37, 0.8);
   color: #f1f5f2;
@@ -285,7 +290,7 @@
   display: flex;
   align-items: center;
   gap: 28px;
-  padding: 18px 24px;
+  padding: 10px 16px;
   background: var(--surface);
   border: 1px solid var(--line);
   border-top: 0;
@@ -306,7 +311,8 @@
   max-width: 35%;
 }
 .profile-resource p {
-  margin: 3px 0 7px;
+  margin: 0;
+  white-space: nowrap;
   font-size: 12px;
 }
 .profile-resource strong {
@@ -317,14 +323,14 @@
 }
 .profile-tabs {
   gap: 28px;
-  margin: 12px 0 20px;
+  margin: 6px 0 10px;
 }
 .profile-columns {
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  gap: 18px;
+  gap: 10px;
 }
 .trainer-profile .panel {
-  padding: 20px;
+  padding: 12px 14px;
 }
 .profile-attributes {
   gap: 22px;
@@ -350,11 +356,38 @@
 }
 .profile-companion,
 .profile-empty-slot {
-  min-height: 72px;
+  min-height: clamp(54px, 8.3vh, 74px);
+}
+.profile-companion {
+  padding: 4px 8px;
+  gap: 14px;
+  font-size: 15px;
+}
+.profile-companion > .profile-companion-art {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: clamp(44px, 7vh, 62px);
+  aspect-ratio: 1;
+  border-radius: 9px;
+  background: var(--surface-inset);
+}
+.profile-companion-art :is(.compendium-sprite, .sprite-placeholder) {
+  width: 88%;
+  height: 88%;
+  image-rendering: pixelated;
+}
+.profile-companion small {
+  font-size: 12px;
 }
 .profile-companion-health {
-  max-width: 74px;
+  max-width: clamp(68px, 10vw, 140px);
   text-align: right;
+}
+@media (min-width: 900px) and (max-height: 800px) {
+  .profile-companion {
+    padding-right: 68px;
+  }
 }
 .profile-skills .profile-ratings {
   display: grid;
@@ -414,19 +447,73 @@
   border: 1px dashed var(--line);
   border-radius: 9px;
 }
-.profile-point-balance {
-  margin: 8px 0;
+.profile-points {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+@media (min-width: 761px) {
+  .trainer-profile .profile-points {
+    margin-top: auto;
+  }
+  .profile-squad {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+  .profile-squad :is(.profile-companion, .profile-empty-slot) {
+    flex: 1;
+  }
+}
+.trainer-profile .profile-points h3,
+.profile-points .profile-point-balance {
+  margin: 0;
+}
+.profile-points .profile-point-balance {
+  font-size: 20px;
+}
+.profile-points .profile-wide {
+  width: auto;
+  margin: 0 0 0 auto;
+}
+.profile-resource {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+.profile-resource-strip .profile-resource strong {
+  font-size: 16px;
+}
+.profile-resource-strip {
+  padding-block: 7px;
+}
+.profile-hero .trainer-portrait-card {
+  width: clamp(72px, min(8.5vw, 13vh), 118px);
+}
+.profile-hero .profile-banner-actions > button {
+  margin-top: 6px;
+  padding: 5px 9px;
+}
+@media (max-width: 560px) {
+  .profile-resource {
+    grid-template-columns: auto 1fr;
+    gap: 4px 8px;
+  }
+  .profile-resource progress {
+    grid-column: 1 / -1;
+  }
 }
 @media (max-width: 760px) {
   .profile-columns {
     grid-template-columns: 1fr;
   }
   .profile-hero {
-    padding: 22px;
-    min-height: 210px;
+    padding: 10px 14px;
   }
   .profile-resource-strip {
-    padding: 16px;
+    padding: 10px 14px;
     gap: 16px;
     flex-wrap: wrap;
   }
@@ -439,7 +526,7 @@
 }
 @media (max-width: 440px) {
   .profile-hero {
-    padding: 18px 14px;
+    padding: 12px;
     gap: 10px;
   }
   .profile-identity h2 {
@@ -452,7 +539,7 @@
   .profile-identity > p:last-child {
     font-size: 10px;
   }
-  .profile-identity > button {
+  .profile-banner-actions > button {
     padding: 7px;
     font-size: 10px;
   }
@@ -464,7 +551,7 @@
     font-size: 12px;
   }
   .trainer-profile .panel {
-    padding: 16px;
+    padding: 12px;
   }
   .profile-attributes {
     gap: 14px;

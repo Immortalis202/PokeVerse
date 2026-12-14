@@ -31,6 +31,18 @@ pub fn transition(
     Ok((next, log))
 }
 
+fn append_new_companion(c: &Campaign, sheet: &mut Sheet) {
+    if sheet.kind == "pokemon" && !c.sheets.contains_key(&sheet.id) {
+        sheet.squad_order = c
+            .sheets
+            .values()
+            .filter(|s| s.kind == "pokemon" && s.trainer_id == sheet.trainer_id)
+            .map(|s| s.squad_order)
+            .max()
+            .map_or(0, |n| n.saturating_add(1));
+    }
+}
+
 fn transition_with_history(
     current: &Campaign,
     actor: &str,
@@ -316,6 +328,7 @@ fn transition_with_history(
                     .and_then(|id| c.sheets.get(id));
                 let mut next =
                     crate::creation::apply(old, trainer, req, catalog, Some((&c.id, actor)))?;
+                append_new_companion(&c, &mut next);
                 next.workflow
                     .as_mut()
                     .unwrap()
@@ -377,7 +390,8 @@ fn transition_with_history(
             // directly; players' changes that need approval are proposed.
             let campaign_id = c.id.clone();
             let approval = gm.then_some((campaign_id.as_str(), actor));
-            let next = crate::creation::apply(old, trainer, req, catalog, approval)?;
+            let mut next = crate::creation::apply(old, trainer, req, catalog, approval)?;
+            append_new_companion(&c, &mut next);
             if next.workflow.as_ref().map(|b| &b.profile) != Some(&c.rules_profile) {
                 return Err(AppError::new(
                     "profile",
@@ -430,7 +444,54 @@ fn transition_with_history(
             c.sheets.insert(next.id.clone(), next);
             description
         }
-        Action::TransferPoints { request: req } => {
+        Action::ReorderSquad {
+            trainer_id,
+            ordered,
+        } => {
+            let trainer = c
+                .sheets
+                .get(trainer_id)
+                .filter(|s| s.kind == "trainer" && !s.archived && s.owner_id == actor)
+                .ok_or_else(|| AppError::new("ownership", "Select your own active trainer"))?;
+            frozen_in_battle(&c, trainer_id)?;
+            let description = format!("Reordered {}'s squad", trainer.name);
+            let mut remaining: std::collections::BTreeSet<_> = c
+                .sheets
+                .values()
+                .filter(|s| {
+                    s.kind == "pokemon"
+                        && !s.archived
+                        && s.trainer_id.as_ref() == Some(trainer_id)
+                        && s.owner_id == actor
+                })
+                .map(|s| s.id.clone())
+                .collect();
+            if remaining.is_empty() || remaining.len() != ordered.len() {
+                return Err(AppError::new(
+                    "stale",
+                    "Review the current squad before swapping",
+                ));
+            }
+            for (index, (id, revision)) in ordered.iter().enumerate() {
+                if !remaining.remove(id) || c.sheets[id].revision != *revision {
+                    return Err(AppError::new(
+                        "stale",
+                        "Review the current squad before swapping",
+                    ));
+                }
+                if c.sheets[id].squad_order != index as i32 {
+                    frozen_in_battle(&c, id)?;
+                    let sheet = c.sheets.get_mut(id).unwrap();
+                    sheet.squad_order = index as i32;
+                    sheet.revision = sheet
+                        .revision
+                        .checked_add(1)
+                        .ok_or_else(|| AppError::new("limit", "Revision exhausted"))?;
+                }
+            }
+            description
+        }
+        Action::TransferItem { request: req, .. } | Action::TransferPoints { request: req } => {
             let (Some(trainer), Some(pokemon)) =
                 (c.sheets.get(&req.trainer_id), c.sheets.get(&req.pokemon_id))
             else {
@@ -442,13 +503,25 @@ fn transition_with_history(
             if trainer.owner_id != actor || pokemon.owner_id != actor {
                 return Err(AppError::new(
                     "ownership",
-                    "Only distribute your own trainer's Training Points",
+                    "Only transfer resources between your own characters",
                 ));
             }
             frozen_in_battle(&c, &trainer.id)?;
             frozen_in_battle(&c, &pokemon.id)?;
             // Ownership of the pair, revisions, balances and limits.
-            let result = crate::points::apply(trainer, pokemon, req, catalog)?;
+            let result = match action {
+                Action::TransferItem { give, take, .. } => crate::points::apply_item(
+                    trainer,
+                    pokemon,
+                    req,
+                    crate::points::ItemChange {
+                        give: give.clone(),
+                        take: take.clone(),
+                    },
+                    catalog,
+                )?,
+                _ => crate::points::apply(trainer, pokemon, req, catalog)?,
+            };
             for s in [&result.trainer, &result.pokemon] {
                 if s.workflow.as_ref().map(|b| &b.profile) != Some(&c.rules_profile) {
                     return Err(AppError::new(
@@ -457,13 +530,17 @@ fn transition_with_history(
                     ));
                 }
             }
-            let description = format!(
-                "Distributed {} Training Points from {} to {}: {}",
-                req.amount,
-                result.trainer.name,
-                result.pokemon.name,
-                req.reason.trim()
-            );
+            let description = if matches!(action, Action::TransferItem { .. }) {
+                format!("Changed held equipment for {}", result.pokemon.name)
+            } else {
+                format!(
+                    "Distributed {} Training Points from {} to {}: {}",
+                    req.amount,
+                    result.trainer.name,
+                    result.pokemon.name,
+                    req.reason.trim()
+                )
+            };
             c.sheets.insert(result.trainer.id.clone(), result.trainer);
             c.sheets.insert(result.pokemon.id.clone(), result.pokemon);
             description
@@ -1499,6 +1576,8 @@ fn transition_with_history(
             | Action::Sync { .. }
             | Action::CommitWorkflow { .. }
             | Action::EditSheet { .. }
+            | Action::TransferItem { .. }
+            | Action::ReorderSquad { .. }
             | Action::TransferPoints { .. }
             | Action::GmAdjust { .. }
             | Action::ResolveMove { .. }

@@ -13,6 +13,7 @@
     "windows": [
       {
         "title": "PokeVerse",
+        "dragDropEnabled": false,
         "width": 1280,
         "height": 850,
         "minWidth": 960,

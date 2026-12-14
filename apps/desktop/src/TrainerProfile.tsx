@@ -1,9 +1,14 @@
+import TrainerNotes from "./TrainerNotes";
+import TrainerBag from "./TrainerBag";
+import PokemonDetails from "./PokemonDetails";
+import { Ratings, Resource } from "./ProfileStats";
 import { useId, useState, type ReactNode } from "react";
-import { ArrowRight, Pencil, ShieldCheck, Plus } from "lucide-react";
+import { ArrowRight, ShieldCheck, Plus, Wallet } from "lucide-react";
 import type { Sheet } from "./bindings/Sheet";
 import type { Catalog } from "./catalog";
 import { attributes, ranks } from "./catalog";
-import TrainerPortrait from "./TrainerPortrait";
+import TrainerBanner from "./TrainerBanner";
+import { Sprite } from "./CatalogVisuals";
 import { skills } from "./skills";
 import TrainerDice from "./TrainerDice";
 import "./TrainerProfile.css";
@@ -11,56 +16,13 @@ import "./TrainerProfile.css";
 const tabs = ["Overview", "Pokémon", "Bag", "Notes", "Training"] as const;
 type Tab = (typeof tabs)[number];
 
-function Ratings({ values }: { values: [string, number][] }) {
-  return (
-    <dl className="profile-ratings">
-      {values.map(([name, value]) => (
-        <div key={name}>
-          <dt>{name}</dt>
-          <dd>
-            <span className="profile-dots" aria-hidden="true">
-              {Array.from({ length: 5 }, (_, i) => (
-                <span key={i} className={i < value ? "filled" : ""} />
-              ))}
-            </span>
-            <strong>{value}</strong>
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function Resource({
-  label,
-  value,
-  max,
-}: {
-  label: string;
-  value: number;
-  max: number;
-}) {
-  return (
-    <div className="profile-resource">
-      <span className="muted">{label}</span>
-      <p>
-        <strong>{value}</strong> / {max}
-      </p>
-      <progress
-        aria-label={label}
-        value={Math.max(0, Math.min(value, max))}
-        max={Math.max(1, max)}
-      />
-    </div>
-  );
-}
-
 export default function TrainerProfile({
   trainer,
   pokemon,
   catalog,
   onEdit,
   onPokemon,
+  onSheetSaved,
   training,
   children,
 }: {
@@ -69,16 +31,19 @@ export default function TrainerProfile({
   catalog: Catalog;
   onEdit: () => void;
   onPokemon: (sheet: Sheet) => void;
+  onSheetSaved: (sheet: Sheet, updatedTrainer?: Sheet) => Promise<void>;
   training: ReactNode;
-  children: ReactNode;
+  children: (select: (sheet: Sheet) => void) => ReactNode;
 }) {
   const [tab, setTab] = useState<Tab>("Overview");
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const selected = pokemon.find((p) => p.id === detailId);
+  function showPokemon(sheet: Sheet) {
+    setDetailId(sheet.id);
+    setTab("Pokémon");
+  }
   const id = useId();
   const build = trainer.workflow;
-  const inventory = Object.entries(trainer.inventory).filter(
-    (entry): entry is [string, number] =>
-      typeof entry[1] === "number" && entry[1] > 0,
-  );
   const squad = pokemon
     .filter((p) => p.trainer_id === trainer.id && !p.archived)
     .sort((a, b) => a.squad_order - b.squad_order)
@@ -88,23 +53,19 @@ export default function TrainerProfile({
       className="trainer-profile"
       aria-label={`${trainer.name} character profile`}
     >
-      <header className="profile-hero">
-        <div className="profile-identity">
-          <p className="eyebrow">Player character</p>
+      <TrainerBanner trainerId={trainer.id} name={trainer.name} onEdit={onEdit}>
+        <div className="profile-name-row">
           <h2>{trainer.name}</h2>
-          <div className="profile-meta">
-            <span className="pill">{trainer.rank}</span>
-            {build?.age && <span>{build.age}</span>}
-            {trainer.nature && <span>{trainer.nature} nature</span>}
-            {trainer.archived && <span>Archived</span>}
-          </div>
-          <button onClick={onEdit}>
-            <Pencil size={16} />
-            Edit profile
-          </button>
+          <span className="pill">{trainer.rank}</span>
         </div>
-        <TrainerPortrait trainerId={trainer.id} name={trainer.name} />
-      </header>
+        <div className="profile-meta">
+          {trainer.nature && <span>{trainer.nature}</span>}
+          <span className="profile-money" aria-label="Money not recorded">
+            <Wallet size={15} aria-hidden="true" /> Money —
+          </span>
+          {trainer.archived && <span>Archived</span>}
+        </div>
+      </TrainerBanner>
       <section
         className="profile-resource-strip"
         aria-label="Trainer resources"
@@ -208,13 +169,10 @@ export default function TrainerProfile({
                     />
                   </div>
                 </section>
-                <section className="panel">
+                <section className="panel profile-points">
                   <h3>Training Points</h3>
                   <p className="profile-point-balance">
                     {build?.training_points ?? 0} <span>TP available</span>
-                  </p>
-                  <p className="muted">
-                    Your trainer’s pool, ready to distribute to Pokémon.
                   </p>
                   <button
                     className="primary profile-wide"
@@ -225,7 +183,7 @@ export default function TrainerProfile({
                 </section>
               </div>
               <div className="profile-stack">
-                <section className="panel">
+                <section className="panel profile-squad">
                   <div className="section-head">
                     <h3>Your Pokémon</h3>
                     <span className="muted">{squad.length} / 6</span>
@@ -238,17 +196,14 @@ export default function TrainerProfile({
                       <button
                         className="profile-companion"
                         key={p.id}
-                        onClick={() => onPokemon(p)}
+                        onClick={() => showPokemon(p)}
                       >
-                        {species?.Image && (
-                          <img
-                            src={`/sprites/${species.Image}`}
-                            alt=""
-                            onError={(e) => {
-                              e.currentTarget.style.visibility = "hidden";
-                            }}
-                          />
-                        )}
+                        <span
+                          className="profile-companion-art"
+                          aria-hidden="true"
+                        >
+                          <Sprite entry={species ?? { Name: p.name }} trim />
+                        </span>
                         <span>
                           <strong>{p.name}</strong>
                           <small className="profile-companion-meta">
@@ -293,7 +248,10 @@ export default function TrainerProfile({
                   ))}
                   <button
                     className="profile-wide"
-                    onClick={() => setTab("Pokémon")}
+                    onClick={() => {
+                      setDetailId(null);
+                      setTab("Pokémon");
+                    }}
                   >
                     View all Pokémon <ArrowRight size={16} />
                   </button>
@@ -301,37 +259,28 @@ export default function TrainerProfile({
               </div>
             </div>
           )}
-          {name === "Pokémon" && children}
-          {name === "Bag" && (
-            <section className="panel">
-              <div className="section-head">
-                <h3>Bag</h3>
-                <button onClick={onEdit}>Manage inventory</button>
-              </div>
-              {inventory.length ? (
-                <dl className="profile-inventory">
-                  {inventory.map(([item, quantity]) => (
-                    <div key={item}>
-                      <dt>{item}</dt>
-                      <dd>× {quantity}</dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : (
-                <p className="muted">No items recorded.</p>
+          {name === "Pokémon" && (
+            <>
+              <div hidden={!!selected}>{children(showPokemon)}</div>
+              {selected && tab === name && (
+                <PokemonDetails
+                  trainer={trainer}
+                  onSheetSaved={onSheetSaved}
+                  sheet={selected}
+                  pokemon={pokemon}
+                  catalog={catalog}
+                  onSelect={showPokemon}
+                  onEdit={onPokemon}
+                  onBack={() => setDetailId(null)}
+                />
               )}
-            </section>
+            </>
+          )}
+          {name === "Bag" && (
+            <TrainerBag trainer={trainer} catalog={catalog} onEdit={onEdit} />
           )}
           {name === "Notes" && (
-            <section className="panel">
-              <div className="section-head">
-                <h3>Character notes</h3>
-                <button onClick={onEdit}>Edit notes</button>
-              </div>
-              <p className="profile-notes">
-                {trainer.notes || "No character notes yet."}
-              </p>
-            </section>
+            <TrainerNotes trainer={trainer} onSaved={onSheetSaved} />
           )}
           {name === "Training" && training}
         </div>

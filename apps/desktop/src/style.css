@@ -334,6 +334,39 @@ input[type="checkbox"] {
   font-weight: 650;
   white-space: nowrap;
 }
+.topbar-library {
+  height: auto;
+  min-height: 48px;
+  padding-block: 5px;
+}
+.toolbar-library-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.toolbar-library-heading select {
+  min-width: 0;
+  width: clamp(120px, 16vw, 220px);
+  padding: 5px 8px;
+}
+.toolbar-library-heading label {
+  white-space: nowrap;
+}
+@media (max-width: 850px) {
+  .topbar-library,
+  .topbar-library .workspace-heading,
+  .topbar-library .toolbar-status {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+  .topbar-library .workspace-heading {
+    flex-basis: 100%;
+  }
+  .toolbar-library-heading {
+    flex-wrap: wrap;
+  }
+}
 .toolbar-divider {
   height: 20px;
   width: 1px;
@@ -522,42 +555,8 @@ main {
 .section-head p {
   margin: 6px 0 0;
 }
-.trainer-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 12px;
-}
-.trainer-card {
-  padding: 15px;
-  text-align: left;
-  justify-content: flex-start;
-  gap: 12px;
-}
-.trainer-card.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-.trainer-card strong {
-  font-size: 12px;
-  display: block;
-}
-.trainer-card small {
-  display: block;
-  margin-top: 5px;
-  font-size: 10px;
-}
-.trainer-card svg {
-  margin-left: auto;
-  color: var(--accent-text);
-}
-.trainer-avatar {
-  border-radius: 50%;
-  background: var(--accent-soft);
-  width: 34px;
-  height: 34px;
-  display: grid;
-  place-items: center;
-  color: var(--accent-text);
+main.library-main {
+  padding: 10px 16px;
 }
 .toolbar {
   display: flex;
@@ -587,43 +586,6 @@ main {
 .toolbar > select {
   width: 150px;
 }
-.pokemon-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(205px, 1fr));
-  gap: 15px;
-}
-.pokemon-card {
-  display: block;
-  text-align: left;
-  padding: 17px 16px 0;
-  overflow: hidden;
-  position: relative;
-}
-.pokemon-art {
-  height: 120px;
-  display: grid;
-  place-items: center;
-  margin: 9px -16px 12px;
-  background: radial-gradient(
-    ellipse at center,
-    var(--accent-soft) 0%,
-    var(--surface) 70%
-  );
-}
-.pokemon-art img {
-  width: 110px;
-  height: 110px;
-  object-fit: contain;
-  image-rendering: pixelated;
-}
-.pokemon-card h3 {
-  font-size: 16px;
-  margin: 0 0 5px;
-}
-.pokemon-card p {
-  font-size: 10px;
-  margin-bottom: 12px;
-}
 .type-row {
   display: flex;
   gap: 5px;
@@ -636,47 +598,6 @@ main {
   padding: 4px 9px;
   border-radius: 4px;
   font-weight: 500;
-}
-.card-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  border-top: 1px solid var(--line);
-  padding: 13px 0;
-  margin-top: 19px;
-  font-size: 9px;
-  color: var(--muted);
-}
-.card-footer strong {
-  color: var(--text-secondary);
-  font-weight: 500;
-  margin-left: 3px;
-}
-.add-card {
-  min-height: 285px;
-  background: transparent;
-  border-style: dashed;
-  border-color: var(--line);
-  display: flex;
-  flex-direction: column;
-  color: var(--muted);
-  font-weight: 500;
-}
-.add-card > div {
-  width: 40px;
-  height: 40px;
-  background: var(--accent-soft);
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  margin-bottom: 8px;
-}
-.add-card strong {
-  font-size: 12px;
-}
-.add-card span {
-  font-size: 10px;
-  font-weight: 400;
 }
 .empty {
   display: flex;
@@ -1364,11 +1285,6 @@ button.primary {
 .hero h2 {
   color: var(--text);
 }
-.trainer-card > div {
-  min-width: 0;
-}
-.trainer-card strong,
-.pokemon-card h3,
 .combat-title h3 {
   overflow-wrap: anywhere;
 }

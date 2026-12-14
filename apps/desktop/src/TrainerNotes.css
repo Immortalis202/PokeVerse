@@ -1,0 +1,128 @@
+.trainer-notes {
+  padding-bottom: 65px;
+}
+.bio-header,
+.bio-actions,
+.bio-grid h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.bio-header {
+  background: var(--stage);
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 5px 0 10px;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+}
+.bio-header h3 {
+  margin: 0;
+  font-size: 17px;
+}
+.bio-header [role="alert"] {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--danger, #f28a96);
+}
+.bio-grid,
+.bio-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.bio-grid .panel {
+  min-width: 0;
+  padding: 16px 18px;
+}
+.bio-grid .panel h3 {
+  margin: 0 0 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 15px;
+}
+.bio-grid h3 svg {
+  color: var(--accent-text);
+  width: 18px;
+  height: 18px;
+}
+.bio-fields {
+  margin: 0;
+  gap: 12px 20px;
+}
+.bio-fields > * {
+  min-width: 0;
+}
+.bio-fields :is(label, dt),
+.bio-group {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+  line-height: 1.35;
+}
+.bio-fields label,
+.bio-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  margin: 0;
+  gap: 5px;
+}
+.bio-fields dd,
+.bio-group strong {
+  margin: 3px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.bio-fields .bio-wide dd {
+  font-weight: 400;
+}
+.bio-group strong {
+  color: var(--text);
+  margin-top: 7px;
+}
+.bio-fields :is(input, textarea) {
+  min-width: 0;
+  width: 100%;
+  background: var(--surface-inset);
+  color: var(--text);
+  font-size: 14px;
+  padding: 8px 10px;
+  line-height: 1.4;
+}
+.bio-fields textarea {
+  resize: vertical;
+  min-height: 60px;
+}
+.bio-wide {
+  grid-column: 1/-1;
+}
+@media (max-width: 850px) {
+  .bio-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 480px) {
+  .bio-header h3 {
+    font-size: 14px;
+  }
+  .bio-actions button {
+    padding: 7px;
+  }
+  .bio-actions svg {
+    display: none;
+  }
+  .bio-fields {
+    gap: 10px;
+  }
+  .bio-grid .panel {
+    padding: 12px;
+  }
+  .bio-fields :is(input, textarea) {
+    padding: 7px;
+  }
+}

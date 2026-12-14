@@ -370,6 +370,7 @@ pub fn capture_preview(
         inventory: BTreeMap::new(),
         held_items: None,
         stored_items: None,
+        trainer_bio: None,
         notes: format!(
             "Training encounter {} in {}. Capture confirmed by GM; victory assumed.",
             e.id,

@@ -1,3 +1,4 @@
+import { CharacterSession } from "./characterSession";
 import DiceAppearanceSettings from "./DiceAppearanceSettings";
 import { readDiceAppearance, type DiceAppearance } from "./diceAppearance";
 import DiceOverlay from "./DiceOverlay";
@@ -5,21 +6,23 @@ import { DiceEventCursor, type DicePresentation } from "./dicePresentation";
 import { canViewBattleHp } from "./battleHpVisibility";
 import TrainingPointPool from "./TrainingPointPool";
 import TrainerProfile from "./TrainerProfile";
+import TrainerRoster from "./TrainerRoster";
+import { swapSquad } from "./squadOrder";
+import { loadBrowserPreview } from "./browserPreview";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
+  ArrowUpRight,
   Users,
   Swords,
   History,
   Plus,
-  ArrowUpRight,
   Download,
   Upload,
   Leaf,
   Check,
   X,
   WifiOff,
-  Search,
 } from "lucide-react";
 import { api, call, desktop, download, errorOf } from "./api";
 import type { Catalog } from "./catalog";
@@ -30,7 +33,7 @@ import type { Action } from "./bindings/Action";
 import type { Command } from "./bindings/Command";
 import type { AppError } from "./bindings/AppError";
 import type { ServerMessage } from "./bindings/ServerMessage";
-import { genderLabel, newSheet, sheetValues } from "./sheets";
+import { cloneTrainer, newSheet, sheetValues } from "./sheets";
 import SheetEditor from "./SheetEditor";
 import CatalogView from "./CatalogView";
 import BattleView from "./BattleView";
@@ -91,7 +94,6 @@ export default function App() {
   // This computer's characters: campaign, local changes, moved.
   const [local, setLocal] = useState<LocalCharacter[]>([]);
   const [trainerId, setTrainerId] = useState("");
-  const [search, setSearch] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [address, setAddress] = useState("");
   const [token, setToken] = useState("");
@@ -150,8 +152,7 @@ export default function App() {
       (s) =>
         s.kind === "pokemon" &&
         s.trainer_id === trainer?.id &&
-        (showArchived || !s.archived) &&
-        s.name.toLowerCase().includes(search.toLowerCase()),
+        (showArchived || !s.archived),
     )
     .sort((a, b) => a.squad_order - b.squad_order);
   const setRoom = (next: Campaign) => {
@@ -222,7 +223,11 @@ export default function App() {
     } else
       api
         .catalog()
-        .then(setCatalog)
+        .then(async (catalog) => {
+          const sample = await loadBrowserPreview(catalog);
+          setCatalog(catalog);
+          setLibrary(sample);
+        })
         .catch((e) => setError(errorOf(e)));
     const listeners = desktop
       ? [
@@ -340,6 +345,50 @@ export default function App() {
       }
     });
   }
+  function swapPokemon(first: string, second: string) {
+    if (busy || !trainer || trainer.archived) return;
+    const ordered = swapSquad(squad, first, second);
+    if (!ordered) return;
+    if (!desktop) {
+      const positions = new Map(ordered.map((sheet, i) => [sheet.id, i]));
+      setLibrary((current) => ({
+        ...current,
+        sheets: current.sheets.map((sheet) => {
+          const index = positions.get(sheet.id);
+          return index === undefined ? sheet : { ...sheet, squad_order: index };
+        }),
+      }));
+      return;
+    }
+
+    void execute({
+      type: "reorder_squad",
+      trainer_id: trainer.id,
+      ordered: ordered.map((s) => [s.id, s.revision]),
+    });
+  }
+  const makeCopy = () =>
+    run(async () => {
+      if (!trainer) return;
+      const copies = cloneTrainer(sheets, trainer);
+      if (!desktop) {
+        setLibrary((current) => ({
+          ...current,
+          sheets: [...current.sheets, ...copies],
+        }));
+        setTrainerId(copies[0].id);
+        setToast("Trainer copied for this preview session.");
+        return;
+      }
+
+      await send({
+        type: "propose_move",
+        move_id: crypto.randomUUID(),
+        sheets: copies,
+        reason: "Copy trainer and squad",
+      });
+      setToast("Trainer and squad copies sent for GM approval.");
+    });
   // Asks the GM to accept library characters into the open campaign; each
   // Pokémon brings its trainer unless the trainer is already there.
   const moveCharacters = async (ids: string[], reason: string) => {
@@ -408,10 +457,57 @@ export default function App() {
             playerId={me}
             connected={connected}
             avatar={trainer?.name[0]?.toUpperCase() ?? "P"}
+            libraryHeading={
+              page === "Library" ? (
+                <>
+                  {trainers.length > 0 && (
+                    <select
+                      aria-label="Select trainer"
+                      value={trainer?.id}
+                      onChange={(event) => setTrainerId(event.target.value)}
+                    >
+                      {trainers.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name} · {t.rank}
+                          {t.archived ? " · Archived" : ""}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <label className="checkbox muted">
+                    <input
+                      type="checkbox"
+                      checked={showArchived}
+                      onChange={(event) =>
+                        setShowArchived(event.target.checked)
+                      }
+                    />
+                    Show archived
+                  </label>
+                </>
+              ) : undefined
+            }
+            actions={
+              page === "Library" && campaign ? (
+                <button
+                  className="primary"
+                  disabled={!editable || busy}
+                  onClick={() => setEditor(newSheet(owner, "trainer"))}
+                >
+                  <Plus size={17} /> New trainer
+                </button>
+              ) : undefined
+            }
           />
         )}
         <main
-          className={page === "Compendium" ? "compendium-main" : undefined}
+          className={
+            page === "Compendium"
+              ? "compendium-main"
+              : page === "Library"
+                ? "library-main"
+                : undefined
+          }
           ref={mainRef}
         >
           {error && (
@@ -529,15 +625,6 @@ export default function App() {
                       : "Read-only copies on this computer. Characters now live in campaigns: open one to move these into it."}
                   </p>
                 </div>
-                {campaign && (
-                  <button
-                    className="primary"
-                    disabled={!editable}
-                    onClick={() => setEditor(newSheet(owner, "trainer"))}
-                  >
-                    <Plus size={17} /> New trainer
-                  </button>
-                )}
               </div>
               {!campaign && !library.sheets.length && (
                 <div className="hero">
@@ -580,44 +667,6 @@ export default function App() {
                   </div>
                 </div>
               )}
-              <div className="section-head">
-                <h2>
-                  Your trainers <span>{trainers.length}</span>
-                </h2>
-                <label className="checkbox muted">
-                  <input
-                    type="checkbox"
-                    checked={showArchived}
-                    onChange={(e) => setShowArchived(e.target.checked)}
-                  />{" "}
-                  Show archived
-                </label>
-              </div>
-              <div className="trainer-grid">
-                {trainers.map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => setTrainerId(t.id)}
-                    className={`trainer-card ${trainer?.id === t.id ? "active" : ""}`}
-                  >
-                    <div className="trainer-avatar">{t.name[0]}</div>
-                    <div>
-                      <strong>{t.name}</strong>
-                      <small>
-                        {t.rank} ·{" "}
-                        {
-                          sheets.filter(
-                            (s) => s.trainer_id === t.id && !s.archived,
-                          ).length
-                        }{" "}
-                        Pokémon{t.archived ? " · Archived" : ""}
-                        {!campaign && ` · ${whereabouts(t.id)}`}
-                      </small>
-                    </div>
-                    {trainer?.id === t.id && <Check size={17} />}
-                  </button>
-                ))}
-              </div>
               {!trainers.length && (
                 <div className="empty">
                   <Users size={28} />
@@ -641,161 +690,89 @@ export default function App() {
                 </div>
               )}
               {trainer && (
-                <TrainerProfile
-                  key={trainer.id}
-                  trainer={trainer}
-                  pokemon={sheets.filter(
-                    (s) =>
-                      s.kind === "pokemon" &&
-                      s.trainer_id === trainer.id &&
-                      (showArchived || !s.archived),
-                  )}
-                  catalog={catalog}
-                  onEdit={() => setEditor(structuredClone(trainer))}
-                  onPokemon={(sheet) => setEditor(structuredClone(sheet))}
-                  training={
-                    !campaign ? (
-                      <p className="muted">
-                        Training Points are distributed in a campaign.
-                      </p>
-                    ) : (
-                      <TrainingPointPool
-                        trainer={trainer}
-                        pokemon={sheets.filter(
-                          (s) =>
-                            s.kind === "pokemon" &&
-                            s.trainer_id === trainer.id &&
-                            !s.archived,
-                        )}
-                        catalogHash={catalog.hash}
-                        onChanged={refresh}
-                        disabled={busy || !desktop || trainer.archived}
-                        campaign={{
-                          offline: !connected,
-                          preview: (request) =>
-                            api.previewCampaignPointTransfer(campaign, request),
-                          commit: async (request) => {
-                            await send({ type: "transfer_points", request });
-                          },
-                        }}
-                      />
-                    )
-                  }
+                <CharacterSession.Provider
+                  value={{
+                    campaign,
+                    send: editable && !busy ? send : undefined,
+                  }}
                 >
-                  <div className="section-head">
-                    <div>
-                      <h2>
-                        {trainer.name}’s squad <span>{squad.length}</span>
-                      </h2>
-                      <p className="muted">
-                        {campaign
-                          ? `Campaign characters · saved on the server`
-                          : `On this computer · read-only · ${whereabouts(trainer.id)}`}
-                      </p>
-                    </div>
-                    <div className="inline">
-                      <button
-                        onClick={() => setEditor(structuredClone(trainer))}
-                      >
-                        {campaign ? "Edit trainer" : "View trainer"}
-                      </button>
-                      {campaign && (
-                        <button
-                          className="primary"
-                          disabled={trainer.archived || !editable}
-                          onClick={() =>
-                            setEditor(newSheet(owner, "pokemon", trainer.id))
-                          }
-                        >
-                          <Plus size={16} /> Add Pokémon
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  <div className="toolbar">
-                    <div className="search">
-                      <Search size={16} />
-                      <input
-                        aria-label="Search squad"
-                        placeholder="Find a partner…"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                      />
-                    </div>
-                  </div>
-                  <div className="pokemon-grid">
-                    {squad.map((p) => {
-                      const species = catalog.species.find(
-                        (s) => s.AppId === p.species_id,
+                  <TrainerProfile
+                    key={JSON.stringify([campaign?.id, trainer.id])}
+                    trainer={trainer}
+                    pokemon={squad}
+                    catalog={catalog}
+                    onEdit={() => setEditor(structuredClone(trainer))}
+                    onPokemon={(sheet) => setEditor(structuredClone(sheet))}
+                    onSheetSaved={async (saved, updatedTrainer) => {
+                      if (!desktop)
+                        setLibrary((current) => ({
+                          ...current,
+                          sheets: current.sheets.map((s) =>
+                            s.id === saved.id
+                              ? saved
+                              : updatedTrainer?.id === s.id
+                                ? updatedTrainer
+                                : s,
+                          ),
+                        }));
+                      setToast(
+                        desktop
+                          ? saved.kind === "trainer"
+                            ? "Character sheet saved."
+                            : updatedTrainer
+                              ? "Held item updated."
+                              : "Pokémon progression saved."
+                          : "Updated for this preview session.",
                       );
-                      return (
-                        <button
-                          className="pokemon-card"
-                          key={p.id}
-                          onClick={() => setEditor(structuredClone(p))}
-                        >
-                          <div className="inline between">
-                            <span className="pill">{p.rank}</span>
-                            <span className="muted">
-                              {p.archived
-                                ? "Archived"
-                                : `#${species?.DexID ?? "—"}`}
-                            </span>
-                          </div>
-                          <div className="pokemon-art">
-                            <img
-                              src={`/sprites/${species?.Image}`}
-                              alt=""
-                              onError={(e) =>
-                                (e.currentTarget.style.visibility = "hidden")
-                              }
-                            />
-                          </div>
-                          <h3>{p.name}</h3>
-                          <p>
-                            {species?.Name} · {genderLabel(p)}
-                          </p>
-                          <div className="type-row">
-                            <span className="type">{species?.Type1}</span>
-                            {species?.Type2 && (
-                              <span className="type">{species.Type2}</span>
-                            )}
-                          </div>
-                          <div className="card-footer">
-                            <span>
-                              HP{" "}
-                              <strong>
-                                {p.hp}/{p.max_hp}
-                              </strong>
-                            </span>
-                            <span>
-                              TP{" "}
-                              <strong>
-                                {p.workflow?.training_points ?? p.xp}
-                              </strong>
-                            </span>
-                            <ArrowUpRight size={16} />
-                          </div>
-                        </button>
-                      );
-                    })}
-                    {campaign && (
-                      <button
-                        className="add-card"
-                        disabled={trainer.archived || !editable}
-                        onClick={() =>
+                    }}
+                    training={
+                      !campaign ? (
+                        <p className="muted">
+                          Training Points are distributed in a campaign.
+                        </p>
+                      ) : (
+                        <TrainingPointPool
+                          trainer={trainer}
+                          pokemon={sheets.filter(
+                            (s) =>
+                              s.kind === "pokemon" &&
+                              s.trainer_id === trainer.id &&
+                              !s.archived,
+                          )}
+                          catalogHash={catalog.hash}
+                          onChanged={refresh}
+                          disabled={busy || !desktop || trainer.archived}
+                          campaign={{
+                            offline: !connected,
+                            preview: (request) =>
+                              api.previewCampaignPointTransfer(
+                                campaign,
+                                request,
+                              ),
+                            commit: async (request) => {
+                              await send({ type: "transfer_points", request });
+                            },
+                          }}
+                        />
+                      )
+                    }
+                  >
+                    {(select) => (
+                      <TrainerRoster
+                        trainer={trainer}
+                        pokemon={squad}
+                        catalog={catalog}
+                        busy={busy || (desktop && !editable)}
+                        onPokemon={select}
+                        onAdd={() =>
                           setEditor(newSheet(owner, "pokemon", trainer.id))
                         }
-                      >
-                        <div>
-                          <Plus size={25} />
-                        </div>
-                        <strong>A new companion</strong>
-                        <span>Grow your squad</span>
-                      </button>
+                        onCopy={makeCopy}
+                        onSwap={swapPokemon}
+                      />
                     )}
-                  </div>
-                </TrainerProfile>
+                  </TrainerProfile>
+                </CharacterSession.Provider>
               )}
             </>
           )}

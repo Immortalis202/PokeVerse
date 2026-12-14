@@ -150,6 +150,17 @@ export type Action =
   | { type: "propose_workflow"; request: WorkflowRequest }
   | { type: "commit_workflow"; request: WorkflowRequest }
   | { type: "edit_sheet"; sheet: Sheet; reason: string }
+  | {
+      type: "reorder_squad";
+      trainer_id: string;
+      ordered: Array<[string, number]>;
+    }
+  | {
+      type: "transfer_item";
+      request: PointTransferRequest;
+      give: string | null;
+      take: string | null;
+    }
   | { type: "transfer_points"; request: PointTransferRequest }
   | { type: "gm_adjust"; request: WorkflowRequest }
   | {
