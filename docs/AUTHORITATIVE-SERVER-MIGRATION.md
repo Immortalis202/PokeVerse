@@ -1364,14 +1364,20 @@ Decisions (13 December 2026):
   "Try now".
 - **No shared client interface** in the frontend: with one client it adds
   indirection for little gain.
+- **The server is reached through one address** (14 December 2026):
+  `wss://pokeverse.immortalis.com/room`, behind Cloudflare Tunnel. The
+  desktop app is built with it as its default, changeable under "Other
+  server…" for local testing. With the address coming from configuration,
+  normalizing typed addresses is not needed.
 
 Steps, each its own commit:
 
 | Step | Scope                                                                        |
 | ---- | ---------------------------------------------------------------------------- |
 | 5a   | Saved views per account, deleted when access ends (done)                     |
-| 5b   | One connection state: reconnecting with retry times, withdrawn, incompatible |
-| 5c   | Acceptance test with several desktop clients, and docs                       |
+| 5b   | Built-in server address; client addresses behind Cloudflare Tunnel (done)    |
+| 5c   | One connection state: reconnecting with retry times, withdrawn, incompatible |
+| 5d   | Acceptance test with several desktop clients, and docs                       |
 
 **5a outcome (saved views per account).**
 
@@ -1417,6 +1423,30 @@ Steps, each its own commit:
     new account.
   - Frontend: the saved-campaign list (server, unknown server, hosted,
     deletion) and dropping retained commands.
+
+**5b outcome (built-in server address).**
+
+- **Desktop.** The build setting `VITE_DEFAULT_SERVER` (in
+  `apps/desktop/.env`, overridable when building) names the app's server,
+  `wss://pokeverse.immortalis.com/room`. Joining and pairing show it by
+  name and ask only for the join token or pairing code; **Other server…**
+  takes another address and **Use pokeverse.immortalis.com** returns to it.
+  My servers shows the built-in server even before this computer signs in
+  to it. A build with no default asks for an address as before.
+- **Server.** `--client-ip-header <NAME>` (`POKEVERSE_CLIENT_IP_HEADER`)
+  reads the client's address from a header a trusted proxy sets, before
+  `X-Forwarded-For`; Cloudflare Tunnel uses `CF-Connecting-IP`. It is read
+  only from `--trusted-proxy` peers, and an unreadable value falls back to
+  `X-Forwarded-For`. The startup log names the header.
+- **Docs.** The server guide's new "Cloudflare Tunnel" section: tunnel
+  and ingress configuration, the server's loopback listen address and
+  proxy options, checking that the log shows players' public addresses,
+  WebSocket and idle-timeout notes, and keeping to one address. The README
+  and the server acceptance checklist follow.
+- **Tests.** The client address from `CF-Connecting-IP` from a trusted
+  proxy, ignored from others, and falling back when unreadable; the
+  address field with the built-in server, another server and no built-in
+  server; server names.
 
 ## Public internet assessment
 

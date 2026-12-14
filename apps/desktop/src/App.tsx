@@ -46,6 +46,8 @@ import LocalCharacters from "./LocalCharacters";
 import CharacterHistory from "./CharacterHistory";
 import { offlineNotice, prunePending } from "./offline";
 import SavedCampaigns from "./SavedCampaigns";
+import ServerAddressField from "./ServerAddressField";
+import { defaultServer } from "./server";
 import type { SavedCampaign } from "./bindings/SavedCampaign";
 
 export default function App() {
@@ -98,7 +100,7 @@ export default function App() {
   const [trainerId, setTrainerId] = useState("");
   const [search, setSearch] = useState("");
   const [showArchived, setShowArchived] = useState(false);
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState(defaultServer);
   const [token, setToken] = useState("");
   const [selection, setSelection] = useState<string[]>([]);
   const [resolutions, setResolutions] = useState<Record<string, string>>({});
@@ -890,19 +892,17 @@ export default function App() {
                       <Users size={26} />
                       <h2>Join with an invitation</h2>
                       <p className="muted">
-                        Ask your GM for the server address and the campaign's
-                        join token. Internet servers use wss://; plain ws://
-                        only works on your local network. After joining once,
-                        the campaign appears under My servers.
+                        {defaultServer
+                          ? "Ask your GM for the campaign's join token. "
+                          : "Ask your GM for the server address and the campaign's join token. "}
+                        Internet servers use wss://; plain ws:// only works on
+                        your local network. After joining once, the campaign
+                        appears under My servers.
                       </p>
-                      <label>
-                        Server address
-                        <input
-                          placeholder="wss://your-server.example/room"
-                          value={address}
-                          onChange={(e) => setAddress(e.target.value)}
-                        />
-                      </label>
+                      <ServerAddressField
+                        value={address}
+                        onChange={setAddress}
+                      />
                       <label>
                         Room access token
                         <input

@@ -548,6 +548,9 @@ pub fn open_host(
 pub struct Policy {
     /// Peers whose `X-Forwarded-For` header names the real client.
     pub trusted_proxies: Vec<IpAddr>,
+    /// A header a trusted proxy sets to the client's address alone, read
+    /// before `X-Forwarded-For` (Cloudflare: `CF-Connecting-IP`).
+    pub client_ip_header: Option<String>,
     pub handshake_timeout: Duration,
     pub max_pending_handshakes: usize,
     pub max_connections_per_address: usize,
@@ -564,6 +567,7 @@ impl Default for Policy {
     fn default() -> Self {
         Self {
             trusted_proxies: vec![],
+            client_ip_header: None,
             handshake_timeout: Duration::from_secs(5),
             max_pending_handshakes: 64,
             max_connections_per_address: 24,
@@ -962,11 +966,21 @@ impl Rooms {
     }
 }
 
-/// The client's address: the peer itself, or the address a trusted reverse
-/// proxy appended to `X-Forwarded-For`.
+/// The client's address: the peer itself, or, from a trusted reverse proxy,
+/// the address in its configured client header or the one it appended to
+/// `X-Forwarded-For`.
 pub fn client_address(policy: &Policy, peer: SocketAddr, headers: &HeaderMap) -> IpAddr {
     if !policy.trusted_proxies.contains(&peer.ip()) {
         return peer.ip();
+    }
+    if let Some(ip) = policy
+        .client_ip_header
+        .as_deref()
+        .and_then(|name| headers.get(name))
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.trim().parse::<IpAddr>().ok())
+    {
+        return ip;
     }
     headers
         .get_all("x-forwarded-for")

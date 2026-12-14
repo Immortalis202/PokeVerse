@@ -61,6 +61,10 @@ run", never "pass".
 2. A plain `ws://` address for a public host is refused by the app before
    connecting.
 3. A self-signed certificate is refused.
+4. Behind Cloudflare Tunnel (see [the server guide](server.md)): the app
+   built with its default server joins with only the token; the server
+   log's `player connected` lines show the players' public addresses, not
+   `127.0.0.1`.
 
 ## 5. Accounts and devices (desktop)
 

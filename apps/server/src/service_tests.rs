@@ -359,6 +359,30 @@ fn forwarded_client_address_is_trusted_only_from_configured_proxies() {
         room::client_address(&behind_proxy, proxy, &HeaderMap::new()),
         proxy.ip()
     );
+    // Behind Cloudflare Tunnel the client's address arrives in its own
+    // header, trusted only from the proxy and read before X-Forwarded-For.
+    let tunnel = Policy {
+        trusted_proxies: vec![proxy.ip()],
+        client_ip_header: Some("cf-connecting-ip".into()),
+        ..Policy::default()
+    };
+    headers.insert("cf-connecting-ip", "198.51.100.4".parse().unwrap());
+    assert_eq!(
+        room::client_address(&tunnel, proxy, &headers),
+        "198.51.100.4".parse::<std::net::IpAddr>().unwrap()
+    );
+    let stranger: std::net::SocketAddr = "203.0.113.50:40000".parse().unwrap();
+    assert_eq!(
+        room::client_address(&tunnel, stranger, &headers),
+        stranger.ip(),
+        "nobody else chooses their address with it"
+    );
+    headers.insert("cf-connecting-ip", "not-an-address".parse().unwrap());
+    assert_eq!(
+        room::client_address(&tunnel, proxy, &headers),
+        "203.0.113.7".parse::<std::net::IpAddr>().unwrap(),
+        "an unreadable header falls back to X-Forwarded-For"
+    );
 }
 
 #[tokio::test]

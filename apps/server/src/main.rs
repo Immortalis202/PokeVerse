@@ -50,6 +50,9 @@ Options:
   --trusted-proxy <IP>             [env POKEVERSE_TRUSTED_PROXIES, comma-separated]
                                    reverse proxy whose X-Forwarded-For names the
                                    client; repeatable
+  --client-ip-header <NAME>        [env POKEVERSE_CLIENT_IP_HEADER] header a trusted
+                                   proxy sets to the client's address, read first
+                                   (Cloudflare Tunnel: CF-Connecting-IP)
   --backup-interval-minutes <N>    default 360; 0 disables periodic backups
   --keep-backups <N>               default 28
   -h, --help                       Show this help
@@ -84,6 +87,7 @@ fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
     let mut proxies: Vec<String> = env("POKEVERSE_TRUSTED_PROXIES")
         .map(|list| list.split(',').map(|p| p.trim().to_owned()).collect())
         .unwrap_or_default();
+    let mut client_ip_header = env("POKEVERSE_CLIENT_IP_HEADER");
     let mut interval = 360u64;
     let mut keep = 28usize;
     let mut positional = vec![];
@@ -96,6 +100,7 @@ fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
             "--catalog" => catalog = value(&arg)?,
             "--listen" => listen = value(&arg)?,
             "--trusted-proxy" => proxies.push(value(&arg)?),
+            "--client-ip-header" => client_ip_header = Some(value(&arg)?),
             "--backup-interval-minutes" => {
                 interval = value(&arg)?
                     .parse()
@@ -129,6 +134,9 @@ fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
                         .map_err(|_| format!("--trusted-proxy must be an IP address, got {p}"))
                 })
                 .collect::<Result<_, _>>()?,
+            client_ip_header: client_ip_header
+                .map(|name| name.trim().to_ascii_lowercase())
+                .filter(|name| !name.is_empty()),
             ..Policy::default()
         },
     };

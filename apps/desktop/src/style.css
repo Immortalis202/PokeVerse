@@ -2804,3 +2804,16 @@ main.compendium-main {
   padding-inline-start: 20px;
   color: var(--text-secondary);
 }
+
+/* A button that reads as a link (for example "Other server…"). */
+button.link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.server-address {
+  margin: 0.5rem 0;
+}

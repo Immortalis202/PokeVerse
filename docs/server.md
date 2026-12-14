@@ -153,6 +153,63 @@ server keeps running:
 `sudo -u pokeverse env POKEVERSE_DATA_DIR=/var/lib/pokeverse POKEVERSE_CATALOG=/opt/pokeverse/catalog.db /opt/pokeverse/pokeverse-server list-campaigns`.
 See [Administration](#administration).
 
+## Internet deployment (Cloudflare Tunnel)
+
+An alternative to nginx: `cloudflared` opens an outbound tunnel to
+Cloudflare, which serves `wss://pokeverse.immortalis.com/room` with its own
+certificate. No router port forwarding, certificate or dynamic DNS is
+needed, and the server listens only on the machine itself.
+
+```text
+player ──wss://pokeverse.immortalis.com/room──▶ Cloudflare ──tunnel──▶ cloudflared
+                                                            └─▶ http://127.0.0.1:39231/room
+```
+
+1. **Tunnel.** With the domain on Cloudflare: `cloudflared tunnel login`,
+   `cloudflared tunnel create pokeverse`, then
+   `cloudflared tunnel route dns pokeverse pokeverse.immortalis.com`.
+   Commands can differ between `cloudflared` versions; Cloudflare's tunnel
+   documentation is the reference.
+2. **Route** the hostname to the server in `/etc/cloudflared/config.yml`,
+   and run `cloudflared` as a service (`cloudflared service install`):
+
+   ```yaml
+   tunnel: <TUNNEL-ID>
+   credentials-file: /etc/cloudflared/<TUNNEL-ID>.json
+   ingress:
+     - hostname: pokeverse.immortalis.com
+       service: http://127.0.0.1:39231
+     - service: http_status:404
+   ```
+
+3. **Server.** Keep it on loopback and tell it where clients' addresses
+   come from, so that the per-address limits (failed sign-ins, connections,
+   commands) apply to each player rather than to the tunnel:
+
+   ```sh
+   pokeverse-server --listen 127.0.0.1:39231 \
+     --trusted-proxy 127.0.0.1 --client-ip-header CF-Connecting-IP
+   ```
+
+   (or `POKEVERSE_TRUSTED_PROXIES=127.0.0.1` and
+   `POKEVERSE_CLIENT_IP_HEADER=CF-Connecting-IP` in the systemd unit). If
+   `cloudflared` reaches the server over IPv6, trust `::1` as well.
+
+4. **Check** after the first players join: the server log's
+   `player connected` lines must show their public addresses, not
+   `127.0.0.1`. If they show `127.0.0.1`, the limits would treat every
+   player as one, and one player's mistakes could lock everyone out: fix
+   the two options above before inviting anyone else.
+5. **WebSockets** are on by default in Cloudflare (Network settings). The
+   app's 20-second heartbeat keeps connections well inside Cloudflare's
+   idle timeout of about 100 seconds.
+
+The desktop app is built with this server as its own
+(`VITE_DEFAULT_SERVER` in `apps/desktop/.env`), so players only enter a
+campaign's join token, or a pairing code. Give players only this address,
+and use it at home too: the app keeps sign-ins and saved campaigns per
+address, so the same server under a local IP counts as another server.
+
 ## Campaign setup
 
 1. `create-campaign <NAME>` prints the campaign ID and join token. The

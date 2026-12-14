@@ -229,6 +229,7 @@ impl Service {
         tracing::info!(
             address = %served.address,
             trusted_proxies = ?config.policy.trusted_proxies,
+            client_ip_header = ?config.policy.client_ip_header,
             campaigns = rooms.hosts().len(),
             catalog = %data.catalog.hash,
             engine = ENGINE,
