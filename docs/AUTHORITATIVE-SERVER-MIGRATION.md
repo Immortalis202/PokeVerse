@@ -1,11 +1,9 @@
 # Authoritative server migration
 
-Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction),
-2 (standalone server), 2b (internet readiness) and 3 (identities, devices,
-server-local administration, player screens, a client-only desktop app and
-the two-application layout) are complete; 3d (Google sign-in) is deferred.
-See [Progress](#progress). Batch 4 is in progress on
-`feat/server-characters` (see [Branch scope](#branch-scope-decided-9-december-2026)).
+Planning baseline: 8 December 2026. **The migration is complete** (14
+December 2026): batches 1 to 7 are done, 3d (Google sign-in) is deferred,
+and the manual acceptance checklist has not been run yet. See
+[Current state](#current-state) and [Progress](#progress).
 
 ## Objective
 
@@ -59,6 +57,9 @@ The campaign redesign gets its own branch after the merge:
   campaign shape.
 
 ## Verified starting point
+
+Historical: the code as it was before the migration began. For today's
+state, see [Current state](#current-state).
 
 Source inspected on 7 December, with version constants rechecked on 8 December:
 application `0.102.0`, engine `0.94.0-core`, protocol `104`, database schema `4`.
@@ -1723,7 +1724,7 @@ earlier development builds are refused naming the file
 acceptance tests pass with characters created only in campaigns. Batch 7
 (verifying the complete workflow and documenting operations) is next.
 
-### Batch 7: complete workflow and operations (in progress)
+### Batch 7: complete workflow and operations (complete)
 
 Branch `feat/workflow-acceptance`, from `feat/no-legacy-data`.
 
@@ -1743,7 +1744,7 @@ Steps, each its own commit:
 | ---- | ------------------------------------------------------------------------ |
 | 7a   | `restore-backup` on the server (done)                                    |
 | 7b   | Complete-workflow acceptance test; saved copies follow the server (done) |
-| 7c   | Operations runbook, acceptance checklist, closing the migration          |
+| 7c   | Operations runbook, acceptance checklist, closing the migration (done)   |
 
 The restore command comes first (7a), since the acceptance test (7b)
 restores a backup during a session.
@@ -1804,6 +1805,31 @@ restores a backup during a session.
   It passed five runs in a row with the batch 3 to 5 acceptance tests.
   With the old saving it fails at step 7. A store test checks that
   `replace_view` replaces a newer copy and `save_view` does not.
+
+**7c outcome (operations and closing).**
+
+- **Server guide:** Backups restore with `restore-backup` (stop, restore,
+  start; what it refuses; restoring a backup copied back from another
+  machine). A new **Operations** section covers updating the server and
+  the apps together when the protocol, catalog or engine change, a table
+  of incidents (lost devices, leaked tokens, removing someone, undoing
+  accepted changes, connection problems, disk space, moving the server)
+  and how to read the log lines and refusal codes.
+- **Server acceptance:** covers batches 3 to 7 and names the batch 7
+  test; restoring in §8 uses `restore-backup`; new §11 "Complete
+  workflow" repeats the batch 7 steps on real machines; the results table
+  has a **Network** column (loopback, LAN, private VPN, internet), so
+  real-network results stay separate from automated loopback tests.
+- **`windows-lan-acceptance.md`** is marked historical, superseded by the
+  server acceptance checklist.
+- **This plan:** the header says the migration is complete; the starting
+  point is marked historical; the starter prompt is replaced by
+  [Current state](#current-state).
+
+**Batch 7 is complete,** and with it the migration. Its automated part is
+`batch_7_acceptance_complete_workflow` with `restoring_a_backup_brings_back_its_state_on_a_stopped_server`;
+native, real-network and packaged-app results belong in the server
+acceptance checklist's results table, and none has been recorded yet.
 
 ## Public internet assessment
 
@@ -1886,12 +1912,27 @@ accounts on top of that encrypted, rate-limited transport.
 - No implementation, data migration, remote creation, or deployment is completed
   by adding this document.
 
-## Starter prompt for a later implementation session
+## Current state
 
-> Read AGENTS.md and docs/AUTHORITATIVE-SERVER-MIGRATION.md on
-> feat/authoritative-server. Recheck the checkout and report drift from the
-> baseline. Begin batch 1: extract reusable Rust core/protocol boundaries while
-> preserving current behavior. Keep the desktop adapter working, run relevant
-> automated checks, and commit the completed batch. Do not build application
-> packages or migrate live data. Resolve the product decisions above before
-> implementing behavior that depends on them.
+As of 14 December 2026 (application 0.102.0, engine `0.94.0-core`,
+protocol 116, schemas: `library.db` 4, `campaigns.db` 6, server
+accounts 2):
+
+- **Server** (`apps/server`, `pokeverse-server`): the only authority for
+  campaigns, characters, progression, rewards, battles and permissions.
+  Accounts and devices, server-local administration, backups and
+  `restore-backup`; see the [server guide](server.md).
+- **Desktop app** (`apps/desktop`): a client only. It joins and opens
+  campaigns on a server (built-in address
+  `wss://pokeverse.immortalis.com/room`), shows one connection state,
+  and keeps read-only saved copies per account. Characters live only in
+  campaigns.
+- **Automated evidence:** the core and server suites, with one
+  acceptance test per batch (3, 4, 5 and 7) over loopback WebSockets.
+- **Not yet done:** the manual
+  [server and client acceptance](server-acceptance.md) checklist (native
+  app, real networks, packaged builds); Google sign-in (3d); a browser
+  client; more than one device per player at a time.
+- **Branches:** batch 4 is merged into `main`; batches 5, 6 and 7 are on
+  stacked branches (`feat/desktop-offline`, `feat/no-legacy-data`,
+  `feat/workflow-acceptance`) awaiting review.
