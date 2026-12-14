@@ -4561,7 +4561,7 @@ async fn batch_7_acceptance_complete_workflow() {
     let refused = command(&gm_view.remote, c.revision, approve(first.operation_id))
         .await
         .unwrap_err();
-    assert_eq!(refused.code, "validation");
+    assert_eq!(refused.code, "stale");
     assert!(
         refused.message.contains("revision changed"),
         "{}",

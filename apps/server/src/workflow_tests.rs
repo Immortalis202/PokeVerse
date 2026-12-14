@@ -534,7 +534,12 @@ fn gm_proposals_are_scoped_stale_checked_and_keep_host_role_independent() {
     );
     let mut stale = proposed;
     stale.sheets.get_mut(&p.id).unwrap().revision += 1;
-    assert!(battle::transition(&stale, "gm", &action, vec![], &catalog()).is_err());
+    assert_eq!(
+        battle::transition(&stale, "gm", &action, vec![], &catalog())
+            .unwrap_err()
+            .code,
+        "stale"
+    );
     assert!(rules::verify_sync(None, &accepted.sheets[&p.id], Some(&t), &catalog()).is_err());
 }
 

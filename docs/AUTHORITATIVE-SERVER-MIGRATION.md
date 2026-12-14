@@ -1781,8 +1781,8 @@ restores a backup during a session.
   GM and two players (Alice and Bob):
   1. They join; the players create trainers and Alice a Pokémon.
   2. **Stale proposal:** Alice asks the GM for points, then changes the
-     trainer; the GM's acceptance is refused ("Character revision
-     changed; reopen the operation", code `validation`). Asked again, it
+     trainer; the GM's acceptance is refused as `stale` ("Character
+     revision changed; reopen the operation"). Asked again, it
      is accepted.
   3. **Dropped acknowledgement:** Bob's command reaches the server over a
      connection that closes before the reply; resent with the same ID
@@ -1830,6 +1830,14 @@ restores a backup during a session.
 `batch_7_acceptance_complete_workflow` with `restoring_a_backup_brings_back_its_state_on_a_stopped_server`;
 native, real-network and packaged-app results belong in the server
 acceptance checklist's results table, and none has been recorded yet.
+
+**After batch 7: stale workflow operations.** A creation, progression,
+GM adjustment or approved proposal whose character changed since it was
+prepared was refused with code `validation`, like any rule error.
+`creation::apply` now checks the revision first and refuses it as
+`stale`, the code commands on a changed campaign already use; the preview
+still lists the same message for the editor. Tests: the proposal unit
+test and the batch 7 acceptance test check the code.
 
 ## Public internet assessment
 
