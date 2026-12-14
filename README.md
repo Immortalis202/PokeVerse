@@ -8,7 +8,7 @@ New battles automate [Burn and Poison escalation](docs/battle-status-escalation.
 
 Current unfinished features and verification gaps: [remaining work](docs/REMAINING-WORK.md). Milestone 7: [Windows/LAN acceptance kit and manual cases](docs/windows-lan-acceptance.md) (manual acceptance pending).
 
-Windows desktop workspace for Pokerole 3.0. Built with Tauri 2, React/TypeScript, and Rust. Each installation keeps its library locally; campaigns live on a PokeVerse server ([server guide](docs/server.md)), which the desktop app connects to as a client.
+Windows desktop workspace for Pokerole 3.0. Built with Tauri 2, React/TypeScript, and Rust. Campaigns and their characters live on a PokeVerse server ([server guide](docs/server.md)), which the desktop app connects to as a client; each installation keeps its sign-ins and read-only copies of the campaigns it opened.
 
 The default Nocturne workspace uses RodeoPokemon's dark purple palette, a compact navigation rail and a toolbar with campaign, connection and separate host/GM status. Creation, progression, training encounters and battles retain their existing workflows. Version 0.34.0 uses protocol 35 and retains database schema 4; all room clients must use matching builds.
 
@@ -51,8 +51,6 @@ Linux x86-64: [build, installation and Windows/Linux room connection](docs/linux
 
 GM opponents are the GM's own characters in the campaign: create a trainer and its Pokémon in Library like any player. The GM approves changes to their own characters directly. A character belongs to one campaign.
 
-**Characters from earlier versions** stay on the computer as read-only copies. Open the campaign and use **Characters on this computer**: finish moving the ones already in it (their last local changes are brought once), or ask the GM to accept the others into it.
-
 **Offline, the app is read-only.** If the server drops, a banner shows the reconnect attempts with a countdown and **Try now**; a server running another protocol, catalog or rules engine stops the retries and shows "Update needed", naming what differs. Room → **View a saved campaign offline** shows the last saved view and when it was last updated, and **Delete saved copy** removes one from this computer; the compendium works offline. Every change needs the server. Campaign views carry the most recent 100 events: the battle log loads older ones on request, and the History page reads each character's history from the server.
 
 ## Training encounters
@@ -68,7 +66,7 @@ Headless battle verification: run `npm run test:3v3` for the complete gym encoun
 - Ordinary available abilities are distinct from the selected battle ability. Huge Power/Pure Power use permanent modifiers without consuming points; conditional abilities use reviewed battle definitions where supported. Encounter ability and rules profile are frozen.
 - All 1,200 species/forms and 892 moves in the supplied v3.0 data, plus abilities, items, natures, and local sprites.
 - Catalog validation, persistent progression history, bounded fields, species attribute maxima, move/ability references, and trainer ownership relationships.
-- SQLite storage with versioned migrations and backups on the server. Each computer keeps a cache of the campaigns it saw (shown read-only offline), the read-only library of earlier characters, consistent backups, same-identity restoration and JSON library export/import.
+- SQLite storage with versioned migrations and backups on the server. Each computer keeps a cache of the campaigns it saw (shown read-only offline), consistent backups and same-identity restoration.
 - Host-authoritative persistent campaigns, authenticated reconnect credentials, up to eight remote players, ordered revisions, atomic command receipts, and automatic reconnect with snapshots.
 - Characters stored on the server per campaign, with each character's history and the campaign history read in pages; duplicate-command protection for every change.
 - Multiplayer manual battles with multiple combatants, targeting, learned-move checks, host d6 rolls, resource changes, conditions, action/reaction tracking, initiative adjustment, GM explanations, and completed battle records.
@@ -93,15 +91,15 @@ The GM can roll back the last battle step, repeatedly up to 20 stored steps. Rec
 
 Battle-only corrections can change attributes, skills and maximum HP, and affect subsequent accuracy and initiative calculations. An empty override map restores sheet scores. Existing GM adjustments cover current HP, conditions, initiative and action/reaction counters. Overrides are reasoned, logged and rollbackable. Ending the battle persists HP (capped to permanent maximum) and conditions, without changing permanent attributes, skills or maximum HP.
 
-Pokémon XP migrates one-to-one to Training Points exactly once, preserving original balances and original sheets in migration history. Trainer XP remains legacy data; trainer rank advancement requires GM-confirmed achievements. Migrated/imported/copied characters require guided review and cannot enter strict battles until accepted. Automated training-session earnings remain outside this milestone.
+Trainer XP remains legacy data; trainer rank advancement requires GM-confirmed achievements. Characters marked for review require guided review and cannot enter strict battles until accepted. Automated training-session earnings remain outside this milestone.
 
 Creation and progression use `crates/core/src/creation.rs` for previews, commits and host replay. Prices come from reviewed manual fixtures in `rules/manual-fixtures.json`. The correction layer in `rules/catalog-corrections.json` compares PDF vector dots and rank icons; `rules/catalog-reviewed.json` records visual reviews. Ambiguous forms, overprinted PDF text, missing references and unresolved prerequisites remain visible and require adjudication. Source files are never rewritten.
 
 ## Storage and recovery
 
-Tauri uses the Windows application-data directory for `com.pokeverse.desktop` (normally `%APPDATA%/com.pokeverse.desktop`). It contains `library.db`, `campaigns.db`, `backups/`, and a bounded `logs/app.log` with diagnostic codes. Tokens and credentials are not logged.
+Tauri uses the Windows application-data directory for `com.pokeverse.desktop` (normally `%APPDATA%/com.pokeverse.desktop`). It contains `library.db` (this computer's identity, server sign-ins, saved campaign views and the GM's encounter drafts), `campaigns.db`, `backups/`, and a bounded `logs/app.log` with diagnostic codes. Tokens and credentials are not logged.
 
-Use Settings → Create backup before experimenting with real campaign data. Restoration requires leaving the room, an explicit replacement checkbox, and a generated backup from the same player identity. A safety backup is created first. JSON import preserves the original library and creates new character IDs; use SQLite backup restoration when exact identities and campaign memberships matter.
+Use Settings → Create backup before experimenting with real campaign data. Restoration requires leaving the room, an explicit replacement checkbox, and a generated backup from the same player identity. A safety backup is created first.
 
 The host's campaign database owns the accepted battle state. Campaign host ownership is independent from the appointed GM and persists across role changes and restarts. Only the host can appoint an authenticated campaign member as GM, including a member who joined in a prior session, or reclaim the role. Changes take effect immediately, including during a battle. The host is an ordinary player when someone else is GM; battle management and rewards require the current GM. If the server is unreachable, shared play pauses and the app is read-only until it reconnects. Rehost the same campaign at the same address and port to reconnect. Room tokens persist across host restarts. There is no automatic host migration. Older campaigns infer their original host from the old GM field until the first appointment pins the host explicitly.
 
@@ -111,7 +109,7 @@ The Rust code is a Cargo workspace. `crates/core` holds the rules engine, domain
 
 React calls typed Tauri commands. Rust owns database writes, the rules boundary, the room server, and the remote WebSocket connection. Axum runs the host server on Tokio; a per-store mutex serializes campaign mutations. Each accepted command atomically persists the rows it changed (campaign, characters, battle, rollback steps, history) and its receipt, then sends every connection a privacy-filtered patch. Stale revisions are rejected; retries use the original command ID.
 
-Rust/Serde models generate TypeScript contracts through `ts-rs` during `npm run bindings` or Rust tests. Library and campaign databases are separate. The server keeps each campaign's characters, history, battle and rollback steps in their own rows; views carry the 100 most recent events and older history is read in pages. Bringing the last local changes of characters from earlier versions still merges against their last accepted baseline until the planned cutover. Rooms require the same protocol number, catalog and rules engine; the application version may differ.
+Rust/Serde models generate TypeScript contracts through `ts-rs` during `npm run bindings` or Rust tests. Library and campaign databases are separate. The server keeps each campaign's characters, history, battle and rollback steps in their own rows; views carry the 100 most recent events and older history is read in pages. Each database is created at its schema version in one step; one written by an earlier development build is refused, naming the file to delete. Rooms require the same protocol number, catalog and rules engine; the application version may differ.
 
 Normal installations use a single-instance guard. For isolated portable installations or QA, place a `portable-data` directory beside the executable: that installation stores its databases there. Separate portable directories can run simultaneously; an exclusive Windows file lock prevents two processes opening the same profile. Portable mode needs WebView2 already installed.
 

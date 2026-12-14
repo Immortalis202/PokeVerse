@@ -1562,7 +1562,7 @@ packaged app and the internet path are in the server acceptance checklist
 (sections 8–10) and remain to be run. A browser client is not part of
 this batch.
 
-### Batch 6: remove what exists only for older data (in progress)
+### Batch 6: remove what exists only for older data (complete)
 
 Branch `feat/no-legacy-data`, from `feat/desktop-offline`.
 
@@ -1581,7 +1581,8 @@ Decisions (14 December 2026):
 - **`verify_sync`** stays as a test-only replay check.
 - **Databases from earlier development builds** are refused with a
   message naming the file to delete; restoring accepts only current
-  backups.
+  backups. Today's schema versions stay current, so the latest
+  development builds' databases keep working (see 6d).
 - **The desktop's empty `campaigns.db`** stays for now; splitting the
   store into server and desktop halves is a separate change.
 
@@ -1593,7 +1594,7 @@ Steps, each its own commit:
 | 6b   | The local character library; the install's identity (done)          |
 | 6c   | Desktop-hosted campaigns and saved views from before batch 5 (done) |
 | 6d   | One current schema per database; older databases refused (done)     |
-| 6e   | Docs                                                                |
+| 6e   | Docs (done)                                                         |
 
 **6a outcome (Sync and move requests).**
 
@@ -1695,6 +1696,32 @@ campaigns.
   file; backups at another version are not restored; a fresh server data
   directory starts at the current account schema, and one with members
   but no accounts is refused.
+
+**6e outcome (docs).**
+
+- **README:** characters live in campaigns and each install keeps its
+  sign-ins and saved copies; the paragraph on characters from earlier
+  versions, the experience conversion, library export and import, and
+  the Sync note are gone; storage says what `library.db` holds and that
+  databases from earlier development builds are refused.
+- **Server guide:** "Moving a campaign from a desktop app" and
+  `import-campaign` are gone; the upgrade paragraphs become "created at
+  the current schema; earlier development builds' data directories are
+  refused"; the limits no longer mention earlier characters or imports.
+- **Server acceptance:** §7 is now "Fresh data" (no `*-pre-*` copies;
+  earlier development builds' databases refused); the steps for moving
+  pre-batch-4 characters and the pre-batch-4 storage upgrade are gone.
+- **Training Points, training encounters:** the finishing-moves note and
+  the schema upgrade notes are gone.
+
+**Batch 6 is complete.** Fresh installs and servers create only the
+current schema (`fresh_databases_have_only_the_current_schema_and_no_upgrade_copies`,
+`a_fresh_data_directory_has_the_current_account_schema`); databases from
+earlier development builds are refused naming the file
+(`databases_of_other_versions_are_refused_naming_the_file`,
+`a_data_directory_from_before_accounts_is_refused`); and the batch 3 to 5
+acceptance tests pass with characters created only in campaigns. Batch 7
+(verifying the complete workflow and documenting operations) is next.
 
 ## Public internet assessment
 

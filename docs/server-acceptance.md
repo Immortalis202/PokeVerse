@@ -8,7 +8,7 @@ checks, per-player privacy, pairing, live revocation, administration
 through the admin socket, and a restart; and
 `batch_4_acceptance_characters_live_on_the_server`: characters created on
 the server, a tampered local cache changing nothing, awards and a retried
-distribution, moving a character in, the battle lock, restart with
+distribution, a second player's character, the battle lock, restart with
 history, and the read-only cache offline; and
 `batch_5_acceptance_several_desktop_clients`: a GM, two players and a
 paired phone on separate installs seeing the same revisions, simultaneous
@@ -25,9 +25,8 @@ run", never "pass".
 ## Setup
 
 - A Linux machine for the server, and two computers with the desktop app
-  (A and B); a third (C) for step 10. For step 7, a build from before the
-  client-only change; for step 10.4, an app or server built from another
-  commit with a different catalog, engine or protocol.
+  (A and B); a third (C) for step 10. For step 10.4, an app or server
+  built from another commit with a different catalog, engine or protocol.
 - One checkout of the commit under test, with `npm run catalog` run.
 
 ## 1. Builds
@@ -100,14 +99,14 @@ run", never "pass".
 3. `backup` while running writes a backup under `<data-dir>/backups/`.
 4. `admin-log` lists each action with actor `server-cli`.
 
-## 7. Moving a desktop-hosted campaign
+## 7. Fresh data
 
-1. With the older build, host a campaign on A with some history.
-2. With the new build on A: Room → **Move a campaign to a server** →
-   **Export campaign**.
-3. On the server: `import-campaign <FILE>` (running or stopped).
-4. A joins with the new token from the same install: A is still GM and the
-   history (revision) is intact.
+1. A new server data directory and a new app install hold only
+   `library.db` and `campaigns.db` (plus SQLite's `-wal`/`-shm` files): no
+   `*-pre-*.db` copies.
+2. Starting the server on a data directory from before accounts (batch 3),
+   or the app with a `library.db` from before batch 5, is refused with a
+   message naming what to delete or replace.
 
 ## 8. Restart and recovery
 
@@ -126,21 +125,14 @@ run", never "pass".
    **Adjust a character** to heal A's Pokémon; it applies at once.
 3. B awards Training Points to A's trainer; A distributes some with the
    **Training Point pool**.
-4. With a build from before batch 4, create a character on A's computer
-   and bring another into the campaign; then update A. In **Characters on
-   this computer**: **Finish moving** brings the second one's last local
-   change; **Ask the GM to move** sends the first, and B accepts it.
-5. History page on A: the trainer's entries say what changed, who made the
+4. History page on A: the trainer's entries say what changed, who made the
    change and when; **Load more** pages back. In a campaign with more than
    100 events, the battle log's **Load older events** reads older ones.
-6. Stop the server: A and B show the reconnecting banner, read-only, with
+5. Stop the server: A and B show the reconnecting banner, read-only, with
    the revision shown and when the view was last updated; every change is
    disabled. Room → **View a
    saved campaign offline** opens it read-only. Start the server: both
    reconnect by themselves.
-7. On the server machine, after updating from a pre-batch-4 data
-   directory: `campaigns-pre-split-*.db` and/or `campaigns-pre-battles-*.db`
-   copies appear once, and the campaigns open unchanged.
 
 ## 10. Desktop clients and offline views (batch 5)
 

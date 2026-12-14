@@ -221,10 +221,6 @@ address, so the same server under a local IP counts as another server.
    as an ordinary host command in campaign history, and connected players
    see it at once.
 
-To bring over a campaign hosted from a desktop app, use `import-campaign`
-instead of `create-campaign`; see
-[Moving a campaign from a desktop app](#moving-a-campaign-from-a-desktop-app).
-
 Each campaign keeps its own tokens, members, GM and history. Joining one
 campaign gives no access to another.
 
@@ -236,8 +232,8 @@ connections. Every command except `serve` works whether or not the server
 is running:
 
 - **Server running:** the command goes through the server's admin socket,
-  `<data-dir>/admin.sock`, and takes effect at once. New and imported
-  campaigns are hosted immediately, a rotated token stops admitting new
+  `<data-dir>/admin.sock`, and takes effect at once. New campaigns are
+  hosted immediately, a rotated token stops admitting new
   players, connected players see a new GM, and removed members and revoked
   devices are disconnected. Only the server's own user can open the socket
   (permissions 0600), so run commands as that user (`sudo -u pokeverse …`).
@@ -246,24 +242,6 @@ is running:
   the same logic in-process.
 - On Windows there is no admin socket, so commands need the server stopped
   there; while it runs they are refused with `locked`.
-
-## Moving a campaign from a desktop app
-
-Older versions of the app hosted campaigns themselves; the app is now a
-client only. A campaign hosted that way stays readable offline in that
-app, and can move to a server:
-
-1. On the computer that hosted it: Room → **Move a campaign to a server**
-   → choose the campaign → **Export campaign**. The file holds every
-   player's private details; hand it only to the server's administrator.
-2. On the server: `pokeverse-server import-campaign <FILE>`. It keeps the
-   campaign's ID, history and GM, makes the server its host (at once if it
-   is running), and prints a new join token. A campaign already on the
-   server, or one whose rules engine this build cannot host, is refused.
-3. Each player joins with the new token **from the same
-   app install they played on**: they keep their player identity, so
-   their characters in the campaign stay theirs, and the former GM is
-   still GM.
 
 ## Managing access
 
@@ -341,24 +319,16 @@ Account commands (see [Administration](#administration)):
   administrators. The player must have joined at least once. The role
   grants nothing remotely; it is kept for server-local tooling.
 - `admin-log` shows the latest 50 administration entries. Every
-  `create-campaign`, `import-campaign`, `assign-gm`, `rotate-token`,
+  `create-campaign`, `assign-gm`, `rotate-token`,
   `remove-member`, `grant-admin`, `revoke-admin`, `revoke-device` and
   `recovery-code` is recorded with time, actor, target and details. The actor is `server-cli`.
   Device pairings and revocations made by players are recorded too, with
   the player as the actor.
 
-The first time a newer server opens an older data directory, it upgrades it
-once. Every existing member becomes an account, and every saved reconnect
-credential becomes a device credential with the same secret, so players
-reconnect without doing anything. A player who joined two campaigns from the
-same install appears with two devices. A data directory upgraded by a newer
-server is refused by an older one; restore a backup to downgrade.
-
-Campaign storage also upgrades once, in one transaction, after writing a
-copy beside the database: `campaigns-pre-split-*.db` when characters and
-history move to their own tables (schema 5), `campaigns-pre-battles-*.db`
-when the battle and its rollback steps do (schema 6). Keep those copies
-until the upgraded server has run for a while.
+A data directory is created at its current schema in one step; there are
+no upgrade steps. One written by an earlier development build is refused
+with a message saying so: start the server with a new data directory. One
+written by a newer server is refused too.
 
 ## Backups
 
@@ -395,9 +365,7 @@ acceptance test per batch, cover the rest over loopback.
   the same admin socket later. On Windows it needs the server stopped.
   Google sign-in is deferred.
 - An install paired to another account plays as that account in the
-  server's campaigns. Its own earlier characters can be moved into them
-  (the GM accepts them, and they become the account's), but their last
-  local changes cannot be brought from it.
+  server's campaigns.
 - An install remembers its sign-in per server address. Joining the same
   server under a different address needs pairing, or a token of a campaign
   it already joined.
@@ -407,11 +375,6 @@ acceptance test per batch, cover the rest over loopback.
   the same player may be refused until the server notices the old
   connection is gone; the app keeps retrying meanwhile.
 - Characters live on the server inside each campaign, and every change to
-  them is a validated command. Characters from earlier versions are moved
-  in from each player's computer; the narrowed final synchronization and
-  baselines that allow it go away at the batch 6 cutover.
+  them is a validated command.
 - The app is read-only offline: it shows the last saved view of each
   campaign, with when it was last updated.
-- Only campaigns hosted from a desktop app can be imported (see
-  [Moving a campaign from a desktop app](#moving-a-campaign-from-a-desktop-app)).
-  Importing whole player libraries is batch 6.

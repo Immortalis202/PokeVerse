@@ -14,8 +14,6 @@ Both sheets must be reviewed, active, owned by the same player, connected by the
 
 The server calculates and validates both balances (`Action::TransferPoints`). A transfer carries a stable operation ID, both expected revisions and the catalog fingerprint. Both sheets, their histories and the command's receipt are saved in one transaction. Retrying the same command returns its result without applying it again; reusing an operation ID is refused. Transfers cannot be reversed by a player; the GM corrects balances with **Adjust a character**, recorded with a reason.
 
-Characters brought into a campaign before batch 4 may still carry local transfers made offline. Bringing their last local changes (**Characters on this computer → Finish moving**) replays the paired debit and credit and the purchases depending on them against the campaign's sheets, and rejects missing partners, forged balances, changed prerequisites and competing branches. That path goes away at the batch 6 cutover.
-
 ## Compatibility and preserved data
 
 Point transfers run on the server since protocol 111 (batch 4c). Trainers use the versioned Training Point field, initially zero. Legacy trainer XP is unchanged and never becomes pool credit. Existing Pokémon points, historical awards, encounters, ownership and IDs remain unchanged. Each transfer appears in both characters' history (History page). Award formulas, automatic earning sessions and player refunds remain outside this feature.
