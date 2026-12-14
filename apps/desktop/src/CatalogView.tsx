@@ -11,7 +11,13 @@ import SpeciesStatCard from "./SpeciesStatCard";
 import CatalogEntryCard from "./CatalogEntryCard";
 import { Sprite, Types, catalogCategoryVisuals } from "./CatalogVisuals";
 import { learnsetGroups } from "./compendium";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   ArrowLeft,
   Search,
@@ -49,7 +55,13 @@ function text(value: unknown): string {
           .join("\n")
       : String(value);
 }
-export default function CatalogView({ catalog }: { catalog: Catalog }) {
+export default function CatalogView({
+  catalog,
+  active = true,
+}: {
+  catalog: Catalog;
+  active?: boolean;
+}) {
   const [category, setCategory] = useState<CatalogKind>("species");
   const [query, setQuery] = useState("");
   const [type, setType] = useState("");
@@ -68,6 +80,13 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
   const listPane = useRef<HTMLDivElement>(null);
   const detailPane = useRef<HTMLDivElement>(null);
   const restoreScroll = useRef(0);
+  const pageScroll = useRef({ list: 0, detail: 0 });
+  useLayoutEffect(() => {
+    if (!active) return;
+    if (listPane.current) listPane.current.scrollTop = pageScroll.current.list;
+    if (detailPane.current)
+      detailPane.current.scrollTop = pageScroll.current.detail;
+  }, [active]);
   const listReturn = useRef<{
     button: HTMLButtonElement;
     scroll: number;
@@ -92,12 +111,14 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
     }
   }, [showDetail]);
   function fresh(kind: CatalogKind, id: string) {
+    pageScroll.current.detail = 0;
     setHistory([]);
     if (detailPane.current) detailPane.current.scrollTop = 0;
     restoreScroll.current = 0;
     setLocation({ kind, id, tab: "Stats", scroll: 0 });
   }
   function filters(change: () => void) {
+    pageScroll.current = { list: 0, detail: 0 };
     listReturn.current = null;
     setShowDetail(false);
     change();
@@ -169,7 +190,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
     };
   }, [location?.kind, location?.id]);
   useEffect(() => {
-    if (detail && detailPane.current)
+    if (active && detail && detailPane.current)
       detailPane.current.scrollTop = restoreScroll.current;
   }, [detail]);
   function related(ref: CompendiumReference) {
@@ -179,6 +200,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
       { ...location, scroll: detailPane.current?.scrollTop ?? 0 },
     ]);
     restoreScroll.current = 0;
+    pageScroll.current.detail = 0;
     setLocation({
       kind: ref.kind as CatalogKind,
       id: ref.id,
@@ -190,6 +212,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
     const previous = history.at(-1);
     if (!previous) return;
     restoreScroll.current = previous.scroll;
+    pageScroll.current.detail = previous.scroll;
     setHistory((h) => h.slice(0, -1));
     setLocation(previous);
   }
@@ -249,7 +272,7 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
     .filter((group) => group.moves.length > 0);
   const activeTab = location?.tab ?? "Stats";
   return (
-    <section className="compendium">
+    <section className="compendium" hidden={!active}>
       <header className="compendium-heading">
         <div>
           <h1>
@@ -339,6 +362,10 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
           <div
             className="compendium-list compendium-virtual-scroll"
             ref={listPane}
+            onScroll={(event) => {
+              if (active)
+                pageScroll.current.list = event.currentTarget.scrollTop;
+            }}
             aria-busy={listLoading}
           >
             {listLoading ? (
@@ -467,6 +494,10 @@ export default function CatalogView({ catalog }: { catalog: Catalog }) {
           <div
             className="compendium-detail"
             ref={detailPane}
+            onScroll={(event) => {
+              if (active)
+                pageScroll.current.detail = event.currentTarget.scrollTop;
+            }}
             aria-busy={detailLoading}
           >
             {detailLoading ? (

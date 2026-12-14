@@ -16,6 +16,15 @@
 .compendium {
   gap: 16px;
 }
+.compendium[hidden] {
+  display: none;
+}
+/* These panes restore their own positions; asynchronously expanded cards must
+   not move the browser's scroll anchor after a page return or related Back. */
+.compendium-virtual-scroll,
+.compendium-detail {
+  overflow-anchor: none;
+}
 .compendium .compendium-heading {
   display: flex;
   align-items: flex-start;

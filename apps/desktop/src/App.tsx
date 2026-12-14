@@ -52,6 +52,10 @@ import { lastUpdated, offlineNotice } from "./offline";
 
 export default function App() {
   const [page, setPage] = useState("Library");
+  const [compendiumVisited, setCompendiumVisited] = useState(false);
+  useEffect(() => {
+    if (page === "Compendium") setCompendiumVisited(true);
+  }, [page]);
   const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [library, setLibrary] = useState<Library>({
     player_id: "browser-preview",
@@ -780,7 +784,13 @@ export default function App() {
               )}
             </>
           )}
-          {page === "Compendium" && <CatalogView catalog={catalog} />}
+          {(compendiumVisited || page === "Compendium") && (
+            <CatalogView
+              key={catalog.hash}
+              catalog={catalog}
+              active={page === "Compendium"}
+            />
+          )}
           {page === "Room" && (
             <>
               <div className="page-head">
