@@ -1839,6 +1839,13 @@ prepared was refused with code `validation`, like any rule error.
 still lists the same message for the editor. Tests: the proposal unit
 test and the batch 7 acceptance test check the code.
 
+**After batch 7: dice color on paired installs.** The dice appearance is
+saved per install under its own player ID (Settings, and campaign rolls,
+use it). The trainer's local dice roller looked it up by the trainer's
+owner, which on a paired install is the account, so it fell back to the
+default color. The roller now takes the install's ID
+(`TrainerProfile`'s `diceAppearanceId`, `localRollColor`).
+
 ## Public internet assessment
 
 Decision (8 December 2026): the server will be reached over the **public

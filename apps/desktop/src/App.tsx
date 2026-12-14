@@ -549,6 +549,7 @@ export default function App() {
                       (showArchived || !s.archived),
                   )}
                   catalog={catalog}
+                  diceAppearanceId={installId}
                   onEdit={() => setEditor(structuredClone(trainer))}
                   onPokemon={(sheet) => setEditor(structuredClone(sheet))}
                   training={
