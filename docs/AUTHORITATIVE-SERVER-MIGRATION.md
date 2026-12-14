@@ -1739,11 +1739,11 @@ Decisions (14 December 2026):
 
 Steps, each its own commit:
 
-| Step | Scope                                                             |
-| ---- | ----------------------------------------------------------------- |
-| 7a   | `restore-backup` on the server (done)                             |
-| 7b   | Complete-workflow acceptance test; saved copies follow the server |
-| 7c   | Operations runbook, acceptance checklist, closing the migration   |
+| Step | Scope                                                                    |
+| ---- | ------------------------------------------------------------------------ |
+| 7a   | `restore-backup` on the server (done)                                    |
+| 7b   | Complete-workflow acceptance test; saved copies follow the server (done) |
+| 7c   | Operations runbook, acceptance checklist, closing the migration          |
 
 The restore command comes first (7a), since the acceptance test (7b)
 restores a backup during a session.
@@ -1768,6 +1768,42 @@ restores a backup during a session.
   server hosts the campaign and its player opens it. While a server runs,
   the data directory cannot be opened (`locked`). Tried once by hand with
   the CLI: unknown ID, refusal while serving, restore and log entry.
+
+**7b outcome (complete-workflow acceptance test).**
+
+- **Saved copies follow the server.** `Store::replace_view` saves the
+  full view the server sends on connecting and reconnecting, whatever the
+  saved copy's revision; `save_view` keeps refusing older views for live
+  updates. Without this, after a server restored a backup, each app kept
+  the newer, discarded state as its offline copy.
+- **`batch_7_acceptance_complete_workflow`**, on the real server with a
+  GM and two players (Alice and Bob):
+  1. They join; the players create trainers and Alice a Pokémon.
+  2. **Stale proposal:** Alice asks the GM for points, then changes the
+     trainer; the GM's acceptance is refused ("Character revision
+     changed; reopen the operation", code `validation`). Asked again, it
+     is accepted.
+  3. **Dropped acknowledgement:** Bob's command reaches the server over a
+     connection that closes before the reply; resent with the same ID
+     after reconnecting, it returns the same revision, applied once.
+  4. **Role change** while everyone is connected: Bob becomes GM, his GM
+     adjustment goes through, the former GM's is refused (`permission`);
+     each view follows (the new GM sees Alice's private equipment, the
+     former one no longer does), and the role is handed back.
+  5. **Rollback:** the GM starts a battle, Alice rolls initiative, her
+     fighting Pokémon is locked (`battle_locked`); the GM rolls the step
+     back and every client receives the rolled-back battle; ending it is
+     final and the Pokémon can change again.
+  6. **Private views** hold on a fresh connection too.
+  7. **Backup and restore:** the server backs up, the session goes on,
+     and `restore-backup` restores it on the stopped server. Everyone
+     reconnects to the backup's revision and every saved copy follows it
+     back; a command sent after the backup is unknown to the restored
+     server, so resending it applies it again.
+
+  It passed five runs in a row with the batch 3 to 5 acceptance tests.
+  With the old saving it fails at step 7. A store test checks that
+  `replace_view` replaces a newer copy and `save_view` does not.
 
 ## Public internet assessment
 

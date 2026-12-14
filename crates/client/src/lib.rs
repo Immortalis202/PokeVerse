@@ -258,7 +258,7 @@ async fn connect_room(
     hello.credential = Some(new_credential.clone());
     {
         let s = lock(&store)?;
-        s.save_view(&campaign, &request.address, &hello.player_id)?;
+        s.replace_view(&campaign, &request.address, &hello.player_id)?;
         if device_id.is_some() {
             save_server_session(
                 &s,
@@ -398,7 +398,7 @@ async fn connect_room(
                     match connect(&request.address, &hello).await {
                         Ok((new_socket, campaign, _, _)) => {
                             if let Err(e) = lock(&store).and_then(|s| {
-                                s.save_view(&campaign, &request.address, &hello.player_id)
+                                s.replace_view(&campaign, &request.address, &hello.player_id)
                             }) {
                                 pokeverse_core::diagnostics::record(&e.code);
                             }

@@ -658,7 +658,8 @@ impl Store {
     }
     /// Saves a view without saying where it came from (legacy paths).
     /// Saves the latest view of a campaign received from `server` as
-    /// `player`, unless a newer one is already saved.
+    /// `player` during a connection, unless a newer one is already saved
+    /// (updates may be saved out of order).
     pub fn save_view(&self, c: &Campaign, server: &str, player: &str) -> Result<()> {
         let prior: Option<String> = self
             .library
@@ -676,6 +677,12 @@ impl Store {
         {
             return Ok(());
         }
+        self.replace_view(c, server, player)
+    }
+    /// Saves the full view the server sent on connecting, whatever the
+    /// saved copy's revision: the server's state wins, even when it is
+    /// older (after the server restored a backup).
+    pub fn replace_view(&self, c: &Campaign, server: &str, player: &str) -> Result<()> {
         self.library.execute(
             "INSERT INTO campaign_cache(id,data,cached_at,server,player_id) VALUES (?1,?2,?3,?4,?5)
              ON CONFLICT(id) DO UPDATE SET data=excluded.data,cached_at=excluded.cached_at,
