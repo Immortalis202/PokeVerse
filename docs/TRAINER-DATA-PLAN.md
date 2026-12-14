@@ -1,15 +1,17 @@
 # Gap 4 — Trainer money, appearance and dice
 
-Planning baseline `a703bb4`. These are proposed product decisions. Each numbered batch should include its own tests and commit. The rules audit can proceed independently.
+Planning baseline `a703bb4`. Product decisions confirmed 14 December 2026. Each numbered batch should include its own tests and commit. The rules audit can proceed independently.
 
-## What a player should see
+## Agreed behavior
 
-| Feature | Recommended behavior | Decision to confirm |
+| Feature | Who can see it | How it changes |
 | --- | --- | --- |
-| Money | Campaign balance visible to owner and GM. GM records income, spending and corrections with a reason. | Should players be able to spend directly? Start with GM control. |
-| Portrait | Device-only by default. Allow an owner to share a portrait with campaign members explicitly and revoke it. | Is campaign sharing wanted, or only private backup and transfer? |
-| Regional background | Keep the local choice and include it in a personal appearance export. | If consistency across devices matters, sync the region ID privately. |
-| Trainer dice | Keep quick local rolls. Offer an explicit campaign roll when connected, visible to campaign members and recorded in the campaign log. | Should any shared rolls be restricted to the GM and roller? |
+| Balance and transaction history | Trainer owner and GM only | Owners edit their own balance. GM can edit any trainer's balance. Pay Day and Make It Rain retain manual receipts. |
+| Portrait | Everyone in the campaign by default | Sync across devices. Automatically import an existing local image if the campaign has no portrait for that trainer. |
+| Regional background | Owner across devices and GM | Sync the owner's region selection privately. Other players see a default backdrop. |
+| Campaign roll (default when connected) | Everyone in the campaign | Server rolls and records the result. |
+| Secret roll | Roller and GM only | Server rolls and restricts both the live result and recorded history. |
+| Local roll | This device only | Explicit private option, no campaign record. |
 
 ## Delivery order
 
@@ -21,22 +23,22 @@ In TrainerProfile, TrainerBanner, TrainerPortrait, TrainerDice and Settings, rep
 
 Add a server-owned balance keyed to the campaign and trainer. Keep an unset balance distinct from a recorded zero. Use bounded whole units, reject negative balances and stale writes, and require a reason and a unique operation ID. Use the existing command and receipt flow. Protect money from sheet edits, imports and trainer duplication. Include authorized balance changes in history and server backups. Filter snapshots, patches, history and event text consistently.
 
-Reuse the amounts in `crates/core/src/combat/scene_ops.rs` and the end-battle processing in `combat.rs`. Offer the GM a review of pending rewards with a single credit per battle and trainer. Preserve a durable source ID before battle data is discarded. Do not parse log text or backfill old receipts that may have been paid manually. Define how rollback cancels unpaid awards and how a GM reverses a settled payment with an auditable correction.
+Keep the existing Pay Day and Make It Rain calculations and manual end-battle receipt in `crates/core/src/combat/scene_ops.rs` and `combat.rs`. Never credit the wallet from battle events. An owner or GM records the amount manually. Show recent transactions to both editors to help avoid double entry.
 
-Test an opening balance, expense, correction, unauthorized edit, overlapping GM actions, retry after reconnect, server restart and backup restore. Exercise Pay Day across multiple hits and Make It Rain across repeated targets. Confirm the preview, credited amount and history agree, including after retry.
+Test owner and GM edits, unauthorized reads and writes by a second player, simultaneous edits, retries, restart and restore. Verify a battle receipt alone leaves the wallet unchanged. An explicit adjustment should create one private history entry.
 
-### 4C — Make appearance portable
+### 4C — Sync appearance
 
-Keep existing IndexedDB portraits and localStorage canvas selections readable. Provide a versioned personal export/import for image bytes, fit/crop, position and region. Preview the destination trainer before import because copied trainers have new IDs. Validate size, image type, dimensions and allowed region before replacing anything. Test round-trip to a fresh profile, wrong trainer, corrupt files, removal and storage failure.
+Read existing IndexedDB portraits and localStorage canvas selections. On owner connection, validate trainer ownership and use an atomic create-if-absent upload for an existing local portrait. Preserve crop, fit and position. Never overwrite an existing campaign image. Remember intentional deletion to prevent another device from resurrecting an old image. Test concurrent first connections, offline retries, removal and invalid image data.
 
-If sharing is selected, add upload, removal and permission checks separately. Keep image bytes out of routine campaign patches. Store a versioned reference and fetch the image only for authorized viewers. Include shared images in a tested server restore and invalidate cached access after revocation. Explain that previously downloaded copies cannot be recalled. Never publish existing portraits automatically.
+Validate file type, decoded dimensions, size and region ID. Store a versioned image reference outside routine campaign patches and check campaign membership on fetch. Keep region data separate from the public portrait. Include images and region settings in server backup and restore checks. Verify with two owner devices, GM and another player that only the owner and GM receive the region, including in history and cached views.
 
 ### 4D — Add recorded trainer rolls
 
-The current `Action::Roll` in `crates/core/src/battle.rs` requires a ready combatant. Add a distinct trainer check that works outside battle. Send trainer ID, revision and selected attribute/social/skill keys. Validate ownership, duplicates, custom skills and pool bounds on the server. Derive values from the accepted sheet and use the server dice and receipt path. Reuse DiceOverlay and DiceResults, including individual faces and sum. Show the authoritative result once, including on the initiating device. Do not spend a battle action or silently switch a failed campaign roll to local.
+The current `Action::Roll` in `crates/core/src/battle.rs` requires a ready combatant. Add a distinct trainer check that works outside battle. Send trainer ID, revision and selected attribute/social/skill keys. Validate ownership, duplicates, custom skills and pool bounds on the server. Derive values from the accepted sheet and use the server dice and receipt path. Reuse DiceOverlay and DiceResults, including individual faces and sum. Show the authoritative result once to each permitted viewer. Label the audience before rolling and in the recap. Do not spend a battle action or silently switch a failed campaign roll to local.
 
-Test combined pools, zero dice, forged or stale selections, reconnect and duplicate delivery. Verify with two simulated players that local rolls leave no campaign event and shared rolls produce exactly one matching event. Inspect whether showing the breakdown exposes hidden stats before choosing the event payload.
+Test combined pools, zero dice, forged or stale selections, reconnect and duplicate delivery. Verify with the roller, GM and another player that local rolls leave no campaign event, shared rolls produce exactly one matching event and secret results reach only the roller and GM in snapshots, patches, dice overlays, retries and history. Inspect whether showing the breakdown exposes hidden stats before choosing the event payload.
 
 ## Completion
 
-For each batch run focused Rust tests where server behavior changes, regenerate affected bindings and review protocol compatibility, then run desktop TypeScript, Vitest and relevant browser regressions. Record native multi-device and restore checks separately. No app packaging is required by this plan. A local-only appearance policy can close this gap if clearly labeled and supported by the agreed backup path.
+For each batch run focused Rust tests where server behavior changes, regenerate affected bindings and review protocol compatibility, then run desktop TypeScript, Vitest and relevant browser regressions. Record native multi-device and restore checks separately. No app packaging is required by this plan.
