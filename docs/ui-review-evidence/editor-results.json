@@ -1,0 +1,17 @@
+[
+  {
+    "screen": "SheetEditor",
+    "before": 1,
+    "afterEscape": 1,
+    "focus": "<button><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"luci"
+  },
+  {
+    "screen": "RankUp",
+    "text": "STARLY · POKÉMON DEVELOPMENT\nRank up & allocate\n\nEffective scores include species baselines and ability modifiers.\n\n×\nRank\nRookie → Standard\nTraining Points\n30 balance\nCost15 TP\nAfter saving15 TP\n\nYou can save points above the normal limits. Amber highlights show where you’ve gone over.\n\nAttributes\n4 remaining\nStrength\nEffective 2 · Base 2 · Modifier 0\n−\n+\nDexterity\nEffective 2 · Base 2 · Modifier 0\n−\n+\nVitality\nEffective 1 · Base 1 · Modifier 0\n−\n+\nSpecial\nEffective 1 · Base 1 · Modifier 0\n−\n+\nInsight\nEffective 1 · Base 1 · Modifier 0\n−\n+\nSocials\n4 remaining\nTough\nEffective 1\n−\n+\nCool\nEffective 1\n−\n+\nBeauty\nEffective 1\n−\n+\nCute\nEffective 1\n−\n+\nClever\nEffective 1\n−\n+\nSkills\n14 remaining\nBrawl\nEffective 0\n−\n+\nChannel\nEffective 0\n−\n+\nClash\nEffective 0\n−\n+\nEvasion\nEffective 0\n−\n+\nAlert\nEffective 0\n−\n+\nAthletic\nEffective 0\n−\n+\nNature\nEffective 0\n−\n+\nStealth\nEffective 0\n−\n+\nCharm\nEffective 0\n−\n+\nEtiquette\nEffective 0\n−\n+\nIntimidate\nEffective 0\n−\n+\nPerform\nEffective 0\n−\n+\nEmpathy\nEffective 0\n−\n+\nThrow\nEffective 0\n−\n+\nWeapons\nEffective 0\n−\n+\nCrafts\nEffective 0\n−\n+\nLore\nEffective 0\n−\n+\nMedicine\nEffective 0\n−\n+\nScience\nEffective 0\n−\n+\nReady to save\nCancel\nRank up & save"
+  },
+  {
+    "screen": "UnaffordableRankUp",
+    "text": "STARLY · POKÉMON DEVELOPMENT\nRank up & allocate\n\nEffective scores include species baselines and ability modifiers.\n\n×\nRank\nStandard → Advanced\nTraining Points\n15 balance\nCost25 TP\nAfter saving-10 TP\n\nYou can save points above the normal limits. Amber highlights show where you’ve gone over.\n\nAttributes\n6 remaining\nStrength\nEffective 2 · Base 2 · Modifier 0\n−\n+\nDexterity\nEffective 2 · Base 2 · Modifier 0\n−\n+\nVitality\nEffective 1 · Base 1 · Modifier 0\n−\n+\nSpecial\nEffective 1 · Base 1 · Modifier 0\n−\n+\nInsight\nEffective 1 · Base 1 · Modifier 0\n−\n+\nSocials\n6 remaining\nTough\nEffective 1\n−\n+\nCool\nEffective 1\n−\n+\nBeauty\nEffective 1\n−\n+\nCute\nEffective 1\n−\n+\nClever\nEffective 1\n−\n+\nSkills\n17 remaining\nBrawl\nEffective 0\n−\n+\nChannel\nEffective 0\n−\n+\nClash\nEffective 0\n−\n+\nEvasion\nEffective 0\n−\n+\nAlert\nEffective 0\n−\n+\nAthletic\nEffective 0\n−\n+\nNature\nEffective 0\n−\n+\nStealth\nEffective 0\n−\n+\nCharm\nEffective 0\n−\n+\nEtiquette\nEffective 0\n−\n+\nIntimidate\nEffective 0\n−\n+\nPerform\nEffective 0\n−\n+\nEmpathy\nEffective 0\n−\n+\nThrow\nEffective 0\n−\n+\nWeapons\nEffective 0\n−\n+\nCrafts\nEffective 0\n−\n+\nLore\nEffective 0\n−\n+\nMedicine\nEffective 0\n−\n+\nScience\nEffective 0\n−\n+\nCheck rank and training points\nCancel\nRank up & save",
+    "saveDisabled": true
+  }
+]

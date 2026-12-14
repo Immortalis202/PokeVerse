@@ -1,0 +1,334 @@
+[
+  {
+    "n": "notes delayed duplicate",
+    "result": {
+      "disabled": true,
+      "calls": "Requests 1; trainer 30; pokemon 0;"
+    }
+  },
+  {
+    "n": "notes stale remote",
+    "result": {
+      "draft": "Unsaved local draft",
+      "saveDisabled": true,
+      "alert": "This trainer changed. Cancel and reopen the sheet to edit the latest version."
+    }
+  },
+  {
+    "n": "notes disconnected pending",
+    "result": {
+      "draft": "Recoverable disconnected draft",
+      "alert": "Disconnected before acknowledgement"
+    }
+  },
+  {
+    "n": "pool 30 distribute 10",
+    "result": "Requests 1; trainer 20; pokemon 10;"
+  },
+  {
+    "n": "pool delay double",
+    "result": {
+      "disabled": true,
+      "calls": "Requests 1; trainer 20; pokemon 10;"
+    }
+  },
+  {
+    "n": "pool stale",
+    "result": {
+      "confirmationCleared": 0,
+      "amount": "10"
+    }
+  },
+  {
+    "n": "held delayed dismiss",
+    "result": {
+      "dialogOpen": 1,
+      "closeDisabled": true,
+      "calls": "Requests 1; trainer 30; pokemon 0;"
+    }
+  },
+  {
+    "n": "held disconnect open",
+    "result": {
+      "closeDisabled": true,
+      "escapeDismissed": true
+    }
+  },
+  {
+    "n": "held rejected preserve",
+    "result": {
+      "alert": "Stale revision: current sheet changed",
+      "open": 1,
+      "calls": "Requests 1; trainer 30; pokemon 0;"
+    }
+  },
+  {
+    "n": "battle reaction roles stages",
+    "result": [
+      {
+        "stage": "initiative",
+        "text": "Roll initiative\n\nStill waiting: active, opponent.\n\nRoll for active"
+      },
+      {
+        "stage": "reaction",
+        "text": "opponent used Tackle on active\n\nYou can act for active.\n\nEvade\nPass reaction\nMore reaction options"
+      },
+      {
+        "stage": "damage",
+        "text": "Resolve damage for Tackle\n\nWaiting for the GM."
+      },
+      {
+        "stage": "effects",
+        "text": "active took 2 damage from Tackle\n\nWaiting for the GM."
+      },
+      {
+        "stage": "judgment",
+        "text": "Judgment needs a GM ruling\n\nWaiting for the GM."
+      },
+      {
+        "stage": "handoff",
+        "text": "Hold / skip turn\n Turn options"
+      },
+      {
+        "stage": "rollback",
+        "text": "Hold / skip turn\n Turn options"
+      }
+    ]
+  },
+  {
+    "n": "battle reject delay observer",
+    "result": {
+      "rejected": "opponent used Tackle on active\n\nYou can act for active.\n\nStale revision: current sheet changed\n\nEvade\nPass reaction\nMore reaction options",
+      "disabled": true,
+      "observer": "opponent used Tackle on active\n\nWaiting for Audit Ria."
+    }
+  },
+  {
+    "n": "layout themes battle held",
+    "result": [
+      {
+        "s": "notes",
+        "theme": "violet",
+        "w": 960,
+        "h": 650,
+        "scrollWidth": 960,
+        "clientWidth": 960,
+        "zoom": 1
+      },
+      {
+        "s": "notes",
+        "theme": "violet",
+        "w": 1280,
+        "h": 850,
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "zoom": 1
+      },
+      {
+        "s": "notes",
+        "theme": "violet",
+        "w": 1920,
+        "h": 1080,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "zoom": 1
+      },
+      {
+        "s": "notes",
+        "theme": "latte",
+        "w": 960,
+        "h": 650,
+        "scrollWidth": 960,
+        "clientWidth": 960,
+        "zoom": 1
+      },
+      {
+        "s": "notes",
+        "theme": "latte",
+        "w": 1280,
+        "h": 850,
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "zoom": 1
+      },
+      {
+        "s": "notes",
+        "theme": "latte",
+        "w": 1920,
+        "h": 1080,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "zoom": 1
+      },
+      {
+        "s": "held",
+        "theme": "violet",
+        "w": 960,
+        "h": 650,
+        "scrollWidth": 960,
+        "clientWidth": 960,
+        "zoom": 1
+      },
+      {
+        "s": "held",
+        "theme": "violet",
+        "w": 1280,
+        "h": 850,
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "zoom": 1
+      },
+      {
+        "s": "held",
+        "theme": "violet",
+        "w": 1920,
+        "h": 1080,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "zoom": 1
+      },
+      {
+        "s": "held",
+        "theme": "latte",
+        "w": 960,
+        "h": 650,
+        "scrollWidth": 960,
+        "clientWidth": 960,
+        "zoom": 1
+      },
+      {
+        "s": "held",
+        "theme": "latte",
+        "w": 1280,
+        "h": 850,
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "zoom": 1
+      },
+      {
+        "s": "held",
+        "theme": "latte",
+        "w": 1920,
+        "h": 1080,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "zoom": 1
+      },
+      {
+        "s": "battle",
+        "theme": "violet",
+        "w": 960,
+        "h": 650,
+        "scrollWidth": 960,
+        "clientWidth": 960,
+        "zoom": 1
+      },
+      {
+        "s": "battle",
+        "theme": "violet",
+        "w": 1280,
+        "h": 850,
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "zoom": 1
+      },
+      {
+        "s": "battle",
+        "theme": "violet",
+        "w": 1920,
+        "h": 1080,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "zoom": 1
+      },
+      {
+        "s": "battle",
+        "theme": "latte",
+        "w": 960,
+        "h": 650,
+        "scrollWidth": 960,
+        "clientWidth": 960,
+        "zoom": 1
+      },
+      {
+        "s": "battle",
+        "theme": "latte",
+        "w": 1280,
+        "h": 850,
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "zoom": 1
+      },
+      {
+        "s": "battle",
+        "theme": "latte",
+        "w": 1920,
+        "h": 1080,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "zoom": 1
+      },
+      {
+        "s": "roster",
+        "theme": "violet",
+        "w": 960,
+        "h": 650,
+        "scrollWidth": 960,
+        "clientWidth": 960,
+        "zoom": 1
+      },
+      {
+        "s": "roster",
+        "theme": "violet",
+        "w": 1280,
+        "h": 850,
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "zoom": 1
+      },
+      {
+        "s": "roster",
+        "theme": "violet",
+        "w": 1920,
+        "h": 1080,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "zoom": 1
+      },
+      {
+        "s": "roster",
+        "theme": "latte",
+        "w": 960,
+        "h": 650,
+        "scrollWidth": 960,
+        "clientWidth": 960,
+        "zoom": 1
+      },
+      {
+        "s": "roster",
+        "theme": "latte",
+        "w": 1280,
+        "h": 850,
+        "scrollWidth": 1280,
+        "clientWidth": 1280,
+        "zoom": 1
+      },
+      {
+        "s": "roster",
+        "theme": "latte",
+        "w": 1920,
+        "h": 1080,
+        "scrollWidth": 1920,
+        "clientWidth": 1920,
+        "zoom": 1
+      }
+    ]
+  },
+  {
+    "n": "encounter owner gm",
+    "result": {
+      "player": "Response\naccepted\ndelay\nrejected\ndisconnected\noffline\njs-error\nRemote editRole: player\ninitiative\nreaction\ndamage\neffects\njudgment\nhandoff\nrollback\nRequests 0; trainer 30; pokemon 0;\nTraining · PLAYER\nTraining encounters\n//\nPublished · Awaiting GM outcome\n\nVictory is assumed. The GM confirms captures and Training Point rewards.\n\nPublished encounters\nforest · 1 Pokémon\nRevealed horde\n\nforest · 1 individuals\n\nIndividual 01\nPikachu\n\nRookie\n\nHabitat condition: near streams\n\nCompleted training encounters · 0",
+      "gm": "Response\naccepted\ndelay\nrejected\ndisconnected\noffline\njs-error\nRemote editRole: gm\ninitiative\nreaction\ndamage\neffects\njudgment\nhandoff\nrollback\nRequests 0; trainer 30; pokemon 0;\nTraining · GAME MASTER\nEncounter generator\n//\nPublished · Awaiting GM outcome\n\nCreate a private Pokémon roster, then reveal it to your players when ready.\n\n1\nSetup\n2\nPrivate roster\n3\nReveal\nBack to setup\nRevealed horde\n\nforest · 1 individuals\n\nSave privately\nRevealed to room\nAdd individual\nHabitat replacement pool\nIndividual 01\nPikachu\n\nRookie · Static\n\nHabitat condition: near streams\n\nReroll individual\nEdit individual 1\nCapture for\nNot captured\nMaya\nSecond trainer\nTraining Point rewards\n\nAward participating trainers’ Training Point pools. Owners can import the points and distribute them to their Pokémon in Library. Awards are manual and recorded against this encounter. Leave zero for no award.\n\nMaya · Training Point pool\nSecond trainer · Training Point pool\nGM outcome / adjudication reason\nReview outcome\nManage encounter\nCompleted training encounters · 0"
+    }
+  }
+]

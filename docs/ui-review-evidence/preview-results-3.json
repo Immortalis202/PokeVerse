@@ -1,0 +1,87 @@
+[
+  {
+    "n": "roster six seven",
+    "result": {
+      "before": [
+        "Starly",
+        "Vulpix",
+        "Pidgey",
+        "Pikachu",
+        "Bulbasaur",
+        "Squirtle",
+        "Abra",
+        "Eevee",
+        "Gastly",
+        "Growlithe",
+        "Oddish",
+        "Psyduck"
+      ],
+      "after": [
+        "Starly",
+        "Vulpix",
+        "Pidgey",
+        "Pikachu",
+        "Bulbasaur",
+        "Abra",
+        "Squirtle",
+        "Eevee",
+        "Gastly",
+        "Growlithe",
+        "Oddish",
+        "Psyduck"
+      ]
+    }
+  },
+  {
+    "n": "held give exchange return preview",
+    "result": [
+      "\nPower\n0\nAccuracy\nTough/Cute + Intimidate\nDamage\n—\nTarget\nAll Foes\nEffect\nTarget All Foes in Range. Sound Move. Reduce by 1 the Strength of those affected.\nQuick Attack\nNormal · Physical\nPower\n2\nAccuracy\nDexterity + Brawl\nDamage\nStrength/Dexterity + 2\nTarget\nFoe\nEffect\nSingle Target. Reaction 1. Out of battle, double the Pokemon's movement speed.\nWing Attack\nFlying · Physical\nPower\n2\nAccuracy\nDexterity + Brawl\nDamage\nStrength + 2\nTarget\nFoe\nEffect\nSingle Target.\nUpdated for this preview session.",
+      "\nPower\n0\nAccuracy\nTough/Cute + Intimidate\nDamage\n—\nTarget\nAll Foes\nEffect\nTarget All Foes in Range. Sound Move. Reduce by 1 the Strength of those affected.\nQuick Attack\nNormal · Physical\nPower\n2\nAccuracy\nDexterity + Brawl\nDamage\nStrength/Dexterity + 2\nTarget\nFoe\nEffect\nSingle Target. Reaction 1. Out of battle, double the Pokemon's movement speed.\nWing Attack\nFlying · Physical\nPower\n2\nAccuracy\nDexterity + Brawl\nDamage\nStrength + 2\nTarget\nFoe\nEffect\nSingle Target.\nUpdated for this preview session.",
+      "\nPower\n0\nAccuracy\nTough/Cute + Intimidate\nDamage\n—\nTarget\nAll Foes\nEffect\nTarget All Foes in Range. Sound Move. Reduce by 1 the Strength of those affected.\nQuick Attack\nNormal · Physical\nPower\n2\nAccuracy\nDexterity + Brawl\nDamage\nStrength/Dexterity + 2\nTarget\nFoe\nEffect\nSingle Target. Reaction 1. Out of battle, double the Pokemon's movement speed.\nWing Attack\nFlying · Physical\nPower\n2\nAccuracy\nDexterity + Brawl\nDamage\nStrength + 2\nTarget\nFoe\nEffect\nSingle Target.\nUpdated for this preview session."
+    ]
+  },
+  {
+    "n": "canvas portrait dice",
+    "result": {
+      "canvas": "Trainer canvas\nDefault\nKanto\nJohto\nHoenn\nSinnoh\nUnova\nKalos\nAlola\nGalar\nHisui\nPaldea",
+      "portrait": "Trainer portrait\n\nSaved on this device for Ria.\n\nChoose image\nSave portrait",
+      "canvasFocus": "Change canvas, current: Default",
+      "libraryReachable": true
+    }
+  },
+  {
+    "n": "compendium search linked back",
+    "result": {
+      "backRestoredQuery": "Pikachu",
+      "queryAfterPageChange": ""
+    }
+  },
+  {
+    "theme": "Dark Violet",
+    "applied": "violet"
+  },
+  {
+    "theme": "Catppuccin Latte (light)",
+    "applied": "latte"
+  },
+  {
+    "theme": "Dark Green",
+    "applied": "green"
+  },
+  {
+    "theme": "Catppuccin Frappé",
+    "applied": "frappe"
+  },
+  {
+    "theme": "Catppuccin Macchiato",
+    "applied": "macchiato"
+  },
+  {
+    "theme": "Catppuccin Mocha",
+    "applied": "mocha"
+  },
+  {
+    "n": "themes local",
+    "result": true
+  }
+]

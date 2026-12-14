@@ -1,0 +1,65 @@
+[
+  {
+    "n": "notes missing required",
+    "result": {
+      "invalid": true,
+      "focused": true,
+      "calls": "Requests 0; trainer 30; pokemon 0;"
+    }
+  },
+  {
+    "n": "js Error recovery text",
+    "result": {
+      "alertCount": 0,
+      "draft": "draft",
+      "saveVisible": 1
+    }
+  },
+  {
+    "n": "offline checkpoints",
+    "result": [
+      {
+        "screen": "notes",
+        "text": "Response\naccepted\ndelay\nrejected\ndisconnected\noffline\njs-error\nRemote editRole: player\ninitiative\nreaction\ndamage\neffects\njudgment\nhandoff\nrollback\nRequests 0; trainer 30; pokemon 0;\nCharacter sheet\nEdit sheet\nIdentity\nName\nAudit Ria\nMiddle name\n—\nSurname\n—\nNickname\n—\nPronouns\n—\nBirthday\n—\nAge\n—\nAge group\nTeen\nAppearance\nHeight\n—\nWeight\n—\nHair\n—\nEyes\n—\nDistinctive features\n—\nBackground\nHometown\n—\nRegion\n—\nOccupation\n—\nAffiliation\n—\nBackstory\n—\nRoleplaying\nPersonality\n—\nGoals\n—\nBonds\n—\nFlaws and fears\n—\nJournal\nCharacter notes\nCurrent journal",
+        "disabled": [
+          "Edit sheet"
+        ]
+      },
+      {
+        "screen": "pool",
+        "text": "Response\naccepted\ndelay\nrejected\ndisconnected\noffline\njs-error\nRemote editRole: player\ninitiative\nreaction\ndamage\neffects\njudgment\nhandoff\nrollback\nRequests 0; trainer 30; pokemon 0;\nTraining Point pool\n30 TP available\n\nThe GM awards your trainer. Distribute accepted points to your Pokémon; no further GM approval is needed. Transfers are one-way and one-for-one.\n\nReconnect to the campaign to distribute points; offline, characters are read-only.\n\nRecipient Pokémon\nChoose Pokémon\nLong nickname Long nickname Long nickname Long nickname Long nickname Long nickname Long nickname Long nickname Long nickname · 0 TP\nPoints to distribute\nReason\nReview distribution",
+        "disabled": [
+          "Review distribution"
+        ]
+      },
+      {
+        "screen": "held",
+        "text": "Response\naccepted\ndelay\nrejected\ndisconnected\noffline\njs-error\nRemote editRole: player\ninitiative\nreaction\ndamage\neffects\njudgment\nhandoff\nrollback\nRequests 0; trainer 30; pokemon 0;\nAntidote",
+        "disabled": [
+          "Antidote"
+        ]
+      },
+      {
+        "screen": "battle",
+        "text": "Response\naccepted\ndelay\nrejected\ndisconnected\noffline\njs-error\nRemote editRole: player\ninitiative\nreaction\ndamage\neffects\njudgment\nhandoff\nrollback\nRequests 0; trainer 30; pokemon 0;\nopponent used Tackle on active\n\nYou can act for active.\n\nPass reaction\nMore reaction options",
+        "disabled": [
+          "Pass reaction"
+        ]
+      }
+    ]
+  },
+  {
+    "n": "archived and keyboard menu",
+    "result": {
+      "swapDisabled": true,
+      "focus": "Actions for Archived companion"
+    }
+  },
+  {
+    "n": "private training generation reveal rewards",
+    "result": {
+      "playerBefore": "Response\naccepted\ndelay\nrejected\ndisconnected\noffline\njs-error\nRemote editRole: player\ninitiative\nreaction\ndamage\neffects\njudgment\nhandoff\nrollback\nRequests 0; trainer 30; pokemon 0;\nTraining · PLAYER\nTraining encounters\n//\n\nVictory is assumed. The GM confirms captures and Training Point rewards.\n\nWaiting for a revealed horde\n\nThe GM will reveal the encounter here when it is ready.\n\nCompleted training encounters · 0",
+      "gm": "Response\naccepted\ndelay\nrejected\ndisconnected\noffline\njs-error\nRemote editRole: gm\ninitiative\nreaction\ndamage\neffects\njudgment\nhandoff\nrollback\nRequests 0; trainer 30; pokemon 0;\nTraining · GAME MASTER\nEncounter generator\n//\n\nCreate a private Pokémon roster, then reveal it to your players when ready.\n\n1\nSetup\n2\nPrivate roster\n3\nReveal\nChoose habitats\n\nSelect one or more environments for this encounter.\n\nForest\n×\n1 selected\nSelected habitat\nForest\n\nSynthetic\n\nEncounter habitats\nForest\nSynthetic\n\n1 of 1 habitats\n\nEncounter settings\n\nConfigure the trainer, rank and group size.\n\nPrimary trainer\nMaya · Rookie\nSecond trainer · Rookie\nEncounter rank\nStarter\nRookie\nStandard\nAdvanced\nExpert\nAce\nMaster\nChampion\n\nSpecies whose native rank is closer to the encounter rank appear more often.\n\nGroup size\n1–200 Pokémon\nAdvanced · generation seed\nGenerate private roster\n\nOnly the GM sees the roster until reveal.\n\nSaved encounters · 0\nCompleted training encounters · 0"
+    }
+  }
+]
