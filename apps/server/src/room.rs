@@ -227,7 +227,6 @@ impl Host {
                     | Action::CancelDamage { .. }
                     | Action::CancelTraining { .. }
                     | Action::ApproveWorkflow { accept: false, .. }
-                    | Action::ResolveMove { accept: false, .. }
             )
         {
             return Err(AppError::new("catalog_adoption","The appointed GM must adopt the installed catalog in Training encounters before shared changes"));

@@ -378,19 +378,6 @@ pub struct WorkflowProposal {
     pub request: WorkflowRequest,
 }
 
-/// A player's request to bring characters from their computer into the
-/// campaign: a trainer with its squad, or Pokémon for a trainer already in
-/// the campaign. The sheets are already owned by the requesting player. The
-/// GM accepts them as they are or rejects them (`Action::ResolveMove`).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
-#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
-pub struct CharacterMove {
-    pub id: String,
-    pub actor_id: String,
-    pub reason: String,
-    pub sheets: Vec<Sheet>,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub struct Progression {
@@ -628,9 +615,6 @@ pub struct Campaign {
     pub proposals: Vec<WorkflowProposal>,
     #[serde(default)]
     pub training_encounters: Vec<crate::encounter::TrainingEncounter>,
-    /// Characters waiting for the GM to accept them into the campaign.
-    #[serde(default)]
-    pub moves: Vec<CharacterMove>,
     /// The battle's own revision: one more with every command that changes
     /// the battle (`battle::transition`). Stored with the battle's row.
     #[serde(default)]
@@ -697,7 +681,6 @@ impl Campaign {
             rules_profile: RulesProfile::default(),
             proposals: vec![],
             training_encounters: vec![],
-            moves: vec![],
             battle_revision: 0,
             rollback: None,
             history_start: 0,
@@ -705,14 +688,6 @@ impl Campaign {
             form_memory: Default::default(),
         }
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
-pub struct SyncSheet {
-    pub sheet: Sheet,
-    pub baseline: Option<Sheet>,
-    pub resolutions: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -928,20 +903,6 @@ pub enum Action {
     GmAdjust {
         request: Box<WorkflowRequest>,
     },
-    /// Asks the GM to accept characters from the actor's computer into the
-    /// campaign. `move_id` is chosen by the client to follow the request.
-    ProposeMove {
-        move_id: String,
-        sheets: Vec<Sheet>,
-        reason: String,
-    },
-    /// The GM accepts (the characters join the campaign as they are) or
-    /// rejects a move request.
-    ResolveMove {
-        move_id: String,
-        accept: bool,
-        reason: String,
-    },
     ApproveWorkflow {
         proposal_id: String,
         accept: bool,
@@ -994,9 +955,6 @@ pub enum Action {
         combatant_id: String,
         sequence: u32,
         reason: String,
-    },
-    Sync {
-        sheets: Vec<SyncSheet>,
     },
     StartBattle {
         #[serde(default)]
@@ -1054,10 +1012,8 @@ impl Action {
                 | Action::ApproveWorkflow { accept: true, .. }
                 | Action::TransferPoints { .. }
                 | Action::GmAdjust { .. }
-                | Action::ResolveMove { accept: true, .. }
                 | Action::Reward { .. }
                 | Action::ResolveTraining { .. }
-                | Action::Sync { .. }
         )
     }
 }

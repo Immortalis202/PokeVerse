@@ -1099,45 +1099,6 @@ impl Store {
         tx.commit()?;
         Ok(next)
     }
-    pub fn sync_payload(
-        &self,
-        ids: &[String],
-        campaign_id: &str,
-        resolutions: BTreeMap<String, String>,
-    ) -> Result<Vec<SyncSheet>> {
-        let linked = self.linked_point_ids(ids, campaign_id, None)?;
-        let mut out = vec![];
-        for key in &linked {
-            let sheet = self
-                .sheet(key)?
-                .ok_or_else(|| AppError::new("missing", "Unknown personal sheet"))?;
-            let membership = self
-                .library
-                .query_row(
-                    "SELECT campaign_id,baseline FROM membership WHERE sheet_id=?1",
-                    [key],
-                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
-                )
-                .optional()?;
-            let baseline = if let Some((campaign, text)) = membership {
-                if campaign != campaign_id {
-                    return Err(AppError::new(
-                        "membership",
-                        "Duplicate this character to join a different campaign",
-                    ));
-                }
-                Some(serde_json::from_str(&text)?)
-            } else {
-                None
-            };
-            out.push(SyncSheet {
-                sheet,
-                baseline,
-                resolutions: resolutions.clone(),
-            });
-        }
-        Ok(out)
-    }
     /// Legacy (before batch 4d): the app now marks characters moved
     /// (`mark_moved`) instead of pulling campaign outcomes. Kept for tests of
     /// the final-changes path until the batch 6 cutover.

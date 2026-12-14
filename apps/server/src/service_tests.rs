@@ -2683,35 +2683,6 @@ async fn command(
         .unwrap()
 }
 
-/// A starter trainer for `owner`, built through the creation workflow, with
-/// equipment only its owner may see.
-fn acceptance_trainer(owner: &str, catalog: &Catalog) -> Sheet {
-    let mut source = crate::workflow_tests::trainer("Rookie");
-    source.owner_id = owner.into();
-    // A stored-items list makes equipment private in the campaign; filled
-    // lists need GM approval at creation, so it stays empty here.
-    source.stored_items = Some(vec![]);
-    source.workflow = Some(pokeverse_core::creation::build(&source, catalog));
-    source.workflow.as_mut().unwrap().allocations.clear();
-    source.workflow.as_mut().unwrap().origin = "starter".into();
-    let request = WorkflowRequest {
-        operation_id: id(),
-        expected_revision: 0,
-        trainer_revision: None,
-        rules_version: 1,
-        catalog_hash: catalog.hash.clone(),
-        kind: "create".into(),
-        sheet: source,
-        move_name: String::new(),
-        replacement: String::new(),
-        method: String::new(),
-        target_species: String::new(),
-        amount: 0,
-        reason: "Acceptance trainer".into(),
-    };
-    pokeverse_core::creation::apply(None, None, &request, catalog, None).unwrap()
-}
-
 #[cfg(unix)]
 #[tokio::test]
 async fn batch_3_acceptance_server_admin_and_clients_end_to_end() {
@@ -2778,32 +2749,12 @@ async fn batch_3_acceptance_server_admin_and_clients_end_to_end() {
     let (gm_remote, view) = gm.open(&service, &official.id).await.unwrap();
     let after_rules = command(&gm_remote, view.revision, rules()).await.unwrap();
 
-    // 4. The player moves a trainer in and the GM accepts it; its equipment
-    // stays private to its owner.
-    let trainer = acceptance_trainer(&player.player_id(), &player.catalog);
-    let move_id = id();
-    let asked = command(
-        &player_remote,
-        after_rules.revision,
-        Action::ProposeMove {
-            move_id: move_id.clone(),
-            sheets: vec![trainer.clone()],
-            reason: "Joining the campaign".into(),
-        },
-    )
-    .await
-    .unwrap();
-    let synced = command(
-        &gm_remote,
-        asked.revision,
-        Action::ResolveMove {
-            move_id,
-            accept: true,
-            reason: "Welcome".into(),
-        },
-    )
-    .await
-    .unwrap();
+    // 4. The player creates a trainer in the campaign; its equipment stays
+    // private to its owner.
+    let trainer = private_trainer(&player.player_id());
+    let synced = command(&player_remote, after_rules.revision, create(&trainer))
+        .await
+        .unwrap();
     gm_remote.task.abort();
     assert!(synced.sheets[&trainer.id].stored_items.is_some());
     player_remote.task.abort();
@@ -3095,37 +3046,21 @@ async fn batch_4_acceptance_characters_live_on_the_server() {
         ),
         "workflow_required"
     );
+    // Nor can the player award the points to themselves.
+    let mut self_award = acceptance_request(&forged, "award", None);
+    self_award.amount = 9999;
     assert_eq!(
         code(
             command(
                 &player_remote,
                 view.revision,
-                Action::Sync {
-                    sheets: vec![SyncSheet {
-                        sheet: forged.clone(),
-                        baseline: Some(view.sheets[&trainer.id].clone()),
-                        resolutions: Default::default(),
-                    }],
+                Action::GmAdjust {
+                    request: Box::new(self_award),
                 },
             )
             .await
         ),
-        "provenance"
-    );
-    assert_eq!(
-        code(
-            command(
-                &player_remote,
-                view.revision,
-                Action::ProposeMove {
-                    move_id: id(),
-                    sheets: vec![forged.clone()],
-                    reason: "Forged".into(),
-                },
-            )
-            .await
-        ),
-        "duplicate"
+        "permission"
     );
     // No command was accepted (the history did not grow) and the GM's live
     // view still holds the characters as created.
@@ -3193,32 +3128,12 @@ async fn batch_4_acceptance_characters_live_on_the_server() {
         (20, points(&awarded, &pokemon.id) + 10)
     );
 
-    // 5. The other player moves a character in; the GM accepts it.
-    let newcomer = acceptance_trainer(&other.player_id(), &other.catalog);
+    // 5. The other player creates a trainer; it belongs to that player.
+    let newcomer = private_trainer(&other.player_id());
     let (other_remote, _) = other.open(&service, &official.id).await.unwrap();
-    let move_id = id();
-    let asked = command(
-        &other_remote,
-        moved.revision,
-        Action::ProposeMove {
-            move_id: move_id.clone(),
-            sheets: vec![newcomer.clone()],
-            reason: "Joining".into(),
-        },
-    )
-    .await
-    .unwrap();
-    let joined = command(
-        &gm_remote,
-        asked.revision,
-        Action::ResolveMove {
-            move_id,
-            accept: true,
-            reason: "Welcome".into(),
-        },
-    )
-    .await
-    .unwrap();
+    let joined = command(&other_remote, moved.revision, create(&newcomer))
+        .await
+        .unwrap();
     assert_eq!(joined.sheets[&newcomer.id].owner_id, other.player_id());
     other_remote.task.abort();
 

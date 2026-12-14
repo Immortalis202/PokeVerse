@@ -43,7 +43,6 @@ import type { RoomStatus } from "./bindings/RoomStatus";
 import CampaignExport, { exportFileName } from "./CampaignExport";
 import type { KnownServer } from "./bindings/KnownServer";
 import type { LocalCharacter } from "./bindings/LocalCharacter";
-import LocalCharacters from "./LocalCharacters";
 import CharacterHistory from "./CharacterHistory";
 import { prunePending } from "./offline";
 import SavedCampaigns from "./SavedCampaigns";
@@ -109,9 +108,6 @@ export default function App() {
   const [showArchived, setShowArchived] = useState(false);
   const [address, setAddress] = useState(defaultServer);
   const [token, setToken] = useState("");
-  const [selection, setSelection] = useState<string[]>([]);
-  const [resolutions, setResolutions] = useState<Record<string, string>>({});
-  const [retrySync, setRetrySync] = useState(false);
   const [rewardSheet, setRewardSheet] = useState("");
   const [rewardXP, setRewardXP] = useState(0);
   const [rewardReason, setRewardReason] = useState("");
@@ -133,7 +129,6 @@ export default function App() {
   // Who this install is in the open campaign: its own identity, or the
   // account's on a server it was paired to. The library stays its own.
   const me = (campaign && campaignPlayers[campaign.id]) || library.player_id;
-  const pairedHere = me !== library.player_id;
   // The Library works on the open campaign's characters you own (saved on
   // the server); without a campaign, on this computer's own library.
   const sheets = campaign
@@ -348,86 +343,6 @@ export default function App() {
       setPending(null);
       await refresh();
     });
-  // Finishes moving characters already in the open campaign: brings their
-  // last local changes (one final synchronization), then records them as
-  // moved, leaving a read-only copy on this computer.
-  async function finishMoving(
-    ids: string[] = selection,
-    choices: Record<string, string> = resolutions,
-  ) {
-    if (!campaign) return;
-    setRetrySync(false);
-    setSelection(ids);
-    await run(async () => {
-      try {
-        // A paired install acts as another account: the server would refuse
-        // its local copies, so it keeps the campaign's version.
-        const changed = pairedHere
-          ? []
-          : ids.filter((id) => local.find((l) => l.sheet_id === id)?.changed);
-        if (changed.length) {
-          const submitted = await api.prepareSync(
-            changed,
-            campaign.id,
-            choices,
-          );
-          await send({ type: "sync", sheets: submitted });
-        }
-        await api.markMoved(campaign.id, ids);
-        await refresh();
-        setResolutions({});
-        setToast(
-          changed.length
-            ? "Final changes brought; these characters now live in the campaign."
-            : "These characters now live in the campaign.",
-        );
-      } catch (e) {
-        if (errorOf(e).code === "conflict") setRetrySync(true);
-        throw e;
-      }
-    });
-  }
-  // Asks the GM to accept library characters into the open campaign; each
-  // Pokémon brings its trainer unless the trainer is already there.
-  const moveCharacters = async (ids: string[], reason: string) => {
-    if (!campaign) return;
-    await run(async () => {
-      const chosen = new Set(ids);
-      for (const id of ids) {
-        const trainerId = library.sheets.find((s) => s.id === id)?.trainer_id;
-        if (
-          trainerId &&
-          !campaign.sheets[trainerId] &&
-          library.sheets.some((s) => s.id === trainerId)
-        )
-          chosen.add(trainerId);
-      }
-      await send({
-        type: "propose_move",
-        move_id: crypto.randomUUID(),
-        sheets: library.sheets.filter((s) => chosen.has(s.id)),
-        reason,
-      });
-      setToast("Sent to the GM; the characters join once they accept.");
-    });
-  };
-  // Characters the GM accepted into the open campaign are recorded as moved.
-  useEffect(() => {
-    if (!campaign || !desktop) return;
-    const arrived = local
-      .filter(
-        (l) =>
-          !l.moved_to &&
-          !l.campaign_id &&
-          campaign.sheets[l.sheet_id]?.owner_id === me,
-      )
-      .map((l) => l.sheet_id);
-    if (!arrived.length) return;
-    api
-      .markMoved(campaign.id, arrived)
-      .then(refresh)
-      .catch((e) => setError(errorOf(e)));
-  }, [campaign, local, me]);
   const activeBattle = page === "Battle" && !!campaign?.battle?.active;
   if (!catalog)
     return (
@@ -464,40 +379,8 @@ export default function App() {
           {error && (
             <div className="error" role="alert">
               <div>
-                <strong>
-                  {error.code === "conflict"
-                    ? "Reconciliation needs your choice"
-                    : "Could not complete this action"}
-                </strong>
+                <strong>Could not complete this action</strong>
                 <p>{error.message}</p>
-                {error.conflicts.map((path) => (
-                  <label className="conflict" key={path}>
-                    {path}
-                    <select
-                      value={resolutions[path] ?? ""}
-                      onChange={(e) =>
-                        setResolutions((r) => ({
-                          ...r,
-                          [path]: e.target.value,
-                        }))
-                      }
-                    >
-                      <option value="">Choose value</option>
-                      <option value="local">Personal value</option>
-                      <option value="remote">Campaign value</option>
-                    </select>
-                  </label>
-                ))}
-                {retrySync && error.conflicts.length > 0 && (
-                  <button
-                    disabled={
-                      busy || error.conflicts.some((p) => !resolutions[p])
-                    }
-                    onClick={() => finishMoving()}
-                  >
-                    Reconcile with these choices
-                  </button>
-                )}
               </div>
               <button
                 className="icon"
@@ -883,7 +766,6 @@ export default function App() {
                           setRoom(c);
                           setOfflineView(false);
                           loadPending(c.id);
-                          setSelection([]);
                         })
                       }
                     />
@@ -924,7 +806,6 @@ export default function App() {
                             setRoom(c);
                             setOfflineView(false);
                             loadPending(c.id);
-                            setSelection([]);
                           })
                         }
                       >
@@ -944,7 +825,6 @@ export default function App() {
                         setOfflineView(true);
                         setRoom(cached);
                         setRoomConnection(null);
-                        setSelection([]);
                         loadPending(cached.id);
                       }}
                       onDelete={(campaignId) =>
@@ -976,9 +856,7 @@ export default function App() {
                   <div className="panel">
                     <h2>Campaign roster</h2>
                     {!Object.keys(campaign.sheets).length && (
-                      <p>
-                        Bring your trainer and squad into this campaign below.
-                      </p>
+                      <p>No characters yet: create your trainer in Library.</p>
                     )}
                     {sheetValues(campaign.sheets).map((s) => (
                       <div className="list-row" key={s.id}>
@@ -1003,19 +881,6 @@ export default function App() {
                       Open battle control <Swords size={16} />
                     </button>
                   </div>
-                  {desktop && (
-                    <LocalCharacters
-                      campaign={campaign}
-                      playerId={me}
-                      sheets={library.sheets}
-                      local={local}
-                      campaignNames={campaignNames}
-                      paired={pairedHere}
-                      disabled={busy || !connected || !!pending}
-                      onFinish={(ids) => finishMoving(ids, resolutions)}
-                      onMove={moveCharacters}
-                    />
-                  )}
                   <WorkflowRoom
                     campaign={campaign}
                     playerId={me}

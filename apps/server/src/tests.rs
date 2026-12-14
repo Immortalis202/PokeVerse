@@ -87,48 +87,6 @@ fn campaign(owner: &str) -> Campaign {
     c.engine = LEGACY_ENGINE.into();
     c
 }
-/// Moves `sheets` into the campaign for `actor`, and the GM accepts them.
-fn moved_in(c: &Campaign, actor: &str, sheets: Vec<Sheet>) -> Campaign {
-    let move_id = id();
-    let (asked, _) = battle::transition(
-        c,
-        actor,
-        &Action::ProposeMove {
-            move_id: move_id.clone(),
-            sheets,
-            reason: "Test fixture".into(),
-        },
-        vec![],
-        &catalog(),
-    )
-    .unwrap();
-    battle::transition(
-        &asked,
-        &c.gm_id,
-        &Action::ResolveMove {
-            move_id,
-            accept: true,
-            reason: "Test fixture".into(),
-        },
-        vec![],
-        &catalog(),
-    )
-    .unwrap()
-    .0
-}
-fn sync_action(sheets: Vec<Sheet>) -> Action {
-    Action::Sync {
-        sheets: sheets
-            .into_iter()
-            .map(|sheet| SyncSheet {
-                sheet,
-                baseline: None,
-                resolutions: BTreeMap::new(),
-            })
-            .collect(),
-    }
-}
-
 fn core_battle(move_name: &str) -> (Campaign, String) {
     let t = trainer("player");
     let mut p = pokemon("player", &t.id);
@@ -957,26 +915,14 @@ fn merge_preserves_independent_changes_and_requires_conflict_resolution() {
     assert_eq!(sync::merge(&base, &local, &remote, &choices).unwrap().hp, 5);
 }
 #[test]
-fn ownership_cannot_change_during_sync() {
-    let base = trainer("player");
-    let mut forged = base.clone();
-    forged.owner_id = "attacker".into();
-    assert!(sync::merge(&base, &forged, &base, &BTreeMap::new()).is_err());
-    assert!(battle::transition(
-        &campaign("gm"),
-        "attacker",
-        &sync_action(vec![base]),
-        vec![],
-        &catalog()
-    )
-    .is_err());
-}
-#[test]
 fn battle_lifecycle_persists_resources_and_freezes_participating_sheets() {
     let c = catalog();
     let t = trainer("gm");
     let p = pokemon("gm", &t.id);
-    let campaign = moved_in(&campaign("gm"), "gm", vec![t, p.clone()]);
+    let mut campaign = campaign("gm");
+    for sheet in [t, p.clone()] {
+        campaign.sheets.insert(sheet.id.clone(), sheet);
+    }
     let (active, _) = battle::transition(
         &campaign,
         "gm",
@@ -989,8 +935,14 @@ fn battle_lifecycle_persists_resources_and_freezes_participating_sheets() {
         &c,
     )
     .unwrap();
+    let mut noted = p.clone();
+    noted.notes = "Edited mid-battle".into();
+    let edit = Action::EditSheet {
+        sheet: Box::new(noted),
+        reason: "Notes".into(),
+    };
     assert_eq!(
-        battle::transition(&active, "gm", &sync_action(vec![p.clone()]), vec![], &c)
+        battle::transition(&active, "gm", &edit, vec![], &c)
             .unwrap_err()
             .code,
         "battle_locked"
@@ -1232,12 +1184,6 @@ fn reconciliation_preserves_offline_notes_and_applies_rewards_once() {
     assert_eq!(final_sheet.notes, "Offline training notes");
     assert_eq!(final_sheet.xp, 10);
     assert_eq!(final_sheet.workflow.unwrap().training_points, 5);
-    assert_eq!(
-        s.sync_payload(&[t.id], "another-campaign", BTreeMap::new())
-            .unwrap_err()
-            .code,
-        "membership"
-    );
 }
 
 #[test]

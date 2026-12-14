@@ -10,7 +10,6 @@ import type { Command } from "./bindings/Command";
 import type { KnownServer } from "./bindings/KnownServer";
 import type { AccountRequest } from "./bindings/AccountRequest";
 import type { ServerMessage } from "./bindings/ServerMessage";
-import type { SyncSheet } from "./bindings/SyncSheet";
 import type { AppError } from "./bindings/AppError";
 import type {
   Catalog,
@@ -197,11 +196,6 @@ export const api = {
     if (reply.type !== "character_history") throw new Error("Unexpected reply");
     return reply;
   },
-  prepareSync: (
-    sheetIds: string[],
-    campaignId: string,
-    resolutions: Record<string, string>,
-  ) => call<SyncSheet[]>("prepare_sync", { sheetIds, campaignId, resolutions }),
 };
 export function errorOf(value: unknown): AppError {
   if (typeof value === "object" && value !== null && "message" in value)

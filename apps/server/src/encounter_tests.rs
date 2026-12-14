@@ -460,7 +460,7 @@ fn draft_migration_backup_is_once_and_catalog_adoption_preserves_history() {
     assert_eq!(next.sheets.len(), c.sheets.len());
 }
 #[tokio::test]
-async fn separate_host_and_gm_capture_reward_reconnect_and_offline_import() {
+async fn separate_host_and_gm_capture_reward_and_reconnect() {
     let host_dir = tempfile::tempdir().unwrap();
     let player_dir = tempfile::tempdir().unwrap();
     let mut host_store = Store::open(host_dir.path()).unwrap();
@@ -667,11 +667,6 @@ async fn separate_host_and_gm_capture_reward_reconnect_and_offline_import() {
     assert_eq!(reconnected.training_encounters[0].status, "resolved");
     let repeated = send(&remote, command).await;
     assert_eq!(repeated.revision, done.revision);
-    let ids = vec![
-        t.id.clone(),
-        capture.request.sheet.id.clone(),
-        pokemon.id.clone(),
-    ];
     let cached = Store::open(player_dir.path())
         .unwrap()
         .available_campaigns()
@@ -682,96 +677,6 @@ async fn separate_host_and_gm_capture_reward_reconnect_and_offline_import() {
         .campaigns()
         .unwrap()
         .is_empty());
-    let (payload, captured, cost) = {
-        let mut local = player_store.lock().unwrap();
-        local
-            .accept_campaign(&done, &ids, &BTreeMap::new(), &cat)
-            .unwrap();
-        local
-            .accept_campaign(&done, &ids, &BTreeMap::new(), &cat)
-            .unwrap();
-        let captured = local.sheet(&capture.request.sheet.id).unwrap().unwrap();
-        let trainer = local.sheet(&t.id).unwrap().unwrap();
-        let transfer = PointTransferRequest {
-            kind: "point_transfer".into(),
-            operation_id: id(),
-            trainer_id: trainer.id.clone(),
-            pokemon_id: captured.id.clone(),
-            trainer_revision: trainer.revision,
-            pokemon_revision: captured.revision,
-            catalog_hash: cat.hash.clone(),
-            amount: 50,
-            reason: "Player distribution".into(),
-        };
-        let transferred = local.commit_point_transfer(&transfer, &cat).unwrap();
-        let captured = transferred.pokemon;
-        let trainer = transferred.trainer;
-        let mut spend = super::request(&captured, "retrain", Some(&trainer));
-        spend.expected_revision = captured.revision;
-        let v = local.preview_workflow(&spend, &cat).unwrap();
-        assert!(v.errors.is_empty(), "{:?}", v.errors);
-        assert!(v.cost > 0);
-        let purchased = local.commit_workflow(&spend, &cat).unwrap();
-        assert_eq!(purchased.workflow.unwrap().training_points, 50 - v.cost);
-        let payload = local
-            .sync_payload(
-                std::slice::from_ref(&captured.id),
-                &done.id,
-                BTreeMap::new(),
-            )
-            .unwrap();
-        assert_eq!(payload.len(), 2);
-        (payload, captured, v.cost)
-    };
-    let synced = send(
-        &remote,
-        Command {
-            id: id(),
-            expected_revision: done.revision,
-            action: Action::Sync { sheets: payload },
-        },
-    )
-    .await;
-    assert_eq!(
-        synced.sheets[&t.id]
-            .workflow
-            .as_ref()
-            .unwrap()
-            .training_points,
-        8
-    );
-    assert_eq!(
-        synced.sheets[&captured.id]
-            .workflow
-            .as_ref()
-            .unwrap()
-            .training_points,
-        50 - cost
-    );
-    for _ in 0..2 {
-        player_store
-            .lock()
-            .unwrap()
-            .accept_campaign(
-                &synced,
-                std::slice::from_ref(&captured.id),
-                &BTreeMap::new(),
-                &cat,
-            )
-            .unwrap();
-    }
-    assert_eq!(
-        player_store
-            .lock()
-            .unwrap()
-            .sheet(&t.id)
-            .unwrap()
-            .unwrap()
-            .workflow
-            .unwrap()
-            .training_points,
-        8
-    );
     assert!(host.host.snapshot().unwrap().battle.is_none());
     remote.task.abort();
     if let Some(stop) = host.stop.take() {

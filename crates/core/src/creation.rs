@@ -1173,7 +1173,10 @@ pub fn apply(
     Ok(result.sheet)
 }
 
-/// Replay the unaccepted suffix; client-supplied approval claims never authorize it.
+/// Replays the unaccepted suffix of a sheet's ledger; client-supplied
+/// approval claims never authorize it. Tests use it to check that recorded
+/// changes replay to the submitted sheet.
+#[cfg(any(test, feature = "test-support"))]
 pub fn verify_sync(
     old: Option<&Sheet>,
     submitted: &Sheet,

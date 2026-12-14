@@ -404,15 +404,6 @@ async fn character_history(
     .await
 }
 #[tauri::command]
-fn prepare_sync(
-    state: State<AppState>,
-    sheet_ids: Vec<String>,
-    campaign_id: String,
-    resolutions: BTreeMap<String, String>,
-) -> Result<Vec<SyncSheet>> {
-    client::lock(&state.store)?.sync_payload(&sheet_ids, &campaign_id, resolutions)
-}
-#[tauri::command]
 fn export_library(state: State<AppState>) -> Result<String> {
     Ok(serde_json::to_string_pretty(
         &serde_json::json!({"version":1,"library":client::lock(&state.store)?.library()?}),
@@ -524,7 +515,6 @@ pub fn run() {
             room_command,
             campaign_history,
             character_history,
-            prepare_sync,
             export_library,
             import_library,
             backup,

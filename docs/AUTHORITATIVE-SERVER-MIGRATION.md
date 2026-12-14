@@ -1595,6 +1595,27 @@ Steps, each its own commit:
 | 6d   | One current schema per database; older development databases refused  |
 | 6e   | Docs                                                                  |
 
+**6a outcome (Sync and move requests).**
+
+- **Removed:** the `sync`, `propose_move` and `resolve_move` actions,
+  their handlers and the move check (`battle.rs`), pending moves on the
+  campaign (`Campaign.moves`, `CharacterMove`), `SyncSheet`,
+  `Store::sync_payload` and the desktop's `prepare_sync`; in the app, the
+  Characters on this computer panel, finishing moves, the GM's move
+  review and the conflict pickers of the error banner (only Sync produced
+  `conflict`; a version refusal would have shown them too). An empty
+  roster says to create your trainer in Library. Protocol 116.
+- **Kept until 6b:** the merge (`sync.rs`) and point-transfer checks that
+  `accept_campaign` still uses. `verify_sync` is now test-only, as the
+  replay check of the rules tests.
+- **Tests.** Deleted: the move tests, the offline progression test, and
+  the Sync parts of the point and encounter tests (the capture test is
+  renamed `separate_host_and_gm_capture_reward_and_reconnect`). Rewritten:
+  batch 3 step 4 and batch 4 step 5 create characters in the campaign;
+  batch 4 step 3 checks a player cannot award points to themselves
+  instead of the Sync and move refusals; the battle lock is checked with a
+  narrative edit.
+
 ## Public internet assessment
 
 Decision (8 December 2026): the server will be reached over the **public
