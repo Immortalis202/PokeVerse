@@ -3,11 +3,11 @@
   "audited_commit": "3d12e36f669f595046703f0a248040f14d615729",
   "tracked_worktree_state": "clean before audit artifacts; pre-existing untracked scratch excluded",
   "scope": "JSON-only full per-card semantic audit against catalog, runtime, public commands, tests, and relevant Description text; no PDFs consulted",
-  "follow_up_through": "2026-11-18 move rulings",
+  "follow_up_through": "2026-12-14 Gap 5A-5D Lucky Chant evidence; prior move rulings retained",
   "baseline_counts": { "verified": 808, "gap": 17, "excluded": 44, "unresolved": 23 },
   "counts": {
-    "verified": 845,
-    "gap": 1,
+    "verified": 846,
+    "gap": 0,
     "deferred": 2,
     "excluded": 44,
     "unresolved": 0
@@ -82398,18 +82398,55 @@
       "source": "Pokerole-Data/v3.0/Moves/Lucky Chant.json",
       "sha256": "222103c326abc97a2228aa1410fc4baf9fe96da32ec5a50165cc984fd0eda345",
       "name": "Lucky Chant",
-      "result": "gap",
+      "result": "verified",
       "implementation_refs": [
         "rules/move-completion.json#MOVE-A56",
         "crates/core/src/combat.rs",
         "src-tauri/src/move_effects.rs",
-        "crates/core/src/catalog.rs"
+        "crates/core/src/catalog.rs",
+        "crates/core/src/combat/lucky_rolls.rs",
+        "crates/core/src/combat/field_ops.rs",
+        "crates/core/src/combat/sequencing.rs",
+        "apps/server/src/room.rs",
+        "docs/LUCKY-CHANT-5D-EVIDENCE.json"
       ],
       "test_evidence": [
         "completion_a56_fire_and_water_pledge_affect_the_whole_battlefield",
         "completion_a56_grass_pledge_slows_targets_and_entrants",
         "completion_a56_mist_and_lucky_chant_protect_the_users_side",
-        "completion_a56_court_change_swaps_side_effects_and_hazards"
+        "completion_a56_court_change_swaps_side_effects_and_hazards",
+        "completion_a56_lucky_chant_rerolls_one_failed_damage_die",
+        "completion_a56_lucky_chant_uses_six_as_the_chance_die_threshold",
+        "completion_a56_lucky_chant_damage_failure_matrix_through_public_actions",
+        "completion_a56_lucky_chant_chance_failure_matrix_through_public_actions",
+        "completion_a56_lucky_chant_and_spent_chance_reserve_one_accuracy_replacement",
+        "completion_a56_lucky_chant_zero_effect_dice_do_not_create_a_roll",
+        "completion_a56_all_rolls_help_another_checks_the_helper_not_the_ally",
+        "completion_a56_all_rolls_compound_and_completion_chance_pools_are_independent",
+        "completion_a56_all_rolls_hold_hands_and_target_resistance_use_target_protection",
+        "completion_a56_all_rolls_field_survival_and_contests_keep_lanes_separate",
+        "completion_a56_all_rolls_ability_trigger_does_not_reroll_selection_face",
+        "completion_a56_all_rolls_fixed_recipients_court_change_and_legacy_serialization",
+        "completion_a56_all_rolls_grudge_malignant_and_zero_status_checks",
+        "completion_a56_all_rolls_loyalty_precheck_and_accuracy_have_separate_replacements",
+        "completion_a56_all_rolls_harmful_costs_are_skipped_and_native_chance_still_rerolls",
+        "completion_a56_all_rolls_ticks_retaliation_and_ownerless_hazards_use_provenance",
+        "completion_a56_all_rolls_shared_damage_defers_unused_replacement_to_suffix_once",
+        "completion_a56_all_rolls_server_consumes_exact_dice_persists_retries_and_rolls_back",
+        "completion_a56_all_rolls_item_chance_and_flame_burst_splash_are_separate_checks",
+        "completion_a56_all_rolls_quick_draw_and_gulp_missile_use_ability_owner",
+        "completion_a56_all_rolls_real_start_adopts_feature_and_range_is_frozen_at_cast",
+        "completion_a56_all_rolls_parental_lanes_and_successive_checks_keep_reserves_separate",
+        "completion_a56_all_rolls_powder_source_and_selection_exclusions_are_explicit",
+        "completion_a56_all_rolls_ice_is_separate_and_scene_marks_expire_with_battle",
+        "completion_a56_all_rolls_undefined_court_slots_remain_manual_and_old_side_marks_stay_old",
+        "completion_a56_all_rolls_lunar_dance_uses_caster_and_harmful_crash_is_not_rerolled",
+        "completion_a56_all_rolls_damage_rerolls_skip_possible_self_harm_unless_immune",
+        "completion_a56_5d_status_hooks_reroll_positive_burn_sleep_confusion_and_love_checks",
+        "completion_a56_5d_reaction_and_cover_hooks_consume_their_own_replacement",
+        "completion_a56_5d_terrain_and_sourced_toxic_spikes_adapters_preserve_owners",
+        "completion_a56_5d_ally_healing_chance_and_fire_pledge_ticks_use_source_protection",
+        "completion_a56_5d_tactical_reactions_and_stat_chance_adapters_share_eligible_pools"
       ],
       "findings": [
         {
@@ -82614,7 +82651,22 @@
       "scope_registry_refs": [
         "rules/move-completion.json"
       ],
-      "review_state": "reviewed"
+      "review_state": "reviewed",
+      "follow_up": {
+        "baseline_result": "gap",
+        "commit": "48c982d",
+        "reviewed_on": "2026-12-14",
+        "note": "Gap 5A-5D: all 71 inventoried roll families have an explicit covered, harmful-skip, manual or selection/no-roll disposition with passing source-backed evidence. One failed die per independent success pool uses its actual threshold and responsible Pokemon; spent Chance is non-additive. Shared damage uses one actual replacement including later suffixes. Harmful rerolls, including outgoing damage that could increase recoil or Liquid Ooze self-damage, are skipped unless immunity prevents harm. Original in-range cast recipients are fixed for the scene; Court Change transfers to opposing matching slots, with undefined mappings left to the GM. Critical suppression is against protected Pokemon, not ice. Older encounters keep their recorded behavior. Out-of-battle narrative effects remain at Storyteller discretion.",
+        "evidence_map": "docs/LUCKY-CHANT-5D-EVIDENCE.json",
+        "rulings": "docs/LUCKY-CHANT-5B-DECISIONS.md",
+        "verification_command": "cargo test -p pokeverse-server completion_a56 --lib",
+        "verification_result": {
+          "passed": 36,
+          "failed": 0,
+          "ignored": 0
+        },
+        "limits": "JSON-only agreed-scope result, not a whole-card certification. Original findings and review units are preserved; the separate whole-card ledger and closure gate remain incomplete. Native visual and physical network acceptance are not established."
+      }
     },
     {
       "source": "Pokerole-Data/v3.0/Moves/Lumina Crash.json",

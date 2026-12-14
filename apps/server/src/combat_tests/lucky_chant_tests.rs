@@ -1393,3 +1393,368 @@ fn completion_a56_all_rolls_damage_rerolls_skip_possible_self_harm_unless_immune
         );
     }
 }
+
+#[test]
+fn completion_a56_5d_status_hooks_reroll_positive_burn_sleep_confusion_and_love_checks() {
+    for (kind, status, successes) in [
+        ("burn", "Burn 3", 1),
+        ("sleep", "Sleep", 1),
+        ("confusion", "Confusion", 2),
+        ("love", "In Love", 2),
+    ] {
+        let (c, a, t) = setup("Lucky Chant");
+        let protected = chant(&c, &a);
+        let prepare = |input: &Campaign| {
+            let mut input = input.clone();
+            turn(&mut input, &a, "Tackle");
+            pm(&mut input, &a)
+                .runtime
+                .statuses
+                .push(pokeverse_core::combat::Status {
+                    kind: status.into(),
+                    detail: t.clone(),
+                    rounds: None,
+                    progress: 0,
+                    elapsed_rounds: 0,
+                });
+            input
+        };
+        let plain = prepare(&c);
+        let protected = prepare(&protected);
+        let action = Action::StatusCheck {
+            combatant_id: a.clone(),
+            kind: kind.into(),
+            reason: "5D positive status reroll verification".into(),
+        };
+        let base = rules::dice_count(&plain, &action, &catalog()).unwrap() as usize;
+        assert!(base > successes);
+        assert_eq!(
+            rules::dice_count(&protected, &action, &catalog()).unwrap() as usize,
+            base + 1,
+            "{kind}"
+        );
+        let mut faces = vec![1; base];
+        faces[..successes].fill(4);
+        let (_, control_log) =
+            battle::transition(&plain, "gm", &action, faces.clone(), &catalog()).unwrap();
+        faces.push(4);
+        let (done, log) = battle::transition(&protected, "gm", &action, faces, &catalog()).unwrap();
+        let control = if kind == "confusion" {
+            successes - 1
+        } else {
+            successes
+        };
+        assert!(
+            control_log.contains(&format!("{control} successes")),
+            "{kind}: {control_log}"
+        );
+        assert!(
+            log.contains(&format!("{} successes", control + 1)),
+            "{kind}: {log}"
+        );
+        if kind == "confusion" {
+            assert_eq!(
+                p(&done, &a).runtime.confusion_resisted,
+                done.battle.as_ref().unwrap().round
+            );
+        }
+        if kind == "love" {
+            assert_eq!(
+                p(&done, &a).runtime.love_resisted_turn,
+                a52_flow(&protected).turn
+            );
+        }
+    }
+}
+
+#[test]
+fn completion_a56_5d_reaction_and_cover_hooks_consume_their_own_replacement() {
+    for (kind, name) in [("evade", ""), ("clash", "Tackle"), ("move", "Protect")] {
+        let (c, a, t) = setup("Lucky Chant");
+        let protected = chant(&c, &t);
+        let plain = detection_attack(&c, &a, &t, "Tackle");
+        let protected = detection_attack(&protected, &a, &t, "Tackle");
+        let action = Action::React {
+            combatant_id: t.clone(),
+            kind: kind.into(),
+            move_name: name.into(),
+            reason: "5D reaction replacement".into(),
+        };
+        let base = rules::dice_count(&plain, &action, &catalog()).unwrap() as usize;
+        assert_eq!(
+            rules::dice_count(&protected, &action, &catalog()).unwrap() as usize,
+            base + 1,
+            "{kind}"
+        );
+        let mut faces = vec![1; base];
+        faces[0] = 4;
+        faces.push(4);
+        let (_, log) = battle::transition(&protected, "gm", &action, faces, &catalog()).unwrap();
+        assert!(log.contains("2 successes"), "{kind}: {log}");
+    }
+    let (mut c, a, t) = setup("Lucky Chant");
+    let ally = a49_second(&mut c, &t);
+    super::super::sequencing_tests::loyal(&mut c, &t, 4);
+    let protected = chant(&c, &t);
+    let plain = detection_attack(&c, &a, &ally, "Tackle");
+    let protected = detection_attack(&protected, &a, &ally, "Tackle");
+    let action = Action::CoverAlly {
+        combatant_id: t.clone(),
+        ally_id: ally,
+        reason: "5D coverer replacement".into(),
+    };
+    let base = rules::dice_count(&plain, &action, &catalog()).unwrap() as usize;
+    assert_eq!(
+        rules::dice_count(&protected, &action, &catalog()).unwrap() as usize,
+        base + 1
+    );
+    let mut faces = vec![1; base];
+    faces[0] = 4;
+    faces.push(4);
+    let (_, log) = battle::transition(&protected, "gm", &action, faces, &catalog()).unwrap();
+    assert!(log.contains("2 successes"), "{log}");
+}
+
+#[test]
+fn completion_a56_5d_terrain_and_sourced_toxic_spikes_adapters_preserve_owners() {
+    use pokeverse_core::combat::field::{FieldCommand, FieldEvent, TerrainSource};
+    let (c, a, t) = setup("Lucky Chant");
+    let mut c = chant(&c, &a);
+    for id in [&a, &t] {
+        super::super::sequencing_tests::loyal(&mut c, id, 3);
+        let sid = p(&c, id).sheet_id.clone();
+        c.sheets
+            .get_mut(&sid)
+            .unwrap()
+            .workflow
+            .as_mut()
+            .unwrap()
+            .max_will = 2;
+    }
+    flow_mut_test(&mut c).battlefield.events = vec![FieldEvent {
+        id: "terrain-proof".into(),
+        target: "".into(),
+        kind: "terrain-contest".into(),
+        dice: 4,
+        difficulty: 0,
+        amount: 0,
+        damage_type: "Neutral".into(),
+        contenders: vec![],
+        terrains: vec![
+            TerrainSource {
+                name: "Grassy Terrain".into(),
+                source: a.clone(),
+                scope: "all".into(),
+            },
+            TerrainSource {
+                name: "Electric Terrain".into(),
+                source: t.clone(),
+                scope: "all".into(),
+            },
+        ],
+    }];
+    let action = Action::Battlefield {
+        command: FieldCommand::Resolve {
+            event_id: "terrain-proof".into(),
+            accept: true,
+        },
+        reason: "5D independent terrain contender pools".into(),
+    };
+    assert_eq!(rules::dice_count(&c, &action, &catalog()).unwrap(), 5);
+    let done = battle::transition(&c, "gm", &action, vec![4, 1, 4, 1, 4], &catalog())
+        .unwrap()
+        .0;
+    assert!(a52_flow(&done)
+        .battlefield
+        .rules
+        .iter()
+        .any(|r| r.kind == "Grassy Terrain"));
+    let (c, a, t) = setup("Lucky Chant");
+    let mut c = chant(&c, &a);
+    let side = p(&c, &t).side.clone();
+    saved_field_rule(
+        &mut c,
+        "Toxic Spikes",
+        &format!("ability:{a}"),
+        &format!("side:{side}"),
+        None,
+        0,
+    );
+    flow_mut_test(&mut c).battlefield.events = vec![FieldEvent {
+        id: "hazard-proof".into(),
+        target: t.clone(),
+        kind: "toxic-spikes".into(),
+        dice: 1,
+        difficulty: 0,
+        amount: 0,
+        damage_type: "Poison".into(),
+        contenders: vec![],
+        terrains: vec![],
+    }];
+    let action = Action::Battlefield {
+        command: FieldCommand::Resolve {
+            event_id: "hazard-proof".into(),
+            accept: true,
+        },
+        reason: "5D recorded hazard owner".into(),
+    };
+    assert_eq!(rules::dice_count(&c, &action, &catalog()).unwrap(), 2);
+    let done = battle::transition(&c, "gm", &action, vec![5, 6], &catalog())
+        .unwrap()
+        .0;
+    assert!(p(&done, &t)
+        .runtime
+        .statuses
+        .iter()
+        .any(|s| s.kind == "Badly Poisoned"));
+    let mut victim_only = c.clone();
+    flow_mut_test(&mut victim_only)
+        .battlefield
+        .rules
+        .retain(|r| r.kind != "Lucky Chant");
+    saved_field_rule(
+        &mut victim_only,
+        "Lucky Chant",
+        &format!("field-user:{t}"),
+        &format!("combatant:{t}"),
+        None,
+        0,
+    );
+    assert_eq!(
+        rules::dice_count(&victim_only, &action, &catalog()).unwrap(),
+        1,
+        "victim mark cannot improve opposing hazard severity"
+    );
+}
+
+#[test]
+fn completion_a56_5d_ally_healing_chance_and_fire_pledge_ticks_use_source_protection() {
+    use pokeverse_core::combat::abilities::AbilityEvent;
+    let (mut c, a, t) = setup("Lucky Chant");
+    let ally = a49_second(&mut c, &a);
+    let mut c = chant(&c, &a);
+    pm(&mut c, &ally)
+        .runtime
+        .statuses
+        .push(pokeverse_core::combat::Status {
+            kind: "Poison".into(),
+            detail: "".into(),
+            rounds: None,
+            progress: 0,
+            elapsed_rounds: 0,
+        });
+    flow_mut_test(&mut c).ability_events = vec![AbilityEvent {
+        id: "healer-proof".into(),
+        combatant_id: a.clone(),
+        target_id: ally.clone(),
+        ability: "Healer".into(),
+        kind: "extra-heal-chance".into(),
+        move_name: "".into(),
+        choices: vec!["roll".into()],
+    }];
+    let action = Action::ResolveAbility {
+        event_id: "healer-proof".into(),
+        choice: "roll".into(),
+        reason: "5D source-owned allied Chance".into(),
+    };
+    assert_eq!(rules::dice_count(&c, &action, &catalog()).unwrap(), 4);
+    let done = battle::transition(&c, "gm", &action, vec![5, 5, 5, 6], &catalog())
+        .unwrap()
+        .0;
+    assert!(p(&done, &ally).runtime.statuses.is_empty());
+    let mut c = done;
+    c.battle.as_mut().unwrap().round = 2;
+    {
+        let f = flow_mut_test(&mut c);
+        f.order.clear();
+        f.queue.clear();
+        f.battlefield.end_round = 2;
+        f.special.effects.push(special::TimedEffect {
+            name: "ongoing:Fire Pledge".into(),
+            source: a,
+            target: t.clone(),
+            rounds: Some(4),
+            amount: 2,
+            started: 1,
+            slot: "".into(),
+        });
+    }
+    let index = a52_flow(&c).special.effects.len() as u32 - 1;
+    let action = Action::SpecialMove {
+        command: special::SpecialCommand::Tick { index },
+        reason: "5D source-owned completion tick".into(),
+    };
+    assert_eq!(rules::dice_count(&c, &action, &catalog()).unwrap(), 3);
+    let before = p(&c, &t).hp;
+    let done = battle::transition(&c, "gm", &action, vec![4, 1, 4], &catalog())
+        .unwrap()
+        .0;
+    assert_eq!(p(&done, &t).hp, before - 2);
+}
+
+#[test]
+fn completion_a56_5d_tactical_reactions_and_stat_chance_adapters_share_eligible_pools() {
+    use pokeverse_core::combat::tactics::TacticsCommand;
+    let (mut c, a, t) = setup("Lucky Chant");
+    let ally = a49_second(&mut c, &a);
+    flow_mut_test(&mut c).tactics.enabled = true;
+    pm(&mut c, &t).selected_ability = "Gale Wings".into();
+    let sid = p(&c, &t).sheet_id.clone();
+    c.sheets
+        .get_mut(&sid)
+        .unwrap()
+        .moves
+        .push("Air Cutter".into());
+    let protected = chant(&c, &t);
+    let plain = detection_attack(&c, &a, &t, "Tackle");
+    let protected = detection_attack(&protected, &a, &t, "Tackle");
+    let action = Action::Tactics {
+        command: TacticsCommand::Reaction {
+            combatant_id: t.clone(),
+            move_name: "Air Cutter".into(),
+            target_ids: vec![a.clone(), ally],
+        },
+        reason: "5D tactical reaction shared Accuracy pool".into(),
+    };
+    let base = rules::dice_count(&plain, &action, &catalog()).unwrap() as usize;
+    assert_eq!(
+        rules::dice_count(&protected, &action, &catalog()).unwrap() as usize,
+        base + 1
+    );
+    let mut faces = vec![1; base];
+    faces[0] = 4;
+    faces.push(4);
+    let (_, log) = battle::transition(&protected, "gm", &action, faces, &catalog()).unwrap();
+    assert!(log.contains("2 successes"), "{log}");
+    let (c, a, t) = setup("Lucky Chant");
+    let protected = chant(&c, &a);
+    for name in ["Moonblast", "Springtide Storm"] {
+        let prepare = |input: &Campaign| {
+            let hit = a50_hit(input, &a, &t, name);
+            let hit = roll(&hit, "gm", &damage_command(&hit), 1);
+            if name == "Springtide Storm" {
+                a48_option(&hit, "gm", "Raise the user").unwrap()
+            } else {
+                hit
+            }
+        };
+        let plain = prepare(&c);
+        let hit = prepare(&protected);
+        let base = rules::dice_count(&plain, &cmd(&plain), &catalog()).unwrap();
+        assert_eq!(
+            rules::dice_count(&hit, &cmd(&hit), &catalog()).unwrap(),
+            base + 1,
+            "{name}"
+        );
+        let mut faces = vec![5; base as usize];
+        faces.push(6);
+        let done = battle::transition(&hit, "gm", &cmd(&hit), faces, &catalog())
+            .unwrap()
+            .0;
+        if name == "Moonblast" {
+            assert_eq!(stat(&done, &t, "Special"), stat(&hit, &t, "Special") - 1);
+        } else {
+            assert_eq!(stat(&done, &a, "Strength"), stat(&hit, &a, "Strength") + 1);
+        }
+    }
+}

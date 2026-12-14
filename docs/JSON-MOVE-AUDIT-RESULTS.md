@@ -4,7 +4,7 @@
 
 The JSON-only semantic audit is complete for all 892 move source identities. It compares the actual source JSON and SHA256 to the application catalog, runtime paths, public action handling, tests, and mechanically relevant `Description` text. No PDFs, PDF pages, printed-review fields, or historical PDF claims were used as audit evidence. The existing semantic-completion ledger and closure gate were not changed; the ledger remains conservative with zero whole-card semantic certifications.
 
-Baseline audit: `3d12e36f669f595046703f0a248040f14d615729`. The current results incorporate the 18 November move rulings. The per-card artifact preserves original findings and records follow-ups separately. Supplied move JSON was not changed.
+Baseline audit: `3d12e36f669f595046703f0a248040f14d615729`. The current results incorporate the 18 November move rulings and the 14 December Lucky Chant follow-up (implementation `48c982d`). The per-card artifact preserves original findings and records follow-ups separately. Supplied move JSON was not changed.
 
 ## Reproducible totals
 
@@ -12,8 +12,8 @@ Baseline audit: `3d12e36f669f595046703f0a248040f14d615729`. The current results 
 
 | Result | Cards |
 | --- | ---: |
-| Verified within agreed scope | 845 |
-| Gap | 1 |
+| Verified within agreed scope | 846 |
+| Gap | 0 |
 | Deferred | 2 |
 | Excluded | 44 |
 | Unresolved | 0 |
@@ -36,9 +36,9 @@ Review state: **892 reviewed, 0 not reviewed**. Unresolved results represent ind
 - **Teatime** — Affected Pokémon eat held berries and berries in their linked trainers' bags, without berry effects.
 - **Techno Blast** — The GM saves Normal, Fire, Ice, Water, or Electric before the cast. Power stays 5 and ordinary defenses apply. No Drive items are required.
 
-## Remaining implementation gaps
+## JSON implementation gaps
 
-- **Lucky Chant** — The follow-up adds one failed-die reroll to damage, the remaining status checks, Lunar Dance healing, and supported added-effect Chance pools. Accuracy and reactions already supported it. Other effect-specific pools still need review before the JSON's “all rolls” wording can be marked complete.
+None remain within the agreed JSON-only scope. **Lucky Chant** is verified after Gap 5A–5D: the [71-row evidence map](LUCKY-CHANT-5D-EVIDENCE.json) accounts for independent success pools, shared damage, actual thresholds and responsible owners, fixed original recipients, critical suppression, historical compatibility, harmfulness/immunity, and explicit manual/selection/no-roll dispositions. Five verification-only fixtures extend the A56 suite to 36 passing tests; runtime remains unchanged from `48c982d`. Original findings and per-unit pending states are preserved in the per-card artifact, with the resolution appended separately. This does not certify the whole card in the separate semantic-completion ledger.
 
 ## Deferred
 
@@ -48,6 +48,7 @@ Review state: **892 reviewed, 0 not reviewed**. Unresolved results represent ind
 
 | Move | Agreed behavior |
 | --- | --- |
+| Lucky Chant | One failed die per independent success pool at its actual threshold; one actual replacement across shared damage, including later suffixes. Responsible Pokémon owns the roll. Skip possible increased self-damage unless immunity prevents it. Protect fixed original cast recipients for the scene; Court Change transfers to opposing matching slots, with undefined mapping left to the GM. No critical suppression against ice. Selection/no-roll and unstructured manual cases retain their explicit scope decisions. |
 | Belly Drum | Rolls half maximum HP, rounded down, as self-damage dice. Cannot be used if the worst possible roll could faint the user. |
 | Bide | Records damage taken by the Pokémon using Bide, without a GM basis choice. |
 | Giga Drain | Heals the user. |
@@ -71,7 +72,17 @@ The 38 whole-card exclusions are the Max/Dynamax/Z-move cards and Sappy Seed, un
 
 Discretionary narrative or physical-world outcomes remain clause-level exclusions, not automatic application gaps. Reviewed examples include Surf sea travel; Cut/Strength/Teleport; Aqua Cutter, Drill Run, Shadow Sneak; and Dig/Dive/Fly travel prose. Battle mechanics on those cards were reviewed separately. The existing exclusions for automatic Will recovery and discretionary GM decisions remain in force.
 
-## Validation
+## Gap 5D validation (14 December 2026)
+
+- `node scripts/lucky-chant-5d.check.mjs` — passed: all 892 raw source hashes/names and source fields match (using the audit's existing empty-object normalization); 891 other per-card records are identical to `48c982d`; only Lucky Chant changed from gap to verified. Counts are **846 verified, 0 gaps, 2 deferred, 44 excluded, 0 unresolved**.
+- `cargo test -p pokeverse-server completion_a56 --lib` — **36 passed, 0 failed, 0 ignored**. The unchanged 5C runtime also has a passing full-workspace run (1,197 tests; four pre-existing ignored) and default-stack engine/WebSocket 3v3 evidence; 5D adds tests and audit evidence, without runtime changes.
+- `npm.cmd run test:moves:inventory` — passed: **892 cards, 11,833 review units; 5/5 tests**.
+- `npm.cmd run test:moves:closure` — **expected exit 1**, separately recorded: `Whole-card semantic review remains incomplete`, actual state `semantic-review-in-progress`, expected `complete`. The whole-card ledger is unchanged and still has **zero whole-card certifications**. No closure assertion was weakened.
+- All 71 roll-inventory rows have an explicit current disposition; direct Lucky regressions and shared inspected adapters with passing family tests are distinguished. The [5D evidence](LUCKY-CHANT-5D-EVIDENCE.json) includes runtime fingerprints and test references. Tera Blast/Tera Starstorm remain deferred. No source JSON was edited.
+
+This verification does not establish native visual or physical-network acceptance and did not build app packages, use PDFs, run Clippy or push.
+
+## Earlier validation (preserved)
 
 - `npm run test:moves:inventory` — passed after artifact completion: 892 source identities and 11,833 review units; all 5 inventory tests passed.
 - Source SHA256/name identity validation — all 892 move records matched files under `Pokerole-Data/v3.0/Moves/` and the existing whole-card ledger.

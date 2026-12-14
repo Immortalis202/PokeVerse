@@ -1,0 +1,1229 @@
+{
+  "version": 1,
+  "implementation_commit": "48c982d",
+  "scope": "JSON-only agreed-scope Lucky Chant roll-family closure, not whole-card certification or PDF review",
+  "inventory": "docs/LUCKY-CHANT-ROLL-INVENTORY.md",
+  "inventory_sha256": "51ff3ac3c8834d7b5f3aa535b3948d0ec91513325e8847e4b8bcb2e78aff4789",
+  "passing_run": {
+    "command": "cargo test --workspace --lib",
+    "implementation_commit": "48c982d",
+    "core_passed": 156,
+    "protocol_passed": 16,
+    "server_passed": 1025,
+    "failed": 0,
+    "existing_ignored": 4
+  },
+  "runtime_fingerprints": {
+    "crates/core/src/combat.rs": "2999d38859da0e23e7160aeb653d7e927e62e9582a30584cad75cf609b1a0f5d",
+    "crates/core/src/rules.rs": "f23158c8fff62e6d356006eb7eef7ed75594f56e70ea89c771cf5f899bd11782",
+    "crates/core/src/combat/lucky_rolls.rs": "c295002399b7c995825b82b92c8a38b2338561c4f7bde22e75e5ac1375b18d5b",
+    "crates/core/src/combat/field_ops.rs": "5b30ec3ef0374ede444b1d015c3c9a70bcb8d13beb59ab970629a5fb5412189f",
+    "crates/core/src/combat/sequencing.rs": "21a69ad61c4ed002dfc022763590c06d4de3e54a9c59982792d5a4a5ad683f92",
+    "crates/core/src/combat/compound.rs": "819ee098314bca175022d4eb0ccc9e47717c69db1225b4b4843fead5f96d4e73",
+    "crates/core/src/combat/items.rs": "a07c2736727cbdacb9ad33828838a12ad47f439c0e1a21d07d1d99f58d7f1593",
+    "crates/core/src/combat/special.rs": "dfeb4a5c3ab7cc4bf9d81b214302c5424816470edd158fd6f4ee6908c9c7e706",
+    "crates/core/src/combat/field.rs": "4b4997b876cc285512dd2f2eb03e0bb1a939fde99bd1728983650b16ddcb2585",
+    "crates/core/src/combat/targeting.rs": "891649abe535289883152efa4374f7383438a63e0ea0548afec7389455efc163",
+    "crates/core/src/combat/abilities.rs": "fc2f71ff01faecdbd56eb50e5dafe333e7932cfd2e81c798f8ac321ba959b0f1",
+    "crates/core/src/combat/extra.rs": "73424e10e9d2c7a76f741eaee26d357009baad6d42ad8e9befd46da97bb829e4",
+    "crates/core/src/combat/choices.rs": "33858b6b958fdd561bb812bc026bedfe02fea90b1d2e1ba068159e2c3d5959be",
+    "crates/core/src/combat/will.rs": "63b9854760aa2ac5c0017c57ae54ae7a7733f899b803677371709e262265f70b",
+    "crates/core/src/combat/recurring.rs": "3f26f66d2b18618299d9dd26ed8c0a6177fe80b541dc68ae507f5e91c42e36b4",
+    "crates/core/src/combat/forms.rs": "edc903e07a366e055b305e747baf9791320b6fe488be0c0f71aa32d7d09fea36",
+    "apps/server/src/room.rs": "a2d175aedb6f2ba7bf5e307429f0cea8a2be5cd1045d994b3c4f19712d622304",
+    "apps/desktop/src/DiceResults.tsx": "b27617ed13023a1cf1508cbec6e4cca70843cb264ffc3c77b3a8b22dcc614f5b"
+  },
+  "status_counts": {
+    "covered": 53,
+    "outside-success-reroll-scope": 12,
+    "gm-adjudicated": 1,
+    "covered-by-harmful-skip-ruling": 5
+  },
+  "evidence_limits": "Direct Lucky fixtures and shared source adapters with passing family regressions are distinguished per row. No claim is made that every move/ability variant has its own new Lucky fixture. Narrative/manual/selection and harmfulness rulings are explicit; native visual and physical network acceptance are not established. Whole-card review units and certifications remain unchanged.",
+  "rows": [
+    {
+      "inventory_row": 1,
+      "pool": "Ordinary Accuracy; Lucky Chant all rolls",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/completion_tests.rs",
+          "test": "completion_a56_mist_and_lucky_chant_protect_the_users_side"
+        },
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_loyalty_precheck_and_accuracy_have_separate_replacements"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 2,
+      "pool": "Dodge/block/clash/move reaction",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "Direct positive Lucky Chant count and execution regression verifies this pool owner, threshold and boundary, alongside the 5A source trace and 5B rulings.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_5d_reaction_and_cover_hooks_consume_their_own_replacement"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 3,
+      "pool": "Multi-target tactical reaction",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "Direct positive Lucky Chant count and execution regression verifies this pool owner, threshold and boundary, alongside the 5A source trace and 5B rulings.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_5d_tactical_reactions_and_stat_chance_adapters_share_eligible_pools"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 4,
+      "pool": "Cover an Ally",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "Direct positive Lucky Chant count and execution regression verifies this pool owner, threshold and boundary, alongside the 5A source trace and 5B rulings.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_5d_reaction_and_cover_hooks_consume_their_own_replacement"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 5,
+      "pool": "Attack ice Accuracy",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_ice_is_separate_and_scene_marks_expire_with_battle"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 6,
+      "pool": "Burn escape check",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "Direct positive Lucky Chant count and execution regression verifies this pool owner, threshold and boundary, alongside the 5A source trace and 5B rulings.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_5d_status_hooks_reroll_positive_burn_sleep_confusion_and_love_checks"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 7,
+      "pool": "Sleep check",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "Direct positive Lucky Chant count and execution regression verifies this pool owner, threshold and boundary, alongside the 5A source trace and 5B rulings.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_5d_status_hooks_reroll_positive_burn_sleep_confusion_and_love_checks"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 8,
+      "pool": "Confusion check",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "Direct positive Lucky Chant count and execution regression verifies this pool owner, threshold and boundary, alongside the 5A source trace and 5B rulings.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_5d_status_hooks_reroll_positive_burn_sleep_confusion_and_love_checks"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 9,
+      "pool": "In Love check",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "Direct positive Lucky Chant count and execution regression verifies this pool owner, threshold and boundary, alongside the 5A source trace and 5B rulings.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_5d_status_hooks_reroll_positive_burn_sleep_confusion_and_love_checks"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 10,
+      "pool": "Zero-die status check",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_grudge_malignant_and_zero_status_checks"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 11,
+      "pool": "Ordinary damage, including attack against ice",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_lucky_chant_damage_failure_matrix_through_public_actions"
+        },
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_ice_is_separate_and_scene_marks_expire_with_battle"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 12,
+      "pool": "Shared multi-target damage continuation",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One actual replacement across the shared roll, including later suffix dice. All-success reserves are discarded; no future face is stored.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_shared_damage_defers_unused_replacement_to_suffix_once"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 13,
+      "pool": "Parental Bond first lane",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_parental_lanes_and_successive_checks_keep_reserves_separate"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 14,
+      "pool": "Parental Bond second lane",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_parental_lanes_and_successive_checks_keep_reserves_separate"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 15,
+      "pool": "Successive/multi-hit Accuracy and reactions",
+      "status": "covered",
+      "evidence_kind": "shared-source-path-and-passing-family-tests",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_parental_lanes_and_successive_checks_keep_reserves_separate"
+        },
+        {
+          "file": "apps/server/src/combat_tests/special_tests.rs",
+          "test": "special_triple_axel_steps_damage_up_and_accuracy_down_on_each_hit"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 16,
+      "pool": "Truant / Defeatist Loyalty before ordinary action",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_loyalty_precheck_and_accuracy_have_separate_replacements"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 17,
+      "pool": "Successive Loyalty per attempt",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_parental_lanes_and_successive_checks_keep_reserves_separate"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 18,
+      "pool": "Initiative face",
+      "status": "outside-success-reroll-scope",
+      "evidence_kind": "source-rationale-and-existing-behavior",
+      "rationale": "No unsuccessful success-pool face: valid-outcome selection/rejection sampling, fixed effects, reused outcomes or zero dice create no additional Lucky Chant replacement.",
+      "tests": [
+        {
+          "file": "apps/server/src/tests.rs",
+          "test": "core_initiative_uses_numeric_die_and_is_not_an_action"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 19,
+      "pool": "Generic manual rolls and resolutions",
+      "status": "gm-adjudicated",
+      "evidence_kind": "source-rationale-and-existing-behavior",
+      "rationale": "Unstructured manual rolls lack reviewed success semantics and pool boundaries; retain GM adjudication.",
+      "tests": [],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 20,
+      "pool": "Lunar Dance healing",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_lunar_dance_uses_caster_and_harmful_crash_is_not_rerolled"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 21,
+      "pool": "Single-pool native ailment Chance, e.g. Thunder Shock",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_lucky_chant_chance_failure_matrix_through_public_actions"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 22,
+      "pool": "Damaging-stat Chance",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "Direct positive Lucky Chant count and execution regression verifies this pool owner, threshold and boundary, alongside the 5A source trace and 5B rulings.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_5d_tactical_reactions_and_stat_chance_adapters_share_eligible_pools"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 23,
+      "pool": "Interaction Chance, e.g. Ember",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_compound_and_completion_chance_pools_are_independent"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 24,
+      "pool": "Springtide Storm Chance",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "Direct positive Lucky Chant count and execution regression verifies this pool owner, threshold and boundary, alongside the 5A source trace and 5B rulings.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_5d_tactical_reactions_and_stat_chance_adapters_share_eligible_pools"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 25,
+      "pool": "Completion accuracy-loss Chance, Leaf Tornado / Mud Bomb / Muddy Water / Night Daze / Octazooka",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_compound_and_completion_chance_pools_are_independent"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 26,
+      "pool": "Completion stacking-stat Chance, Luster Purge / Mist Ball",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_compound_and_completion_chance_pools_are_independent"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 27,
+      "pool": "Compound status Chance, e.g. Secret Power",
+      "status": "covered",
+      "evidence_kind": "shared-source-path-and-passing-family-tests",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan. This row uses a shared inspected hook/adapter with passing family regressions; it does not claim a new Lucky fixture for every named variant.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_compound_and_completion_chance_pools_are_independent"
+        },
+        {
+          "file": "apps/server/src/combat_tests/compound_tests.rs",
+          "test": "compound_all_28_cards_resolve_printed_status_and_stat_clauses"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 28,
+      "pool": "Tri Attack Burn Chance",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_compound_and_completion_chance_pools_are_independent"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 29,
+      "pool": "Tri Attack Freeze Chance",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_compound_and_completion_chance_pools_are_independent"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 30,
+      "pool": "Tri Attack Paralysis Chance",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_compound_and_completion_chance_pools_are_independent"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 31,
+      "pool": "Special-provider native Chance (Matcha Gotcha, Bounce, Freeze Shock, Ice Burn, Sky Attack, Double Iron Bash, Twineedle, Barb Barrage, Bitter Malice)",
+      "status": "covered",
+      "evidence_kind": "shared-source-path-and-passing-family-tests",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan. This row uses a shared inspected hook/adapter with passing family regressions; it does not claim a new Lucky fixture for every named variant.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_compound_and_completion_chance_pools_are_independent"
+        },
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_harmful_costs_are_skipped_and_native_chance_still_rerolls"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 32,
+      "pool": "Held-item Chance",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_item_chance_and_flame_burst_splash_are_separate_checks"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 33,
+      "pool": "Item Chance plus native Chance",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_item_chance_and_flame_burst_splash_are_separate_checks"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 34,
+      "pool": "Item recoil",
+      "status": "covered-by-harmful-skip-ruling",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "The agreed harmful-roll rule skips replacements that could increase self-damage or adverse ownerless outcomes; immunity controls are recorded separately.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_harmful_costs_are_skipped_and_native_chance_still_rerolls"
+        },
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_damage_rerolls_skip_possible_self_harm_unless_immune"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 35,
+      "pool": "Native recoil, e.g. Submission / Flare Blitz",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "Harmful native recoil is skipped; its independent outgoing Chance pool still rerolls. Outgoing damage that could enlarge later recoil also skips unless immunity prevents harm.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_harmful_costs_are_skipped_and_native_chance_still_rerolls"
+        },
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_damage_rerolls_skip_possible_self_harm_unless_immune"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 36,
+      "pool": "HP-cost dice, Belly Drum / Fillet Away",
+      "status": "covered-by-harmful-skip-ruling",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "The agreed harmful-roll rule skips replacements that could increase self-damage or adverse ownerless outcomes; immunity controls are recorded separately.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_harmful_costs_are_skipped_and_native_chance_still_rerolls"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 37,
+      "pool": "Curse HP-cost dice",
+      "status": "covered-by-harmful-skip-ruling",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "The agreed harmful-roll rule skips replacements that could increase self-damage or adverse ownerless outcomes; immunity controls are recorded separately.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_harmful_costs_are_skipped_and_native_chance_still_rerolls"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 38,
+      "pool": "Flame Burst splash",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_item_chance_and_flame_burst_splash_are_separate_checks"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 39,
+      "pool": "Grapple resistance",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_hold_hands_and_target_resistance_use_target_protection"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 40,
+      "pool": "Ambush resistance",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_hold_hands_and_target_resistance_use_target_protection"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 41,
+      "pool": "Conversion random type",
+      "status": "outside-success-reroll-scope",
+      "evidence_kind": "source-rationale-and-existing-behavior",
+      "rationale": "No unsuccessful success-pool face: valid-outcome selection/rejection sampling, fixed effects, reused outcomes or zero dice create no additional Lucky Chant replacement.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/completion_tests.rs",
+          "test": "completion_a49_conversion_and_reflect_type_replace_typing_until_departure"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 42,
+      "pool": "Acupressure random stat",
+      "status": "outside-success-reroll-scope",
+      "evidence_kind": "source-rationale-and-existing-behavior",
+      "rationale": "No unsuccessful success-pool face: valid-outcome selection/rejection sampling, fixed effects, reused outcomes or zero dice create no additional Lucky Chant replacement.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/completion_tests.rs",
+          "test": "completion_a48_acupressure_draws_seven_even_outcomes_and_replaces_its_previous_increase"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 43,
+      "pool": "Random retyping damage effect",
+      "status": "outside-success-reroll-scope",
+      "evidence_kind": "source-rationale-and-existing-behavior",
+      "rationale": "No unsuccessful success-pool face: valid-outcome selection/rejection sampling, fixed effects, reused outcomes or zero dice create no additional Lucky Chant replacement.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/completion_tests.rs",
+          "test": "completion_a50_tera_starstorm_retypes_damaged_targets_evenly"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 44,
+      "pool": "Fixed healing, drain, recoil, ailments and resource effects",
+      "status": "outside-success-reroll-scope",
+      "evidence_kind": "source-rationale-and-existing-behavior",
+      "rationale": "No unsuccessful success-pool face: valid-outcome selection/rejection sampling, fixed effects, reused outcomes or zero dice create no additional Lucky Chant replacement.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_lucky_chant_zero_effect_dice_do_not_create_a_roll"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 45,
+      "pool": "Help Another contribution",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_help_another_checks_the_helper_not_the_ally"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 46,
+      "pool": "Grudge Loyalty",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_grudge_malignant_and_zero_status_checks"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 47,
+      "pool": "Hold Hands Will resistance",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_hold_hands_and_target_resistance_use_target_protection"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 48,
+      "pool": "Malignant Chain recurring Loyalty",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_grudge_malignant_and_zero_status_checks"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 49,
+      "pool": "Leech Seed ongoing tick",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_ticks_retaliation_and_ownerless_hazards_use_provenance"
+        },
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_damage_rerolls_skip_possible_self_harm_unless_immune"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 50,
+      "pool": "Fire Pledge / other reviewed ongoing damage ticks",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "Direct positive Lucky Chant count and execution regression verifies this pool owner, threshold and boundary, alongside the 5A source trace and 5B rulings.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_5d_ally_healing_chance_and_fire_pledge_ticks_use_source_protection"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 51,
+      "pool": "Powder explosion",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_powder_source_and_selection_exclusions_are_explicit"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 52,
+      "pool": "Jump Kick crash",
+      "status": "covered-by-harmful-skip-ruling",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "The agreed harmful-roll rule skips replacements that could increase self-damage or adverse ownerless outcomes; immunity controls are recorded separately.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_lunar_dance_uses_caster_and_harmful_crash_is_not_rerolled"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 53,
+      "pool": "Contact ability trigger Chance",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_ability_trigger_does_not_reroll_selection_face"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 54,
+      "pool": "Effect Spore outcome-selection face",
+      "status": "outside-success-reroll-scope",
+      "evidence_kind": "source-rationale-and-existing-behavior",
+      "rationale": "No unsuccessful success-pool face: valid-outcome selection/rejection sampling, fixed effects, reused outcomes or zero dice create no additional Lucky Chant replacement.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_ability_trigger_does_not_reroll_selection_face"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 55,
+      "pool": "Ability retaliation damage",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_ticks_retaliation_and_ownerless_hazards_use_provenance"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 56,
+      "pool": "Extra ability Chance families",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "Direct positive Lucky Chant count and execution regression verifies this pool owner, threshold and boundary, alongside the 5A source trace and 5B rulings.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_5d_ally_healing_chance_and_fire_pledge_ticks_use_source_protection"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 57,
+      "pool": "Quick Draw Chance",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_quick_draw_and_gulp_missile_use_ability_owner"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 58,
+      "pool": "Gulp Missile retaliation",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_quick_draw_and_gulp_missile_use_ability_owner"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 59,
+      "pool": "Battlefield survival check",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_field_survival_and_contests_keep_lanes_separate"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 60,
+      "pool": "Drowning check",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_field_survival_and_contests_keep_lanes_separate"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 61,
+      "pool": "Terrain contest contender",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "Direct positive Lucky Chant count and execution regression verifies this pool owner, threshold and boundary, alongside the 5A source trace and 5B rulings.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_5d_terrain_and_sourced_toxic_spikes_adapters_preserve_owners"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 62,
+      "pool": "Weather contest contender",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_field_survival_and_contests_keep_lanes_separate"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 63,
+      "pool": "Toxic Spikes severity",
+      "status": "covered",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "Direct positive Lucky Chant count and execution regression verifies this pool owner, threshold and boundary, alongside the 5A source trace and 5B rulings.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_5d_terrain_and_sourced_toxic_spikes_adapters_preserve_owners"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 64,
+      "pool": "Environmental Burn/Poison Chance",
+      "status": "covered-by-harmful-skip-ruling",
+      "evidence_kind": "direct-lucky-public-actions",
+      "rationale": "The agreed harmful-roll rule skips replacements that could increase self-damage or adverse ownerless outcomes; immunity controls are recorded separately.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_ticks_retaliation_and_ownerless_hazards_use_provenance"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat/lucky_rolls.rs#plan"
+      ]
+    },
+    {
+      "inventory_row": 65,
+      "pool": "Random move power",
+      "status": "outside-success-reroll-scope",
+      "evidence_kind": "source-rationale-and-existing-behavior",
+      "rationale": "No unsuccessful success-pool face: valid-outcome selection/rejection sampling, fixed effects, reused outcomes or zero dice create no additional Lucky Chant replacement.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_all_rolls_powder_source_and_selection_exclusions_are_explicit"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 66,
+      "pool": "Metronome category and Power",
+      "status": "outside-success-reroll-scope",
+      "evidence_kind": "source-rationale-and-existing-behavior",
+      "rationale": "No unsuccessful success-pool face: valid-outcome selection/rejection sampling, fixed effects, reused outcomes or zero dice create no additional Lucky Chant replacement.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/completion_tests.rs",
+          "test": "completion_a46_metronome_draw_is_saved_cannot_resample_and_matches_every_power"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 67,
+      "pool": "Sleep Talk move selection",
+      "status": "outside-success-reroll-scope",
+      "evidence_kind": "source-rationale-and-existing-behavior",
+      "rationale": "No unsuccessful success-pool face: valid-outcome selection/rejection sampling, fixed effects, reused outcomes or zero dice create no additional Lucky Chant replacement.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/recurring_tests.rs",
+          "test": "recurring_sleep_talk_commits_uniform_draw_before_spending_action"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 68,
+      "pool": "Sleep Talk target selection",
+      "status": "outside-success-reroll-scope",
+      "evidence_kind": "source-rationale-and-existing-behavior",
+      "rationale": "No unsuccessful success-pool face: valid-outcome selection/rejection sampling, fixed effects, reused outcomes or zero dice create no additional Lucky Chant replacement.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/recurring_tests.rs",
+          "test": "recurring_sleep_talk_commits_uniform_draw_before_spending_action"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 69,
+      "pool": "Ability selection (Moody, Trace, Shed Skin status, Dancer target)",
+      "status": "outside-success-reroll-scope",
+      "evidence_kind": "source-rationale-and-existing-behavior",
+      "rationale": "No unsuccessful success-pool face: valid-outcome selection/rejection sampling, fixed effects, reused outcomes or zero dice create no additional Lucky Chant replacement.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/extra_tests.rs",
+          "test": "extra_cursed_body_tracks_distinct_disabled_moves_and_shed_skin_selects_without_bias"
+        },
+        {
+          "file": "apps/server/src/scenario_3v3_tests.rs",
+          "test": "scenario_3v3_trace_websocket_owner_receipts_rollback_reconnect"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 70,
+      "pool": "Copy execution",
+      "status": "covered",
+      "evidence_kind": "shared-source-path-and-passing-family-tests",
+      "rationale": "One failed face per independent success pool; responsible Pok\u00e9mon eligibility and explicit boundaries use the shared count/execution plan. This row uses a shared inspected hook/adapter with passing family regressions; it does not claim a new Lucky fixture for every named variant.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/completion_tests.rs",
+          "test": "completion_a59_copycat_mirror_move_and_instruct_cast_the_targets_last_move"
+        },
+        {
+          "file": "apps/server/src/combat_tests/completion_tests.rs",
+          "test": "completion_a46_metronome_copied_special_status_and_cast_undo_preserve_the_draw"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    },
+    {
+      "inventory_row": 71,
+      "pool": "Pure decisions / automatic triggers",
+      "status": "outside-success-reroll-scope",
+      "evidence_kind": "source-rationale-and-existing-behavior",
+      "rationale": "No unsuccessful success-pool face: valid-outcome selection/rejection sampling, fixed effects, reused outcomes or zero dice create no additional Lucky Chant replacement.",
+      "tests": [
+        {
+          "file": "apps/server/src/combat_tests/lucky_chant_tests.rs",
+          "test": "completion_a56_lucky_chant_zero_effect_dice_do_not_create_a_roll"
+        }
+      ],
+      "implementation_refs": [
+        "crates/core/src/combat.rs#base_dice_count"
+      ]
+    }
+  ],
+  "verification_run": {
+    "command": "cargo test -p pokeverse-server completion_a56 --lib",
+    "batch": "5D verification-only fixtures; runtime unchanged from 48c982d",
+    "passed": 36,
+    "failed": 0,
+    "ignored": 0
+  },
+  "evidence_kind_counts": {
+    "direct-lucky-public-actions": 54,
+    "shared-source-path-and-passing-family-tests": 4,
+    "source-rationale-and-existing-behavior": 13
+  },
+  "runtime_fingerprint_normalization": "CRLF normalized to LF for repository files; move source identities use raw bytes"
+}

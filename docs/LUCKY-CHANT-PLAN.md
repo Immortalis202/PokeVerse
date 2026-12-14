@@ -42,3 +42,9 @@ The target is **846 verified, 0 gaps, 2 deferred, 44 excluded, 0 unresolved**. K
 ## Separate follow-up if whole-card certification is wanted
 
 Map existing JSON evidence to the individual clauses of each unchanged source identity. Review missing evidence in the ledger's existing batches, including compound effects and exclusions, and run the closure gate after every required clause has a supported decision. Estimate that work from the unmatched clauses after mapping. Do not count this project or deferred Tera behavior as additional Lucky Chant fixes.
+
+## Completion record — 14 December 2026
+
+5A inventory `7954580`, 5B decisions/fixtures `e730b46`, and 5C implementation `48c982d` are complete. 5D publishes the [71-row disposition map](LUCKY-CHANT-5D-EVIDENCE.json), verifies all 892 unchanged source identities and asserts that only Lucky Chant's result changed. Final agreed-scope totals: **846 verified, 0 gaps, 2 deferred, 44 excluded, 0 unresolved**. Original findings and all other card decisions remain intact.
+
+The 5D A56 suite passes **36/36** (five additional verification-only fixtures, no runtime changes). Inventory integrity passes **5/5**, with 892 cards and 11,833 review units. The separately run closure gate exits **1** because the unchanged whole-card ledger is still `semantic-review-in-progress`, with **zero whole-card certifications**. The closure gate was not relaxed. Native visual/physical-network acceptance, packaging and pushing are outside this completion claim.
