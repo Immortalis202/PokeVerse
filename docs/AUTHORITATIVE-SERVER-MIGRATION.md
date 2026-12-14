@@ -1587,13 +1587,13 @@ Decisions (14 December 2026):
 
 Steps, each its own commit:
 
-| Step | Scope                                                                 |
-| ---- | --------------------------------------------------------------------- |
-| 6a   | Sync and move requests                                                |
-| 6b   | The local character library; the install's identity from its own call |
-| 6c   | Desktop-hosted campaigns and saved views from before batch 5          |
-| 6d   | One current schema per database; older development databases refused  |
-| 6e   | Docs                                                                  |
+| Step | Scope                                                                |
+| ---- | -------------------------------------------------------------------- |
+| 6a   | Sync and move requests                                               |
+| 6b   | The local character library; the install's identity (done)           |
+| 6c   | Desktop-hosted campaigns and saved views from before batch 5         |
+| 6d   | One current schema per database; older development databases refused |
+| 6e   | Docs                                                                 |
 
 **6a outcome (Sync and move requests).**
 
@@ -1615,6 +1615,30 @@ Steps, each its own commit:
   batch 4 step 3 checks a player cannot award points to themselves
   instead of the Sync and move refusals; the battle lock is checked with a
   narrative edit.
+
+**6b outcome (the local character library).**
+
+- **Removed (core):** `Store::library`, `local_characters`, `mark_moved`,
+  `sheet`, `preview_workflow`, the local writes (`commit_workflow`,
+  `save`, workflow drafts, `accept_campaign`), `import_library`, the
+  library point transfer and its chain checks (`points.rs` keeps only
+  the server's `apply`), the merge (`sync.rs`), and the `Library`,
+  `LocalCharacter` and `SaveRequest` types. The tables stay until 6d.
+- **Desktop:** `install_player_id` replaces `get_library`; the
+  library's commands (`preview_workflow`, `local_characters`,
+  `mark_moved`, `export_library`, `import_library`) are gone.
+- **App:** the install's identity is a string (`installId`). Without an
+  open campaign, Library and History say to open one; the offline
+  journal, the read-only sheet editor, its local preview and the Settings
+  panel "Personal library" are gone. The editor opens only in a campaign
+  and always previews against it. The backup panel says what backups now
+  hold: identity, sign-ins, saved views and encounter drafts. The unused
+  `cloneTrainer` is removed.
+- **Tests.** Deleted: the local save, commit, draft, transfer, import,
+  merge and reconciliation tests, the library migration test and the old
+  backup restore test (6d removes what they covered). The backup tests now
+  check a saved campaign view. The rules tests keep `verify_sync` without
+  their merge steps.
 
 ## Public internet assessment
 

@@ -5,6 +5,9 @@ import { newSheet } from "./sheets";
 import type { Catalog } from "./catalog";
 import type { WorkflowRequest } from "./bindings/WorkflowRequest";
 
+/** Static renders never run the preview. */
+const noPreview = () => new Promise<never>(() => {});
+
 const catalog: Catalog = {
   edition: "3.0",
   hash: "catalog",
@@ -55,6 +58,7 @@ function render(kind: string, trainer = false) {
   };
   return renderToStaticMarkup(
     <SheetEditor
+      previewRequest={noPreview}
       initial={sheet}
       catalog={catalog}
       trainers={[]}

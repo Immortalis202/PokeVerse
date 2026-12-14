@@ -390,14 +390,6 @@ pub struct Progression {
     pub after: Sheet,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
-pub struct Library {
-    pub player_id: String,
-    pub sheets: Vec<Sheet>,
-    pub history: Vec<Progression>,
-}
-
 /// A campaign view saved on this computer, readable offline.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
@@ -413,21 +405,6 @@ pub struct SavedCampaign {
     pub server: Option<String>,
     /// The player it was saved as.
     pub player_id: Option<String>,
-}
-
-/// Where a character of this computer's library stands now that characters
-/// live in campaigns on the server.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
-#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
-pub struct LocalCharacter {
-    pub sheet_id: String,
-    /// The campaign it was brought into with "Bring your sheets", if any.
-    pub campaign_id: Option<String>,
-    /// It has local changes that campaign has not received yet.
-    pub changed: bool,
-    /// The campaign it has moved into for good: this copy is a read-only
-    /// leftover.
-    pub moved_to: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -1016,16 +993,6 @@ impl Action {
                 | Action::ResolveTraining { .. }
         )
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
-pub struct SaveRequest {
-    pub operation_id: String,
-    pub sheet: Sheet,
-    pub expected_revision: u32,
-    pub xp_cost: i32,
-    pub description: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]

@@ -87,44 +87,6 @@ export function applySpecies(sheet: Sheet, species: Species): Sheet {
     },
   };
 }
-export function cloneTrainer(sheets: Sheet[], trainer: Sheet): Sheet[] {
-  const trainerId = crypto.randomUUID();
-  return [
-    {
-      ...structuredClone(trainer),
-      id: trainerId,
-      revision: 0,
-      name: `${trainer.name} (copy)`,
-      archived: false,
-      workflow: trainer.workflow
-        ? {
-            ...structuredClone(trainer.workflow),
-            status: "review",
-            origin: "legacy",
-            ledger: [],
-          }
-        : null,
-    },
-    ...sheets
-      .filter((s) => s.trainer_id === trainer.id)
-      .map((s) => ({
-        ...structuredClone(s),
-        id: crypto.randomUUID(),
-        trainer_id: trainerId,
-        revision: 0,
-        archived: false,
-        workflow: s.workflow
-          ? {
-              ...structuredClone(s.workflow),
-              status: "review",
-              origin: "legacy",
-              ledger: [],
-            }
-          : null,
-      })),
-  ];
-}
-
 export function battleAppearance(battle: Battle, combatant: Combatant) {
   const disguise = battle.flow?.forms?.choices[`illusion:${combatant.id}`];
   return battle.combatants.find((p) => p.id === disguise) ?? combatant;

@@ -1,6 +1,7 @@
-//! Tauri desktop shell, a client only: the local library and previews run
-//! on the shared engine (`pokeverse_core`); campaigns live on a PokeVerse
-//! server, reached through `pokeverse_client`. The app hosts nothing.
+//! Tauri desktop shell, a client only: previews, the compendium and the
+//! GM's encounter drafts run on the shared engine (`pokeverse_core`);
+//! campaigns and their characters live on a PokeVerse server, reached
+//! through `pokeverse_client`. The app hosts nothing.
 use pokeverse_client as client;
 use pokeverse_core::{catalog, combat, creation, diagnostics, encounter, model::*, privacy, store};
 use pokeverse_protocol::{
@@ -135,13 +136,11 @@ fn notify(app: tauri::AppHandle) -> client::Notify {
     })
 }
 
+/// This install's own player identity. After pairing, campaigns on that
+/// server use the account's instead (`campaign_players`).
 #[tauri::command]
-fn get_library(state: State<AppState>) -> Result<Library> {
-    client::lock(&state.store)?.library()
-}
-#[tauri::command]
-fn preview_workflow(state: State<AppState>, request: WorkflowRequest) -> Result<WorkflowPreview> {
-    client::lock(&state.store)?.preview_workflow(&request, &state.catalog)
+fn install_player_id(state: State<AppState>) -> Result<String> {
+    Ok(client::lock(&state.store)?.player_id.clone())
 }
 #[tauri::command]
 fn preview_campaign_workflow(
@@ -183,16 +182,6 @@ fn preview_campaign_point_transfer(
         .get(&request.pokemon_id)
         .ok_or_else(missing)?;
     pokeverse_core::points::apply(trainer, pokemon, &request, &state.catalog)
-}
-/// Each library character's status (campaign, local changes, moved).
-#[tauri::command]
-fn local_characters(state: State<AppState>) -> Result<Vec<LocalCharacter>> {
-    client::lock(&state.store)?.local_characters()
-}
-/// Records library characters as moved into a campaign for good.
-#[tauri::command]
-fn mark_moved(state: State<AppState>, campaign_id: String, sheet_ids: Vec<String>) -> Result<()> {
-    client::lock(&state.store)?.mark_moved(&campaign_id, &sheet_ids)
 }
 /// The campaign views saved on this computer that it may still read
 /// offline, with where they came from and when they were saved.
@@ -404,19 +393,6 @@ async fn character_history(
     .await
 }
 #[tauri::command]
-fn export_library(state: State<AppState>) -> Result<String> {
-    Ok(serde_json::to_string_pretty(
-        &serde_json::json!({"version":1,"library":client::lock(&state.store)?.library()?}),
-    )?)
-}
-#[tauri::command]
-fn import_library(state: State<AppState>, text: String) -> Result<()> {
-    if text.len() > 10_000_000 {
-        return Err(AppError::new("limit", "Import exceeds 10 MB"));
-    }
-    client::lock(&state.store)?.import_library(&text, &state.catalog)
-}
-#[tauri::command]
 fn backup(state: State<AppState>) -> Result<String> {
     client::lock(&state.store)?.backup()
 }
@@ -489,13 +465,10 @@ pub fn run() {
             save_encounter_draft,
             delete_encounter_draft,
             preview_capture,
-            get_library,
-            preview_workflow,
+            install_player_id,
             preview_campaign_workflow,
             preview_battle_action,
             preview_campaign_point_transfer,
-            local_characters,
-            mark_moved,
             saved_campaigns,
             delete_saved_campaign,
             get_catalog,
@@ -515,8 +488,6 @@ pub fn run() {
             room_command,
             campaign_history,
             character_history,
-            export_library,
-            import_library,
             backup,
             list_backups,
             restore_backup

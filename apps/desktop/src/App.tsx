@@ -14,7 +14,6 @@ import {
   Plus,
   ArrowUpRight,
   Download,
-  Upload,
   Leaf,
   Check,
   X,
@@ -22,7 +21,6 @@ import {
 } from "lucide-react";
 import { api, call, desktop, download, errorOf } from "./api";
 import type { Catalog } from "./catalog";
-import type { Library } from "./bindings/Library";
 import type { Sheet } from "./bindings/Sheet";
 import type { Campaign } from "./bindings/Campaign";
 import type { Action } from "./bindings/Action";
@@ -42,7 +40,6 @@ import ConnectionBanner, { type Connection } from "./ConnectionBanner";
 import type { RoomStatus } from "./bindings/RoomStatus";
 import CampaignExport, { exportFileName } from "./CampaignExport";
 import type { KnownServer } from "./bindings/KnownServer";
-import type { LocalCharacter } from "./bindings/LocalCharacter";
 import CharacterHistory from "./CharacterHistory";
 import { prunePending } from "./offline";
 import SavedCampaigns from "./SavedCampaigns";
@@ -53,15 +50,12 @@ import type { SavedCampaign } from "./bindings/SavedCampaign";
 export default function App() {
   const [page, setPage] = useState("Library");
   const [catalog, setCatalog] = useState<Catalog | null>(null);
-  const [library, setLibrary] = useState<Library>({
-    player_id: "browser-preview",
-    sheets: [],
-    history: [],
-  });
+  // This install's own player identity (campaigns on a server it was
+  // paired to use the account's, `campaignPlayers`).
+  const [installId, setInstallId] = useState("browser-preview");
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [offlineView, setOfflineView] = useState(false);
-  const [historySheet, setHistorySheet] = useState("");
   // The open campaign's connection as the client reports it (`null` when
   // none is open or a saved copy is viewed offline).
   const [connection, setConnection] = useState<Connection>(null);
@@ -101,8 +95,6 @@ export default function App() {
   const cacheTimes = Object.fromEntries(
     saved.map((s) => [s.campaign_id, s.cached_at]),
   );
-  // This computer's characters: campaign, local changes, moved.
-  const [local, setLocal] = useState<LocalCharacter[]>([]);
   const [trainerId, setTrainerId] = useState("");
   const [search, setSearch] = useState("");
   const [showArchived, setShowArchived] = useState(false);
@@ -121,35 +113,21 @@ export default function App() {
   const campaignRef = useRef<Campaign | null>(null);
   // Whether the last campaign save from the editor was a proposal to the GM.
   const proposed = useRef(false);
-  const importRef = useRef<HTMLInputElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   useEffect(() => {
     mainRef.current?.scrollTo({ top: 0, left: 0 });
   }, [page]);
   // Who this install is in the open campaign: its own identity, or the
-  // account's on a server it was paired to. The library stays its own.
-  const me = (campaign && campaignPlayers[campaign.id]) || library.player_id;
-  // The Library works on the open campaign's characters you own (saved on
-  // the server); without a campaign, on this computer's own library.
+  // account's on a server it was paired to.
+  const me = (campaign && campaignPlayers[campaign.id]) || installId;
+  // The Library works on the open campaign's characters you own, saved on
+  // the server. Characters live only in campaigns.
   const sheets = campaign
     ? sheetValues(campaign.sheets).filter((s) => s.owner_id === me)
-    : library.sheets;
-  const owner = campaign ? me : library.player_id;
+    : [];
   // Characters change only in an open campaign while connected: no offline
-  // editing, and this computer's own library is read-only.
+  // editing.
   const editable = !!campaign && connected;
-  const campaignNames = Object.fromEntries(
-    campaigns.map((c) => [c.id, c.name]),
-  );
-  // Where a library character went, for the read-only library.
-  const whereabouts = (id: string) => {
-    const status = local.find((l) => l.sheet_id === id);
-    if (status?.moved_to)
-      return `Moved to ${campaignNames[status.moved_to] ?? "a campaign"}`;
-    if (status?.campaign_id)
-      return `In ${campaignNames[status.campaign_id] ?? "a campaign"}: finish moving there`;
-    return "On this computer only";
-  };
   const trainers = sheets.filter(
     (s) => s.kind === "trainer" && (showArchived || !s.archived),
   );
@@ -177,17 +155,13 @@ export default function App() {
     }
   };
   const refresh = async () => {
-    const [l, cs, lc, ss, ps, ct] = await Promise.all([
-      api.library(),
+    const [cs, ss, ps, ct] = await Promise.all([
       api.campaigns(),
-      api.localCharacters(),
       api.servers(),
       api.campaignPlayers(),
       api.savedCampaigns(),
     ]);
-    setLibrary(l);
     setCampaigns(cs);
-    setLocal(lc);
     setSaved(ct);
     // Retained commands of campaigns no longer saved here go with them.
     prunePending(localStorage, new Set(cs.map((c) => c.id)));
@@ -227,20 +201,18 @@ export default function App() {
     if (desktop) {
       Promise.all([
         api.catalog(),
-        api.library(),
+        api.installPlayerId(),
         api.campaigns(),
         call<string[]>("list_backups"),
-        api.localCharacters(),
         api.servers(),
         api.campaignPlayers(),
         api.savedCampaigns(),
       ])
-        .then(([c, l, cs, bs, lc, ss, ps, ct]) => {
+        .then(([c, id, cs, bs, ss, ps, ct]) => {
           setCatalog(c);
-          setLibrary(l);
+          setInstallId(id);
           setCampaigns(cs);
           setBackups(bs);
-          setLocal(lc);
           setSaved(ct);
           prunePending(localStorage, new Set(cs.map((c) => c.id)));
           setServers(ss);
@@ -305,7 +277,7 @@ export default function App() {
       id: crypto.randomUUID(),
       expected_revision: c.revision,
       action,
-      dice_appearance: readDiceAppearance(library.player_id),
+      dice_appearance: readDiceAppearance(installId),
     };
     rememberPending(cmd, c.id);
     try {
@@ -442,34 +414,32 @@ export default function App() {
                   <span className="eyebrow">
                     {campaign
                       ? campaign.name.toUpperCase()
-                      : "ON THIS COMPUTER"}
+                      : "NO CAMPAIGN OPEN"}
                   </span>
                   <h1>
                     {campaign
                       ? "Your characters"
-                      : trainers.length
-                        ? "Trainer library"
-                        : "A partner for every journey."}
+                      : "A partner for every journey."}
                   </h1>
                   <p>
                     {campaign
                       ? connected
                         ? "Saved on the server: the GM and your other devices see changes as you make them."
                         : "Offline: read-only until you reconnect to the campaign."
-                      : "Read-only copies on this computer. Characters now live in campaigns: open one to move these into it."}
+                      : "Characters live in campaigns: open one to create and play yours."}
                   </p>
                 </div>
                 {campaign && (
                   <button
                     className="primary"
                     disabled={!editable}
-                    onClick={() => setEditor(newSheet(owner, "trainer"))}
+                    onClick={() => setEditor(newSheet(me, "trainer"))}
                   >
                     <Plus size={17} /> New trainer
                   </button>
                 )}
               </div>
-              {!campaign && !library.sheets.length && (
+              {!campaign && (
                 <div className="hero">
                   <div>
                     <span className="eyebrow">BUILT FOR YOUR NEXT SESSION</span>
@@ -541,7 +511,6 @@ export default function App() {
                           ).length
                         }{" "}
                         Pokémon{t.archived ? " · Archived" : ""}
-                        {!campaign && ` · ${whereabouts(t.id)}`}
                       </small>
                     </div>
                     {trainer?.id === t.id && <Check size={17} />}
@@ -559,7 +528,7 @@ export default function App() {
                   {campaign ? (
                     <button
                       disabled={!editable}
-                      onClick={() => setEditor(newSheet(owner, "trainer"))}
+                      onClick={() => setEditor(newSheet(me, "trainer"))}
                     >
                       Create trainer
                     </button>
@@ -570,7 +539,7 @@ export default function App() {
                   )}
                 </div>
               )}
-              {trainer && (
+              {campaign && trainer && (
                 <TrainerProfile
                   key={trainer.id}
                   trainer={trainer}
@@ -584,32 +553,26 @@ export default function App() {
                   onEdit={() => setEditor(structuredClone(trainer))}
                   onPokemon={(sheet) => setEditor(structuredClone(sheet))}
                   training={
-                    !campaign ? (
-                      <p className="muted">
-                        Training Points are distributed in a campaign.
-                      </p>
-                    ) : (
-                      <TrainingPointPool
-                        trainer={trainer}
-                        pokemon={sheets.filter(
-                          (s) =>
-                            s.kind === "pokemon" &&
-                            s.trainer_id === trainer.id &&
-                            !s.archived,
-                        )}
-                        catalogHash={catalog.hash}
-                        onChanged={refresh}
-                        disabled={busy || !desktop || trainer.archived}
-                        campaign={{
-                          offline: !connected,
-                          preview: (request) =>
-                            api.previewCampaignPointTransfer(campaign, request),
-                          commit: async (request) => {
-                            await send({ type: "transfer_points", request });
-                          },
-                        }}
-                      />
-                    )
+                    <TrainingPointPool
+                      trainer={trainer}
+                      pokemon={sheets.filter(
+                        (s) =>
+                          s.kind === "pokemon" &&
+                          s.trainer_id === trainer.id &&
+                          !s.archived,
+                      )}
+                      catalogHash={catalog.hash}
+                      onChanged={refresh}
+                      disabled={busy || !desktop || trainer.archived}
+                      campaign={{
+                        offline: !connected,
+                        preview: (request) =>
+                          api.previewCampaignPointTransfer(campaign, request),
+                        commit: async (request) => {
+                          await send({ type: "transfer_points", request });
+                        },
+                      }}
+                    />
                   }
                 >
                   <div className="section-head">
@@ -618,28 +581,24 @@ export default function App() {
                         {trainer.name}’s squad <span>{squad.length}</span>
                       </h2>
                       <p className="muted">
-                        {campaign
-                          ? `Campaign characters · saved on the server`
-                          : `On this computer · read-only · ${whereabouts(trainer.id)}`}
+                        Campaign characters · saved on the server
                       </p>
                     </div>
                     <div className="inline">
                       <button
                         onClick={() => setEditor(structuredClone(trainer))}
                       >
-                        {campaign ? "Edit trainer" : "View trainer"}
+                        Edit trainer
                       </button>
-                      {campaign && (
-                        <button
-                          className="primary"
-                          disabled={trainer.archived || !editable}
-                          onClick={() =>
-                            setEditor(newSheet(owner, "pokemon", trainer.id))
-                          }
-                        >
-                          <Plus size={16} /> Add Pokémon
-                        </button>
-                      )}
+                      <button
+                        className="primary"
+                        disabled={trainer.archived || !editable}
+                        onClick={() =>
+                          setEditor(newSheet(me, "pokemon", trainer.id))
+                        }
+                      >
+                        <Plus size={16} /> Add Pokémon
+                      </button>
                     </div>
                   </div>
                   <div className="toolbar">
@@ -714,7 +673,7 @@ export default function App() {
                         className="add-card"
                         disabled={trainer.archived || !editable}
                         onClick={() =>
-                          setEditor(newSheet(owner, "pokemon", trainer.id))
+                          setEditor(newSheet(me, "pokemon", trainer.id))
                         }
                       >
                         <div>
@@ -753,7 +712,7 @@ export default function App() {
                   {desktop && (
                     <ServerAccess
                       servers={servers}
-                      localPlayerId={library.player_id}
+                      localPlayerId={installId}
                       busy={busy}
                       notify={setToast}
                       onServersChanged={refresh}
@@ -838,7 +797,7 @@ export default function App() {
                   </div>
                   <CampaignExport
                     campaigns={campaigns}
-                    localPlayerId={library.player_id}
+                    localPlayerId={installId}
                     busy={busy}
                     onExport={(c) =>
                       run(async () => {
@@ -1050,62 +1009,15 @@ export default function App() {
             <>
               <div className="page-head">
                 <div>
-                  <span className="eyebrow">ON THIS COMPUTER</span>
-                  <h1>Your progression journal</h1>
-                  <p>
-                    What this computer recorded before characters moved to
-                    campaigns. Open a campaign to see its characters&apos;
-                    history.
-                  </p>
+                  <span className="eyebrow">NO CAMPAIGN OPEN</span>
+                  <h1>Character history</h1>
+                  <p>Open a campaign to see its characters&apos; history.</p>
                 </div>
               </div>
-              <div className="panel">
-                {!!library.history.length && (
-                  <label>
-                    Filter by sheet
-                    <select
-                      value={historySheet}
-                      onChange={(e) => setHistorySheet(e.target.value)}
-                    >
-                      <option value="">All sheets</option>
-                      {Array.from(
-                        new Map(
-                          library.history.map((h) => [
-                            h.sheet_id,
-                            h.after.name,
-                          ]),
-                        ),
-                        ([id, name]) => (
-                          <option key={id} value={id}>
-                            {name}
-                          </option>
-                        ),
-                      )}
-                    </select>
-                  </label>
-                )}
-                {[...library.history]
-                  .reverse()
-                  .filter((h) => !historySheet || h.sheet_id === historySheet)
-                  .map((h) => (
-                    <div className="list-row" key={h.id}>
-                      <div>
-                        <strong>{h.after.name}</strong>
-                        <p>{h.description}</p>
-                        <small>
-                          Revision {h.revision} · Points spent {h.xp_cost}
-                        </small>
-                      </div>
-                      <span className="pill">{h.after.rank}</span>
-                    </div>
-                  ))}
-                {!library.history.length && (
-                  <div className="empty">
-                    <History size={30} />
-                    <h3>Your story is still unwritten.</h3>
-                    <p>Nothing was recorded on this computer.</p>
-                  </div>
-                )}
+              <div className="empty">
+                <History size={30} />
+                <h3>Your story is still unwritten.</h3>
+                <button onClick={() => setPage("Room")}>Open a campaign</button>
               </div>
             </>
           )}
@@ -1115,70 +1027,18 @@ export default function App() {
                 <div>
                   <span className="eyebrow">YOUR DATA, ON YOUR COMPUTER</span>
                   <h1>Workspace settings</h1>
-                  <p>
-                    Appearance, backups, portable sheets, and campaign rules.
-                  </p>
+                  <p>Appearance, dice and backups.</p>
                 </div>
               </div>
               <ThemeSettings />
-              <DiceAppearanceSettings
-                key={library.player_id}
-                playerId={library.player_id}
-              />
+              <DiceAppearanceSettings key={installId} playerId={installId} />
               <div className="two-columns">
-                <div className="panel">
-                  <h2>Personal library</h2>
-                  <p>
-                    Exports are portable JSON. Import creates new identities so
-                    sheets never overwrite existing characters.
-                  </p>
-                  <div className="inline">
-                    <button
-                      disabled={busy}
-                      onClick={() =>
-                        run(async () => {
-                          download(
-                            "pokeverse-library.json",
-                            await call<string>("export_library"),
-                          );
-                        })
-                      }
-                    >
-                      <Download size={16} /> Export
-                    </button>
-                    <button
-                      disabled={busy}
-                      onClick={() => importRef.current?.click()}
-                    >
-                      <Upload size={16} /> Import
-                    </button>
-                    <input
-                      hidden
-                      type="file"
-                      accept=".json,application/json"
-                      ref={importRef}
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file)
-                          run(async () => {
-                            await call("import_library", {
-                              text: await file.text(),
-                            });
-                            await refresh();
-                            setToast(
-                              "Library imported as new character copies.",
-                            );
-                          });
-                        e.target.value = "";
-                      }}
-                    />
-                  </div>
-                </div>
                 <div className="panel">
                   <h2>Back up this workspace</h2>
                   <p>
-                    Consistent SQLite backups include campaigns, memberships,
-                    and reconnect credentials.
+                    Consistent SQLite backups include this computer&apos;s
+                    identity, server sign-ins, saved campaign views and
+                    encounter drafts.
                   </p>
                   <button
                     disabled={busy}
@@ -1286,7 +1146,7 @@ export default function App() {
           )}
         </main>
       </div>
-      {editor && (
+      {editor && campaign && (
         <SheetEditor
           initial={editor}
           catalog={catalog}
@@ -1298,15 +1158,8 @@ export default function App() {
             setEditor(null);
             setAdjusting(false);
           }}
-          readOnly={
-            campaign
-              ? undefined
-              : `${whereabouts(editor.id)}. Characters on this computer are read-only: open a campaign to move them into it.`
-          }
-          previewRequest={
-            campaign
-              ? (request) => api.previewCampaignWorkflow(campaign, request)
-              : undefined
+          previewRequest={(request) =>
+            api.previewCampaignWorkflow(campaign, request)
           }
           campaign={
             campaign

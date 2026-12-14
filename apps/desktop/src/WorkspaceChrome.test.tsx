@@ -29,7 +29,9 @@ describe("Nocturne workspace navigation", () => {
     expect(html.indexOf('aria-label="Preferences"')).toBeGreaterThan(
       html.indexOf('aria-label="Workspace"'),
     );
-    expect(html).toContain('aria-label="Local library available offline"');
+    expect(html).toContain(
+      'aria-label="Compendium and saved campaigns available offline"',
+    );
   });
   it("shows host and GM as independent roles", () => {
     const render = (playerId: string) =>

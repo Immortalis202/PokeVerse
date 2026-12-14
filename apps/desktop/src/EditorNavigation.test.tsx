@@ -5,6 +5,9 @@ import SheetEditor from "./SheetEditor";
 import type { Catalog } from "./catalog";
 import { newSheet } from "./sheets";
 
+/** Static renders never run the preview. */
+const noPreview = () => new Promise<never>(() => {});
+
 const catalog: Catalog = {
   edition: "3.0",
   hash: "catalog",
@@ -24,28 +27,10 @@ describe("workspaces before their first preview", () => {
     expect(markup).toContain('class="compendium-results-back"');
   });
 
-  it("shows this computer's characters read-only", () => {
-    const sheet = newSheet("player", "pokemon");
-    sheet.revision = 2;
-    const markup = renderToStaticMarkup(
-      <SheetEditor
-        initial={sheet}
-        trainers={[]}
-        catalog={catalog}
-        saved={async () => {}}
-        close={() => {}}
-        readOnly="On this computer only. Open a campaign to move it."
-      />,
-    );
-    expect(markup).toContain("ON THIS COMPUTER · READ-ONLY");
-    expect(markup).toContain("On this computer only. Open a campaign");
-    expect(markup).not.toContain("Save draft");
-    expect(markup).not.toContain("Apply progression");
-  });
-
   it("lets the GM approve changes to their own characters", () => {
     const markup = renderToStaticMarkup(
       <SheetEditor
+        previewRequest={noPreview}
         initial={newSheet("gm", "trainer")}
         trainers={[]}
         catalog={catalog}
@@ -67,6 +52,7 @@ describe("workspaces before their first preview", () => {
     const campaign = (offline: boolean) =>
       renderToStaticMarkup(
         <SheetEditor
+          previewRequest={noPreview}
           initial={newSheet("player", "trainer")}
           trainers={[]}
           catalog={catalog}
@@ -96,6 +82,7 @@ describe("workspaces before their first preview", () => {
     sheet.workflow!.status = "strict";
     const markup = renderToStaticMarkup(
       <SheetEditor
+        previewRequest={noPreview}
         initial={sheet}
         trainers={[]}
         catalog={catalog}

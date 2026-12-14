@@ -2,8 +2,6 @@ import type { PointTransferRequest } from "./bindings/PointTransferRequest";
 import type { PointTransferResult } from "./bindings/PointTransferResult";
 import type { CompendiumDetail } from "./bindings/CompendiumDetail";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { Library } from "./bindings/Library";
-import type { LocalCharacter } from "./bindings/LocalCharacter";
 import type { SavedCampaign } from "./bindings/SavedCampaign";
 import type { Campaign } from "./bindings/Campaign";
 import type { Command } from "./bindings/Command";
@@ -118,21 +116,16 @@ export const api = {
       trainerId,
       edited,
     }),
-  previewWorkflow: (request: WorkflowRequest) =>
-    call<WorkflowPreview>("preview_workflow", { request }),
   previewCampaignWorkflow: (campaign: Campaign, request: WorkflowRequest) =>
     call<WorkflowPreview>("preview_campaign_workflow", { campaign, request }),
-  library: () => call<Library>("get_library"),
+  installPlayerId: () => call<string>("install_player_id"),
   /** Campaign views saved on this computer that it may still read. */
   savedCampaigns: () => call<SavedCampaign[]>("saved_campaigns"),
   /** Deletes one saved campaign view; returns the campaigns deleted. */
   deleteSavedCampaign: (campaignId: string) =>
     call<string[]>("delete_saved_campaign", { campaignId }),
   /** Each library character's status: campaign, local changes, moved. */
-  localCharacters: () => call<LocalCharacter[]>("local_characters"),
   /** Records library characters as moved into a campaign for good. */
-  markMoved: (campaignId: string, sheetIds: string[]) =>
-    call<void>("mark_moved", { campaignId, sheetIds }),
   catalog: () => catalogCall<Catalog>("get_catalog"),
   catalogEntry: <T extends CatalogRecord>(kind: CatalogKind, id: string) =>
     catalogCall<T | null>("catalog_entry", { kind, id }),

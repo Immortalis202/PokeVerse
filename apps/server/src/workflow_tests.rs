@@ -1,5 +1,5 @@
 use crate::room;
-use pokeverse_core::{battle, catalog::Catalog, creation as rules, model::*, store::Store, sync};
+use pokeverse_core::{battle, catalog::Catalog, creation as rules, model::*, store::Store};
 use pokeverse_protocol::*;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -75,117 +75,6 @@ fn all_rank_prices_and_champion_limits_match_reviewed_manual_fixtures() {
 }
 
 #[test]
-fn atomic_database_failure_cannot_spend_points_or_leave_a_receipt() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(dir.path()).unwrap();
-    let mut t = trainer("Rookie");
-    t.owner_id = store.player_id.clone();
-    t.revision = 0;
-    t.workflow.as_mut().unwrap().ledger.clear();
-    let t = store
-        .commit_workflow(&request(&t, "create", None), &catalog())
-        .unwrap();
-    let mut req = request(&t, "allocate", None);
-    req.sheet.skills.insert("Alert".into(), 1);
-    store.library.execute_batch("CREATE TRIGGER fail_history BEFORE INSERT ON history BEGIN SELECT RAISE(ABORT,'injected storage failure'); END;").unwrap();
-    assert!(store.commit_workflow(&req, &catalog()).is_err());
-    assert_eq!(store.sheet(&t.id).unwrap().unwrap(), t);
-    let count: i32 = store
-        .library
-        .query_row(
-            "SELECT count(*) FROM receipts WHERE id=?1",
-            [&req.operation_id],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(count, 0);
-    store
-        .library
-        .execute_batch("DROP TRIGGER fail_history;")
-        .unwrap();
-    let saved = store.commit_workflow(&req, &catalog()).unwrap();
-    assert_eq!(saved.skills["Alert"], 1);
-}
-
-#[test]
-fn approved_pull_preserves_unrelated_drafts_and_exception_decisions() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(dir.path()).unwrap();
-    let mut t = trainer("Rookie");
-    t.owner_id = store.player_id.clone();
-    t.revision = 0;
-    t.workflow.as_mut().unwrap().ledger.clear();
-    let t = store
-        .commit_workflow(&request(&t, "create", None), &catalog())
-        .unwrap();
-    let mut c = Campaign::new("Review".into(), "gm".into(), catalog().hash);
-    c.sheets.insert(t.id.clone(), t.clone());
-    store
-        .accept_campaign(
-            &c,
-            std::slice::from_ref(&t.id),
-            &BTreeMap::new(),
-            &catalog(),
-        )
-        .unwrap();
-    let local = store.sheet(&t.id).unwrap().unwrap();
-    let mut req = request(&local, "exception", None);
-    req.sheet
-        .workflow
-        .as_mut()
-        .unwrap()
-        .allocations
-        .insert("Strength".into(), 7);
-    let mut unrelated = request(&local, "bond", None);
-    unrelated.reason = "Still pending".into();
-    store.save_workflow_draft(&req).unwrap();
-    store.save_workflow_draft(&unrelated).unwrap();
-    let (proposed, _) = battle::transition(
-        &c,
-        &store.player_id,
-        &Action::ProposeWorkflow {
-            request: Box::new(req.clone()),
-        },
-        vec![],
-        &catalog(),
-    )
-    .unwrap();
-    let (accepted, _) = battle::transition(
-        &proposed,
-        "gm",
-        &Action::ApproveWorkflow {
-            proposal_id: req.operation_id,
-            accept: true,
-            reason: "Specific Strength exception approved".into(),
-        },
-        vec![],
-        &catalog(),
-    )
-    .unwrap();
-    let record = accepted.sheets[&t.id]
-        .workflow
-        .as_ref()
-        .unwrap()
-        .ledger
-        .last()
-        .unwrap();
-    assert!(record
-        .adjudications
-        .iter()
-        .any(|e| e.contains("Strength allocation")));
-    assert_eq!(
-        record.approval_reason.as_deref(),
-        Some("Specific Strength exception approved")
-    );
-    store
-        .accept_campaign(&accepted, &[t.id], &BTreeMap::new(), &catalog())
-        .unwrap();
-    let drafts = store.workflow_drafts().unwrap();
-    assert_eq!(drafts.len(), 1);
-    assert_eq!(drafts[0].operation_id, unrelated.operation_id);
-}
-
-#[test]
 fn forget_and_failed_evolution_do_not_silently_discard_allocations_or_moves() {
     let t = trainer("Rookie");
     let p = pokemon(&t, "Caterpie");
@@ -220,158 +109,6 @@ fn forget_and_failed_evolution_do_not_silently_discard_allocations_or_moves() {
     assert_eq!(
         v.sheet.workflow.unwrap().allocations,
         p.workflow.unwrap().allocations
-    );
-}
-
-#[test]
-fn migration_preserves_balances_identity_membership_history_and_runs_once() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = Store::open(dir.path()).unwrap();
-    let mut t = trainer("Rookie");
-    t.owner_id = store.player_id.clone();
-    t.workflow = None;
-    t.xp = 77;
-    let mut p = pokemon(&t, "Pikachu");
-    p.workflow = None;
-    p.xp = 123;
-    p.hp = 0;
-    let mut c = Campaign::new("Legacy campaign".into(), "gm".into(), catalog().source_hash);
-    c.sheets.insert(t.id.clone(), t.clone());
-    c.sheets.insert(p.id.clone(), p.clone());
-    for s in [&t, &p] {
-        store
-            .library
-            .execute(
-                "INSERT INTO sheets VALUES (?1,?2)",
-                rusqlite::params![s.id, serde_json::to_string(s).unwrap()],
-            )
-            .unwrap();
-    }
-    store
-        .library
-        .execute(
-            "INSERT INTO membership VALUES (?1,?2,?3)",
-            rusqlite::params![p.id, c.id, serde_json::to_string(&p).unwrap()],
-        )
-        .unwrap();
-    store
-        .campaigns
-        .execute(
-            "INSERT INTO campaigns VALUES (?1,?2)",
-            rusqlite::params![c.id, serde_json::to_string(&c).unwrap()],
-        )
-        .unwrap();
-    store
-        .library
-        .execute("DELETE FROM metadata WHERE key='workflow_v1'", [])
-        .unwrap();
-    let identity = store.player_id.clone();
-    drop(store);
-    let mut store = Store::open(dir.path()).unwrap();
-    assert_eq!(store.player_id, identity);
-    assert_eq!(store.campaigns().unwrap()[0].catalog_hash, c.catalog_hash);
-    let migrated = store.sheet(&p.id).unwrap().unwrap();
-    let b = migrated.workflow.as_ref().unwrap();
-    assert_eq!(
-        (b.training_points, b.legacy_xp, migrated.xp),
-        (123, 123, 123)
-    );
-    assert_eq!(b.status, "review");
-    assert_eq!(migrated.hp, 0);
-    assert_eq!(store.sheet(&t.id).unwrap().unwrap().xp, 77);
-    assert_eq!(
-        store
-            .sheet(&t.id)
-            .unwrap()
-            .unwrap()
-            .workflow
-            .unwrap()
-            .training_points,
-        0
-    );
-    assert_eq!(store.library().unwrap().history.len(), 2);
-    let h = store
-        .library()
-        .unwrap()
-        .history
-        .into_iter()
-        .find(|h| h.sheet_id == p.id)
-        .unwrap();
-    assert_eq!(h.before, p);
-    assert_eq!(h.after, migrated);
-    assert_eq!(
-        store.campaigns().unwrap()[0].sheets[&p.id]
-            .workflow
-            .as_ref()
-            .unwrap()
-            .training_points,
-        123
-    );
-    let membership: String = store
-        .library
-        .query_row(
-            "SELECT campaign_id FROM membership WHERE sheet_id=?1",
-            [&p.id],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(membership, c.id);
-    let backups: Vec<_> = std::fs::read_dir(dir.path())
-        .unwrap()
-        .filter_map(|e| e.ok())
-        .filter(|e| e.file_name().to_string_lossy().contains("pre-workflow"))
-        .collect();
-    assert!(backups.len() >= 2);
-    let original = rusqlite::Connection::open(
-        backups
-            .iter()
-            .find(|e| {
-                e.file_name().to_string_lossy().starts_with("library")
-                    && rusqlite::Connection::open(e.path())
-                        .unwrap()
-                        .query_row("SELECT count(*) FROM sheets", [], |r| r.get::<_, i32>(0))
-                        .unwrap()
-                        == 2
-            })
-            .unwrap()
-            .path(),
-    )
-    .unwrap();
-    let text: String = original
-        .query_row("SELECT data FROM sheets WHERE id=?1", [&p.id], |r| r.get(0))
-        .unwrap();
-    assert_eq!(serde_json::from_str::<Sheet>(&text).unwrap(), p);
-    let backup = store.backup().unwrap();
-    store.library.execute("DELETE FROM sheets", []).unwrap();
-    store
-        .restore_backup(
-            std::path::Path::new(&backup)
-                .file_name()
-                .unwrap()
-                .to_str()
-                .unwrap(),
-        )
-        .unwrap();
-    assert_eq!(store.sheet(&p.id).unwrap().unwrap(), migrated);
-    drop(store);
-    let reopened = Store::open(dir.path()).unwrap();
-    assert_eq!(reopened.library().unwrap().history.len(), 2);
-    assert_eq!(
-        reopened
-            .sheet(&p.id)
-            .unwrap()
-            .unwrap()
-            .workflow
-            .unwrap()
-            .training_points,
-        123
-    );
-    assert_eq!(
-        reopened
-            .library
-            .query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
-            .unwrap(),
-        4
     );
 }
 
@@ -726,43 +463,6 @@ fn evolution_preparation_and_completion_preserve_identity_moves_and_allocations(
     assert!(evolved.workflow.as_ref().unwrap().evolution_ready.is_none());
 }
 #[test]
-fn offline_commits_are_atomic_idempotent_and_drafts_do_not_replace_sheets() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(dir.path()).unwrap();
-    let mut t = trainer("Rookie");
-    t.owner_id = store.player_id.clone();
-    t.revision = 0;
-    t.workflow.as_mut().unwrap().ledger.clear();
-    let req = request(&t, "create", None);
-    let t = store.commit_workflow(&req, &catalog()).unwrap();
-    assert_eq!(store.commit_workflow(&req, &catalog()).unwrap(), t);
-    let mut req = request(&t, "allocate", None);
-    req.sheet
-        .workflow
-        .as_mut()
-        .unwrap()
-        .allocations
-        .insert("Vitality".into(), 99);
-    assert!(store.commit_workflow(&req, &catalog()).is_err());
-    store.save_workflow_draft(&req).unwrap();
-    assert_eq!(store.sheet(&t.id).unwrap().unwrap(), t);
-    assert_eq!(store.workflow_drafts().unwrap().len(), 1);
-    let mut forged = t.clone();
-    forged.stats.insert("Strength".into(), 5);
-    assert!(store
-        .save(
-            SaveRequest {
-                operation_id: id(),
-                sheet: forged,
-                expected_revision: t.revision,
-                xp_cost: 0,
-                description: "Bypass".into()
-            },
-            &catalog()
-        )
-        .is_err());
-}
-#[test]
 fn sync_replays_purchases_rejects_forgery_and_keeps_progression_indivisible() {
     let t = trainer("Rookie");
     let p = pokemon(&t, "Pikachu");
@@ -780,13 +480,6 @@ fn sync_replays_purchases_rejects_forgery_and_keeps_progression_indivisible() {
         .insert("Strength".into(), 1);
     let local = rules::apply(Some(&p), Some(&t), &req, &catalog(), None).unwrap();
     rules::verify_sync(Some(&p), &local, Some(&t), &catalog()).unwrap();
-    let mut remote = p.clone();
-    remote.notes = "independent".into();
-    let merged = sync::merge(&p, &local, &remote, &BTreeMap::new()).unwrap();
-    assert_eq!(merged.notes, "independent");
-    remote = award(&p, &t, 10);
-    let error = sync::merge(&p, &local, &remote, &BTreeMap::new()).unwrap_err();
-    assert_eq!(error.conflicts, vec!["/progression"]);
     let mut changed_trainer = t.clone();
     changed_trainer.rank = "Standard".into();
     assert_eq!(
@@ -1578,26 +1271,6 @@ fn s01_gender_legacy_identity_and_sync_preserve_provenance() {
     let mut req = request(&t, "describe", None);
     req.sheet.gender = Some(PokemonGender::Male);
     assert!(rules::apply(Some(&t), None, &req, &cat, None).is_err());
-    let mut local_req = request(&p, "describe", Some(&t));
-    local_req.sheet.gender = Some(PokemonGender::Male);
-    let local = rules::apply(Some(&p), Some(&t), &local_req, &cat, None).unwrap();
-    let mut remote_req = request(&p, "describe", Some(&t));
-    remote_req.sheet.gender = Some(PokemonGender::Female);
-    let remote = rules::apply(Some(&p), Some(&t), &remote_req, &cat, None).unwrap();
-    let conflict = sync::merge(&p, &local, &remote, &BTreeMap::new()).unwrap_err();
-    assert!(conflict.conflicts.contains(&"/progression".into()));
-    for (branch, expected) in [("local", &local), ("remote", &remote)] {
-        let merged = sync::merge(
-            &p,
-            &local,
-            &remote,
-            &BTreeMap::from([("/progression".into(), branch.into())]),
-        )
-        .unwrap();
-        assert_eq!(merged.gender, expected.gender);
-        assert_eq!(merged.workflow, expected.workflow);
-        rules::verify_sync(Some(&p), &merged, Some(&t), &cat).unwrap();
-    }
     let mut req = request(&p, "prepare_evolution", Some(&t));
     req.sheet.gender = Some(PokemonGender::Male);
     assert!(rules::preview(Some(&p), Some(&t), &req, &cat)
@@ -2432,71 +2105,6 @@ fn the_gm_creates_opponents_without_asking_themselves() {
     )
     .unwrap();
     assert_eq!(c.sheets[&partner.id].owner_id, "gm");
-}
-
-#[test]
-fn moved_characters_keep_their_read_only_copy() {
-    let dir = tempfile::tempdir().unwrap();
-    let cat = catalog();
-    let mut store = Store::open(dir.path()).unwrap();
-    // A character brought into a campaign before batch 4d, and one that
-    // never left this computer.
-    let mut t = trainer("Rookie");
-    t.owner_id = store.player_id.clone();
-    t.revision = 0;
-    t.workflow.as_mut().unwrap().ledger.clear();
-    let t = store
-        .commit_workflow(&request(&t, "create", None), &cat)
-        .unwrap();
-    let mut alone = trainer("Rookie");
-    alone.owner_id = store.player_id.clone();
-    alone.revision = 0;
-    alone.workflow.as_mut().unwrap().ledger.clear();
-    let alone = store
-        .commit_workflow(&request(&alone, "create", None), &cat)
-        .unwrap();
-    let mut c = Campaign::new("Johto".into(), "gm".into(), cat.hash.clone());
-    c.sheets.insert(t.id.clone(), t.clone());
-    store
-        .accept_campaign(&c, std::slice::from_ref(&t.id), &BTreeMap::new(), &cat)
-        .unwrap();
-    let status = |store: &Store, id: &str| {
-        store
-            .local_characters()
-            .unwrap()
-            .into_iter()
-            .find(|l| l.sheet_id == id)
-            .unwrap()
-    };
-    let brought = status(&store, &t.id);
-    assert_eq!(brought.campaign_id.as_deref(), Some(c.id.as_str()));
-    assert!(!brought.changed, "revisions alone are not local changes");
-    assert_eq!(status(&store, &alone.id).campaign_id, None);
-
-    // A local change since the campaign last saw it.
-    let mut renamed = store.sheet(&t.id).unwrap().unwrap();
-    renamed.name = "Ash".into();
-    store
-        .commit_workflow(&request(&renamed, "describe", None), &cat)
-        .unwrap();
-    assert!(status(&store, &t.id).changed);
-
-    store
-        .mark_moved(&c.id, std::slice::from_ref(&t.id))
-        .unwrap();
-    assert_eq!(
-        store.mark_moved(&c.id, &[id()]).unwrap_err().code,
-        "missing"
-    );
-    drop(store);
-    let store = Store::open(dir.path()).unwrap();
-    assert_eq!(
-        status(&store, &t.id).moved_to.as_deref(),
-        Some(c.id.as_str())
-    );
-    assert_eq!(status(&store, &alone.id).moved_to, None);
-    // The copy stays in the library.
-    assert_eq!(store.sheet(&t.id).unwrap().unwrap().name, "Ash");
 }
 
 #[test]
