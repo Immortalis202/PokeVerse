@@ -131,6 +131,9 @@ fn migrate_encounters(
 /// `position` keeps the history in order even where old data repeats a
 /// sequence number.
 const CAMPAIGN_TABLES: &str = "
+    CREATE TABLE IF NOT EXISTS trainer_images(
+        campaign_id TEXT NOT NULL, trainer_id TEXT NOT NULL, version INTEGER NOT NULL,
+        pixels BLOB NOT NULL, PRIMARY KEY(campaign_id,trainer_id));
     CREATE TABLE IF NOT EXISTS characters(
         campaign_id TEXT NOT NULL,
         id TEXT NOT NULL,
@@ -1485,6 +1488,11 @@ impl Store {
             .and_then(|_| copy(&campaigns, &mut self.campaigns))
             .and_then(|_| migrate_encounters(&self.directory, &self.library, &self.campaigns))
             .and_then(|_| split_campaigns(&self.directory, &self.campaigns))
+            .and_then(|_| {
+                self.campaigns
+                    .execute_batch(CAMPAIGN_TABLES)
+                    .map_err(AppError::from)
+            })
             .and_then(|_| library_tables(&self.library));
         if let Err(error) = result {
             for (name, destination) in [

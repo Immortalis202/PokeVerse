@@ -6,6 +6,7 @@ import type { CharacterHistoryEntry } from "./CharacterHistoryEntry";
 import type { Event } from "./Event";
 
 export type ServerMessage =
+  | { type: "portrait"; request_id: string; rgba: string }
   | {
       type: "welcome";
       campaign: Campaign;

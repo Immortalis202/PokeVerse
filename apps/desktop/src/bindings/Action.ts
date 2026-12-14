@@ -18,6 +18,23 @@ import type { TransferCommand } from "./TransferCommand";
 import type { WorkflowRequest } from "./WorkflowRequest";
 
 export type Action =
+  | {
+      type: "set_portrait";
+      trainer_id: string;
+      previous_version: number;
+      width: number;
+      height: number;
+      crop: boolean;
+      x: number;
+      y: number;
+      rgba: string;
+    }
+  | {
+      type: "set_background";
+      trainer_id: string;
+      region: string;
+      previous: string | null;
+    }
   | { type: "standalone"; command: StandaloneCommand; reason: string }
   | { type: "form"; command: FormCommand; reason: string }
   | { type: "held_item"; command: ItemCommand; reason: string }

@@ -218,7 +218,7 @@ async fn connect_room(
                                 }
                                 // Replies to reads go to their requester only.
                                 let answered=match &message {
-                                    ServerMessage::History{request_id,..}|ServerMessage::CharacterHistory{request_id,..}|ServerMessage::ReadFailed{request_id,..}=>Some(request_id.clone()),
+                                    ServerMessage::Portrait{request_id,..}|ServerMessage::History{request_id,..}|ServerMessage::CharacterHistory{request_id,..}|ServerMessage::ReadFailed{request_id,..}=>Some(request_id.clone()),
                                     _=>None
                                 };
                                 if let Some(request_id)=answered {

@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Check, Images, Pencil, X } from "lucide-react";
+import { useCharacterSession } from "./characterSession";
 import TrainerPortrait from "./TrainerPortrait";
 import "./TrainerBanner.css";
 
@@ -25,7 +26,7 @@ function landscape(region: string) {
     : `/trainer-fields/${region.toLowerCase()}.webp`;
 }
 
-function savedRegion(key: string) {
+export function savedRegion(key: string) {
   try {
     const value = localStorage.getItem(key);
     if (value && regions.includes(value)) return value;
@@ -47,11 +48,30 @@ export default function TrainerBanner({
   onEdit: () => void;
 }) {
   const key = "pokeverse:trainer-canvas:" + trainerId;
-  const [region, setRegion] = useState(() => savedRegion(key));
+  const { campaign, send, pending } = useCharacterSession();
+  const [local, setRegion] = useState(() => savedRegion(key));
+  const region = campaign
+    ? (campaign.backgrounds?.[trainerId] ?? "Default")
+    : local;
   const [temporary, setTemporary] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
 
-  function choose(next: string) {
+  async function choose(next: string) {
+    if (campaign) {
+      if (!send || pending) return;
+      try {
+        await send({
+          type: "set_background",
+          trainer_id: trainerId,
+          region: next,
+          previous: campaign.backgrounds?.[trainerId] ?? null,
+        });
+        dialog.current?.close();
+      } catch {
+        dialog.current?.close();
+      }
+      return;
+    }
     setRegion(next);
     try {
       if (next === "Default") localStorage.removeItem(key);
@@ -99,7 +119,7 @@ export default function TrainerBanner({
         aria-label="Trainer canvas"
       >
         <header>
-          <h2>Trainer canvas · this device</h2>
+          <h2>Trainer canvas · {campaign ? "owner and GM" : "this device"}</h2>
           <button
             aria-label="Close canvas picker"
             onClick={() => dialog.current?.close()}
@@ -110,6 +130,7 @@ export default function TrainerBanner({
         <div className="canvas-gallery">
           {regions.map((option) => (
             <button
+              disabled={!!campaign && (!send || pending)}
               key={option}
               aria-pressed={option === region}
               onClick={() => choose(option)}

@@ -12,7 +12,7 @@ use ts_rs::TS;
 /// handshake, server messages, commands/actions or the campaign snapshot.
 /// Rule changes bump the engine version instead. Peers must match exactly;
 /// the application build version is informational only.
-pub const PROTOCOL: u32 = 118;
+pub const PROTOCOL: u32 = 119;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
@@ -44,6 +44,7 @@ pub struct RoomRead {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub enum ReadRequest {
+    Portrait { trainer_id: String, version: u32 },
     /// Up to `limit` (1–200) history events before position `before`, the
     /// end when absent. Views carry only the most recent ones.
     History {
@@ -101,6 +102,7 @@ pub struct Hello {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub enum ServerMessage {
+    Portrait { request_id: String, rgba: String },
     Welcome {
         campaign: Campaign,
         credential: String,

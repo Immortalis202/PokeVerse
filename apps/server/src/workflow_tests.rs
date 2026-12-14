@@ -3093,3 +3093,87 @@ fn trainer_wallet_is_private_revisioned_and_recoverable() {
     assert_eq!(retry.wallets[&t].len(), 3);
     assert_eq!(retry.wallets[&t][2].balance, 150);
 }
+
+#[test]
+fn trainer_appearance_is_scoped_versioned_and_backed_up() {
+    let (c, t, _) = campaign_with_characters("player");
+    let portrait = |previous_version, rgba: &str| Action::SetPortrait {
+        trainer_id: t.clone(),
+        previous_version,
+        rgba: rgba.into(),
+        width: u32::from(!rgba.is_empty()),
+        height: u32::from(!rgba.is_empty()),
+        crop: true,
+        x: 10,
+        y: 80,
+    };
+    let background = |region: &str| Action::SetBackground {
+        trainer_id: t.clone(),
+        region: region.into(),
+        previous: None,
+    };
+    assert!(act(&c, "gm", portrait(0, "AQIDBA==")).is_err());
+    assert!(act(&c, "player", background("not valid")).is_err());
+    let next = act(&c, "player", background("Johto")).unwrap();
+    assert!(act(&next, "player", background("Kanto")).is_err());
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    store.put_campaign(&next).unwrap();
+    let store = Arc::new(Mutex::new(store));
+    let host = room::open_host(
+        store.clone(),
+        Arc::new(catalog()),
+        c.id.clone(),
+        Arc::new(|_, _| {}),
+        false,
+    )
+    .unwrap();
+    let apply = |expected_revision, action| {
+        host.apply(
+            "player",
+            &Command {
+                id: id(),
+                expected_revision,
+                action,
+            },
+        )
+    };
+    assert!(apply(next.revision, portrait(0, "AA==")).is_err());
+    let saved = apply(next.revision, portrait(0, "AQIDBA==")).unwrap();
+    assert!(apply(saved.revision, portrait(0, "AQIDBA==")).is_err());
+    for who in ["gm", "player", "other"] {
+        let v = pokeverse_core::privacy::for_player(&saved, who);
+        assert_eq!(v.backgrounds.contains_key(&t), who != "other");
+        assert_eq!(v.portraits[&t].y, 80);
+        assert!(!serde_json::to_string(&v).unwrap().contains("AQIDBA=="));
+    }
+    let read = || {
+        host.read(
+            "other",
+            &RoomRead {
+                request_id: id(),
+                read: ReadRequest::Portrait {
+                    trainer_id: t.clone(),
+                    version: 1,
+                },
+            },
+        )
+    };
+    assert!(matches!(read(),ServerMessage::Portrait{rgba,..} if rgba=="AQIDBA=="));
+    let path = store.lock().unwrap().backup().unwrap();
+    let removed = apply(saved.revision, portrait(1, "")).unwrap();
+    assert!(matches!(read(), ServerMessage::ReadFailed { .. }));
+    assert!(apply(removed.revision, portrait(0, "AQIDBA==")).is_err());
+    store
+        .lock()
+        .unwrap()
+        .restore_backup(
+            std::path::Path::new(&path)
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap(),
+        )
+        .unwrap();
+    assert!(matches!(read(),ServerMessage::Portrait{rgba,..} if rgba=="AQIDBA=="));
+}

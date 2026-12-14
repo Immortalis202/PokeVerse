@@ -50,6 +50,96 @@ fn transition_with_history(
     dice: Vec<u8>,
     catalog: &Catalog,
 ) -> Result<(Campaign, String)> {
+    if let Action::SetPortrait { trainer_id, .. } | Action::SetBackground { trainer_id, .. } =
+        action
+    {
+        if !current
+            .sheets
+            .get(trainer_id)
+            .is_some_and(|s| s.kind == "trainer" && s.owner_id == actor && !s.archived)
+        {
+            return Err(AppError::new(
+                "permission",
+                "Only the trainer owner can change appearance",
+            ));
+        }
+        let mut next = current.clone();
+        match action {
+            Action::SetBackground {
+                region, previous, ..
+            } => {
+                if current.backgrounds.get(trainer_id) != previous.as_ref() {
+                    return Err(AppError::new(
+                        "stale",
+                        "Background changed on another device",
+                    ));
+                }
+                if !matches!(
+                    region.as_str(),
+                    "Default"
+                        | "Kanto"
+                        | "Johto"
+                        | "Hoenn"
+                        | "Sinnoh"
+                        | "Unova"
+                        | "Kalos"
+                        | "Alola"
+                        | "Galar"
+                        | "Hisui"
+                        | "Paldea"
+                ) {
+                    return Err(AppError::new("validation", "Unknown region"));
+                }
+                next.backgrounds.insert(trainer_id.clone(), region.clone());
+            }
+            Action::SetPortrait {
+                previous_version,
+                width,
+                height,
+                crop,
+                x,
+                y,
+                rgba,
+                ..
+            } => {
+                let old = current.portraits.get(trainer_id).map_or(0, |p| p.version);
+                if old != *previous_version {
+                    return Err(AppError::new("stale", "Portrait changed on another device"));
+                }
+                let valid = if rgba.is_empty() {
+                    *width == 0 && *height == 0 && old != 0
+                } else {
+                    *width > 0
+                        && *height > 0
+                        && *width <= 1024
+                        && *height <= 1024
+                        && width * height <= 80000
+                        && rgba.len() <= 426668
+                };
+                if !valid || *x > 100 || *y > 100 {
+                    return Err(AppError::new(
+                        "validation",
+                        "Invalid portrait dimensions or framing",
+                    ));
+                }
+                next.portraits.insert(
+                    trainer_id.clone(),
+                    PortraitRef {
+                        version: old
+                            .checked_add(1)
+                            .ok_or_else(|| AppError::new("limit", "Portrait version exhausted"))?,
+                        width: *width,
+                        height: *height,
+                        crop: *crop,
+                        x: *x,
+                        y: *y,
+                    },
+                );
+            }
+            _ => unreachable!(),
+        }
+        return Ok((next, "Trainer appearance updated".into()));
+    }
     // Trainer records are independent of battle turns and rollback checkpoints.
     if let Action::SetBalance {
         trainer_id,
@@ -216,7 +306,9 @@ fn transition_with_history(
         }
     };
     let description = match action {
-        Action::SetBalance { .. } => unreachable!(),
+        Action::SetPortrait { .. } | Action::SetBackground { .. } | Action::SetBalance { .. } => {
+            unreachable!()
+        }
         Action::Standalone { .. }
         | Action::Tactics { .. }
         | Action::RecurringMove { .. }

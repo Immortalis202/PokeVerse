@@ -614,6 +614,16 @@ pub struct DiceAppearance {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct PortraitRef {
+    pub version: u32,
+    pub width: u32,
+    pub height: u32,
+    pub crop: bool,
+    pub x: u8,
+    pub y: u8,
+}
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub struct WalletEntry {
     pub balance: u32,
     pub actor: String,
@@ -624,6 +634,12 @@ pub struct WalletEntry {
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub struct Campaign {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[ts(optional, as = "Option<BTreeMap<String, PortraitRef>>")]
+    pub portraits: BTreeMap<String, PortraitRef>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[ts(optional, as = "Option<BTreeMap<String, String>>")]
+    pub backgrounds: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[ts(optional, as = "Option<BTreeMap<String, Vec<WalletEntry>>>")]
     pub wallets: BTreeMap<String, Vec<WalletEntry>>,
@@ -726,6 +742,8 @@ impl Campaign {
             rollback: None,
             history_start: 0,
             ability_inheritance: Default::default(),
+            portraits: Default::default(),
+            backgrounds: Default::default(),
             wallets: Default::default(),
             form_memory: Default::default(),
         }
@@ -939,6 +957,21 @@ pub enum Action {
     EditSheet {
         sheet: Box<Sheet>,
         reason: String,
+    },
+    SetPortrait {
+        trainer_id: String,
+        previous_version: u32,
+        width: u32,
+        height: u32,
+        crop: bool,
+        x: u8,
+        y: u8,
+        rgba: String,
+    },
+    SetBackground {
+        trainer_id: String,
+        region: String,
+        previous: Option<String>,
     },
     SetBalance {
         trainer_id: String,

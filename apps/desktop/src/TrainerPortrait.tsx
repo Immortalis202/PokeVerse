@@ -2,31 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import { ImagePlus, UserRound, X } from "lucide-react";
 import "./TrainerPortrait.css";
 
-type Portrait = { image: Blob; crop: boolean; x: number; y: number };
-function accessPortrait<T>(
-  mode: IDBTransactionMode,
-  action: (store: IDBObjectStore) => IDBRequest<T>,
-): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const opening = indexedDB.open("pokeverse-trainer-portraits", 1);
-    opening.onupgradeneeded = () =>
-      opening.result.createObjectStore("portraits");
-    opening.onerror = () => reject(opening.error);
-    opening.onsuccess = () => {
-      const db = opening.result;
-      const transaction = db.transaction("portraits", mode);
-      const request = action(transaction.objectStore("portraits"));
-      transaction.oncomplete = () => {
-        db.close();
-        resolve(request.result);
-      };
-      transaction.onabort = () => {
-        db.close();
-        reject(transaction.error);
-      };
-    };
-  });
-}
+import {
+  type Portrait,
+  accessPortrait,
+  localPortrait,
+  remotePortrait,
+  uploadPortrait,
+} from "./portraitSync";
+import { useCharacterSession } from "./characterSession";
+import { errorOf } from "./api";
 function useImageUrl(blob?: Blob) {
   const [url, setUrl] = useState("");
   useEffect(() => {
@@ -42,10 +26,17 @@ function useImageUrl(blob?: Blob) {
 export default function TrainerPortrait({
   trainerId,
   name,
+  viewOnly = false,
 }: {
   trainerId: string;
   name: string;
+  viewOnly?: boolean;
 }) {
+  const { campaign, send, pending } = useCharacterSession();
+  const ref = campaign?.portraits?.[trainerId];
+  const version = ref?.version ?? 0;
+  const original = useRef(0);
+  const online = !!send;
   const [saved, setSaved] = useState<Portrait>();
   const [draft, setDraft] = useState<Portrait>();
   const [error, setError] = useState("");
@@ -57,7 +48,8 @@ export default function TrainerPortrait({
   const draftUrl = useImageUrl(draft?.image);
   useEffect(() => {
     let active = true;
-    accessPortrait("readonly", (s) => s.get(trainerId))
+    setLoading(true);
+    (campaign ? remotePortrait(trainerId, ref) : localPortrait(trainerId))
       .then((value) => {
         if (active) setSaved(value);
       })
@@ -70,12 +62,12 @@ export default function TrainerPortrait({
     return () => {
       active = false;
     };
-  }, [trainerId]);
+  }, [trainerId, version, online, campaign?.id]);
   function picture(value: Portrait | undefined, url: string) {
     return value && url ? (
       <img
         src={url}
-        alt={name + "’s portrait"}
+        alt={name + "â€™s portrait"}
         style={{
           objectFit: value.crop ? "cover" : "contain",
           objectPosition: value.x + "% " + value.y + "%",
@@ -109,25 +101,31 @@ export default function TrainerPortrait({
   async function save() {
     setBusy(true);
     try {
-      if (draft)
+      if (campaign) {
+        if (!send || pending)
+          throw Error("Reconnect and settle pending actions first.");
+        await send(await uploadPortrait(trainerId, original.current, draft));
+      } else if (draft)
         await accessPortrait("readwrite", (s) => s.put(draft, trainerId));
       else await accessPortrait("readwrite", (s) => s.delete(trainerId));
       setSaved(draft);
       dialog.current?.close();
-    } catch {
-      setError(
-        "Could not save this portrait. Check available storage or try a smaller image.",
-      );
+    } catch (err) {
+      setError(errorOf(err).message);
     } finally {
       setBusy(false);
     }
   }
+  if (viewOnly)
+    return <div className="roster-portrait">{picture(saved, savedUrl)}</div>;
   return (
     <div className="trainer-portrait-control">
       <button
         className="trainer-portrait-card"
         disabled={loading}
         onClick={() => {
+          original.current = version;
+          setError("");
           setDraft(saved);
           dialog.current?.showModal();
         }}
@@ -163,7 +161,11 @@ export default function TrainerPortrait({
         <div className="trainer-portrait-preview">
           {picture(draft, draftUrl)}
         </div>
-        <p>Saved on this device for {name}.</p>
+        <p>
+          {campaign
+            ? "Visible to everyone in this campaign."
+            : "Saved on this device for " + name + "."}
+        </p>
         <input
           hidden
           ref={fileInput}
@@ -224,7 +226,9 @@ export default function TrainerPortrait({
         {error && <p role="alert">{error}</p>}
         <button
           className="primary"
-          disabled={busy || (!draft && !saved)}
+          disabled={
+            busy || (!!campaign && (!send || pending)) || (!draft && !saved)
+          }
           onClick={() => void save()}
         >
           Save portrait

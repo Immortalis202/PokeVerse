@@ -6,6 +6,9 @@ import DiceOverlay from "./DiceOverlay";
 import { DiceEventCursor, type DicePresentation } from "./dicePresentation";
 import { canViewBattleHp } from "./battleHpVisibility";
 import TrainingPointPool from "./TrainingPointPool";
+import { localPortrait, uploadPortrait } from "./portraitSync";
+import { savedRegion } from "./TrainerBanner";
+import TrainerPortrait from "./TrainerPortrait";
 import TrainerWallet from "./TrainerWallet";
 import TrainerProfile from "./TrainerProfile";
 import TrainerRoster from "./TrainerRoster";
@@ -284,7 +287,8 @@ export default function App() {
   };
   async function send(action: Action) {
     const c = campaignRef.current;
-    if (!c) throw new Error("Join a room first.");
+    if (!c || c.id !== campaign?.id)
+      throw new Error("Reopen the campaign before saving.");
     if (pending)
       throw new Error(
         "Resolve the unacknowledged command before submitting another action.",
@@ -310,6 +314,65 @@ export default function App() {
       throw e;
     }
   }
+  // Migrate at most one preference per command. The server checks absence
+  // atomically, including when two installations connect together.
+  const attemptedAppearance = useRef(new Set<string>());
+  useEffect(() => {
+    if (!campaign || !connected) {
+      attemptedAppearance.current.clear();
+      return;
+    }
+    if (!desktop || pending || busy) return;
+    let cancelled = false;
+    const runMigration = async () => {
+      for (const trainer of Object.values(campaign.sheets)) {
+        if (
+          !trainer ||
+          trainer.owner_id !== me ||
+          trainer.kind !== "trainer" ||
+          trainer.archived
+        )
+          continue;
+        const id = trainer.id;
+        const key = JSON.stringify([campaign.id, me, id]);
+        if (
+          !campaign.portraits?.[id] &&
+          !attemptedAppearance.current.has(key)
+        ) {
+          const value = await localPortrait(id).catch(() => undefined);
+          const action = value ? await uploadPortrait(id, 0, value) : undefined;
+          if (cancelled) return;
+          attemptedAppearance.current.add(key);
+          if (action) {
+            await send(action);
+            return;
+          }
+        }
+        if (
+          !campaign.backgrounds?.[id] &&
+          !attemptedAppearance.current.has(key + "region")
+        ) {
+          const region = savedRegion("pokeverse:trainer-canvas:" + id);
+          attemptedAppearance.current.add(key + "region");
+          if (region !== "Default") {
+            await send({
+              type: "set_background",
+              trainer_id: id,
+              previous: null,
+              region,
+            });
+            return;
+          }
+        }
+      }
+    };
+    void runMigration().catch((e) => {
+      if (!cancelled) setError(errorOf(e));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [campaign, connected, pending, busy, me]);
   const execute = (action: Action) =>
     run(async () => {
       await send(action);
@@ -956,6 +1019,35 @@ export default function App() {
                     )}
                     {sheetValues(campaign.sheets).map((s) => (
                       <div className="list-row" key={s.id}>
+                        {s.kind === "trainer" && (
+                          <CharacterSession.Provider
+                            value={{
+                              campaign,
+                              send: connected ? send : undefined,
+                            }}
+                          >
+                            <div
+                              className="roster-scene"
+                              style={{
+                                backgroundImage:
+                                  campaign.backgrounds?.[s.id] &&
+                                  campaign.backgrounds[s.id] !== "Default"
+                                    ? "url(/trainer-fields/" +
+                                      campaign.backgrounds[
+                                        s.id
+                                      ]!.toLowerCase() +
+                                      ".webp)"
+                                    : undefined,
+                              }}
+                            >
+                              <TrainerPortrait
+                                viewOnly
+                                trainerId={s.id}
+                                name={s.name}
+                              />
+                            </div>
+                          </CharacterSession.Provider>
+                        )}
                         <div>
                           <strong>{s.name}</strong>
                           <small>
@@ -1299,7 +1391,7 @@ export default function App() {
                   <h2>Back up this workspace</h2>
                   <p>
                     Workspace backups cover local databases only. They exclude
-                    device portraits and backgrounds. The server backs up
+                    device-only portraits and backgrounds. The server backs up
                     campaign data.
                   </p>
                   <button

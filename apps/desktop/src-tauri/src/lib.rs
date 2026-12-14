@@ -357,6 +357,25 @@ async fn room_read(state: &State<'_, AppState>, read: ReadRequest) -> Result<Ser
     }
 }
 #[tauri::command]
+async fn trainer_portrait(
+    state: State<'_, AppState>,
+    trainer_id: String,
+    version: u32,
+) -> Result<String> {
+    match room_read(
+        &state,
+        ReadRequest::Portrait {
+            trainer_id,
+            version,
+        },
+    )
+    .await?
+    {
+        ServerMessage::Portrait { rgba, .. } => Ok(rgba),
+        _ => Err(AppError::new("portrait", "Portrait unavailable")),
+    }
+}
+#[tauri::command]
 async fn campaign_history(
     state: State<'_, AppState>,
     before: Option<u32>,
@@ -497,6 +516,7 @@ pub fn run() {
             join_room,
             leave_room,
             room_command,
+            trainer_portrait,
             campaign_history,
             character_history,
             prepare_sync,

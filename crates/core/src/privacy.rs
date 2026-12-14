@@ -231,6 +231,12 @@ pub fn for_player(campaign: &Campaign, player: &str) -> Campaign {
     if player == campaign.gm_id {
         return view;
     }
+    view.backgrounds.retain(|id, _| {
+        campaign
+            .sheets
+            .get(id)
+            .is_some_and(|s| s.owner_id == player)
+    });
     view.wallets.retain(|id, _| {
         campaign
             .sheets

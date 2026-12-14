@@ -8,6 +8,7 @@ use axum::{
     routing::get,
     Router,
 };
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use pokeverse_core::{battle, catalog::Catalog, model::*, store::Store};
 use pokeverse_protocol::*;
 use rand::Rng;
@@ -70,6 +71,17 @@ impl Host {
         let answer = || -> Result<ServerMessage> {
             let store = lock(&self.store)?;
             match &read.read {
+                ReadRequest::Portrait {
+                    trainer_id,
+                    version,
+                } => {
+                    // Only the authenticated campaign connection can issue reads.
+                    let pixels: Vec<u8>=store.campaigns.query_row("SELECT pixels FROM trainer_images WHERE campaign_id=?1 AND trainer_id=?2 AND version=?3",params![self.campaign_id,trainer_id,version],|row|row.get(0)).optional()?.ok_or_else(||AppError::new("missing","Portrait changed or removed"))?;
+                    Ok(ServerMessage::Portrait {
+                        request_id: read.request_id.clone(),
+                        rgba: STANDARD.encode(pixels),
+                    })
+                }
                 ReadRequest::History { before, limit } => {
                     if !(1..=200).contains(limit) {
                         return Err(AppError::new(
@@ -276,6 +288,28 @@ impl Host {
         // Only the changed rows: the campaign row, changed characters and
         // the new event, atomically with the receipt.
         let tx = store.campaigns.transaction()?;
+        if let Action::SetPortrait {
+            trainer_id,
+            rgba,
+            width,
+            height,
+            ..
+        } = &cmd.action
+        {
+            if rgba.is_empty() {
+                tx.execute(
+                    "DELETE FROM trainer_images WHERE campaign_id=?1 AND trainer_id=?2",
+                    params![next.id, trainer_id],
+                )?;
+            } else {
+                let pixels = STANDARD
+                    .decode(rgba)
+                    .ok()
+                    .filter(|p| p.len() == (width * height * 4) as usize)
+                    .ok_or_else(|| AppError::new("validation", "Invalid portrait pixel data"))?;
+                tx.execute("INSERT OR REPLACE INTO trainer_images(campaign_id,trainer_id,version,pixels) VALUES(?1,?2,?3,?4)",params![next.id,trainer_id,next.portraits[trainer_id].version,pixels])?;
+            }
+        }
         pokeverse_core::store::save_campaign_change(&tx, &current, &next)?;
         if cmd.action.records_character_history() {
             pokeverse_core::store::record_character_changes(

@@ -589,3 +589,19 @@
   gap: 12px;
   margin: 16px 0;
 }
+
+.roster-scene {
+  flex: 0 0 96px;
+  display: grid;
+  place-items: center;
+  background: var(--surface-inset) center/cover;
+  border-radius: 10px;
+}
+.roster-portrait,
+.roster-portrait img {
+  width: 56px;
+  height: 68px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+}
