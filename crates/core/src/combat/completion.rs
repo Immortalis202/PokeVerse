@@ -5,6 +5,14 @@ use super::*;
 #[serde(default)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub struct MoveCompletionState {
+    /// Saved encounter adoption: absent on historical battles.
+    pub lucky_all_rolls: bool,
+    /// Internal execution guard; never serialized or exposed to clients.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub(crate) lucky_processing: Option<String>,
+    /// Shared-damage rolls whose single replacement was used; no future faces.
+    pub lucky_shared_spent: BTreeSet<String>,
     pub techno_blast_prepared: BTreeMap<String, (u32, String)>,
     pub judgment_prepared: BTreeMap<String, judgment::JudgmentProfile>,
     pub judgment_casts: BTreeMap<u32, judgment::JudgmentCast>,
@@ -70,6 +78,7 @@ pub struct MoveCompletionState {
     /// Powdered combatants, and Powder damage dice owed after declaring a Fire move.
     pub powdered: BTreeSet<String>,
     pub powder_due: BTreeMap<String, u32>,
+    pub powder_sources: BTreeMap<String, String>,
     /// Embargoed combatants: no items may be used on them this scene.
     pub embargoed: BTreeSet<String>,
     /// Memento reductions that persist across switching, by target.
@@ -105,6 +114,10 @@ pub fn initial(engine: &str) -> MoveCompletionState {
         return MoveCompletionState::default();
     };
     MoveCompletionState {
+        lucky_all_rolls: last
+            .strip_prefix("MOVE-A")
+            .and_then(|id| id.parse::<u32>().ok())
+            .is_some_and(|id| id >= 59),
         hold_hands: BTreeMap::new(),
         blocks: blocks.keys().filter(|id| *id <= last).cloned().collect(),
         ..Default::default()

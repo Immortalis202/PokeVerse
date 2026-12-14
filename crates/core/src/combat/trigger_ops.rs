@@ -102,6 +102,7 @@ pub fn powder(c: &mut Campaign, id: &str, dice: &[u8]) -> Result<i32> {
     let p = fighter_mut(c, id)?;
     p.hp = (p.hp - damage).max(0);
     flow_mut(c).completion.powder_due.remove(id);
+    flow_mut(c).completion.powder_sources.remove(id);
     Ok(damage)
 }
 
@@ -176,6 +177,9 @@ pub fn effect(c: &mut Campaign, q: &QueuedAction, dice: &[u8], cat: &Catalog) ->
         "powder" => {
             if !completion::immune_target(c, q, cat)? {
                 flow_mut(c).completion.powdered.insert(q.target_id.clone());
+                if lucky_rolls::enabled(c) {
+                    flow_mut(c).completion.powder_sources.insert(q.target_id.clone(), q.actor_id.clone());
+                }
             }
         }
         "curse" => {

@@ -1023,15 +1023,15 @@ pub fn damage_dice_bonus(
 }
 
 /// Added item recoil shares the existing raw-success basis; native Recoil is not duplicated.
+pub(super) fn recoil_applies(c: &Campaign, q: &QueuedAction, cat: &Catalog) -> Result<bool> {
+    Ok(life_orb(c, &q.actor_id, q.sequence)
+        && fighter(c, &q.actor_id)?.hp > 0
+        && move_entry(cat, &q.move_name)?["Attributes"]["Recoil"] != true
+        && !["Rock Head", "Magic Guard", "Wonder Guard"]
+            .contains(&fighter(c, &q.actor_id)?.selected_ability.as_str()))
+}
 pub fn recoil_dice(c: &Campaign, q: &QueuedAction, cat: &Catalog) -> Result<u32> {
-    if !life_orb(c, &q.actor_id, q.sequence)
-        || fighter(c, &q.actor_id)?.hp == 0
-        || move_entry(cat, &q.move_name)?["Attributes"]["Recoil"] == true
-        || ["Rock Head", "Magic Guard", "Wonder Guard"]
-            .contains(&fighter(c, &q.actor_id)?.selected_ability.as_str())
-    {
-        return Ok(0);
-    }
+    if !recoil_applies(c, q, cat)? { return Ok(0); }
     // Shared damage is one attack: resolve its added recoil after the final target,
     // using all successes in the largest shared roll rather than repeating prefixes.
     if q.targets.iter().any(|target| {

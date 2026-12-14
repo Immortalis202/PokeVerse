@@ -1252,10 +1252,13 @@ pub fn lifecycle(_before: &Campaign, c: &mut Campaign, cat: &Catalog) -> Result<
     }
     Ok(())
 }
+pub(super) fn indirect_immune(c: &Campaign, id: &str) -> bool {
+    fighter(c, id).is_ok_and(|p| !house::ring(c, p) && p.has_any_ability(&["Magic Guard", "Wonder Guard"]))
+}
 pub(super) fn indirect(c: &mut Campaign, id: &str, n: i32) -> Result<()> {
-    let ring = fighter(c, id).is_ok_and(|p| house::ring(c, p));
+    let immune = indirect_immune(c, id);
     let p = fighter_mut(c, id)?;
-    if ring || !p.has_any_ability(&["Magic Guard", "Wonder Guard"]) {
+    if !immune {
         p.hp = (p.hp - n.max(0)).max(0);
     }
     Ok(())
@@ -2033,7 +2036,7 @@ pub fn chance(name: &str) -> Option<(&'static str, u32)> {
         _ => None,
     }
 }
-fn chance_dice(c: &Campaign, q: &QueuedAction) -> Result<u32> {
+pub(super) fn chance_dice(c: &Campaign, q: &QueuedAction) -> Result<u32> {
     Ok(chance(&q.move_name).map_or(0, |(_, n)| {
         let n = n
             + items::completion::loaded(c, &q.actor_id)
@@ -2117,7 +2120,7 @@ pub fn shield_reduction(c: &Campaign, q: &QueuedAction, m: &serde_json::Value) -
             _ => 3,
         })
 }
-fn recoil_immune(c: &Campaign, p: &Combatant) -> bool {
+pub(super) fn recoil_immune(c: &Campaign, p: &Combatant) -> bool {
     if house::ring(c, p) {
         return false;
     }

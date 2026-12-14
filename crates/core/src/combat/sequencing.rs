@@ -68,7 +68,7 @@ fn loyalty(c: &Campaign, id: &str) -> Result<u32> {
     }
     Ok(n as u32)
 }
-fn check(c: &Campaign, a: &Action) -> Result<Option<(&'static str, u32)>> {
+pub(super) fn check(c: &Campaign, a: &Action) -> Result<Option<(&'static str, u32)>> {
     if !enabled(c) {
         return Ok(None);
     }
@@ -110,7 +110,8 @@ fn check(c: &Campaign, a: &Action) -> Result<Option<(&'static str, u32)>> {
 pub fn successive_loyalty(c: &Campaign, id: &str) -> Result<u32> {
     let p = fighter(c, id)?;
     if enabled(c) && p.has_ability("Defeatist") && p.hp * 2 <= p.max_hp {
-        loyalty(c, id)
+        let n = loyalty(c, id)?;
+        Ok(n + u32::from(n > 0 && lucky_rolls::eligible(c, id)))
     } else {
         Ok(0)
     }
@@ -152,7 +153,7 @@ pub fn apply_stats(c: &Campaign, p: &Combatant, s: &mut Sheet) {
         }
     }
 }
-fn parental(c: &Campaign, a: &Action) -> bool {
+pub(super) fn parental(c: &Campaign, a: &Action) -> bool {
     matches!(a, Action::Damage { .. })
         && enabled(c)
         && current(c).is_ok_and(|q| {
@@ -167,7 +168,8 @@ fn parental(c: &Campaign, a: &Action) -> bool {
         })
 }
 fn lucky_damage(c: &Campaign, a: &Action, dice: u32) -> bool {
-    dice > 0
+    !lucky_rolls::enabled(c)
+        && dice > 0
         && matches!(a, Action::Damage { .. })
         && current(c).is_ok_and(|q| {
             q.shared_dice.is_empty()
@@ -819,6 +821,12 @@ pub fn missed_with_targets(
 }
 
 pub fn roll_limit(c: &Campaign, a: &Action) -> u32 {
+    let base = legacy_roll_limit(c, a);
+    // Each nonempty, disjoint success pool reserves at most one replacement.
+    // Count validation still uses the exact shared plan; this is its derived cap.
+    if lucky_rolls::enabled(c) { base * 2 } else { base }
+}
+fn legacy_roll_limit(c: &Campaign, a: &Action) -> u32 {
     if !enabled(c) {
         100
     } else if parental(c, a) {

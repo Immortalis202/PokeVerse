@@ -148,7 +148,12 @@ pub fn effect(c: &mut Campaign, q: &QueuedAction, cat: &Catalog) -> Result<()> {
             }
         }
         "lucky-chant" => {
-            let scope = side_scope(c, &a)?;
+            let scope = if lucky_rolls::enabled(c) {
+                // The validated queue contains only original, in-range cast recipients.
+                format!("combatant:{t}")
+            } else {
+                side_scope(c, &a)?
+            };
             install(c, "Lucky Chant", &scope, None, &source);
         }
         "court-change" => {
@@ -178,7 +183,28 @@ pub fn effect(c: &mut Campaign, q: &QueuedAction, cat: &Catalog) -> Result<()> {
                 }
                 None
             };
+            let mut lucky_swaps = BTreeMap::new();
+            if lucky_rolls::enabled(c) {
+                for r in &flow(c)?.battlefield.rules {
+                    if r.kind != "Lucky Chant" { continue; }
+                    let subject = r.scope.strip_prefix("combatant:")
+                        .and_then(|id| special::registered(c, id).ok())
+                        .filter(|p| p.deployed && p.hp > 0)
+                        .ok_or_else(|| AppError::new("manual_rule", "Court Change needs an active Lucky Chant recipient with a matching opposing slot"))?;
+                    let slot = subject.field_slot.ok_or_else(|| AppError::new("manual_rule", "Court Change cannot map a slotless Lucky Chant recipient"))?;
+                    let opposing: Vec<_> = battle(c)?.combatants.iter()
+                        .filter(|p| p.deployed && p.hp > 0 && p.side != subject.side && p.field_slot == Some(slot)).collect();
+                    let [target] = opposing.as_slice() else {
+                        return Err(AppError::new("manual_rule", "Court Change Lucky Chant slot mapping is absent or ambiguous"));
+                    };
+                    lucky_swaps.insert(r.id.clone(), format!("combatant:{}", target.id));
+                }
+            }
             for r in &mut flow_mut(c).battlefield.rules {
+                if let Some(scope) = lucky_swaps.get(&r.id) {
+                    r.scope = scope.clone();
+                    continue;
+                }
                 if let Some(s) = swap(&r.scope) {
                     r.scope = s;
                 }

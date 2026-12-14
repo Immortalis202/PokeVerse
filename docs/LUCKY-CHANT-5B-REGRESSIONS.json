@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "purpose": "Deterministic expected roll vectors for proven missing paths. These are reviewable fixtures, not passing runtime evidence. Activate public-action regressions with each fix in 5C; do not assert the current bug as desired behavior.",
+  "purpose": "Normalized expected vectors prepared in 5B, mapped in 5C to public-action family regressions. Tests construct valid campaigns and use actual formula counts; these illustrative vectors are not serialized campaigns or whole-card certifications.",
   "matrix_requirements": [
     "unprotected control",
     "all successes",
@@ -35,8 +35,9 @@
         ]
       ],
       "expected_reserved_dice": 4,
-      "status": "pending-5C-executable-regression",
-      "expectation": "One added Accuracy die for ally; protecting ally alone gives no replacement."
+      "status": "public-action-regression-added-5C",
+      "expectation": "One added Accuracy die for ally; protecting ally alone gives no replacement.",
+      "test": "completion_a56_all_rolls_help_another_checks_the_helper_not_the_ally"
     },
     {
       "id": "grudge-loyalty",
@@ -61,8 +62,9 @@
         ]
       ],
       "expected_reserved_dice": 4,
-      "status": "pending-5C-executable-regression",
-      "expectation": "Compare successes against saved Grudge difficulty; unprotected actor cannot borrow target protection."
+      "status": "public-action-regression-added-5C",
+      "expectation": "Compare successes against saved Grudge difficulty; unprotected actor cannot borrow target protection.",
+      "test": "completion_a56_all_rolls_grudge_malignant_and_zero_status_checks"
     },
     {
       "id": "hold-hands-target-will",
@@ -85,8 +87,9 @@
         ]
       ],
       "expected_reserved_dice": 3,
-      "status": "pending-5C-executable-regression",
-      "expectation": "Tie against two Accuracy successes resists; resolved action still cannot be replayed."
+      "status": "public-action-regression-added-5C",
+      "expectation": "Tie against two Accuracy successes resists; resolved action still cannot be replayed.",
+      "test": "completion_a56_all_rolls_hold_hands_and_target_resistance_use_target_protection"
     },
     {
       "id": "malignant-loyalty",
@@ -111,8 +114,9 @@
         ]
       ],
       "expected_reserved_dice": 4,
-      "status": "pending-5C-executable-regression",
-      "expectation": "Three successes prevent next-round allegiance change."
+      "status": "public-action-regression-added-5C",
+      "expectation": "Three successes prevent next-round allegiance change.",
+      "test": "completion_a56_all_rolls_grudge_malignant_and_zero_status_checks"
     },
     {
       "id": "ability-precheck-and-accuracy",
@@ -146,8 +150,9 @@
         ]
       ],
       "expected_reserved_dice": 7,
-      "status": "pending-5C-executable-regression",
-      "expectation": "Independent Loyalty and Accuracy lanes; unused reserved surplus never leaks after failure."
+      "status": "public-action-regression-added-5C",
+      "expectation": "Independent Loyalty and Accuracy lanes; unused reserved surplus never leaks after failure.",
+      "test": "completion_a56_all_rolls_loyalty_precheck_and_accuracy_have_separate_replacements"
     },
     {
       "id": "tri-attack-independent",
@@ -188,8 +193,9 @@
         ]
       ],
       "expected_reserved_dice": 9,
-      "status": "pending-5C-executable-regression",
-      "expectation": "Burn, Freeze and Paralysis independently trigger; one per check, not one per command."
+      "status": "public-action-regression-added-5C",
+      "expectation": "Burn, Freeze and Paralysis independently trigger; one per check, not one per command.",
+      "test": "completion_a56_all_rolls_compound_and_completion_chance_pools_are_independent"
     },
     {
       "id": "item-and-native-chance",
@@ -219,8 +225,9 @@
         ]
       ],
       "expected_reserved_dice": 5,
-      "status": "pending-5C-executable-regression",
-      "expectation": "Each independent Chance check gets one; no adjacent-pool leak."
+      "status": "public-action-regression-added-5C",
+      "expectation": "Each independent Chance check gets one; no adjacent-pool leak.",
+      "test": "completion_a56_all_rolls_item_chance_and_flame_burst_splash_are_separate_checks"
     },
     {
       "id": "native-recoil-and-chance",
@@ -249,8 +256,9 @@
         ]
       ],
       "expected_reserved_dice": 4,
-      "status": "pending-5C-executable-regression",
-      "expectation": "Self-damage pool is harmful and skipped; beneficial outgoing Chance uses 6-only."
+      "status": "public-action-regression-added-5C",
+      "expectation": "Self-damage pool is harmful and skipped; beneficial outgoing Chance uses 6-only.",
+      "test": "completion_a56_all_rolls_harmful_costs_are_skipped_and_native_chance_still_rerolls"
     },
     {
       "id": "splash-per-recipient",
@@ -278,8 +286,9 @@
         ]
       ],
       "expected_reserved_dice": 4,
-      "status": "pending-5C-executable-regression",
-      "expectation": "Each separately resolved splash target receives one success; protect source, not victims."
+      "status": "public-action-regression-added-5C",
+      "expectation": "Each separately resolved splash target receives one success; protect source, not victims.",
+      "test": "completion_a56_all_rolls_item_chance_and_flame_burst_splash_are_separate_checks"
     },
     {
       "id": "grapple-target",
@@ -302,8 +311,9 @@
         ]
       ],
       "expected_reserved_dice": 3,
-      "status": "pending-5C-executable-regression",
-      "expectation": "Target meets saved Accuracy successes; caster-only protection gives none."
+      "status": "public-action-regression-added-5C",
+      "expectation": "Target meets saved Accuracy successes; caster-only protection gives none.",
+      "test": "completion_a56_all_rolls_hold_hands_and_target_resistance_use_target_protection"
     },
     {
       "id": "ambush-target",
@@ -326,8 +336,9 @@
         ]
       ],
       "expected_reserved_dice": 3,
-      "status": "pending-5C-executable-regression",
-      "expectation": "Insight+Alert target pool uses target eligibility; zero pool has no replacement."
+      "status": "public-action-regression-added-5C",
+      "expectation": "Insight+Alert target pool uses target eligibility; zero pool has no replacement.",
+      "test": "completion_a56_all_rolls_hold_hands_and_target_resistance_use_target_protection"
     },
     {
       "id": "zero-status",
@@ -342,8 +353,9 @@
         []
       ],
       "expected_reserved_dice": 0,
-      "status": "pending-5C-executable-regression",
-      "expectation": "No unsuccessful face exists; expected count is exactly zero."
+      "status": "public-action-regression-added-5C",
+      "expectation": "No unsuccessful face exists; expected count is exactly zero.",
+      "test": "completion_a56_all_rolls_grudge_malignant_and_zero_status_checks"
     },
     {
       "id": "field-survival",
@@ -366,8 +378,9 @@
         ]
       ],
       "expected_reserved_dice": 3,
-      "status": "pending-5C-executable-regression",
-      "expectation": "Two successes meet difficulty two; responsible subject owns defensive survival check."
+      "status": "public-action-regression-added-5C",
+      "expectation": "Two successes meet difficulty two; responsible subject owns defensive survival check.",
+      "test": "completion_a56_all_rolls_field_survival_and_contests_keep_lanes_separate"
     },
     {
       "id": "contest-contenders",
@@ -398,8 +411,9 @@
         ]
       ],
       "expected_reserved_dice": 5,
-      "status": "pending-5C-executable-regression",
-      "expectation": "Only first contender protected; separate slices, first wins without tie redraw."
+      "status": "public-action-regression-added-5C",
+      "expectation": "Only first contender protected; separate slices, first wins without tie redraw.",
+      "test": "completion_a56_all_rolls_field_survival_and_contests_keep_lanes_separate"
     },
     {
       "id": "ongoing-source",
@@ -422,8 +436,9 @@
         ]
       ],
       "expected_reserved_dice": 3,
-      "status": "pending-5C-executable-regression",
-      "expectation": "Responsible protected source gets one; harmed target protection does not improve outgoing damage."
+      "status": "public-action-regression-added-5C",
+      "expectation": "Responsible protected source gets one; harmed target protection does not improve outgoing damage.",
+      "test": "completion_a56_all_rolls_ticks_retaliation_and_ownerless_hazards_use_provenance"
     },
     {
       "id": "retaliation-source",
@@ -446,8 +461,9 @@
         ]
       ],
       "expected_reserved_dice": 3,
-      "status": "pending-5C-executable-regression",
-      "expectation": "Responsible Pok\u00e9mon owns retaliation; ownerless effects cannot inherit victim protection."
+      "status": "public-action-regression-added-5C",
+      "expectation": "Responsible Pok\u00e9mon owns retaliation; ownerless effects cannot inherit victim protection.",
+      "test": "completion_a56_all_rolls_ticks_retaliation_and_ownerless_hazards_use_provenance"
     },
     {
       "id": "contact-prefix-and-selection",
@@ -478,8 +494,9 @@
         ]
       ],
       "expected_reserved_dice": 5,
-      "status": "pending-5C-executable-regression",
-      "expectation": "6-only trigger prefix gets one; selection suffix remains exactly 2, selecting Poison."
+      "status": "public-action-regression-added-5C",
+      "expectation": "6-only trigger prefix gets one; selection suffix remains exactly 2, selecting Poison.",
+      "test": "completion_a56_all_rolls_ability_trigger_does_not_reroll_selection_face"
     },
     {
       "id": "quick-draw",
@@ -504,8 +521,9 @@
         ]
       ],
       "expected_reserved_dice": 4,
-      "status": "pending-5C-executable-regression",
-      "expectation": "Self-benefit Chance check rerolls one failure; a failed replacement cannot trigger."
+      "status": "public-action-regression-added-5C",
+      "expectation": "Self-benefit Chance check rerolls one failure; a failed replacement cannot trigger.",
+      "test": "completion_a56_all_rolls_quick_draw_and_gulp_missile_use_ability_owner"
     },
     {
       "id": "harmful-cost",
@@ -526,8 +544,9 @@
         ]
       ],
       "expected_reserved_dice": 2,
-      "status": "pending-5C-executable-regression",
-      "expectation": "Automatically skip reroll increasing self-damage, even when protected."
+      "status": "public-action-regression-added-5C",
+      "expectation": "Automatically skip reroll increasing self-damage, even when protected.",
+      "test": "completion_a56_all_rolls_harmful_costs_are_skipped_and_native_chance_still_rerolls"
     },
     {
       "id": "ownerless-hazard",
@@ -548,8 +567,9 @@
         ]
       ],
       "expected_reserved_dice": 2,
-      "status": "pending-5C-executable-regression",
-      "expectation": "No responsible Pok\u00e9mon, so no Lucky Chant replacement."
+      "status": "public-action-regression-added-5C",
+      "expectation": "No responsible Pok\u00e9mon, so no Lucky Chant replacement.",
+      "test": "completion_a56_all_rolls_ticks_retaliation_and_ownerless_hazards_use_provenance"
     }
   ]
 }

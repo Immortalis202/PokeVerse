@@ -32,6 +32,7 @@ pub mod interactions;
 pub mod item_ops;
 pub mod items;
 pub mod judgment;
+pub mod lucky_rolls;
 pub mod provenance;
 pub mod recurring;
 pub mod reviewed;
@@ -884,6 +885,10 @@ fn ice_damage_pool(c: &Campaign, q: &QueuedAction, modifier: i32, cat: &Catalog)
     Ok(n as u32)
 }
 pub fn dice_count(c: &Campaign, a: &Action, cat: &Catalog) -> Result<u32> {
+    let base = legacy_dice_count(c, a, cat)?;
+    lucky_rolls::count(c, a, cat, base)
+}
+fn legacy_dice_count(c: &Campaign, a: &Action, cat: &Catalog) -> Result<u32> {
     copies::phase(c, a)?;
     if let Action::Standalone { command, reason } = a {
         standalone::transition(c, &c.gm_id, command, reason, &[], cat)?;
@@ -1110,7 +1115,8 @@ fn base_dice_count(c: &Campaign, a: &Action, cat: &Catalog) -> Result<u32> {
     };
     Ok(
         base + u32::from(
-            id.is_some_and(|id| fighter(c, id).is_ok_and(|p| field_ops::reroll(c, p))),
+            (base > 0 || !lucky_rolls::enabled(c))
+                && id.is_some_and(|id| fighter(c, id).is_ok_and(|p| field_ops::reroll(c, p))),
         ),
     )
 }
@@ -1145,6 +1151,20 @@ fn install_pending(c: &mut Campaign, q: &QueuedAction) {
     });
 }
 pub fn transition(
+    c: &Campaign,
+    actor: &str,
+    a: &Action,
+    dice: Vec<u8>,
+    cat: &Catalog,
+) -> Result<(Campaign, String)> {
+    if lucky_rolls::should_plan(c, a) {
+        if let Some(result) = lucky_rolls::transition(c, actor, a, &dice, cat)? {
+            return Ok(result);
+        }
+    }
+    transition_legacy(c, actor, a, dice, cat)
+}
+fn transition_legacy(
     c: &Campaign,
     actor: &str,
     a: &Action,
@@ -3288,12 +3308,16 @@ fn transition_inner(
                 return Err(error("A fainted Pokemon cannot check conditions"));
             }
             let net = if ["burn", "sleep"].contains(&kind.as_str()) {
-                let base = dice_count(c, a, cat)? - u32::from(field_ops::reroll(c, p));
+                let count = dice_count(c, a, cat)?;
+                let base = count
+                    - u32::from(
+                        field_ops::reroll(c, p) && (count > 0 || !lucky_rolls::enabled(c)),
+                    );
                 action_success(&mut next, combatant_id, &dice, base)
                     + i32::from(p.runtime.fate_pending)
             } else {
                 let mut dice = dice.clone();
-                let reroll = field_ops::lucky(c, p);
+                let reroll = field_ops::lucky(c, p) && (!dice.is_empty() || !lucky_rolls::enabled(c));
                 let base = dice.len() as u32 - u32::from(reroll);
                 field_ops::try_reroll_failed(&mut dice, base, reroll)?;
                 (rules::successes(&dice) - confusion(c, p)).max(0)
@@ -6627,7 +6651,10 @@ fn lucky_effect_pool(
     count: u32,
     cat: &Catalog,
 ) -> Result<Option<(std::ops::Range<usize>, u8)>> {
-    if count == 0 || !fighter(c, &q.actor_id).is_ok_and(|p| field_ops::lucky(c, p)) {
+    if lucky_rolls::enabled(c)
+        || count == 0
+        || !fighter(c, &q.actor_id).is_ok_and(|p| field_ops::lucky(c, p))
+    {
         return Ok(None);
     }
     if q.move_name == "Lunar Dance" {

@@ -268,7 +268,7 @@ pub fn guard(c: &Campaign, id: &str, name: &str, cat: &Catalog) -> Result<()> {
     }
     Ok(())
 }
-fn adjusted(c: &Campaign, q: &QueuedAction, p: &Pool) -> Result<u32> {
+pub(super) fn adjusted(c: &Campaign, q: &QueuedAction, p: &Pool) -> Result<u32> {
     if p.dice == 0 || q.ice || (provenance::enabled(c) && q.sheer_force) {
         return Ok(0);
     }

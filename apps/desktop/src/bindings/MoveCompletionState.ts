@@ -13,6 +13,14 @@ import type { MetronomeTable } from "./MetronomeTable";
 import type { MoneyAward } from "./MoneyAward";
 
 export type MoveCompletionState = {
+  /**
+   * Saved encounter adoption: absent on historical battles.
+   */
+  lucky_all_rolls: boolean;
+  /**
+   * Shared-damage rolls whose single replacement was used; no future faces.
+   */
+  lucky_shared_spent: Array<string>;
   techno_blast_prepared: { [key in string]?: [number, string] };
   judgment_prepared: { [key in string]?: JudgmentProfile };
   judgment_casts: { [key in number]?: JudgmentCast };
@@ -132,6 +140,7 @@ export type MoveCompletionState = {
    */
   powdered: Array<string>;
   powder_due: { [key in string]?: number };
+  powder_sources: { [key in string]?: string };
   /**
    * Embargoed combatants: no items may be used on them this scene.
    */

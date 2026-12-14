@@ -487,6 +487,9 @@ describe("structured core battle controls", () => {
             "0.37.0-core",
           ].includes(engine),
           completion: {
+            lucky_all_rolls: Number(engine.split(".")[1]) >= 94,
+            lucky_shared_spent: [],
+            powder_sources: {},
             blocks: [
               ...(Number(engine.split(".")[1]) >= 38 ? ["MOVE-A03"] : []),
               ...(Number(engine.split(".")[1]) >= 39 ? ["MOVE-A04"] : []),

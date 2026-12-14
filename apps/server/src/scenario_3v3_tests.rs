@@ -268,7 +268,15 @@ impl Network {
         .await
         .expect("scenario room retained database handles after shutdown");
     }
-    async fn send(&self, role: usize, actor: &str, command: Command) -> Result<Campaign> {
+    fn send<'a>(
+        &'a self,
+        role: usize,
+        actor: &'a str,
+        command: Command,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Campaign>> + 'a>> {
+        Box::pin(self.send_inner(role, actor, command))
+    }
+    async fn send_inner(&self, role: usize, actor: &str, command: Command) -> Result<Campaign> {
         if role == 0 {
             return self.host.host.apply(actor, &command);
         }
@@ -335,7 +343,13 @@ impl Driver {
     async fn with_trace(network: bool, trace: bool) -> Self {
         Self::variant(network, if trace { "trace" } else { "ordinary" }).await
     }
-    async fn variant(network: bool, variant: &str) -> Self {
+    fn variant(
+        network: bool,
+        variant: &str,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Self> + '_>> {
+        Box::pin(Self::variant_inner(network, variant))
+    }
+    async fn variant_inner(network: bool, variant: &str) -> Self {
         let dirs: Vec<_> = (0..if network { 4 } else { 0 })
             .map(|_| tempfile::tempdir().unwrap())
             .collect();
@@ -434,7 +448,24 @@ impl Driver {
         format!("step {} role {role} revision {} round/turn {:?} pending {:?}\n{action:?}\ndice={faces:?}", self.steps,self.c.revision,self.c.battle.as_ref().map(|b|(b.round,b.flow.as_ref().map(|f|f.turn))),self.c.battle.as_ref().and_then(|b|b.flow.as_ref()).map(|f|&f.queue))
     }
     // successes=None means every die gets face; Some(n) gives n successes and failures after them.
-    async fn step(&mut self, role: usize, action: Action, face: u8, successes: Option<usize>) {
+    // A scripted step retains full expected/actual campaign snapshots across
+    // awaits. Box it so enclosing scenario futures do not inline those snapshots.
+    fn step(
+        &mut self,
+        role: usize,
+        action: Action,
+        face: u8,
+        successes: Option<usize>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + '_>> {
+        Box::pin(self.step_inner(role, action, face, successes))
+    }
+    async fn step_inner(
+        &mut self,
+        role: usize,
+        action: Action,
+        face: u8,
+        successes: Option<usize>,
+    ) {
         self.steps += 1;
         assert!(
             self.steps < LIMIT,
@@ -1168,15 +1199,18 @@ async fn measure_3v3_traffic_and_storage() {
     metrics.report("3v3 gym battle");
 }
 
+// Keep the large scripted future on the heap. The baseline scenario already
+// overflows Windows' default test-thread stack when nested inline in timeout.
+// This changes storage only: actions, assertions and deadlines remain identical.
 #[tokio::test]
 async fn scenario_3v3_engine_complete_gym_battle() {
-    tokio::time::timeout(Duration::from_secs(60), scenario(false))
+    tokio::time::timeout(Duration::from_secs(60), Box::pin(scenario(false)))
         .await
         .expect("headless scenario deadline exceeded");
 }
 #[tokio::test]
 async fn scenario_3v3_websocket_matches_engine_receipts_and_reconnect() {
-    tokio::time::timeout(Duration::from_secs(120), scenario(true))
+    tokio::time::timeout(Duration::from_secs(120), Box::pin(scenario(true)))
         .await
         .expect("WebSocket scenario deadline exceeded");
 }
