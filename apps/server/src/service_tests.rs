@@ -223,6 +223,77 @@ fn backups_are_written_and_pruned_to_the_retention_limit() {
     assert!(written[3].join("campaigns.db").is_file());
 }
 
+#[tokio::test]
+async fn restoring_a_backup_brings_back_its_state_on_a_stopped_server() {
+    let data = tempfile::tempdir().unwrap();
+    let config = fixed_address_config(data.path());
+    let official = DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .create_campaign("Official")
+        .unwrap();
+    let player = Client::new();
+    let service = Service::start(&config).await.unwrap();
+    player
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    // A running server holds the data directory: nothing can restore under it.
+    assert_eq!(
+        DataDir::open(&config.data_dir, &config.catalog)
+            .err()
+            .unwrap()
+            .code,
+        "locked"
+    );
+    service.shutdown().await;
+
+    let admin = DataDir::open(&config.data_dir, &config.catalog).unwrap();
+    let identity = room::lock(&admin.store).unwrap().player_id.clone();
+    let backup = admin.backup(10).unwrap();
+    let backup_id = backup.file_name().unwrap().to_str().unwrap().to_owned();
+    admin.create_campaign("Later").unwrap();
+    assert_eq!(admin.campaigns().unwrap().len(), 2);
+    assert_eq!(
+        admin.restore_backup("not-a-backup").err().unwrap().code,
+        "validation"
+    );
+    admin.restore_backup(&backup_id).unwrap();
+
+    // The backup's state, with the server's identity and accounts.
+    let names: Vec<_> = admin
+        .campaigns()
+        .unwrap()
+        .into_iter()
+        .map(|c| c.campaign.name)
+        .collect();
+    assert_eq!(names, ["Official"]);
+    assert_eq!(room::lock(&admin.store).unwrap().player_id, identity);
+    assert!(admin
+        .accounts()
+        .unwrap()
+        .iter()
+        .any(|a| a.player_id == player.player_id()));
+    let log = admin.admin_log(5).unwrap();
+    assert_eq!(log.last().unwrap().action, "restore_backup");
+    assert_eq!(log.last().unwrap().target, backup_id);
+    // A safety backup of the replaced state was written first.
+    let backups = std::fs::read_dir(data.path().join("backups"))
+        .unwrap()
+        .count();
+    assert_eq!(backups, 2);
+    drop(admin);
+
+    // The restored server hosts the campaign and the player rejoins.
+    let service = Service::start(&config).await.unwrap();
+    let (remote, view) = player.open(&service, &official.campaign.id).await.unwrap();
+    assert_eq!(view.name, "Official");
+    remote.task.abort();
+    service.shutdown().await;
+}
+
 #[test]
 fn campaign_names_are_validated() {
     let data = tempfile::tempdir().unwrap();

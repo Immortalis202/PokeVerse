@@ -1741,9 +1741,33 @@ Steps, each its own commit:
 
 | Step | Scope                                                             |
 | ---- | ----------------------------------------------------------------- |
-| 7a   | Complete-workflow acceptance test; saved copies follow the server |
-| 7b   | `restore-backup` on the server                                    |
+| 7a   | `restore-backup` on the server (done)                             |
+| 7b   | Complete-workflow acceptance test; saved copies follow the server |
 | 7c   | Operations runbook, acceptance checklist, closing the migration   |
+
+The restore command comes first (7a), since the acceptance test (7b)
+restores a backup during a session.
+
+**7a outcome (`restore-backup`).**
+
+- **Command.** `pokeverse-server restore-backup <ID>`, where the ID is a
+  folder name under `<data-dir>/backups/` (`backup` prints its path). It
+  runs only on a stopped server: a running one holds the data directory's
+  lock, and the command then says to stop it first. It is not an admin
+  socket request.
+- **Checks and effect** (`DataDir::restore_backup`, using the store's
+  restore): a generated backup ID inside the backups folder, the same
+  server identity, an intact database at the current schema. A safety
+  backup of the current state is written first; both databases are then
+  replaced through SQLite's backup interface, so no `-wal` or `-shm`
+  files are left to mix states. The account schema is checked again and
+  the restore is recorded in the administration log (`restore_backup`).
+- **Tests.** On a server data directory: an unknown ID is refused; the
+  restore brings back the backup's campaigns with the server's identity
+  and accounts, logs itself and leaves a safety backup; the restarted
+  server hosts the campaign and its player opens it. While a server runs,
+  the data directory cannot be opened (`locked`). Tried once by hand with
+  the CLI: unknown ID, refusal while serving, restore and log entry.
 
 ## Public internet assessment
 
