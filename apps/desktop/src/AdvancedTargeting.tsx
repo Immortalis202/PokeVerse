@@ -310,7 +310,7 @@ function TargetedMove({
             try {
               const preview = await api.previewBattleAction(campaign, action);
               setNotice(
-                `${preview.dice} host accuracy dice. ${preview.warnings.join(" ")}`,
+                `${preview.dice} server accuracy dice. ${preview.warnings.join(" ")}`,
               );
             } catch (error) {
               setNotice(errorOf(error).message);

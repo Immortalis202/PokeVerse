@@ -1994,7 +1994,7 @@ pub fn command(
             }
         }
     }
-    Ok(format!("Battlefield {cmd:?}; host dice {dice:?}. {r}"))
+    Ok(format!("Battlefield {cmd:?}; server dice {dice:?}. {r}"))
 }
 
 fn will(c: &Campaign, source: &str) -> u32 {
@@ -2260,7 +2260,7 @@ pub fn toxic_debris(c: &mut Campaign, p: &Combatant, a: &Combatant) {
         0,
     );
     state_mut(c).corrections.push(format!(
-        "Toxic Debris: Toxic Spikes on {}; entry uses one host Chance die",
+        "Toxic Debris: Toxic Spikes on {}; entry uses one Chance die rolled by the server",
         a.side
     ));
 }

@@ -1,4 +1,4 @@
-//! Pokerole special-move state. All authoritative decisions remain on the host.
+//! Pokerole special-move state. The server makes all authoritative decisions.
 use super::*;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
@@ -514,7 +514,7 @@ pub fn command(
             reason(r)?;
             let n = allied_ops::help_dice(c, combatant_id, ally_id, move_name, cat)?;
             if faces.len() != n as usize || faces.iter().any(|d| !(1..=6).contains(d)) {
-                return Err(error("Invalid host dice results"));
+                return Err(error("Invalid server dice results"));
             }
             let added = allied_ops::help(c, combatant_id, ally_id, faces)?;
             return Ok(format!(
@@ -529,7 +529,7 @@ pub fn command(
             reason(r)?;
             let n = trigger_ops::powder_dice(c, combatant_id)?;
             if faces.len() != n as usize || faces.iter().any(|d| !(1..=6).contains(d)) {
-                return Err(error("Invalid host dice results"));
+                return Err(error("Invalid server dice results"));
             }
             let damage = trigger_ops::powder(c, combatant_id, faces)?;
             return Ok(format!(
@@ -1929,7 +1929,7 @@ pub fn effects(c: &mut Campaign, q: &QueuedAction, dice: &[u8], cat: &Catalog) -
             let die = *state(c)
                 .random
                 .get(&q.sequence)
-                .ok_or_else(|| error("Host-roll Present before resolving"))?;
+                .ok_or_else(|| error("Roll Present on the server before resolving it"))?;
             if die <= 3 {
                 fighter_mut(c, t)?.hp = (fighter(c, t)?.hp - 2).max(0);
             } else {
@@ -2810,14 +2810,14 @@ pub fn bonus(
             *state(c)
                 .random
                 .get(&seq)
-                .ok_or_else(|| error("Host-roll Fickle Beam before rolling damage"))?
+                .ok_or_else(|| error("Roll Fickle Beam on the server before rolling damage"))?
                 - 1
         }
         "Magnitude" => {
             *state(c)
                 .random
                 .get(&seq)
-                .ok_or_else(|| error("Host-roll Magnitude's power before rolling damage"))?
+                .ok_or_else(|| error("Roll Magnitude's power on the server before rolling damage"))?
                 - 1
         }
         "Triple Axel" => flow(c)?

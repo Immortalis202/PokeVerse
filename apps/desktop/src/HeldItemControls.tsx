@@ -137,7 +137,7 @@ export default function HeldItemControls({
     <section className="panel" aria-label="Held battle items">
       <h3>Held items</h3>
       <p>
-        Consuming a held berry spends no action. The host validates ownership,
+        Consuming a held berry spends no action. The server validates ownership,
         effects and ability restrictions.
       </p>
       <p>

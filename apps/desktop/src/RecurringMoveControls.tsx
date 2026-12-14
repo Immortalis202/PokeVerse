@@ -127,9 +127,9 @@ export default function RecurringMoveControls({
           ))
       )}
       <p>
-        Sleep Talk uses a host draw and the normal move resolution. A committed
-        unsupported draw requires GM adjudication; it cannot be rerolled freely.
-        Snore uses the normal move controls while asleep.
+        The server selects a move for Sleep Talk. Resolve it normally. A
+        committed unsupported draw requires GM adjudication; it cannot be
+        rerolled freely. Snore uses the normal move controls while asleep.
       </p>
     </section>
   );

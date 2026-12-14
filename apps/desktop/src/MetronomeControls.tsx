@@ -224,7 +224,7 @@ export default function MetronomeControls({
                       reason: "Preview committed copied Accuracy",
                     });
                     setNotice(
-                      `${preview.dice} host Accuracy dice. ${preview.warnings.join(" ")}`,
+                      `${preview.dice} server accuracy dice. ${preview.warnings.join(" ")}`,
                     );
                   } catch (error) {
                     setNotice(errorOf(error).message);

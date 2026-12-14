@@ -875,7 +875,7 @@ pub fn resolve(
         return Ok("Private trainer information decision recorded by the GM".into());
     }
     Ok(format!(
-        "{}: {} chose {choice}; host dice {results:?}. {r}",
+        "{}: {} chose {choice}; server dice {results:?}. {r}",
         e.ability, e.combatant_id
     ))
 }

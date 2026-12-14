@@ -573,7 +573,7 @@ export default function App() {
             <div className="notice">
               <div>
                 <strong>Unacknowledged action retained.</strong> Retry its
-                original ID to discover whether the host committed it. No new
+                original ID to discover whether the server committed it. No new
                 actions can be submitted yet.
               </div>
               <button
@@ -880,8 +880,8 @@ export default function App() {
                       </button>
                       <p className="notice">
                         No cloud account required: joining signs this device in
-                        to the server. For a room hosted on a computer, the host
-                        must allow this app through its firewall.
+                        to the server. The server administrator must allow the
+                        server port through its firewall.
                       </p>
                     </div>
                     <div className="panel">
@@ -1346,7 +1346,9 @@ export default function App() {
                   </div>
                   <div className="list-row">
                     <span>Transport</span>
-                    <strong>Encrypted server (wss) or local host (ws)</strong>
+                    <strong>
+                      Encrypted server (wss) or local-network server (ws)
+                    </strong>
                   </div>
                   <div className="list-row">
                     <span>Storage</span>

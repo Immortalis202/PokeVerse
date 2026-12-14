@@ -556,7 +556,7 @@ export default function FormControls({
               <div key={e.id}>
                 <p>
                   Gulp Missile: the GM records its unspecified added effect in
-                  the ruling above; the host rolls two damage dice.
+                  the ruling above; the server rolls two damage dice.
                 </p>
                 <button
                   disabled={disabledReason}

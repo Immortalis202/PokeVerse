@@ -142,7 +142,10 @@ export default function BattleView({
       <div className="empty large">
         <Shield size={40} />
         <h2>A shared battlefield</h2>
-        <p>Host or join a room, then synchronize your trainer and squad.</p>
+        <p>
+          Open a campaign in Room, then create your trainer and squad or move
+          them into the campaign.
+        </p>
       </div>
     );
   const core = [
@@ -259,7 +262,7 @@ export default function BattleView({
             {core ? "Pokerole 3.0 core rolls." : "Legacy manual campaign."}
           </strong>{" "}
           {core
-            ? `Server checks are automatic and need no host-player approval. ${battle?.automatic_validation === false ? "Battle rule enforcement is OFF: the GM adjudicates exceptions." : "Battle rule enforcement is ON for the supported core rules."} Choose a move, confirm its targets and roll accuracy, then resolve reactions and damage. The host calculates ordinary Pokémon damage pools, defenses, STAB, critical bonuses, pain and type effectiveness, and updates HP. Reviewed effects and turn/reaction controls are available below in the new engine. Unsupported abilities and move effects remain explicitly adjudicated.`
+            ? `Server checks run automatically. ${battle?.automatic_validation === false ? "Battle rule enforcement is OFF: the GM adjudicates exceptions." : "Battle rule enforcement is ON for the supported core rules."} Choose a move, confirm its targets and roll accuracy, then resolve reactions and damage. The server calculates ordinary Pokémon damage pools, defenses, STAB, critical bonuses, pain and type effectiveness, and updates HP. Reviewed effects and turn/reaction controls are available below in the new engine. Unsupported abilities and move effects remain explicitly adjudicated.`
             : "Upgrade between battles to enable verified core rolls. Previous records are preserved."}
           {campaign.engine !== "0.33.0-core" && gm && !battle?.active && (
             <button
@@ -934,7 +937,7 @@ export default function BattleView({
                       reason: reason.trim() || `${move} preview`,
                     });
                     setPreviewNotice(
-                      `${p.dice} host dice. ${p.warnings.join(" ")}`,
+                      `${p.dice} server dice. ${p.warnings.join(" ")}`,
                     );
                   } catch (e) {
                     setPreviewNotice(errorOf(e).message);

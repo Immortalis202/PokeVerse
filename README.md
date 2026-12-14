@@ -1,6 +1,6 @@
-# PokeVerse v0.34.0
+# PokeVerse v0.102.0
 
-Current build: **0.34.0**, engine **0.27.0-core**, protocol **35**, schema **4**. [Battle items and medicine](docs/battle-item-completion.md); [Partial battle interactions](docs/battle-partial-interactions.md); [Standalone battle abilities](docs/battle-standalone-abilities.md); [private battle information](docs/battle-private-information.md); [battle forms and transformations](docs/battle-transformations.md).
+Current build: **0.102.0**, engine **0.94.0-core**, protocol **116**, user database schema **4** (server campaign schema **6**). [Battle items and medicine](docs/battle-item-completion.md); [Partial battle interactions](docs/battle-partial-interactions.md); [Standalone battle abilities](docs/battle-standalone-abilities.md); [private battle information](docs/battle-private-information.md); [battle forms and transformations](docs/battle-transformations.md).
 
 [Selected group rules](docs/battle-group-rules.md) are applied in new current-engine encounters. Version 0.31.1 corrects Mirror Coat as a Late Reaction 5 to an incoming Special move.
 
@@ -10,7 +10,7 @@ Current unfinished features and verification gaps: [remaining work](docs/REMAINI
 
 Windows desktop workspace for Pokerole 3.0. Built with Tauri 2, React/TypeScript, and Rust. Each installation keeps its library locally; campaigns live on a PokeVerse server ([server guide](docs/server.md)), which the desktop app connects to as a client.
 
-The default Nocturne workspace uses RodeoPokemon's dark purple palette, a compact navigation rail and a toolbar with campaign, connection and separate host/GM status. Creation, progression, training encounters and battles retain their existing workflows. Version 0.34.0 uses protocol 35 and retains database schema 4; all room clients must use matching builds.
+The default Nocturne workspace uses RodeoPokemon's dark purple palette, a compact navigation rail and a toolbar with campaign, connection and your campaign role. Creation, progression, training encounters and battles retain their existing workflows. Clients must match the server protocol, catalog and rules engine; application versions may differ.
 
 ## Run
 
@@ -61,7 +61,7 @@ Open **Training encounters** after selecting a campaign in Room. The appointed G
 
 ## Implemented
 
-Headless battle verification: run `npm run test:3v3` for the complete gym encounter and real localhost host/client replay, without launching the desktop app. See [scenario coverage and test isolation](docs/headless-3v3.md).
+Headless battle verification: run `npm run test:3v3` for the complete gym encounter and real localhost server/client replay, without launching the desktop app. See [scenario coverage and test isolation](docs/headless-3v3.md).
 
 - Guided trainer/Pokémon creation and legacy review; eight ranks, trainer age bonuses, species baselines/limits, rank allocation totals, skills, socials, Happiness/Loyalty and derived HP/Will/defenses/initiative/move capacity.
 - Rank-up, free unused allocations, priced retraining, move learning/replacement/forgetting, pre-evolution recall, over-ranking, TM/TR consumption, evolution preparation and completion, validated and applied by the server. Narrative permissions and awards require campaign-scoped GM approval.
@@ -69,9 +69,9 @@ Headless battle verification: run `npm run test:3v3` for the complete gym encoun
 - All 1,200 species/forms and 892 moves in the supplied v3.0 data, plus abilities, items, natures, and local sprites.
 - Catalog validation, persistent progression history, bounded fields, species attribute maxima, move/ability references, and trainer ownership relationships.
 - SQLite storage with versioned migrations and backups on the server. Each computer keeps a cache of the campaigns it saw (shown read-only offline), the read-only library of earlier characters, consistent backups, same-identity restoration and JSON library export/import.
-- Host-authoritative persistent campaigns, authenticated reconnect credentials, up to eight remote players, ordered revisions, atomic command receipts, and automatic reconnect with snapshots.
+- Server-authoritative persistent campaigns, authenticated reconnect credentials, up to eight remote players, ordered revisions, atomic command receipts, and automatic reconnect with snapshots.
 - Characters stored on the server per campaign, with each character's history and the campaign history read in pages; duplicate-command protection for every change.
-- Multiplayer manual battles with multiple combatants, targeting, learned-move checks, host d6 rolls, resource changes, conditions, action/reaction tracking, initiative adjustment, GM explanations, and completed battle records.
+- Multiplayer manual battles with multiple combatants, targeting, learned-move checks, server d6 rolls, resource changes, conditions, action/reaction tracking, initiative adjustment, GM explanations, and completed battle records.
 - Registered Pokémon teams with configurable 1–6 active slots per side, reserves, owner/GM switching, fainted replacements, Trainer Area switching costs, next-round availability, persistent deployments and rollback.
 - Unacknowledged room commands retained in the frontend until retried with their original IDs, including after app restart.
 
@@ -79,15 +79,15 @@ Headless battle verification: run `npm run test:3v3` for the complete gym encoun
 
 The supplied `POKEROLE COREBOOK 3.0 RULING.pdf` and `POKEROLE COREBOOK 3.0 POKEDEX MASTER.pdf` are now the rule references. See [the rule coverage matrix](docs/RULES.md) for page references, implemented formulas, and remaining work. The PDFs are not bundled into the installer.
 
-New campaigns use engine `0.24.0-core`: explicit turns, multi-target attacks with shared damage dice, field-effect records, area Clash, Cover an Ally, Evasion/Clash, Will spending, structured major statuses and reviewed effects. Shared Rust calculations retain ordinary damage, defenses, STAB, critical bonuses and flat type adjustments. Reviewed Champion sheets inherit Master battle bonuses. Legal creation/progression recalculates permanent derived resources while preserving wounds and spent Will.
+New campaigns use engine `0.94.0-core`: explicit turns, multi-target attacks with shared damage dice, field-effect records, area Clash, Cover an Ally, Evasion/Clash, Will spending, structured major statuses and reviewed effects. Shared Rust calculations retain ordinary damage, defenses, STAB, critical bonuses and flat type adjustments. Reviewed Champion sheets inherit Master battle bonuses. Legal creation/progression recalculates permanent derived resources while preserving wounds and spent Will.
 
-Existing campaigns retain `0.9.0-core`, `0.8.0-core`, `0.7.0-core`, `0.6.0-core`, `0.5.0-core`, `0.4.0-core`, `0.3.0-core`, `0.2.0-core` or `0.1.0-manual` until the appointed GM upgrades between battles. Previous battle records remain readable. Matching 0.17.0 builds, protocol 18 and catalog hashes are required. This update adds defaulted JSON fields and leaves user database schema 4 unchanged.
+Existing campaigns retain their recorded rules engine until the appointed GM upgrades between battles. Previous battle records remain readable. Clients must match the server protocol, catalog and rules engine. User library schema remains 4; server campaign storage uses schema 6.
 
-**Coverage is explicitly partial.** Reviewed special-move families, weather/terrain/temporary typing and 224 automated or partial ability scopes are supported. Bide's ambiguity, Snatch decoys, persistent Shadow Force recovery debt, transformations and the remaining ability dependencies are explicit. Trainer-target damage, lethal wounds and automatic Will recovery are excluded. See [rule coverage](docs/RULES.md), [special moves](docs/battle-special-moves.md) and [machine-readable coverage](rules/coverage.json). Full catalog verification remains open; field-level review reports are generated under the workspace's `outputs/rule-coverage/`.
+**Coverage is explicitly partial.** Reviewed special-move families, weather/terrain/temporary typing and reviewed automated or partial ability scopes are supported. Bide's ambiguity, Snatch decoys, persistent Shadow Force recovery debt, the remaining ability dependencies are explicit. Trainer-target damage, lethal wounds and automatic Will recovery are excluded. See [rule coverage](docs/RULES.md), [special moves](docs/battle-special-moves.md) and [machine-readable coverage](rules/coverage.json). Full catalog verification remains open; field-level review reports are generated under the workspace's `outputs/rule-coverage/`.
 
 ## Battle configuration and recovery
 
-Server validation runs automatically; the host player never needs to approve individual commands. Players can roll accuracy for their own Pokémon directly. New core battles enable automatic rule enforcement. The GM can toggle it in Battle → Battle configuration & recovery with an explanation. On enforces the supported fainted/learned-move/repetition/five-action checks, including turn/reaction sequencing. Structured actions are required while automatic validation is enabled. Off permits rule exceptions while keeping ownership, GM permissions, command receipts and numeric bounds. Turning it off does not implement unsupported move effects or formulas.
+Server validation runs automatically for every command. Players can roll accuracy for their own Pokémon directly. New core battles enable automatic rule enforcement. The GM can toggle it in Battle → Battle configuration & recovery with an explanation. On enforces the supported fainted/learned-move/repetition/five-action checks, including turn/reaction sequencing. Structured actions are required while automatic validation is enabled. Off permits rule exceptions while keeping ownership, GM permissions, command receipts and numeric bounds. Turning it off does not implement unsupported move effects or formulas.
 
 The GM can roll back the last battle step, repeatedly up to 20 stored steps. Recovery includes rolls, rounds, configuration and combatant adjustments. Original dice, events, command receipts, host and GM identities are retained; rollback is recorded as a new event with a new campaign revision. Retrying an undone command does not reapply it. Ending a battle is final and discards its rollback steps; starting a battle, changing characters, awarding rewards or upgrading rules also clears them. Clients see only the next step and how many remain; the steps themselves stay on the server and survive its restarts.
 
@@ -95,27 +95,27 @@ Battle-only corrections can change attributes, skills and maximum HP, and affect
 
 Pokémon XP migrates one-to-one to Training Points exactly once, preserving original balances and original sheets in migration history. Trainer XP remains legacy data; trainer rank advancement requires GM-confirmed achievements. Migrated/imported/copied characters require guided review and cannot enter strict battles until accepted. Automated training-session earnings remain outside this milestone.
 
-Creation and progression use `crates/core/src/creation.rs` for previews, commits and host replay. Prices come from reviewed manual fixtures in `rules/manual-fixtures.json`. The correction layer in `rules/catalog-corrections.json` compares PDF vector dots and rank icons; `rules/catalog-reviewed.json` records visual reviews. Ambiguous forms, overprinted PDF text, missing references and unresolved prerequisites remain visible and require adjudication. Source files are never rewritten.
+Creation and progression use `crates/core/src/creation.rs` for previews, commits and server replay. Prices come from reviewed manual fixtures in `rules/manual-fixtures.json`. The correction layer in `rules/catalog-corrections.json` compares PDF vector dots and rank icons; `rules/catalog-reviewed.json` records visual reviews. Ambiguous forms, overprinted PDF text, missing references and unresolved prerequisites remain visible and require adjudication. Source files are never rewritten.
 
 ## Storage and recovery
 
 Tauri uses the Windows application-data directory for `com.pokeverse.desktop` (normally `%APPDATA%/com.pokeverse.desktop`). It contains `library.db`, `campaigns.db`, `backups/`, and a bounded `logs/app.log` with diagnostic codes. Tokens and credentials are not logged.
 
-Use Settings → Create backup before experimenting with real campaign data. Restoration requires leaving the room, an explicit replacement checkbox, and a generated backup from the same player identity. A safety backup is created first. JSON import preserves the original library and creates new character IDs; use SQLite backup restoration when exact identities and campaign memberships matter.
+Use Settings → Create backup before experimenting with real campaign data. Restoration requires leaving the room, an explicit replacement checkbox, and a generated backup from the same player identity. A safety backup is created first. JSON import preserves the original library and creates new character IDs; use the local SQLite backup to restore the original desktop identity and data.
 
-The host's campaign database owns the accepted battle state. Campaign host ownership is independent from the appointed GM and persists across role changes and restarts. Only the host can appoint an authenticated campaign member as GM, including a member who joined in a prior session, or reclaim the role. Changes take effect immediately, including during a battle. The host is an ordinary player when someone else is GM; battle management and rewards require the current GM. If the server is unreachable, shared play pauses and the app is read-only until it reconnects. Rehost the same campaign at the same address and port to reconnect. Room tokens persist across host restarts. There is no automatic host migration. Older campaigns infer their original host from the old GM field until the first appointment pins the host explicitly.
+The server's campaign database owns accepted characters and battle state. Server administration is separate from the appointed GM: the administrator appoints the GM using the server CLI, and battle management and rewards require that GM. The GM connects as a client and can close the app without stopping the server. If the server is unreachable, shared play pauses and the app shows cached views read-only until it reconnects. Restart the same server data directory at the same address and port to reconnect; campaign tokens and device credentials persist. There is no automatic server migration.
 
 ## Architecture
 
 The Rust code is a Cargo workspace. `crates/core` holds the rules engine, domain model and storage with no Tauri or network runtime; `crates/protocol` holds the room wire messages; `apps/server` holds the authoritative room (validation, persistence, WebSocket transport), the engine/room test suites and the headless `pokeverse-server` binary that hosts several campaigns on one port ([server guide](docs/server.md)); `crates/client` holds the room client (joining, live campaign views, reconnects, account requests); `apps/desktop/src-tauri` is the desktop shell, a client only, that adapts Tauri commands onto core and the client. The app never depends on the server crate. See [the authoritative server migration](docs/AUTHORITATIVE-SERVER-MIGRATION.md).
 
-React calls typed Tauri commands. Rust owns database writes, the rules boundary, the room server, and the remote WebSocket connection. Axum runs the host server on Tokio; a per-store mutex serializes campaign mutations. Each accepted command atomically persists the rows it changed (campaign, characters, battle, rollback steps, history) and its receipt, then sends every connection a privacy-filtered patch. Stale revisions are rejected; retries use the original command ID.
+React calls typed Tauri commands. The server owns official database writes and the rules boundary; the desktop shell manages local cache/identity storage and the remote WebSocket connection. Axum runs the server on Tokio; a per-store mutex serializes campaign mutations. Each accepted command atomically persists the rows it changed (campaign, characters, battle, rollback steps, history) and its receipt, then sends every connection a privacy-filtered patch. Stale revisions are rejected; retries use the original command ID.
 
 Rust/Serde models generate TypeScript contracts through `ts-rs` during `npm run bindings` or Rust tests. Library and campaign databases are separate. The server keeps each campaign's characters, history, battle and rollback steps in their own rows; views carry the 100 most recent events and older history is read in pages. Bringing the last local changes of characters from earlier versions still merges against their last accepted baseline until the planned cutover. Rooms require the same protocol number, catalog and rules engine; the application version may differ.
 
 Normal installations use a single-instance guard. For isolated portable installations or QA, place a `portable-data` directory beside the executable: that installation stores its databases there. Separate portable directories can run simultaneously; an exclusive Windows file lock prevents two processes opening the same profile. Portable mode needs WebView2 already installed.
 
-Source `DexID` and `_id` values collide in a few entries. The catalog adds stable application IDs combining species `DexID` with `_id`, or other entries' `_id` with name, preserving source fields and every form. Settings exposes the 35 missing learnset/ability references detected in the current source data.
+Source `DexID` and `_id` values collide in a few entries. The catalog adds stable application IDs combining species `DexID` with `_id`, or other entries' `_id` with name, preserving source fields and every form. The catalog correction layer resolves the 35 missing move references from the baseline audit; see the [catalog reliability review](docs/M4-CATALOG-RELIABILITY-CHECKLIST.md).
 
 Browser `npm run dev` is a visual preview only; SQLite and room operations require the desktop app. V1 has no cloud accounts, relay, tactical map, automatic updates, or public matchmaking.
 
@@ -127,15 +127,15 @@ Reference catalog storage uses a bundled read-only SQLite database, indexed look
 
 ## Offline compendium
 
-Open **Compendium** to browse all 1,200 species/forms, moves, abilities, items and natures. Species have Stats, Abilities, Evolutions and Learnset tabs. Related entries open in the detail pane; Back restores the preceding tab and scroll position while preserving the list, filters and page. Missing or ambiguous exact references remain visible. Recorded requirements and metadata warnings are reference information, not character-specific eligibility. Details are queried from the bundled read-only SQLite catalog; this build keeps protocol 32 and user schema 4.
+Open **Compendium** to browse all 1,200 species/forms, moves, abilities, items and natures. Species have Stats, Abilities, Evolutions and Learnset tabs. Related entries open in the detail pane; Back restores the preceding tab and scroll position while preserving the list, filters and page. Missing or ambiguous exact references remain visible. Recorded requirements and metadata warnings are reference information, not character-specific eligibility. Details are queried from the bundled read-only SQLite catalog; the user library remains schema 4.
 
 The Stats tab uses a violet corebook-style species card. Filled dots show the corrected species baseline; outlined dots extend to its species limit. Numeric minimum/maximum labels and accessible score descriptions accompany the dots. These are species reference scores, not allocated character points.
 
 Ability automation, triggers and manual boundaries: [battle abilities](docs/battle-abilities.md).
 
-Special moves in 0.15.0: [reviewed behavior, controls and explicit limits](docs/battle-special-moves.md). Healing/shields, fixed and conditional damage, charge, rampage, successive actions, recharge and recoil use host-authoritative Rust resolution. Protocol 16 and matching builds are required; historical battles keep their engine. Trainer-target damage, lethal wounds and automatic Will recovery are excluded.
+Special moves in 0.15.0: [reviewed behavior, controls and explicit limits](docs/battle-special-moves.md). Healing/shields, fixed and conditional damage, charge, rampage, successive actions, recharge and recoil use server-authoritative Rust resolution. Historical battles keep their recorded engine; current connection compatibility is listed above. Trainer-target damage, lethal wounds and automatic Will recovery are excluded.
 
-Targeting/reactions in 0.16.0: [multi-target responses, redirection and controlled replacements](docs/battle-reactions.md). Reviewed abilities and switcher moves use the host engine; protocol 17 and matching builds are required. Pending owner choices, GM rulings and rollback retain stable encounter identities.
+Targeting/reactions in 0.16.0: [multi-target responses, redirection and controlled replacements](docs/battle-reactions.md). Reviewed abilities and switcher moves use the server engine; current connection compatibility is listed above. Pending owner choices, GM rulings and rollback retain stable encounter identities.
 
 Decoys in 0.17.0: [Substitute, Shed Tail and Snatch](docs/battle-decoys.md). Dynamax, all Max Moves (including Max Guard), and Z-Moves are out of scope and remain reference-only catalog entries.
 

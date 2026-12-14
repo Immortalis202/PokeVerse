@@ -81,7 +81,7 @@ export default function SpecialMoveControls({
     try {
       if (preview) {
         const p = await api.previewBattleAction(campaign, action(command));
-        setNotice(`${p.dice} host dice. ${p.warnings.join(" ")}`);
+        setNotice(`${p.dice} server dice. ${p.warnings.join(" ")}`);
       } else await execute(action(command));
     } catch (e) {
       setNotice(errorOf(e).message);
@@ -449,7 +449,7 @@ export default function SpecialMoveControls({
                 send({ kind: "Randomize", sequence: pending.sequence })
               }
             >
-              Host-roll {pending.move_name}
+              Roll {pending.move_name} on the server
             </button>
           )}
           {[

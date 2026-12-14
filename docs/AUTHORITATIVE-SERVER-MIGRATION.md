@@ -4,8 +4,10 @@ Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction),
 2 (standalone server), 2b (internet readiness) and 3 (identities, devices,
 server-local administration, player screens, a client-only desktop app and
 the two-application layout) are complete; 3d (Google sign-in) is deferred.
-See [Progress](#progress). Batch 4 is in progress on
-`feat/server-characters` (see [Branch scope](#branch-scope-decided-9-december-2026)).
+Batch 4 (campaign-owned characters, progression, history paging and separate
+battle storage) is also complete and merged into `main`. See [Progress](#progress).
+The branch decisions below preserve the original planning history; batches 5–6
+and native/physical-network acceptance remain separate work.
 
 ## Objective
 

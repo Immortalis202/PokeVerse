@@ -497,7 +497,7 @@ pub fn apply_stats(c: &Campaign, p: &Combatant, s: &mut Sheet) {
 }
 fn check_count(dice: &[u8], count: u32) -> Result<()> {
     if dice.len() != count as usize || dice.iter().any(|d| !(1..=6).contains(d)) {
-        Err(error("Invalid host dice results"))
+        Err(error("Invalid server dice results"))
     } else {
         Ok(())
     }
@@ -1443,9 +1443,9 @@ pub fn preview(c: &Campaign, a: &Action, cat: &Catalog) -> Result<ActionPreview>
         .as_ref()
         .and_then(|b| b.flow.as_ref())
         .is_some_and(|f| f.items.redacted);
-    let mut warnings=vec!["Preview rolls no dice and spends no resources. The host validates the current revision on commit.".into()];
+    let mut warnings=vec!["Preview rolls no dice and spends no resources. The server validates the current revision on commit.".into()];
     if hidden_items {
-        warnings.push("Other trainers' item details are hidden. The authoritative host validates the final pools and item interactions.".into());
+        warnings.push("Other trainers' item details are hidden. The server validates the final pools and item interactions.".into());
     }
     if items::enabled(c) {
         // Constant wording avoids leaking another participant's private equipment.
@@ -2314,7 +2314,7 @@ fn transition_inner(
             condition_ops::accuracy(&mut next, combatant_id, move_name, net >= required as i32)?;
             scene_ops::accuracy(&mut next, combatant_id, move_name, net >= required as i32)?;
             items::commit_item_move(c, &mut next, combatant_id, move_name, c.revision + 1, cat)?;
-            format!("{move_name}: host dice {dice:?}, {net} successes, requires {required}. {r}")
+            format!("{move_name}: server dice {dice:?}, {net} successes, requires {required}. {r}")
         }
         Action::React {
             combatant_id,

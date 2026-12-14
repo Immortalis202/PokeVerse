@@ -559,7 +559,7 @@ pub fn resolve_moody(
             });
     }
     flow_mut(c).standalone.history.push(format!(
-        "Moody: {} host dice {dice:?}; {} -1, {} +1 (before Contrary/Simple)",
+        "Moody: {} server dice {dice:?}; {} -1, {} +1 (before Contrary/Simple)",
         p.name, ATTRIBUTES[down], ATTRIBUTES[up]
     ));
     Ok(true)

@@ -1440,7 +1440,7 @@ pub fn preview_notes(c: &Campaign, a: &Action, cat: &Catalog) -> Result<Vec<Stri
             }
         }
     }
-    out.push("Targeting/reaction rules preserve one Evasion per turn. Reaction moves share its slot; Clash may answer each eligible incoming hit. Switch effects use registered reserves and require an owner choice, not host approval.".into());
+    out.push("Targeting/reaction rules preserve one Evasion per turn. Reaction moves share its slot; Clash may answer each eligible incoming hit. Switch effects use registered reserves and require the owner to choose a replacement.".into());
     Ok(out)
 }
 

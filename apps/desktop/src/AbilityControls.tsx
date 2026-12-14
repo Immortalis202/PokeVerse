@@ -67,7 +67,7 @@ export default function AbilityControls({
     try {
       const p = await api.previewBattleAction(campaign, command(choice));
       setNotice(
-        `${p.dice} host dice; no battle action spent. ${p.warnings.join(" ")}`,
+        `${p.dice} server dice; no battle action spent. ${p.warnings.join(" ")}`,
       );
     } catch (e) {
       setNotice(errorOf(e).message);
@@ -370,7 +370,7 @@ export default function AbilityControls({
           )}
           {event.kind === "standalone-moody" && (
             <p>
-              Previous Moody changes were reset. The host samples two dice:
+              Previous Moody changes were reset. The server rolls two dice:
               outcomes 1–20 select one of all twenty distinct decrease/increase
               pairs equally; 21–36 are recorded and leave this decision pending
               for a reroll. No action is spent.

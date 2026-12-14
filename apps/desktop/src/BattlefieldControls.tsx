@@ -91,7 +91,7 @@ export default function BattlefieldControls({
       };
       if (preview) {
         const p = await api.previewBattleAction(campaign, action);
-        setNotice(`${p.dice} host dice. ${p.warnings.join(" ")}`);
+        setNotice(`${p.dice} server dice. ${p.warnings.join(" ")}`);
       } else {
         if (await execute(action)) setNotice("");
       }
@@ -140,7 +140,7 @@ export default function BattlefieldControls({
           {active.find((p) => p.id === event.target)?.name ??
             event.contenders.map((c) => c.source).join(", ")}
           <p>
-            {event.dice} host dice · difficulty {event.difficulty} · amount{" "}
+            {event.dice} server dice · difficulty {event.difficulty} · amount{" "}
             {event.amount} {event.damage_type}
           </p>
           {(["heal", "weather-choice"].includes(event.kind)
@@ -192,7 +192,7 @@ export default function BattlefieldControls({
                       ? "Accept healing"
                       : event.kind === "terrain-ruling"
                         ? "Replace existing terrain"
-                        : "Resolve host check"}
+                        : "Resolve server check"}
                   </button>
                   {["heal", "terrain-ruling"].includes(event.kind) && (
                     <button

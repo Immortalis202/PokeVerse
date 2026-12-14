@@ -41,7 +41,7 @@ export default function TacticsControls({
     try {
       if (preview) {
         const v = await api.previewBattleAction(campaign, action(command));
-        setNotice(`${v.dice} host dice. ${v.warnings.join(" ")}`);
+        setNotice(`${v.dice} server dice. ${v.warnings.join(" ")}`);
       } else await execute(action(command));
     } catch (e) {
       setNotice(errorOf(e).message);
@@ -52,7 +52,7 @@ export default function TacticsControls({
       <h3>Targeting and replacements</h3>
       <p>
         Redirection and priority restrictions are automatic. The outgoing owner
-        chooses its registered reserve; the host validates the choice. No
+        chooses its registered reserve; the server validates the choice. No
         reserve never silently ends the encounter.
       </p>
       {s.switches.map((req) => {

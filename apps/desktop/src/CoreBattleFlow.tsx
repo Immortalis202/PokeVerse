@@ -86,7 +86,7 @@ export default function CoreBattleFlow({
     try {
       if (preview) {
         const p = await api.previewBattleAction(campaign, a);
-        setNotice(`${p.dice} host dice. ${p.warnings.join(" ")}`);
+        setNotice(`${p.dice} server dice. ${p.warnings.join(" ")}`);
         return;
       }
       await execute(a);

@@ -49,9 +49,9 @@ export default function BattleTools({
     <div className="panel">
       <h3>Battle configuration & recovery</h3>
       <p>
-        Automatic checks run on the server without asking the host player for
-        approval. This covers core accuracy and ordinary damage; reactions and
-        special effects still need GM adjudication.
+        Automatic checks run on the server. Supported accuracy, damage,
+        reactions and reviewed effects use the rules engine; unsupported effects
+        and explicit rulings need GM adjudication.
       </p>
       <label>
         Reason for configuration change or rollback

@@ -1,4 +1,4 @@
-//! M2-D: saved encounter clocks and host-selected sleep actions.
+//! M2-D: saved encounter clocks and server-selected sleep actions.
 use super::*;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, TS)]
@@ -98,7 +98,7 @@ pub fn guard(c: &Campaign, id: &str, name: &str) -> Result<()> {
     if name == "Sleep Talk" {
         return Err(AppError::new(
             "manual_rule",
-            "Use the host Sleep Talk draw before resolving its selected move",
+            "Let the server select a move for Sleep Talk before resolving it",
         ));
     }
     Ok(())
@@ -412,7 +412,7 @@ pub fn effect(c: &mut Campaign, q: &QueuedAction, dice: &[u8], cat: &Catalog) ->
     if name == "Sleep Talk" {
         return Err(AppError::new(
             "manual_rule",
-            "Use the host Sleep Talk selection and its ordinary copied move",
+            "Resolve the move the server selected for Sleep Talk as a copied move",
         ));
     }
     if name == "Malignant Chain" || name == "Snore" {

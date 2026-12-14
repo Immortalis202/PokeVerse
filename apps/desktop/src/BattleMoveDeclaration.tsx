@@ -164,7 +164,7 @@ function TargetDialog({
     setRejected("");
     try {
       if (await execute(action)) close();
-      else setRejected("The host did not accept this action. Try again.");
+      else setRejected("The server did not accept this action. Try again.");
     } catch (problem) {
       setRejected(errorOf(problem).message);
     } finally {
@@ -198,7 +198,7 @@ function TargetDialog({
               <p>
                 {mode === "self"
                   ? `Targets ${battleAppearance(battle, actor).name}.`
-                  : label || "The host determines the affected targets."}
+                  : label || "The server determines the affected targets."}
               </p>
             ) : null}
             <BattleTargetFormation

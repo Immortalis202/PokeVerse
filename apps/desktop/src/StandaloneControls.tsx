@@ -115,9 +115,10 @@ export default function StandaloneControls({
       <p>
         Heavy/Light Metal use a recorded weight, with no fixed multiplier.
         Rivalry uses individual gender comparisons under group rules; historical
-        battles retain their recorded wording choice. Moody rolls two host dice
-        with rejection sampling for distinct, unbiased attributes. Perish Body
-        expires after three full rounds unless the cursed Pokémon leaves battle.
+        battles retain their recorded wording choice. Moody rolls two server
+        dice with rejection sampling for distinct, unbiased attributes. Perish
+        Body expires after three full rounds unless the cursed Pokémon leaves
+        battle.
       </p>
       <p>
         Torrent:{" "}

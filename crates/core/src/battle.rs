@@ -800,7 +800,7 @@ fn transition_with_history(
             if actor != c.host_id() {
                 return Err(AppError::new(
                     "permission",
-                    "Only the host can choose the GM",
+                    "Only the server can appoint the GM",
                 ));
             }
             if player_id.is_empty() || player_id.len() > 100 {
@@ -808,7 +808,7 @@ fn transition_with_history(
             }
             c.host_id = c.host_id().to_string();
             c.gm_id = player_id.clone();
-            format!("Host appointed GM: {player_id}; validation remains on the host")
+            format!("Server appointed GM: {player_id}. The server continues to validate actions.")
         }
         Action::UpgradeRules => {
             gm_only()?;

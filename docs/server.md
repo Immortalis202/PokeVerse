@@ -11,10 +11,11 @@ with `wss://your-domain/room`. The desktop app refuses plain `ws://` for
 anything except local-network addresses. See
 [Internet deployment](#internet-deployment-nginx--lets-encrypt).
 
-This covers batches 2, 2b, 3a–3c and 3e of the
-[authoritative server migration](AUTHORITATIVE-SERVER-MIGRATION.md).
-Google sign-in, remote administration and server-side character writes are
-later batches; see [Current limits](#current-limits).
+The [authoritative server migration](AUTHORITATIVE-SERVER-MIGRATION.md)
+delivers the standalone server, device accounts, server-local administration
+and campaign-owned characters, progression, inventories and history. The
+desktop app is a client; official changes require the server. Google sign-in
+and remote administration remain deferred; see [Current limits](#current-limits).
 
 ## Build and run
 

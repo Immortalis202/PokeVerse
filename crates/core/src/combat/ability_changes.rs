@@ -448,7 +448,7 @@ pub fn lifecycle(before: &Campaign, c: &mut Campaign, cat: &Catalog) -> Result<(
                 })
                 .collect::<Result<_>>()?;
             if !choices.is_empty() {
-                // Candidate IDs are frozen in target_id; only host dice choose.
+                // Candidate IDs are frozen in target_id; only server dice choose.
                 let event_id = format!("trace:{}:{}", p.id, battle(c)?.round);
                 flow_mut(c).ability_events.push(abilities::AbilityEvent {
                     id: event_id,
@@ -505,7 +505,7 @@ pub fn resolve_trace(
         .trace
         .insert(e.combatant_id.clone(), copied.clone());
     state_mut(c).history.push(format!(
-        "Trace: {} copied {} from {}; host dice {faces:?}",
+        "Trace: {} copied {} from {}; server dice {faces:?}",
         e.combatant_id, copied, p.name
     ));
     Ok(())

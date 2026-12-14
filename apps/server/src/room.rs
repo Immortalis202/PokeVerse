@@ -202,7 +202,7 @@ impl Host {
             if actor != current.host_id() {
                 return Err(AppError::new(
                     "permission",
-                    "Only the host can choose the GM",
+                    "Only the server can appoint the GM",
                 ));
             }
             let known = player_id == current.host_id()
@@ -214,7 +214,7 @@ impl Host {
             if !known {
                 return Err(AppError::new(
                     "validation",
-                    "The GM must be the host or an authenticated room member",
+                    "The GM must be the server identity or an authenticated room member",
                 ));
             }
         }

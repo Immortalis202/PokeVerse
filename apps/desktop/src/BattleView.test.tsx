@@ -2057,6 +2057,10 @@ describe("structured core battle controls", () => {
   });
   it("shows current turn and exposes no combatant controls to a separate host", () => {
     expect(core("player")).toContain("Turn 1: active");
+    expect(core("player")).toContain(
+      "The server calculates ordinary Pokémon damage",
+    );
+    expect(core("player")).not.toContain("The host calculates");
     expect(core("player")).toContain("Hold / resolve skipped turn");
     expect(core("host")).not.toContain("Hold / resolve skipped turn");
   });

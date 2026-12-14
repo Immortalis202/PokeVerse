@@ -5913,7 +5913,7 @@ fn completion_a36_host_power_is_saved_once_and_spans_all_six_faces() {
     assert!(rules::dice_count(&c, &damage_command(&c), &catalog())
         .unwrap_err()
         .message
-        .contains("Host-roll Fickle Beam"));
+        .contains("Roll Fickle Beam on the server"));
     let random = Action::SpecialMove {
         command: special::SpecialCommand::Randomize {
             sequence: q(&c).sequence,
