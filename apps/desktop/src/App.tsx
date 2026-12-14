@@ -37,6 +37,7 @@ import ThemeSettings from "./ThemeSettings";
 import { WorkspaceRail, WorkspaceToolbar } from "./WorkspaceChrome";
 import ServerAccess from "./ServerAccess";
 import ConnectionBanner, { type Connection } from "./ConnectionBanner";
+import StartupProblem from "./StartupProblem";
 import type { RoomStatus } from "./bindings/RoomStatus";
 import type { KnownServer } from "./bindings/KnownServer";
 import CharacterHistory from "./CharacterHistory";
@@ -87,6 +88,7 @@ export default function App() {
   >({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AppError | null>(null);
+  const [startupProblem, setStartupProblem] = useState<AppError | null>(null);
   const [toast, setToast] = useState("");
   const [editor, setEditor] = useState<Sheet | null>(null);
   // When each saved campaign view was last updated (seconds; 0 unknown).
@@ -198,7 +200,24 @@ export default function App() {
   }
   useEffect(() => {
     if (desktop) {
-      Promise.all([
+      // When the data cannot be opened, nothing else is available: show why.
+      api
+        .startupProblem()
+        .then((problem) => {
+          if (problem) {
+            setStartupProblem(problem);
+            return;
+          }
+          return loadWorkspace();
+        })
+        .catch((e) => setError(errorOf(e)));
+    } else
+      api
+        .catalog()
+        .then(setCatalog)
+        .catch((e) => setError(errorOf(e)));
+    function loadWorkspace() {
+      return Promise.all([
         api.catalog(),
         api.installPlayerId(),
         api.campaigns(),
@@ -218,11 +237,7 @@ export default function App() {
           setCampaignPlayers(ps);
         })
         .catch((e) => setError(errorOf(e)));
-    } else
-      api
-        .catalog()
-        .then(setCatalog)
-        .catch((e) => setError(errorOf(e)));
+    }
     const listeners = desktop
       ? [
           listen<ServerMessage>("room-message", (event) => {
@@ -315,6 +330,7 @@ export default function App() {
       await refresh();
     });
   const activeBattle = page === "Battle" && !!campaign?.battle?.active;
+  if (startupProblem) return <StartupProblem problem={startupProblem} />;
   if (!catalog)
     return (
       <div className="loading">

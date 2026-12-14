@@ -1846,6 +1846,17 @@ owner, which on a paired install is the account, so it fell back to the
 default color. The roller now takes the install's ID
 (`TrainerProfile`'s `diceAppearanceId`, `localRollColor`).
 
+**After batch 7: a refused database at startup.** When the desktop app
+could not open its catalog or a database (one from an earlier
+development build, say), its setup failed and the app exited without a
+window: release builds have no console, so the message was lost. Setup
+now records the problem (`StartupProblem`), the window opens, and the
+app asks `startup_problem` before anything else and shows the message
+with what to do (`StartupProblem.tsx`): for `library.db`, that deleting
+it signs this computer out of its servers and loses its saved copies and
+the GM's encounter drafts, while campaigns and characters stay on the
+servers. Nothing is deleted or moved by the app.
+
 ## Public internet assessment
 
 Decision (8 December 2026): the server will be reached over the **public
