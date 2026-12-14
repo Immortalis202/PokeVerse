@@ -1448,6 +1448,31 @@ Steps, each its own commit:
   address field with the built-in server, another server and no built-in
   server; server names.
 
+**5c scope (planned, not started; show the detailed plan before coding).**
+
+- **Starting point.** The Rust client reports `room-status` as
+  `{connected, message, code?, cleared?}`. The app keeps `connected`,
+  `connectionMessage`, `roomEnded`, `offlineView` and `pending` as
+  separate state in `App.tsx`. The client retries every 2–30 s on any
+  error except `revoked` and `not_member`, including a protocol, catalog
+  or engine mismatch that retrying cannot fix.
+- **Client state.** The Rust client reports a structured state:
+  `connecting`, `connected`, `reconnecting { attempt, retry_at }`,
+  `withdrawn { code }` (signed out or removed) and `incompatible { code }`
+  (protocol, catalog or engine mismatch: it stops retrying, as decided).
+  A **Try now** action makes a reconnecting or incompatible client retry
+  at once.
+- **App.** One connection state (plus "viewing a saved campaign offline")
+  replaces the five flags; the toolbar, banner and every disabled control
+  read it. While reconnecting the banner says, for example, "Reconnecting
+  (attempt 3, next try in 8 s); showing revision 412, last updated 14:02",
+  with **Try now**. `incompatible` says to update the app and names what
+  differs. Retained commands keep their notice and retry button within the
+  same state.
+- **Tests.** Rust: the client's state sequence while the server stops,
+  restarts and is replaced by an incompatible one; Try now; the withdrawn
+  codes. Frontend: wording and controls for every state.
+
 ## Public internet assessment
 
 Decision (8 December 2026): the server will be reached over the **public
