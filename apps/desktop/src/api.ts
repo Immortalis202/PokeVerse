@@ -199,7 +199,12 @@ export const api = {
 };
 export function errorOf(value: unknown): AppError {
   if (typeof value === "object" && value !== null && "message" in value)
-    return { code: "error", conflicts: [], ...value } as AppError;
+    return {
+      code: "error",
+      conflicts: [],
+      ...value,
+      message: String(value.message),
+    } as AppError;
   return { code: "error", message: String(value), conflicts: [] };
 }
 export function download(name: string, text: string) {

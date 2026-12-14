@@ -1,5 +1,6 @@
 import { useCharacterSession } from "./characterSession";
-import { useState, type FormEvent } from "react";
+import type { ChangeEvent, FormEvent } from "react";
+import { notesDraftKey, useNotesDraft } from "./notesDrafts";
 import {
   BookOpen,
   Check,
@@ -40,12 +41,18 @@ const emptyBio: TrainerBio = {
 type Field = keyof TrainerBio | "name" | "notes";
 type Props = { trainer: Sheet; onSaved: (sheet: Sheet) => Promise<void> };
 export default function TrainerNotes({ trainer, onSaved }: Props) {
-  const { send, readOnly } = useCharacterSession();
-  const [original, setOriginal] = useState<Sheet | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  const { campaign, send, readOnly } = useCharacterSession();
+  const [draft, setDraft] = useNotesDraft(
+    notesDraftKey(campaign?.id ?? null, trainer),
+  );
+  const original = draft?.original;
+  const saving = draft?.saving ?? false;
+  const error = draft?.error ?? "";
+  const setError = (error: string) => {
+    if (draft) setDraft({ ...draft, error });
+  };
   const editing = !!original;
-  const source = original ?? trainer;
+  const source = draft?.sheet ?? trainer;
   const bio = source.trainer_bio ?? emptyBio;
   const values = { ...bio, name: source.name, notes: source.notes };
   const stale = original && original.revision !== trainer.revision;
@@ -54,7 +61,20 @@ export default function TrainerNotes({ trainer, onSaved }: Props) {
     const props = {
       name: key,
       "aria-label": label,
-      defaultValue: value,
+      value,
+      onChange: (
+        event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+      ) => {
+        if (!draft || saving) return;
+        const value = event.target.value;
+        setDraft({
+          ...draft,
+          sheet:
+            key === "name" || key === "notes"
+              ? { ...source, [key]: value }
+              : { ...source, trainer_bio: { ...bio, [key]: value } },
+        });
+      },
       placeholder,
       disabled: saving,
     };
@@ -112,8 +132,7 @@ export default function TrainerNotes({ trainer, onSaved }: Props) {
       notes,
       trainer_bio: Object.values(next).some(Boolean) ? next : undefined,
     };
-    setSaving(true);
-    setError("");
+    setDraft({ ...draft!, saving: true, error: "" });
     try {
       const saved = desktop
         ? (
@@ -125,11 +144,9 @@ export default function TrainerNotes({ trainer, onSaved }: Props) {
           ).sheets[sheet.id]!
         : { ...sheet, revision: original.revision + 1 };
       await onSaved(saved);
-      setOriginal(null);
+      setDraft(undefined);
     } catch (e) {
-      setError(errorOf(e).message);
-    } finally {
-      setSaving(false);
+      setDraft({ ...draft!, saving: false, error: errorOf(e).message });
     }
   }
   const Fields = editing ? "div" : "dl";
@@ -143,8 +160,7 @@ export default function TrainerNotes({ trainer, onSaved }: Props) {
               type="button"
               disabled={saving}
               onClick={() => {
-                setOriginal(null);
-                setError("");
+                setDraft(undefined);
               }}
             >
               <X size={15} />
@@ -164,7 +180,14 @@ export default function TrainerNotes({ trainer, onSaved }: Props) {
             disabled={readOnly}
             key="edit"
             type="button"
-            onClick={() => setOriginal(trainer)}
+            onClick={() =>
+              setDraft({
+                original: structuredClone(trainer),
+                sheet: structuredClone(trainer),
+                saving: false,
+                error: "",
+              })
+            }
           >
             <Pencil size={14} />
             Edit sheet
@@ -178,6 +201,11 @@ export default function TrainerNotes({ trainer, onSaved }: Props) {
           </p>
         )}
       </header>
+      {editing && (
+        <p className="muted" role="status">
+          Draft kept in this window until saved or canceled.
+        </p>
+      )}
       <div className="bio-grid" key={editing ? "editing" : "reading"}>
         <section className="panel">
           <h3>

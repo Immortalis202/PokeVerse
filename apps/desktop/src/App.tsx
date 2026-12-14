@@ -1,4 +1,5 @@
 import { CharacterSession } from "./characterSession";
+import { NotesDraftProvider } from "./notesDrafts";
 import DiceAppearanceSettings from "./DiceAppearanceSettings";
 import { readDiceAppearance, type DiceAppearance } from "./diceAppearance";
 import DiceOverlay from "./DiceOverlay";
@@ -439,7 +440,7 @@ export default function App() {
         {error && <p>{error.message}</p>}
       </div>
     );
-  return (
+  const shell = (
     <div className={activeBattle ? "app-shell active-battle" : "app-shell"}>
       <DiceOverlay rolls={diceRolls} dismiss={dismissDice} />
       <WorkspaceRail
@@ -1446,4 +1447,5 @@ export default function App() {
       )}
     </div>
   );
+  return <NotesDraftProvider key={library.player_id}>{shell}</NotesDraftProvider>;
 }

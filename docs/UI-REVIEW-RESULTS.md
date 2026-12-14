@@ -131,3 +131,11 @@ Design preferences/unconfirmed concerns: no personal visual redesign is proposed
 ## Final verification
 
 After removing all four temporary application-tree harness files on a476f5351508047ba62f37a5222bbe886f18ea46: TypeScript passed (exit 0); Vitest passed (46 files / 211 tests, 4.24 seconds). No product changes were made by this review.
+
+## Follow-up batch 1 — UI-01 and UI-03
+
+Implemented window-only Notes drafts scoped by current viewer, campaign, trainer owner and trainer ID. Page/trainer/campaign navigation retains fields, errors and pending-save state; viewer changes reset the draft store. Save and Cancel clear only the matching draft. A retained original revision continues to block stale saves; users can explicitly cancel/reopen the latest sheet. Reload/close requests a browser unload confirmation while drafts exist. Drafts are not written to localStorage, IndexedDB or the server before Save. Native desktop close behavior remains unverified.
+
+errorOf now copies message explicitly, including non-enumerable Error.message, while preserving structured code/conflicts for original-command recovery. The UI-02/UI-04/UI-05 changes remain for later batches.
+
+Verification: TypeScript pass; focused tests 3 files/8 tests; full Vitest 48 files/216 tests; isolated headless Edge browser regression pass at 960×650. The browser check exercises real App navigation/cancel and real TrainerNotes fixtures for trainer/campaign/viewer isolation, stale/rejected saves, pending completion after navigation and unload protection. Run Vite on port 1421, then `node scripts/ui-notes-browser.check.cjs` with Playwright available as `playwright` or the module path in PLAYWRIGHT_MODULE. The script creates and removes two temporary harness files and uses fresh synthetic contexts. These checks do not establish native/server persistence or physical networking.
