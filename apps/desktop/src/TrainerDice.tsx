@@ -8,12 +8,23 @@ import DiceResults from "./DiceResults";
 import { readDiceAppearance } from "./diceAppearance";
 import type { DicePresentation } from "./dicePresentation";
 import "./TrainerDice.css";
+import { errorOf } from "./api";
+import { useCharacterSession } from "./characterSession";
 
 export default function TrainerDice({ trainer }: { trainer: Sheet }) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [rolls, setRolls] = useState<DicePresentation[]>([]);
   const [last, setLast] = useState<DicePresentation>();
+  const { campaign, send, pending } = useCharacterSession();
+  const [audience, setAudience] = useState(campaign ? "campaign" : "local");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const recorded = campaign?.events
+    .slice()
+    .reverse()
+    .find((e) => e.trainer_roll?.trainer_id === trainer.id);
+  const local = audience === "local";
   const groups = [
     {
       name: "Attributes",
@@ -47,8 +58,29 @@ export default function TrainerDice({ trainer }: { trainer: Sheet }) {
     (sum, item) => sum + Math.max(0, Math.floor(item.value)),
     0,
   );
-  function roll() {
+  async function roll() {
     if (total < 1 || total > 100) return;
+    setError("");
+    if (!local) {
+      if (!send || pending || saving) return;
+      setSaving(true);
+      try {
+        // App consumes the accepted event once, including retries and live updates.
+        await send({
+          type: "trainer_roll",
+          trainer_id: trainer.id,
+          revision: trainer.revision,
+          keys: picked.filter((item) => item.value > 0).map((item) => item.key),
+          secret: audience === "secret",
+        });
+        setOpen(false);
+      } catch (e) {
+        setError(errorOf(e).message);
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
     const dice: number[] = [];
     while (dice.length < total) {
       const sample = crypto.getRandomValues(new Uint8Array(1))[0];
@@ -59,9 +91,9 @@ export default function TrainerDice({ trainer }: { trainer: Sheet }) {
       command_id: crypto.randomUUID(),
       actor_id: trainer.owner_id,
       playerName: trainer.name,
-      description: "Local · " + picked
-        .map((item) => item.name + " " + item.value)
-        .join(" + "),
+      description:
+        "Local · " +
+        picked.map((item) => item.name + " " + item.value).join(" + "),
       dice,
       color: readDiceAppearance(trainer.owner_id)?.color ?? "#9184d9",
     };
@@ -83,14 +115,40 @@ export default function TrainerDice({ trainer }: { trainer: Sheet }) {
           aria-label="Trainer dice pool"
         >
           <header>
-            <h3>Local roll · only you</h3>
+            <h3>Trainer check</h3>
             <button aria-label="Close dice pool" onClick={() => setOpen(false)}>
               <X size={16} />
             </button>
           </header>
+          {campaign && (
+            <label>
+              Roll audience
+              <select
+                disabled={saving}
+                value={audience}
+                onChange={(e) => {
+                  setAudience(e.target.value);
+                  setError("");
+                }}
+              >
+                <option value="campaign">Campaign · everyone</option>
+                <option value="secret">Secret · you and the GM</option>
+                <option value="local">Local · only you</option>
+              </select>
+            </label>
+          )}
           <p className="muted">
-            Combine attributes, socials and skills. Local roll.
+            {local
+              ? "Only on this device. No campaign record."
+              : trainer.archived
+                ? "Archived trainers can only roll locally."
+                : pending
+                  ? "Waiting for server confirmation."
+                  : !send
+                    ? "Connect to roll in the campaign or choose Local."
+                    : "Recorded in campaign history. Only the dice and total are shared."}
           </p>
+          {error && <p role="alert">{error}</p>}
           <div className="trainer-dice-options">
             {groups.map((group) => (
               <fieldset key={group.name}>
@@ -101,6 +159,7 @@ export default function TrainerDice({ trainer }: { trainer: Sheet }) {
                     <label key={key}>
                       <input
                         type="checkbox"
+                        disabled={saving || item.value <= 0}
                         checked={selected.includes(key)}
                         onChange={(e) =>
                           setSelected(
@@ -125,12 +184,27 @@ export default function TrainerDice({ trainer }: { trainer: Sheet }) {
           </p>
           <button
             className="primary"
-            disabled={!total || total > 100 || rolls.length > 0}
+            disabled={
+              !total ||
+              total > 100 ||
+              rolls.length > 0 ||
+              saving ||
+              (!local && (!send || pending || trainer.archived))
+            }
             onClick={roll}
           >
             Roll {total}d6
           </button>
           {total > 100 && <p role="alert">Use a pool of at most 100 dice.</p>}
+          {recorded && (
+            <details>
+              <summary>
+                Last recorded roll ·{" "}
+                {recorded.trainer_roll?.secret ? "You and GM" : "Campaign"}
+              </summary>
+              <DiceResults dice={recorded.dice} />
+            </details>
+          )}
           {last && (
             <details>
               <summary>Last local roll · {last.dice.length}d6</summary>

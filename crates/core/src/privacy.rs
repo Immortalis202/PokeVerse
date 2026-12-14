@@ -197,6 +197,23 @@ fn battle_view(battle: &mut Battle, player: &str, owned_sheets: &BTreeSet<String
     items.symbiosis_chains.clear();
 }
 
+pub fn mask_secret_rolls(events: &mut [Event], player: &str, gm: &str) {
+    if player == gm {
+        return;
+    }
+    for event in events {
+        if event.actor_id != player && event.trainer_roll.as_ref().is_some_and(|r| r.secret) {
+            // Preserve pagination and sequence continuity without exposing the roll.
+            event.command_id = format!("private-{}", event.sequence);
+            event.actor_id.clear();
+            event.description = "Private campaign activity".into();
+            event.dice.clear();
+            event.dice_appearance = None;
+            event.trainer_roll = None;
+        }
+    }
+}
+
 pub fn for_player(campaign: &Campaign, player: &str) -> Campaign {
     let mut view = campaign.clone();
     // Clients, the GM included, get a summary of the rollback steps, never
@@ -214,6 +231,7 @@ pub fn for_player(campaign: &Campaign, player: &str) -> Campaign {
         view.events.drain(..older);
         view.history_start += older as u32;
     }
+    mask_secret_rolls(&mut view.events, player, &campaign.gm_id);
     let private_items = campaign
         .sheets
         .values()

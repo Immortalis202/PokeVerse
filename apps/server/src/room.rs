@@ -89,12 +89,18 @@ impl Host {
                             "Read 1 to 200 events at a time",
                         ));
                     }
-                    let (events, first_position, total) = pokeverse_core::store::history_page(
+                    let (mut events, first_position, total) = pokeverse_core::store::history_page(
                         &store.campaigns,
                         &self.campaign_id,
                         *before,
                         *limit,
                     )?;
+                    let gm: String = store.campaigns.query_row(
+                        "SELECT json_extract(data,'$.gm_id') FROM campaigns WHERE id=?1",
+                        [&self.campaign_id],
+                        |r| r.get(0),
+                    )?;
+                    pokeverse_core::privacy::mask_secret_rolls(&mut events, player, &gm);
                     Ok(ServerMessage::History {
                         request_id: read.request_id.clone(),
                         events,
@@ -278,6 +284,15 @@ impl Host {
             .checked_add(1)
             .ok_or_else(|| AppError::new("limit", "Campaign revision exhausted"))?;
         next.events.push(Event {
+            trainer_roll: match &cmd.action {
+                Action::TrainerRoll {
+                    trainer_id, secret, ..
+                } => Some(pokeverse_core::model::TrainerRollInfo {
+                    trainer_id: trainer_id.clone(),
+                    secret: *secret,
+                }),
+                _ => None,
+            },
             sequence: next.revision,
             command_id: cmd.id.clone(),
             actor_id: actor.into(),

@@ -3095,6 +3095,7 @@ fn stored_campaign(owner: &str) -> Campaign {
     }
     for sequence in 1..=3 {
         campaign.events.push(Event {
+            trainer_roll: None,
             sequence,
             command_id: id(),
             actor_id: owner.into(),
@@ -3226,6 +3227,7 @@ fn a_command_writes_only_what_changed() {
     next.revision = 4;
     next.sheets.get_mut(&ids[0]).unwrap().hp -= 1;
     next.events.push(Event {
+        trainer_roll: None,
         sequence: 4,
         command_id: id(),
         actor_id: previous.gm_id.clone(),
@@ -3433,6 +3435,7 @@ fn battle_commands_write_the_battle_rows_that_changed() {
     next.battle_undo.remove(0);
     next.battle_undo.push(checkpoint(21));
     next.events.push(Event {
+        trainer_roll: None,
         sequence: next.revision,
         command_id: id(),
         actor_id: next.gm_id.clone(),
@@ -3522,6 +3525,7 @@ fn long_campaign(events: u32) -> Campaign {
     let mut c = stored_campaign(&id());
     for sequence in 4..=events {
         c.events.push(Event {
+            trainer_roll: None,
             sequence,
             command_id: id(),
             actor_id: c.gm_id.clone(),

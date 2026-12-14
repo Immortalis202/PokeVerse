@@ -179,6 +179,13 @@ export type Action =
       take: string | null;
     }
   | {
+      type: "trainer_roll";
+      trainer_id: string;
+      revision: number;
+      keys: string[];
+      secret: boolean;
+    }
+  | {
       type: "set_balance";
       trainer_id: string;
       balance: number;

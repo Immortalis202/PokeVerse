@@ -236,7 +236,63 @@ pub fn accuracy(
     Ok((pool as u32, m.clone()))
 }
 
+pub fn trainer_pool(c: &Campaign, id: &str, revision: u32, keys: &[String]) -> Result<u32> {
+    let invalid = || {
+        AppError::new(
+            "validation",
+            "Select distinct trainer ratings totalling 1 to 100 dice",
+        )
+    };
+    let sheet = c
+        .sheets
+        .get(id)
+        .filter(|s| s.kind == "trainer" && !s.archived)
+        .ok_or_else(invalid)?;
+    if sheet.revision != revision {
+        return Err(AppError::new(
+            "conflict",
+            "Trainer changed. Review the ratings and roll again",
+        ));
+    }
+    if keys.is_empty() || keys.len() > 100 {
+        return Err(invalid());
+    }
+    let mut seen = std::collections::BTreeSet::new();
+    let mut count = 0;
+    for key in keys {
+        if !seen.insert(key) {
+            return Err(invalid());
+        }
+        let (group, name) = key.split_once(':').ok_or_else(invalid)?;
+        let value = match group {
+            "Attributes" if crate::creation::ATTRS.contains(&name) => sheet.stats.get(name),
+            "Socials" if crate::creation::SOCIALS.contains(&name) => {
+                sheet.workflow.as_ref().and_then(|w| w.socials.get(name))
+            }
+            "Skills" if !name.trim().is_empty() => sheet.skills.get(name),
+            _ => None,
+        }
+        .copied()
+        .filter(|v| (1..=100).contains(v))
+        .ok_or_else(invalid)?;
+        count += value as u32;
+        if count > 100 {
+            return Err(invalid());
+        }
+    }
+    Ok(count)
+}
+
 pub fn dice_count(c: &Campaign, action: &Action, catalog: &Catalog) -> Result<u32> {
+    if let Action::TrainerRoll {
+        trainer_id,
+        revision,
+        keys,
+        ..
+    } = action
+    {
+        return trainer_pool(c, trainer_id, *revision, keys);
+    }
     if [
         ENGINE,
         SCENE_OPS_ENGINE,

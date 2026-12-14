@@ -47,6 +47,19 @@ describe("host event presentation", () => {
         .map((e) => e.sequence),
     ).toEqual([7]);
   });
+  it("shows a trainer check once and skips private placeholders", () => {
+    const cursor = new DiceEventCursor();
+    cursor.consume(campaign(1, []), false);
+    const check = {
+      ...event(3),
+      trainer_roll: { trainer_id: "t", secret: true },
+    };
+    const next = campaign(3, [event(2, "", []), check]);
+    expect(cursor.consume(next, true)).toMatchObject([check]);
+    expect(cursor.consume(next, true)).toEqual([]);
+    cursor.reset();
+    expect(cursor.consume(next, true)).toEqual([]);
+  });
   it("does not replay disconnected history or a different campaign", () => {
     const cursor = new DiceEventCursor();
     cursor.consume(campaign(1, [event(1)]), false);

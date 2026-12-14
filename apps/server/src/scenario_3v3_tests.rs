@@ -499,6 +499,7 @@ impl Driver {
         .unwrap_or_else(|e| panic!("{context}\n{e:?}"));
         expected.revision += 1;
         expected.events.push(Event {
+            trainer_roll: None,
             sequence: expected.revision,
             command_id: command.id.clone(),
             actor_id: self.owners[role].clone(),

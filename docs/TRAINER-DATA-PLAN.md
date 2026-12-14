@@ -13,6 +13,15 @@ Planning baseline `a703bb4`. Product decisions confirmed 14 December 2026. Each 
 | Secret roll | Roller and GM only | Server rolls and restricts both the live result and recorded history. |
 | Local roll | This device only | Explicit private option, no campaign record. |
 
+## Implementation and verification
+
+The client and server now use protocol 120. Upgrade both together. Older campaigns start with no recorded balances or synced appearance. Server database backups include wallets, images, regional settings and recorded rolls. Device-only preferences and local rolls are outside that backup.
+
+- Open the wallet on the trainer profile or Room roster. The owner and GM can set a whole balance from 0 to 999,999,999 with a reason. The wallet shows the previous changes. Battle rewards still require manual entry.
+- The owner’s first connection imports existing local appearance when missing. A removal marker prevents reimport after deletion. The server stores a resized portrait (at most 80,000 pixels) and sends it on demand, so a fresh image load requires a connection.
+- Campaign and Secret checks use the server sheet revision. The history view shows the trainer, audience, faces and sum. Pool labels and individual ratings stay out of the event. Other players receive a generic activity marker for secret checks to keep history positions stable. Local checks stay on the device.
+- Server tests cover wallet and appearance recovery, validation, retries, filtered histories, snapshots and patches. The headless browser check in `scripts/ui-trainer-data.check.cjs` uses synthetic data and mocked transport. Native multi-device testing, including first connection from two existing installations and a live restore, remains outstanding.
+
 ## Delivery order
 
 ### 4A — Make current behavior clear

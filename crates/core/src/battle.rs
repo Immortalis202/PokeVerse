@@ -141,6 +141,32 @@ fn transition_with_history(
         return Ok((next, "Trainer appearance updated".into()));
     }
     // Trainer records are independent of battle turns and rollback checkpoints.
+    if let Action::TrainerRoll {
+        trainer_id,
+        revision,
+        keys,
+        secret,
+    } = action
+    {
+        let trainer = current
+            .sheets
+            .get(trainer_id)
+            .filter(|s| s.owner_id == actor)
+            .ok_or_else(|| AppError::new("permission", "Only the trainer owner can roll"))?;
+        let count = crate::rules::trainer_pool(current, trainer_id, *revision, keys)?;
+        if dice.len() != count as usize || dice.iter().any(|d| !(1..=6).contains(d)) {
+            return Err(AppError::new("validation", "Invalid trainer dice"));
+        }
+        let audience = if *secret {
+            "Secret (roller and GM)"
+        } else {
+            "Campaign"
+        };
+        return Ok((
+            current.clone(),
+            format!("{audience} · {} rolled {count}d6", trainer.name),
+        ));
+    }
     if let Action::SetBalance {
         trainer_id,
         balance,
@@ -306,7 +332,10 @@ fn transition_with_history(
         }
     };
     let description = match action {
-        Action::SetPortrait { .. } | Action::SetBackground { .. } | Action::SetBalance { .. } => {
+        Action::SetPortrait { .. }
+        | Action::SetBackground { .. }
+        | Action::TrainerRoll { .. }
+        | Action::SetBalance { .. } => {
             unreachable!()
         }
         Action::Standalone { .. }

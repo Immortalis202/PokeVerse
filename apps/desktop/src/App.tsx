@@ -51,6 +51,7 @@ import CampaignExport, { exportFileName } from "./CampaignExport";
 import type { KnownServer } from "./bindings/KnownServer";
 import type { LocalCharacter } from "./bindings/LocalCharacter";
 import LocalCharacters from "./LocalCharacters";
+import TrainerRollHistory from "./TrainerRollHistory";
 import CharacterHistory from "./CharacterHistory";
 import { lastUpdated, offlineNotice } from "./offline";
 
@@ -1247,6 +1248,11 @@ export default function App() {
                   </p>
                 </div>
               </div>
+              <TrainerRollHistory
+                key={JSON.stringify([campaign.id, me, campaign.gm_id])}
+                campaign={campaign}
+                connected={connected && desktop}
+              />
               <CharacterHistory
                 key={campaign.id}
                 campaign={campaign}

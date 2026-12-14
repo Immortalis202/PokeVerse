@@ -1487,6 +1487,7 @@ async fn host_automatically_accepts_player_accuracy_and_rollback_keeps_receipts_
     }
     seeded.revision = 1;
     seeded.events.push(Event {
+        trainer_roll: None,
         sequence: 1,
         command_id: id(),
         actor_id: player.clone(),
@@ -1720,6 +1721,7 @@ async fn clients_receive_a_recent_window_and_read_older_history() {
     let mut c = campaign(&gm);
     for sequence in 1..=250 {
         c.events.push(Event {
+            trainer_roll: None,
             sequence,
             command_id: id(),
             actor_id: gm.clone(),

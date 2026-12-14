@@ -594,7 +594,17 @@ pub struct BattleCheckpoint {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct TrainerRollInfo {
+    pub trainer_id: String,
+    pub secret: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub struct Event {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub trainer_roll: Option<TrainerRollInfo>,
     pub sequence: u32,
     pub command_id: String,
     pub actor_id: String,
@@ -972,6 +982,12 @@ pub enum Action {
         trainer_id: String,
         region: String,
         previous: Option<String>,
+    },
+    TrainerRoll {
+        trainer_id: String,
+        revision: u32,
+        keys: Vec<String>,
+        secret: bool,
     },
     SetBalance {
         trainer_id: String,

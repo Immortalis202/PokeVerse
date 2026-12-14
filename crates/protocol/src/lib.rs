@@ -12,7 +12,7 @@ use ts_rs::TS;
 /// handshake, server messages, commands/actions or the campaign snapshot.
 /// Rule changes bump the engine version instead. Peers must match exactly;
 /// the application build version is informational only.
-pub const PROTOCOL: u32 = 119;
+pub const PROTOCOL: u32 = 120;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
@@ -516,6 +516,7 @@ mod tests {
         let mut before = campaign();
         for n in 0..200 {
             before.events.push(Event {
+                trainer_roll: None,
                 sequence: n,
                 command_id: format!("command-{n}"),
                 actor_id: "player".into(),
@@ -528,6 +529,7 @@ mod tests {
         let mut after = before.clone();
         after.revision = 201;
         after.events.push(Event {
+            trainer_roll: None,
             sequence: 201,
             command_id: "command-201".into(),
             actor_id: "player".into(),

@@ -3177,3 +3177,134 @@ fn trainer_appearance_is_scoped_versioned_and_backed_up() {
         .unwrap();
     assert!(matches!(read(),ServerMessage::Portrait{rgba,..} if rgba=="AQIDBA=="));
 }
+
+#[test]
+fn trainer_rolls_are_authoritative_private_and_retry_safe() {
+    let (mut c, t, _) = campaign_with_characters("player");
+    let sheet = c.sheets.get_mut(&t).unwrap();
+    let rev = sheet.revision;
+    sheet.stats.insert("Strength".into(), 2);
+    sheet
+        .workflow
+        .as_mut()
+        .unwrap()
+        .socials
+        .insert("Cool".into(), 1);
+    sheet.skills.insert("Private:custom".into(), 3);
+    sheet.skills.insert("Zero".into(), 0);
+    sheet.skills.insert("Huge".into(), 100);
+    let roll = |revision, keys: Vec<&str>, secret| Action::TrainerRoll {
+        trainer_id: t.clone(),
+        revision,
+        keys: keys.into_iter().map(String::from).collect(),
+        secret,
+    };
+    let keys = vec![
+        "Attributes:Strength",
+        "Socials:Cool",
+        "Skills:Private:custom",
+    ];
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    store.put_campaign(&c).unwrap();
+    let host = room::open_host(
+        Arc::new(Mutex::new(store)),
+        Arc::new(catalog()),
+        c.id.clone(),
+        Arc::new(|_, _| {}),
+        false,
+    )
+    .unwrap();
+    let command = |action| Command {
+        id: id(),
+        expected_revision: c.revision,
+        action,
+    };
+    for bad in [
+        vec![],
+        vec!["Skills:Zero"],
+        vec!["Skills:fake"],
+        vec!["Skills:Huge", "Socials:Cool"],
+        vec!["Socials:Cool", "Socials:Cool"],
+    ] {
+        assert!(host
+            .apply("player", &command(roll(rev, bad, false)))
+            .is_err());
+    }
+    assert!(host
+        .apply("player", &command(roll(rev + 1, keys.clone(), false)))
+        .is_err());
+    assert!(host
+        .apply("other", &command(roll(rev, keys.clone(), true)))
+        .is_err());
+    let cmd = command(roll(rev, keys.clone(), true));
+    let faces = vec![1, 2, 3, 4, 5, 6];
+    *host.test_roll.lock().unwrap() = Some((cmd.id.clone(), faces.clone()));
+    let saved = host.apply("player", &cmd).unwrap();
+    let retry = host.apply("player", &cmd).unwrap();
+    assert_eq!(saved.revision, retry.revision);
+    assert_eq!(retry.events.len(), c.events.len() + 1);
+    assert_eq!(retry.sheets[&t].revision, rev);
+    assert!(retry.battle.is_none());
+    let shared = host
+        .apply(
+            "player",
+            &Command {
+                expected_revision: saved.revision,
+                ..command(roll(rev, keys, false))
+            },
+        )
+        .unwrap();
+    for who in ["gm", "player", "other"] {
+        let before = pokeverse_core::privacy::for_player(&c, who);
+        let view = pokeverse_core::privacy::for_player(&shared, who);
+        let (msg, _) = pokeverse_protocol::update(
+            &serde_json::to_value(&before).unwrap(),
+            before.revision,
+            &view,
+        );
+        if who == "other" {
+            assert!(!serde_json::to_string(&msg).unwrap().contains(&cmd.id));
+        }
+        let ServerMessage::Patch {
+            base_revision,
+            revision,
+            patch,
+        } = msg
+        else {
+            panic!("expected a patch")
+        };
+        let patched = pokeverse_protocol::apply(&before, base_revision, revision, &patch).unwrap();
+        let ServerMessage::History { events, .. } = host.read(
+            who,
+            &RoomRead {
+                request_id: id(),
+                read: ReadRequest::History {
+                    before: None,
+                    limit: 10,
+                },
+            },
+        ) else {
+            panic!("history unavailable")
+        };
+        for list in [&events, &view.events, &patched.events] {
+            let secret = &list[list.len() - 2];
+            let public = list.last().unwrap();
+            assert_eq!(public.dice.len(), 6);
+            assert!(!public.trainer_roll.as_ref().unwrap().secret);
+            assert!(!public.description.contains("Private:custom"));
+            if who == "other" {
+                assert!(
+                    secret.dice.is_empty()
+                        && secret.actor_id.is_empty()
+                        && secret.trainer_roll.is_none()
+                        && secret.dice_appearance.is_none()
+                );
+                assert_ne!(secret.command_id, cmd.id);
+            } else {
+                assert_eq!(secret.dice, faces);
+                assert!(secret.trainer_roll.as_ref().unwrap().secret);
+            }
+        }
+    }
+}

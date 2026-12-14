@@ -11,22 +11,28 @@ const fs = require("node:fs");
  import React from "react";
  import {createRoot} from "react-dom/client";
  import {CharacterSession} from "./src/characterSession";
+ import Dice from "./src/TrainerDice";
+ import History from "./src/TrainerRollHistory";
  import Wallet from "./src/TrainerWallet";
  import Banner from "./src/TrainerBanner";
  import "./src/TrainerProfile.css";
  import "./src/style.css";
- const trainer={id:"test",name:"Ria",owner_id:"owner"};
- let campaign={id:"room",gm_id:"gm"};
+ const trainer={id:"test",name:"Ria",owner_id:"owner",revision:7,stats:{Strength:2},skills:{Custom:1}};
+ let campaign={id:"room",gm_id:"gm",events:[]};
  const root=createRoot(document.querySelector("#root"));
  window.sent=[];
  async function send(a){
  window.sent.push(a);
+ if(a.type==="trainer_roll"){
+ if(window.rejectRoll)throw Error("Stale ratings");
+ campaign.events.push({sequence:window.sent.length,description:a.secret?"Secret":"Campaign",trainer_roll:{trainer_id:"test",secret:a.secret},dice:[1,4,6]});
+ }
  if(a.type==="set_balance")campaign.wallets={test:[{balance:a.balance,actor:"owner",revision:1,reason:a.reason}]};
  if(a.type==="set_background")campaign.backgrounds={test:a.region};
  if(a.type==="set_portrait")campaign.portraits={test:{...a,version:a.previous_version+1}};
  render();return campaign
  }
- function render(){root.render(React.createElement(CharacterSession.Provider,{value:{campaign:{...campaign},send}}, React.createElement(Banner,{trainerId:"test",name:"Ria",onEdit:()=>{}},React.createElement(Wallet,{trainer}))))}
+ function render(){root.render(React.createElement(CharacterSession.Provider,{value:{campaign:{...campaign},send}}, React.createElement(Banner,{trainerId:"test",name:"Ria",onEdit:()=>{}},React.createElement(Wallet,{trainer})),React.createElement(Dice,{trainer}),React.createElement(History,{campaign,connected:true})))}
  render();
  </script>`,
     { flag: "wx" },
@@ -61,13 +67,11 @@ const fs = require("node:fs");
     await page.getByRole("button", { name: "Kanto" }).click();
     await page.getByText("Add portrait").click();
     const image = await page.screenshot();
-    await page
-      .locator("input[type=file]")
-      .setInputFiles({
-        name: "portrait.png",
-        mimeType: "image/png",
-        buffer: image,
-      });
+    await page.locator("input[type=file]").setInputFiles({
+      name: "portrait.png",
+      mimeType: "image/png",
+      buffer: image,
+    });
     await page.getByText("Save portrait").click();
     await page.locator(".trainer-portrait-card img").waitFor();
     const [balance, bg, pic] = await page.evaluate(() => window.sent);
@@ -79,7 +83,40 @@ const fs = require("node:fs");
       Buffer.from(pic.rgba, "base64").length,
       pic.width * pic.height * 4,
     );
-    console.log("Wallet, background and portrait round trip passed");
+    const open = page.getByLabel("Open trainer dice pool");
+    await open.click();
+    const audience = page.getByLabel("Roll audience");
+    assert.equal(await audience.inputValue(), "campaign");
+    await page.getByRole("checkbox", { name: /Strength/ }).check();
+    await page.getByRole("checkbox", { name: /Custom/ }).check();
+    const roll = page.getByRole("button", { name: "Roll 3d6" });
+    await roll.click();
+    await open.click();
+    await audience.selectOption("secret");
+    await roll.click();
+    await page.getByText("Trainer rolls · 2 shown").click();
+    await page.getByText(/Secret · Sum 11/).waitFor();
+    await open.click();
+    await page.evaluate(() => (window.rejectRoll = true));
+    await roll.click();
+    await page.getByText("Stale ratings").waitFor();
+    assert.equal(await page.locator(".dice-description").count(), 0);
+    await audience.selectOption("local");
+    await roll.click();
+    await page
+      .locator(".dice-description")
+      .filter({ hasText: /Local/ })
+      .waitFor({ timeout: 3000 });
+    const actions = await page.evaluate(() =>
+      window.sent.filter((a) => a.type === "trainer_roll"),
+    );
+    assert.deepEqual(
+      actions.map((a) => a.secret),
+      [false, true, true],
+    );
+    assert.deepEqual(actions[0].keys, ["Attributes:Strength", "Skills:Custom"]);
+    assert.equal(actions[0].revision, 7);
+    console.log("Wallet, background, portrait and trainer roll checks passed");
   } finally {
     await browser?.close();
     await server?.close();
