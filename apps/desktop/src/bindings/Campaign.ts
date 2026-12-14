@@ -8,9 +8,11 @@ import type { RollbackStep } from "./RollbackStep";
 import type { RulesProfile } from "./RulesProfile";
 import type { Sheet } from "./Sheet";
 import type { TrainingEncounter } from "./TrainingEncounter";
+import type { WalletEntry } from "./WalletEntry";
 import type { WorkflowProposal } from "./WorkflowProposal";
 
 export type Campaign = {
+  wallets?: { [key in string]?: Array<WalletEntry> };
   form_memory: { [key in string]?: string };
   ability_inheritance: Inheritance;
   id: string;

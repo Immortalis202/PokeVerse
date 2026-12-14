@@ -6,6 +6,7 @@ import DiceOverlay from "./DiceOverlay";
 import { DiceEventCursor, type DicePresentation } from "./dicePresentation";
 import { canViewBattleHp } from "./battleHpVisibility";
 import TrainingPointPool from "./TrainingPointPool";
+import TrainerWallet from "./TrainerWallet";
 import TrainerProfile from "./TrainerProfile";
 import TrainerRoster from "./TrainerRoster";
 import { swapSquad } from "./squadOrder";
@@ -962,6 +963,18 @@ export default function App() {
                             · {s.kind} · {s.rank}
                           </small>
                         </div>
+                        {s.kind === "trainer" &&
+                          (campaign.gm_id === me || s.owner_id === me) && (
+                            <CharacterSession.Provider
+                              value={{
+                                campaign,
+                                send: editable && !busy ? send : undefined,
+                                pending: !!pending,
+                              }}
+                            >
+                              <TrainerWallet trainer={s} />
+                            </CharacterSession.Provider>
+                          )}
                         <span>
                           {canViewBattleHp(campaign, me, s)
                             ? `HP ${s.hp}/${s.max_hp} · `
@@ -1286,7 +1299,8 @@ export default function App() {
                   <h2>Back up this workspace</h2>
                   <p>
                     Workspace backups cover local databases only. They exclude
-                    device portraits and backgrounds. The server backs up campaign data.
+                    device portraits and backgrounds. The server backs up
+                    campaign data.
                   </p>
                   <button
                     disabled={busy}
@@ -1462,5 +1476,7 @@ export default function App() {
       )}
     </div>
   );
-  return <NotesDraftProvider key={library.player_id}>{shell}</NotesDraftProvider>;
+  return (
+    <NotesDraftProvider key={library.player_id}>{shell}</NotesDraftProvider>
+  );
 }

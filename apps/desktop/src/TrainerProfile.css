@@ -567,3 +567,25 @@
     gap: 2px;
   }
 }
+
+.trainer-wallet {
+  width: min(32rem, 90vw);
+  max-height: 85vh;
+  overflow: auto;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 1.25rem;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: left;
+}
+.trainer-wallet::backdrop {
+  background: #080616aa;
+}
+.trainer-wallet form {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+}

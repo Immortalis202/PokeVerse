@@ -3033,3 +3033,63 @@ fn server_roster_and_equipment_are_owned_and_revision_checked() {
     assert_eq!(swapped.sheets[&other.id].squad_order, 0);
     assert_eq!(swapped.sheets[&p].squad_order, 1);
 }
+
+#[test]
+fn trainer_wallet_is_private_revisioned_and_recoverable() {
+    let (c, t, _) = campaign_with_characters("player");
+    let set = |balance, previous_revision| Action::SetBalance {
+        trainer_id: t.clone(),
+        balance,
+        previous_revision,
+        reason: "private purchase".into(),
+    };
+    assert!(act(&c, "other", set(10, 0)).is_err());
+    assert!(act(&c, "player", set(u32::MAX, 0)).is_err());
+    let next = act(&c, "player", set(0, 0)).unwrap();
+    assert!(act(&next, "gm", set(200, 0)).is_err());
+    let next = act(&next, "gm", set(200, 1)).unwrap();
+    assert!(
+        !serde_json::to_string(&pokeverse_core::privacy::for_player(&next, "other"))
+            .unwrap()
+            .contains("private purchase")
+    );
+    for who in ["gm", "player"] {
+        assert_eq!(
+            pokeverse_core::privacy::for_player(&next, who).wallets[&t][1].balance,
+            200
+        );
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    store.put_campaign(&next).unwrap();
+    let path = store.backup().unwrap();
+    store.put_campaign(&c).unwrap();
+    store
+        .restore_backup(
+            std::path::Path::new(&path)
+                .file_name()
+                .unwrap()
+                .to_str()
+                .unwrap(),
+        )
+        .unwrap();
+    drop(store);
+    let host = room::open_host(
+        Arc::new(Mutex::new(Store::open(dir.path()).unwrap())),
+        Arc::new(catalog()),
+        c.id.clone(),
+        Arc::new(|_, _| {}),
+        false,
+    )
+    .unwrap();
+    let cmd = Command {
+        id: id(),
+        expected_revision: next.revision,
+        action: set(150, 2),
+    };
+    let first = host.apply("gm", &cmd).unwrap();
+    let retry = host.apply("gm", &cmd).unwrap();
+    assert_eq!(first.revision, retry.revision);
+    assert_eq!(retry.wallets[&t].len(), 3);
+    assert_eq!(retry.wallets[&t][2].balance, 150);
+}

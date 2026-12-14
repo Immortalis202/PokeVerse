@@ -161,6 +161,13 @@ export type Action =
       give: string | null;
       take: string | null;
     }
+  | {
+      type: "set_balance";
+      trainer_id: string;
+      balance: number;
+      previous_revision: number;
+      reason: string;
+    }
   | { type: "transfer_points"; request: PointTransferRequest }
   | { type: "gm_adjust"; request: WorkflowRequest }
   | {

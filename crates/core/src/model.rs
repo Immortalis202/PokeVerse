@@ -614,7 +614,19 @@ pub struct DiceAppearance {
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct WalletEntry {
+    pub balance: u32,
+    pub actor: String,
+    pub reason: String,
+    pub revision: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub struct Campaign {
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[ts(optional, as = "Option<BTreeMap<String, Vec<WalletEntry>>>")]
+    pub wallets: BTreeMap<String, Vec<WalletEntry>>,
     #[serde(default)]
     pub form_memory: BTreeMap<String, String>,
     #[serde(default)]
@@ -714,6 +726,7 @@ impl Campaign {
             rollback: None,
             history_start: 0,
             ability_inheritance: Default::default(),
+            wallets: Default::default(),
             form_memory: Default::default(),
         }
     }
@@ -925,6 +938,12 @@ pub enum Action {
     /// archiving and squad order. Mechanical changes need `CommitWorkflow`.
     EditSheet {
         sheet: Box<Sheet>,
+        reason: String,
+    },
+    SetBalance {
+        trainer_id: String,
+        balance: u32,
+        previous_revision: u32,
         reason: String,
     },
     ReorderSquad {

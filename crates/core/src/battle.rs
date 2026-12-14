@@ -50,6 +50,53 @@ fn transition_with_history(
     dice: Vec<u8>,
     catalog: &Catalog,
 ) -> Result<(Campaign, String)> {
+    // Trainer records are independent of battle turns and rollback checkpoints.
+    if let Action::SetBalance {
+        trainer_id,
+        balance,
+        previous_revision,
+        reason,
+    } = action
+    {
+        validate_reason(reason)?;
+        let trainer = current
+            .sheets
+            .get(trainer_id)
+            .filter(|s| {
+                s.kind == "trainer"
+                    && !s.archived
+                    && (s.owner_id == actor || current.gm_id == actor)
+            })
+            .ok_or_else(|| {
+                AppError::new(
+                    "permission",
+                    "Only the trainer owner or GM can edit this balance",
+                )
+            })?;
+        if *balance > 999_999_999 || reason.len() > 240 {
+            return Err(AppError::new(
+                "validation",
+                "Enter up to 999999999 and a reason of at most 240 bytes",
+            ));
+        }
+        let mut next = current.clone();
+        let history = next.wallets.entry(trainer.id.clone()).or_default();
+        if history.last().map_or(0, |e| e.revision) != *previous_revision {
+            return Err(AppError::new(
+                "stale",
+                "Balance changed. Reopen the wallet and review recent transactions.",
+            ));
+        }
+        history.push(WalletEntry {
+            balance: *balance,
+            actor: actor.into(),
+            reason: reason.trim().into(),
+            revision: previous_revision
+                .checked_add(1)
+                .ok_or_else(|| AppError::new("limit", "Wallet revision exhausted"))?,
+        });
+        return Ok((next, "Trainer record updated".into()));
+    }
     if [
         ENGINE,
         SCENE_OPS_ENGINE,
@@ -169,6 +216,7 @@ fn transition_with_history(
         }
     };
     let description = match action {
+        Action::SetBalance { .. } => unreachable!(),
         Action::Standalone { .. }
         | Action::Tactics { .. }
         | Action::RecurringMove { .. }

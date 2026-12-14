@@ -1,9 +1,10 @@
 import TrainerNotes from "./TrainerNotes";
+import TrainerWallet from "./TrainerWallet";
 import TrainerBag from "./TrainerBag";
 import PokemonDetails from "./PokemonDetails";
 import { Ratings, Resource } from "./ProfileStats";
 import { useId, useState, type ReactNode } from "react";
-import { ArrowRight, ShieldCheck, Plus, Wallet } from "lucide-react";
+import { ArrowRight, ShieldCheck, Plus } from "lucide-react";
 import type { Sheet } from "./bindings/Sheet";
 import type { Catalog } from "./catalog";
 import { attributes, ranks } from "./catalog";
@@ -60,9 +61,7 @@ export default function TrainerProfile({
         </div>
         <div className="profile-meta">
           {trainer.nature && <span>{trainer.nature}</span>}
-          <span className="profile-money" aria-label="Money not recorded">
-            <Wallet size={15} aria-hidden="true" /> Balance not recorded
-          </span>
+          <TrainerWallet trainer={trainer} />
           {trainer.archived && <span>Archived</span>}
         </div>
       </TrainerBanner>
