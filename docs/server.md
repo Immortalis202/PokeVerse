@@ -379,14 +379,18 @@ leftover `library.db-wal`, `library.db-shm`, `campaigns.db-wal` and
 Before relying on a release, run the manual
 [server and client acceptance](server-acceptance.md) checklist: builds,
 installation, local-network and internet joins, devices, live
-administration and recovery. Automated tests cover the rest over loopback.
+administration, recovery, and several desktop clients with their
+connection states and offline views. Automated tests, including one
+acceptance test per batch, cover the rest over loopback.
 
 ## Current limits
 
 - Players and the server must share the protocol number, catalog and
   rules engine. The application version may differ, so interface-only
   updates need no coordinated upgrade. Releases that change rules or the
-  protocol still require everyone to update together.
+  protocol still require everyone to update together. A mismatched app is
+  told which of the three differs, stops retrying and shows "Update
+  needed" until its user presses **Try now**.
 - Administration is command-line only on the server machine; a TUI can use
   the same admin socket later. On Windows it needs the server stopped.
   Google sign-in is deferred.
@@ -397,7 +401,11 @@ administration and recovery. Automated tests cover the rest over loopback.
 - An install remembers its sign-in per server address. Joining the same
   server under a different address needs pairing, or a token of a campaign
   it already joined.
-- One player can be connected to a campaign from only one device at a time.
+- One player can be connected to a campaign from only one device at a
+  time; another device of the same account is refused with `room_full`.
+  After a connection drops without closing (a laptop losing its network),
+  the same player may be refused until the server notices the old
+  connection is gone; the app keeps retrying meanwhile.
 - Characters live on the server inside each campaign, and every change to
   them is a validated command. Characters from earlier versions are moved
   in from each player's computer; the narrowed final synchronization and

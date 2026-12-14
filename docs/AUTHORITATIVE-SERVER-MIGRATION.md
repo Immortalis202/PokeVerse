@@ -1344,9 +1344,10 @@ automatically by `batch_4_acceptance_characters_live_on_the_server`.
 Native, real-network and pre-batch-4 upgrade checks are listed in the
 server acceptance checklist and remain to be run.
 
-### Batch 5: clients and offline views (in progress, desktop only)
+### Batch 5: clients and offline views (complete, desktop only)
 
-Branch `feat/server-characters`, continuing after batch 4.
+Branch `feat/desktop-offline`, started from `feat/server-characters` after
+batch 4.
 
 Decisions (13 December 2026):
 
@@ -1377,7 +1378,7 @@ Steps, each its own commit:
 | 5a   | Saved views per account, deleted when access ends (done)                            |
 | 5b   | Built-in server address; client addresses behind Cloudflare Tunnel (done)           |
 | 5c   | One connection state: reconnecting with retry times, withdrawn, incompatible (done) |
-| 5d   | Acceptance test with several desktop clients, and docs                              |
+| 5d   | Acceptance test with several desktop clients, and docs (done)                       |
 
 **5a outcome (saved views per account).**
 
@@ -1497,6 +1498,66 @@ handshake from another protocol is answered as a version mismatch.
     `format`.
   - Frontend: notices, labels and actions for every state, the countdown
     and older servers that do not say what differs.
+
+**5d decisions (14 December 2026).** One device per player stays: the
+test checks the refusal and the server guide lists it as a limit; lifting
+it would be a step of its own. 5d is done in two commits: the acceptance
+test (5d-1) and the docs (5d-2).
+
+**5d-1 outcome (batch 5 acceptance test).**
+
+`batch_5_acceptance_several_desktop_clients` runs the batch 5 criterion
+end to end against a real server over WebSockets, with a GM, two players
+(Alice and Bob) and Alice's paired phone, each its own install:
+
+1. The campaign is created, the three join and the GM is appointed;
+   Alice pairs her phone. Each install opens the campaign and reports
+   `connected`.
+2. Alice and Bob create a trainer from the same revision at once: one is
+   accepted, the other refused as `stale`, then accepted when retried on
+   the new revision.
+3. The GM awards Alice's trainer. Every install reaches the same
+   revision with the same characters; the points show for the GM and
+   Alice, and each trainer's private equipment only for its owner.
+4. Alice's phone is refused with `room_full` while her laptop is
+   connected, and opens the campaign as Alice once the laptop leaves.
+5. The server restarts: every install reports `reconnecting`, then
+   `connected` at the same revision (nothing applied twice), and the next
+   command reaches everyone.
+6. With the server stopped, each install's listed saved copy is at the
+   last revision, Bob's without Alice's private details, and opening the
+   campaign fails.
+7. Back online, Bob is removed while connected: he reports `withdrawn`
+   (`removed`) with the campaign cleared, and his copy is gone while the
+   GM's and Alice's stay.
+
+Incompatible servers, Try now, sign-out and pairing deletions and the
+built-in address are left to the 5a–5c tests. It passed five runs in a
+row, as did the batch 3 and 4 acceptance tests.
+
+**5d-2 outcome (docs).**
+
+- **Server acceptance:** covers batches 3 to 5 and names the new test.
+  Steps changed by 5c now describe the reconnecting banner, **Leave
+  room**, the "Signed out" and "Removed" labels and a removal deleting
+  the saved copy. New section 10 (desktop clients and offline views) for
+  real machines: the built-in server address, the same changes on three
+  machines, the reconnecting countdown and **Try now**, an incompatible
+  build ("Update needed"), the one-device refusal, offline copies, and
+  deleting copies. It has not been run.
+- **Server guide:** current limits say how a mismatched app behaves and
+  that a dropped connection can briefly block the same player's
+  reconnect; the acceptance section mentions several desktop clients.
+- **README:** the offline paragraph describes the reconnecting banner,
+  **Try now**, "Update needed" and **Delete saved copy**.
+
+**Batch 5 is complete.** Its acceptance criterion (desktop clients on
+several machines observe the same accepted revisions, and permitted
+cached views remain usable without a connection) is covered over loopback
+by `batch_5_acceptance_several_desktop_clients`. Real machines, the
+packaged app and the internet path are in the server acceptance checklist
+(sections 8–10) and remain to be run. A browser client is not part of
+this batch.
 
 ## Public internet assessment
 

@@ -53,7 +53,7 @@ GM opponents are the GM's own characters in the campaign: create a trainer and i
 
 **Characters from earlier versions** stay on the computer as read-only copies. Open the campaign and use **Characters on this computer**: finish moving the ones already in it (their last local changes are brought once), or ask the GM to accept the others into it.
 
-**Offline, the app is read-only.** Room → **View a saved campaign offline** shows the last saved view and when it was last updated; the compendium works offline. Every change needs the server. Campaign views carry the most recent 100 events: the battle log loads older ones on request, and the History page reads each character's history from the server.
+**Offline, the app is read-only.** If the server drops, a banner shows the reconnect attempts with a countdown and **Try now**; a server running another protocol, catalog or rules engine stops the retries and shows "Update needed", naming what differs. Room → **View a saved campaign offline** shows the last saved view and when it was last updated, and **Delete saved copy** removes one from this computer; the compendium works offline. Every change needs the server. Campaign views carry the most recent 100 events: the battle log loads older ones on request, and the History page reads each character's history from the server.
 
 ## Training encounters
 
