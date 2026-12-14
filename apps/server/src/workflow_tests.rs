@@ -2111,26 +2111,11 @@ fn the_gm_creates_opponents_without_asking_themselves() {
 fn cached_campaigns_record_when_they_were_saved() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path()).unwrap();
-    // A library from before batch 4g: its cache has no times.
-    store
-        .library
-        .execute_batch("ALTER TABLE campaign_cache DROP COLUMN cached_at;")
-        .unwrap();
-    store
-        .library
-        .execute(
-            "INSERT INTO campaign_cache(id,data) VALUES ('old','{}')",
-            [],
-        )
-        .unwrap();
-    drop(store);
-    let store = Store::open(dir.path()).unwrap();
-    assert_eq!(store.cache_times().unwrap()["old"], 0, "unknown");
     let c = Campaign::new("Johto".into(), "gm".into(), catalog().hash);
     let before = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64;
-    store.cache_campaign(&c).unwrap();
-    assert!(store.cache_times().unwrap()[&c.id] >= before);
+    store.save_view(&c, "ws://server/room", "player").unwrap();
+    assert!(store.saved_views().unwrap()[0].cached_at >= before);
 }

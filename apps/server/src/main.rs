@@ -21,7 +21,6 @@ Usage: pokeverse-server [COMMAND] [OPTIONS]
 Commands:
   serve                           Host every campaign of this server (default)
   create-campaign <NAME>          Create a campaign and print its join token
-  import-campaign <FILE>          Host a campaign exported from a desktop app
                                   and print its join token
   list-campaigns                  List campaigns, join tokens, GMs and members
   assign-gm <CAMPAIGN> <PLAYER>   Appoint a player who has joined as the GM
@@ -65,7 +64,6 @@ signs in to every campaign of its account.";
 enum Task {
     Serve,
     CreateCampaign(String),
-    ImportCampaign(PathBuf),
     ListCampaigns,
     AssignGm(String, String),
     RotateToken(String),
@@ -144,7 +142,6 @@ fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
     let task = match positional.as_slice() {
         [] | ["serve"] => Task::Serve,
         ["create-campaign", name] => Task::CreateCampaign((*name).into()),
-        ["import-campaign", file] => Task::ImportCampaign(PathBuf::from(file)),
         ["list-campaigns"] => Task::ListCampaigns,
         ["assign-gm", campaign, player] => Task::AssignGm((*campaign).into(), (*player).into()),
         ["backup"] => Task::Backup,
@@ -167,11 +164,6 @@ fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
 fn request(task: &Task, config: &Config) -> Result<AdminRequest, AppError> {
     Ok(match task {
         Task::CreateCampaign(name) => AdminRequest::CreateCampaign { name: name.clone() },
-        Task::ImportCampaign(file) => AdminRequest::ImportCampaign {
-            text: std::fs::read_to_string(file).map_err(|e| {
-                AppError::new("missing", format!("Cannot read {}: {e}", file.display()))
-            })?,
-        },
         Task::ListCampaigns | Task::ListAccounts | Task::AdminLog => AdminRequest::Overview,
         Task::AssignGm(campaign, player) => AdminRequest::AssignGm {
             campaign_id: campaign.clone(),
@@ -213,21 +205,13 @@ fn admin(task: Task, config: &Config) -> Result<(), AppError> {
         _ => Err(unexpected()),
     };
     match task {
-        Task::CreateCampaign(_) | Task::ImportCampaign(_) => {
+        Task::CreateCampaign(_) => {
             let AdminReply::Created { campaign: c } = reply else {
                 return Err(unexpected());
             };
             println!("campaign {}", c.id);
             println!("name     {}", c.name);
             println!("token    {}", c.token);
-            if matches!(task, Task::ImportCampaign(_)) {
-                println!("revision {}", c.revision);
-                println!("gm       {}", c.gm_id.as_deref().unwrap_or("(none)"));
-                println!(
-                    "Players join with this token from the same app install they played on, \
-                     so their characters stay theirs."
-                );
-            }
         }
         Task::ListCampaigns => {
             let overview = overview(reply)?;

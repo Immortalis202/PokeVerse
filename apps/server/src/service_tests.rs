@@ -1974,10 +1974,7 @@ async fn pairing_to_another_account_deletes_the_previous_accounts_saved_views() 
         .abort();
     let own = laptop.store.lock().unwrap().saved_views().unwrap();
     assert_eq!(own.len(), 1);
-    assert_eq!(
-        own[0].player_id.as_deref(),
-        Some(laptop.player_id().as_str())
-    );
+    assert_eq!(own[0].player_id, laptop.player_id());
     let code = phone.pairing_code(&service).await;
     laptop.account(&service, redeem(&code)).await.unwrap();
     assert!(laptop
@@ -1991,7 +1988,7 @@ async fn pairing_to_another_account_deletes_the_previous_accounts_saved_views() 
     let (remote, _) = laptop.open(&service, &official.campaign.id).await.unwrap();
     remote.task.abort();
     let paired = laptop.store.lock().unwrap().saved_views().unwrap();
-    assert_eq!(paired[0].player_id, Some(phone.player_id()));
+    assert_eq!(paired[0].player_id, phone.player_id());
     service.shutdown().await;
 }
 
@@ -2009,7 +2006,7 @@ fn sign_in(store: &Store, server: &str, player: &str) {
         )
         .unwrap();
 }
-fn saved(store: &Store) -> Vec<(String, Option<String>, Option<String>)> {
+fn saved(store: &Store) -> Vec<(String, String, String)> {
     let mut views: Vec<_> = store
         .saved_views()
         .unwrap()
@@ -2030,32 +2027,26 @@ fn saved_views_record_where_they_came_from_and_clear_by_scope() {
         c
     };
     let (a, b, c, d) = (campaign("A"), campaign("B"), campaign("C"), campaign("D"));
-    store.save_view(&a, Some("ws://one"), Some("p1")).unwrap();
-    store.save_view(&b, Some("ws://one"), Some("p2")).unwrap();
-    store.save_view(&c, Some("ws://two"), Some("p1")).unwrap();
-    store.cache_campaign(&d).unwrap();
+    store.save_view(&a, "ws://one", "p1").unwrap();
+    store.save_view(&b, "ws://one", "p2").unwrap();
+    store.save_view(&c, "ws://two", "p1").unwrap();
+    store.save_view(&d, "ws://three", "p3").unwrap();
+    let row = |name: &str, server: &str, player: &str| (name.into(), server.into(), player.into());
     assert_eq!(
         saved(&store),
         vec![
-            ("A".into(), Some("ws://one".into()), Some("p1".into())),
-            ("B".into(), Some("ws://one".into()), Some("p2".into())),
-            ("C".into(), Some("ws://two".into()), Some("p1".into())),
-            ("D".into(), None, None),
+            row("A", "ws://one", "p1"),
+            row("B", "ws://one", "p2"),
+            row("C", "ws://two", "p1"),
+            row("D", "ws://three", "p3"),
         ]
     );
-    // An older view never replaces a newer one; saving without an origin
-    // keeps the known one.
+    // An older view never replaces a newer one.
     let mut older = a.clone();
     older.revision = 1;
     older.name = "Old A".into();
-    store
-        .save_view(&older, Some("ws://one"), Some("p1"))
-        .unwrap();
-    store.cache_campaign(&a).unwrap();
-    assert_eq!(
-        saved(&store)[0],
-        ("A".into(), Some("ws://one".into()), Some("p1".into()))
-    );
+    store.save_view(&older, "ws://one", "p1").unwrap();
+    assert_eq!(saved(&store)[0], row("A", "ws://one", "p1"));
 
     use pokeverse_core::store::SavedScope;
     let clear = |scope| store.clear_saved(scope).unwrap();
@@ -2079,60 +2070,26 @@ fn saved_views_record_where_they_came_from_and_clear_by_scope() {
 }
 
 #[test]
-fn only_views_of_current_sign_ins_are_listed_and_old_views_are_assigned_once() {
+fn only_views_of_current_sign_ins_are_listed() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path()).unwrap();
     let me = store.player_id.clone();
     let campaign =
         |name: &str| Campaign::new(name.into(), "gm".into(), Catalog::bundled().unwrap().hash);
-    let (one, two, alone, unknown, own, gone) = (
+    let (one, alone, own, gone) = (
         campaign("One"),
-        campaign("Two"),
         campaign("Alone"),
-        campaign("Unknown"),
         campaign("Own"),
         campaign("Gone"),
     );
-    // Views saved before batch 5, with the player recorded per campaign.
-    for (c, player) in [(&one, "p1"), (&two, "p1"), (&alone, "p3")] {
-        store.cache_campaign(c).unwrap();
-        store
-            .library
-            .execute(
-                "INSERT INTO metadata VALUES (?1,?2)",
-                rusqlite::params![format!("campaign-player:{}", c.id), player],
-            )
-            .unwrap();
-    }
-    store.cache_campaign(&unknown).unwrap();
     sign_in(&store, "ws://a", "p1");
-    sign_in(&store, "ws://b", "p1");
     sign_in(&store, "ws://c", "p3");
-    pokeverse_client::assign_saved_servers(&store).unwrap();
-    let server = |name: &str| {
-        store
-            .saved_views()
-            .unwrap()
-            .into_iter()
-            .find(|v| v.name == name)
-            .unwrap()
-            .server
-    };
-    // p1 is signed in to two servers: ambiguous, left unknown.
-    assert_eq!((server("One"), server("Two")), (None, None));
-    assert_eq!(server("Alone").as_deref(), Some("ws://c"));
-    assert_eq!(server("Unknown"), None);
-    // It runs once: a later single match is left for opening to assign.
-    store
-        .library
-        .execute("DELETE FROM metadata WHERE key='server-session:ws://b'", [])
-        .unwrap();
-    pokeverse_client::assign_saved_servers(&store).unwrap();
-    assert_eq!(server("One"), None);
-
+    store.save_view(&one, "ws://a", "p1").unwrap();
+    store.save_view(&alone, "ws://c", "p3").unwrap();
     // Views of rooms without accounts count when saved as this install.
-    store.save_view(&own, Some("ws://lan"), Some(&me)).unwrap();
-    store.save_view(&gone, Some("ws://a"), Some("p2")).unwrap();
+    store.save_view(&own, "ws://lan", &me).unwrap();
+    // Saved as another player than the one signed in now: not listed.
+    store.save_view(&gone, "ws://a", "p2").unwrap();
     let names = |store: &Store| {
         let mut names: Vec<_> = pokeverse_client::visible_saved(store)
             .unwrap()
@@ -2142,15 +2099,16 @@ fn only_views_of_current_sign_ins_are_listed_and_old_views_are_assigned_once() {
         names.sort();
         names
     };
-    assert_eq!(names(&store), ["Alone", "One", "Own", "Two", "Unknown"]);
+    assert_eq!(names(&store), ["Alone", "One", "Own"]);
     // Another player now signed in to ws://c: its earlier view is hidden.
     sign_in(&store, "ws://c", "p9");
     assert!(!names(&store).contains(&"Alone".to_string()));
     // Forgetting a server deletes its views and says which.
-    assert_eq!(
-        pokeverse_client::forget_server(&store, "ws://a").unwrap(),
-        vec![gone.id.clone()]
-    );
+    let mut forgotten = pokeverse_client::forget_server(&store, "ws://a").unwrap();
+    forgotten.sort();
+    let mut expected = vec![one.id.clone(), gone.id.clone()];
+    expected.sort();
+    assert_eq!(forgotten, expected);
 }
 
 #[tokio::test]
@@ -2409,63 +2367,6 @@ async fn players_set_display_names_that_the_server_shows() {
     service.shutdown().await;
 }
 
-// ---- Campaigns hosted from a desktop app move to a server. ----
-
-#[tokio::test]
-async fn desktop_hosted_campaigns_move_to_a_server_with_their_players() {
-    // A campaign an install hosted before the app became a client; that
-    // install's player was also its GM.
-    let host = Client::new();
-    let mut campaign = Campaign::new(
-        "Old table".into(),
-        host.player_id(),
-        Catalog::bundled().unwrap().hash,
-    );
-    campaign.revision = 7;
-    host.store.lock().unwrap().put_campaign(&campaign).unwrap();
-    let text = host
-        .store
-        .lock()
-        .unwrap()
-        .export_hosted_campaign(&campaign.id)
-        .unwrap();
-    // Only the hosting install has the full campaign to export.
-    let other = Client::new();
-    let refused = other
-        .store
-        .lock()
-        .unwrap()
-        .export_hosted_campaign(&campaign.id)
-        .err()
-        .unwrap();
-    assert_eq!(refused.code, "missing");
-
-    let data = tempfile::tempdir().unwrap();
-    let config = config(data.path());
-    let hosted = {
-        let dir = DataDir::open(&config.data_dir, &config.catalog).unwrap();
-        let hosted = dir.import_campaign(&text).unwrap();
-        assert_eq!(hosted.campaign.host_id, dir.server_id());
-        assert_eq!(dir.import_campaign(&text).err().unwrap().code, "validation");
-        assert_eq!(dir.import_campaign("{}").err().unwrap().code, "validation");
-        let newer = text.replace("\"version\": 1", "\"version\": 99");
-        assert_eq!(dir.import_campaign(&newer).err().unwrap().code, "version");
-        let log = dir.admin_log(50).unwrap();
-        assert_eq!(log.last().unwrap().action, "import_campaign");
-        hosted
-    };
-
-    // The former host joins with the new token and is still the GM, with
-    // the campaign's history intact.
-    let service = Service::start(&config).await.unwrap();
-    let (remote, joined) = host.join(&service, &hosted.token).await.unwrap();
-    assert_eq!(joined.id, campaign.id);
-    assert_eq!(joined.revision, 7);
-    assert_eq!(joined.gm_id, host.player_id());
-    remote.task.abort();
-    service.shutdown().await;
-}
-
 // ---- The local admin channel. ----
 
 /// One raw line on the admin socket and the server's answer.
@@ -2542,27 +2443,6 @@ async fn the_admin_socket_acts_on_the_running_server() {
         panic!("expected Backup")
     };
     assert!(Path::new(&path).join("campaigns.db").exists());
-    let host = Client::new();
-    let old = Campaign::new(
-        "Old table".into(),
-        host.player_id(),
-        Catalog::bundled().unwrap().hash,
-    );
-    host.store.lock().unwrap().put_campaign(&old).unwrap();
-    let text = host
-        .store
-        .lock()
-        .unwrap()
-        .export_hosted_campaign(&old.id)
-        .unwrap();
-    let AdminReply::Created { campaign: imported } =
-        run(AdminRequest::ImportCampaign { text }).await.unwrap()
-    else {
-        panic!("expected Created")
-    };
-    let (remote, joined) = host.join(&service, &imported.token).await.unwrap();
-    assert_eq!(joined.gm_id, host.player_id());
-    remote.task.abort();
 
     // Only server-side tools may act, and only with well-formed requests.
     assert_eq!(
@@ -2605,7 +2485,7 @@ async fn the_admin_socket_acts_on_the_running_server() {
     let AdminReply::Overview { overview } = run(AdminRequest::Overview).await.unwrap() else {
         panic!("expected Overview")
     };
-    assert_eq!(overview.campaigns.len(), 3);
+    assert_eq!(overview.campaigns.len(), 2);
 }
 
 #[cfg(unix)]

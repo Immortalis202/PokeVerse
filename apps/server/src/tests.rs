@@ -1012,7 +1012,7 @@ fn backup_contains_saved_views_and_campaigns() {
     let dir = tempfile::tempdir().unwrap();
     let mut s = Store::open(dir.path()).unwrap();
     let c = campaign(&s.player_id);
-    s.save_view(&c, Some("ws://server/room"), Some(&s.player_id.clone()))
+    s.save_view(&c, "ws://server/room", &s.player_id.clone())
         .unwrap();
     s.put_campaign(&c).unwrap();
     let backup = s.backup().unwrap();
@@ -1028,8 +1028,7 @@ fn backup_restore_replaces_both_databases_and_rejects_path_traversal() {
     let mut s = Store::open(directory.path()).unwrap();
     let player = s.player_id.clone();
     let c = campaign(&player);
-    s.save_view(&c, Some("ws://server/room"), Some(&player))
-        .unwrap();
+    s.save_view(&c, "ws://server/room", &player).unwrap();
     s.put_campaign(&c).unwrap();
     let backup = s.backup().unwrap();
     let backup_id = std::path::Path::new(&backup)
@@ -1039,8 +1038,7 @@ fn backup_restore_replaces_both_databases_and_rejects_path_traversal() {
         .unwrap();
     let mut changed = c.clone();
     changed.revision = 99;
-    s.save_view(&changed, Some("ws://server/room"), Some(&player))
-        .unwrap();
+    s.save_view(&changed, "ws://server/room", &player).unwrap();
     s.put_campaign(&changed).unwrap();
     s.restore_backup(backup_id).unwrap();
     assert_eq!(s.saved_views().unwrap()[0].revision, 0);

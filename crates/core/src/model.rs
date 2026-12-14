@@ -400,11 +400,10 @@ pub struct SavedCampaign {
     /// When the view was saved, in seconds since the Unix epoch (0 unknown).
     #[ts(type = "number")]
     pub cached_at: i64,
-    /// The server it came from; unknown for views saved before batch 5
-    /// until the campaign is opened again.
-    pub server: Option<String>,
+    /// The server it came from.
+    pub server: String,
     /// The player it was saved as.
-    pub player_id: Option<String>,
+    pub player_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]

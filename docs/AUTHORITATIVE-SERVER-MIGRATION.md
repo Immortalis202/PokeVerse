@@ -1589,9 +1589,9 @@ Steps, each its own commit:
 
 | Step | Scope                                                                |
 | ---- | -------------------------------------------------------------------- |
-| 6a   | Sync and move requests                                               |
+| 6a   | Sync and move requests (done)                                        |
 | 6b   | The local character library; the install's identity (done)           |
-| 6c   | Desktop-hosted campaigns and saved views from before batch 5         |
+| 6c   | Desktop-hosted campaigns and saved views from before batch 5 (done)  |
 | 6d   | One current schema per database; older development databases refused |
 | 6e   | Docs                                                                 |
 
@@ -1639,6 +1639,24 @@ Steps, each its own commit:
   backup restore test (6d removes what they covered). The backup tests now
   check a saved campaign view. The rules tests keep `verify_sync` without
   their merge steps.
+
+**6c outcome (desktop-hosted campaigns, saved views from before batch 5).**
+
+- **Removed:** `Store::export_hosted_campaign` and `transfer.rs`; the
+  server's `import-campaign` (CLI, `AdminRequest::ImportCampaign`, the
+  authority and data-directory methods); the desktop's `export_campaign`,
+  and `list_campaigns` listing campaigns this computer hosted;
+  `assign_saved_servers`, `Store::assign_saved_view`, `cache_campaign`
+  and `cache_times`; in the app, "Move a campaign to a server", "Server
+  unknown" and "Hosted on this computer".
+- **Saved views always record their origin:** `SavedCampaign.server` and
+  `player_id` are plain strings, `save_view` takes both, and
+  `available_campaigns` returns saved views only. Rows without an origin
+  are skipped until 6d makes the columns required.
+- **Tests.** Deleted: moving a desktop-hosted campaign (and the import
+  step of the admin socket test). Rewritten without views of unknown
+  origin: saved views by scope, the visible list, and when views were
+  saved.
 
 ## Public internet assessment
 

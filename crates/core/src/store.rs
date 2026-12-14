@@ -1,9 +1,6 @@
 use crate::{catalog::Catalog, model::*};
 use rusqlite::{params, Connection, OptionalExtension};
-use std::{
-    collections::BTreeMap,
-    path::{Path, PathBuf},
-};
+use std::path::{Path, PathBuf};
 
 pub struct Store {
     pub library: Connection,
@@ -827,17 +824,9 @@ impl Store {
             .transpose()
     }
     /// Saves a view without saying where it came from (legacy paths).
-    pub fn cache_campaign(&self, c: &Campaign) -> Result<()> {
-        self.save_view(c, None, None)
-    }
     /// Saves the latest view of a campaign received from `server` as
     /// `player`, unless a newer one is already saved.
-    pub fn save_view(
-        &self,
-        c: &Campaign,
-        server: Option<&str>,
-        player: Option<&str>,
-    ) -> Result<()> {
+    pub fn save_view(&self, c: &Campaign, server: &str, player: &str) -> Result<()> {
         let prior: Option<String> = self
             .library
             .query_row(
@@ -857,7 +846,7 @@ impl Store {
         self.library.execute(
             "INSERT INTO campaign_cache(id,data,cached_at,server,player_id) VALUES (?1,?2,?3,?4,?5)
              ON CONFLICT(id) DO UPDATE SET data=excluded.data,cached_at=excluded.cached_at,
-               server=coalesce(excluded.server,server),player_id=coalesce(excluded.player_id,player_id)",
+               server=excluded.server,player_id=excluded.player_id",
             params![c.id, serde_json::to_string(c)?, now(), server, player],
         )?;
         Ok(())
@@ -866,7 +855,8 @@ impl Store {
     /// decide which are still visible (their sign-in must still exist).
     pub fn saved_views(&self) -> Result<Vec<SavedCampaign>> {
         let mut query = self.library.prepare(
-            "SELECT id,data,cached_at,server,player_id FROM campaign_cache ORDER BY cached_at DESC",
+            "SELECT id,data,cached_at,server,player_id FROM campaign_cache
+             WHERE server IS NOT NULL AND player_id IS NOT NULL ORDER BY cached_at DESC",
         )?;
         let rows = query
             .query_map([], |r| {
@@ -874,8 +864,8 @@ impl Store {
                     r.get::<_, String>(0)?,
                     r.get::<_, String>(1)?,
                     r.get::<_, i64>(2)?,
-                    r.get::<_, Option<String>>(3)?,
-                    r.get::<_, Option<String>>(4)?,
+                    r.get::<_, String>(3)?,
+                    r.get::<_, String>(4)?,
                 ))
             })?
             .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -892,14 +882,6 @@ impl Store {
                 })
             })
             .collect()
-    }
-    /// Records where an older saved view came from.
-    pub fn assign_saved_view(&self, campaign_id: &str, server: &str, player: &str) -> Result<()> {
-        self.library.execute(
-            "UPDATE campaign_cache SET server=?2,player_id=?3 WHERE id=?1 AND server IS NULL",
-            params![campaign_id, server, player],
-        )?;
-        Ok(())
     }
     /// Deletes the saved views in `scope` and returns their campaign IDs.
     pub fn clear_saved(&self, scope: SavedScope) -> Result<Vec<String>> {
@@ -926,43 +908,15 @@ impl Store {
         )?;
         Ok(ids)
     }
-    /// When each cached campaign view was saved, in seconds since the Unix
-    /// epoch (0 when unknown): what offline views show as their last update.
-    pub fn cache_times(&self) -> Result<BTreeMap<String, i64>> {
-        let mut query = self
-            .library
-            .prepare("SELECT id,cached_at FROM campaign_cache")?;
-        let times = query
-            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?
-            .collect::<std::result::Result<_, _>>()?;
-        Ok(times)
-    }
+    /// Every saved campaign view, whole (callers filter by
+    /// [`Store::saved_views`]).
     pub fn available_campaigns(&self) -> Result<Vec<Campaign>> {
-        let mut all: BTreeMap<String, Campaign> = BTreeMap::new();
         let mut query = self.library.prepare("SELECT data FROM campaign_cache")?;
-        for text in query.query_map([], |r| r.get::<_, String>(0))? {
-            let c: Campaign = serde_json::from_str(&text?)?;
-            all.insert(c.id.clone(), c);
-        }
-        for c in self.campaigns()? {
-            all.insert(c.id.clone(), c);
-        }
-        Ok(all.into_values().collect())
-    }
-    /// A campaign this install hosted, as a file a server can import.
-    /// Cached copies of joined campaigns are filtered views and cannot be
-    /// exported.
-    pub fn export_hosted_campaign(&self, id: &str) -> Result<String> {
-        let campaign = self
-            .campaign(id)?
-            .filter(|c| c.host_id() == self.player_id)
-            .ok_or_else(|| {
-                AppError::new(
-                    "missing",
-                    "Only campaigns hosted on this computer can be exported",
-                )
-            })?;
-        crate::transfer::export(&campaign)
+        let views = query
+            .query_map([], |r| r.get::<_, String>(0))?
+            .map(|text| Ok(serde_json::from_str(&text?)?))
+            .collect::<Result<_>>()?;
+        Ok(views)
     }
     /// Stores a whole campaign, replacing any stored version: for creating,
     /// importing and tests. Commands use [`save_campaign_change`].

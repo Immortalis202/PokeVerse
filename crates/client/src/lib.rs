@@ -258,7 +258,7 @@ async fn connect_room(
     hello.credential = Some(new_credential.clone());
     {
         let s = lock(&store)?;
-        s.save_view(&campaign, Some(&request.address), Some(&hello.player_id))?;
+        s.save_view(&campaign, &request.address, &hello.player_id)?;
         if device_id.is_some() {
             save_server_session(
                 &s,
@@ -398,11 +398,7 @@ async fn connect_room(
                     match connect(&request.address, &hello).await {
                         Ok((new_socket, campaign, _, _)) => {
                             if let Err(e) = lock(&store).and_then(|s| {
-                                s.save_view(
-                                    &campaign,
-                                    Some(&request.address),
-                                    Some(&hello.player_id),
-                                )
+                                s.save_view(&campaign, &request.address, &hello.player_id)
                             }) {
                                 pokeverse_core::diagnostics::record(&e.code);
                             }
@@ -607,7 +603,7 @@ fn receive(
         local,
         ServerMessage::Snapshot { .. } | ServerMessage::Accepted { .. }
     ) {
-        if let Err(e) = lock(store).and_then(|s| s.save_view(current, Some(server), Some(player))) {
+        if let Err(e) = lock(store).and_then(|s| s.save_view(current, server, player)) {
             pokeverse_core::diagnostics::record(&e.code);
         }
     }
@@ -766,9 +762,8 @@ fn clear_withdrawn(
 }
 
 /// The saved campaign views this install may still read offline: those
-/// whose server sign-in exists with the same player, those from rooms
-/// without accounts saved as this install, and those whose server is not
-/// known yet.
+/// whose server sign-in exists with the same player, and those from rooms
+/// without accounts saved as this install.
 pub fn visible_saved(store: &Store) -> Result<Vec<SavedCampaign>> {
     let sessions: BTreeMap<String, String> = known_servers(store)?
         .into_iter()
@@ -777,48 +772,11 @@ pub fn visible_saved(store: &Store) -> Result<Vec<SavedCampaign>> {
     Ok(store
         .saved_views()?
         .into_iter()
-        .filter(|v| match (&v.server, &v.player_id) {
-            (Some(server), Some(player)) => match sessions.get(server) {
-                Some(signed_in) => signed_in == player,
-                None => player == &store.player_id,
-            },
-            _ => true,
+        .filter(|v| match sessions.get(&v.server) {
+            Some(signed_in) => signed_in == &v.player_id,
+            None => v.player_id == store.player_id,
         })
         .collect())
-}
-
-/// Once per library: views saved before batch 5 did not record their
-/// server. Each is assigned the server whose signed-in player is the one
-/// recorded for that campaign, when exactly one matches; the others stay
-/// unknown until opened again.
-pub fn assign_saved_servers(store: &Store) -> Result<()> {
-    let done: bool = store.library.query_row(
-        "SELECT EXISTS(SELECT 1 FROM metadata WHERE key='saved_servers_v1')",
-        [],
-        |r| r.get(0),
-    )?;
-    if done {
-        return Ok(());
-    }
-    let servers = known_servers(store)?;
-    let players = campaign_players(store)?;
-    for view in store
-        .saved_views()?
-        .into_iter()
-        .filter(|v| v.server.is_none())
-    {
-        let Some(player) = players.get(&view.campaign_id) else {
-            continue;
-        };
-        let matching: Vec<_> = servers.iter().filter(|s| &s.player_id == player).collect();
-        if let [only] = matching.as_slice() {
-            store.assign_saved_view(&view.campaign_id, &only.address, player)?;
-        }
-    }
-    store
-        .library
-        .execute("INSERT INTO metadata VALUES ('saved_servers_v1','1')", [])?;
-    Ok(())
 }
 
 /// Sends one account request to the server at `address`, signed in with

@@ -230,11 +230,10 @@ fn list_campaigns(state: State<AppState>) -> Result<Vec<Campaign>> {
     // Each campaign is shown as the player this install acts as there.
     let players = client::campaign_players(&store)?;
     // Saved views whose access ended or whose sign-in was forgotten are not
-    // listed; campaigns this computer hosted always are.
+    // listed.
     let visible: std::collections::BTreeSet<String> = client::visible_saved(&store)?
         .into_iter()
         .map(|v| v.campaign_id)
-        .chain(store.campaign_headers()?.into_iter().map(|c| c.id))
         .collect();
     Ok(store
         .available_campaigns()?
@@ -242,12 +241,6 @@ fn list_campaigns(state: State<AppState>) -> Result<Vec<Campaign>> {
         .filter(|c| visible.contains(&c.id))
         .map(|c| privacy::for_player(c, players.get(&c.id).unwrap_or(&store.player_id)))
         .collect())
-}
-/// A campaign this install hosted before the app became a client, as a
-/// file the server's `import-campaign` accepts.
-#[tauri::command]
-fn export_campaign(state: State<AppState>, campaign_id: String) -> Result<String> {
-    client::lock(&state.store)?.export_hosted_campaign(&campaign_id)
 }
 /// The player this install acts as in each campaign it has joined.
 #[tauri::command]
@@ -448,7 +441,6 @@ pub fn run() {
                     .map_err(|e| std::io::Error::other(e.message))?;
             let store = store::Store::open_with_catalog(&directory, &catalog)
                 .map_err(|e| std::io::Error::other(e.message))?;
-            client::assign_saved_servers(&store).map_err(|e| std::io::Error::other(e.message))?;
             app.manage(AppState {
                 store: Arc::new(std::sync::Mutex::new(store)),
                 catalog: Arc::new(catalog),
@@ -477,7 +469,6 @@ pub fn run() {
             search_catalog,
             list_campaigns,
             campaign_players,
-            export_campaign,
             list_servers,
             forget_server,
             server_account,

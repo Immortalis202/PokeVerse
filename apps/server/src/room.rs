@@ -783,9 +783,6 @@ impl Rooms {
             AdminRequest::CreateCampaign { name } => {
                 return host_new(authority.create_campaign(actor, name)?)
             }
-            AdminRequest::ImportCampaign { text } => {
-                return host_new(authority.import_campaign(actor, text)?)
-            }
             AdminRequest::Backup { keep } => {
                 let path = authority.backup(*keep as usize)?;
                 tracing::info!(actor, path = %path.display(), "backup written");

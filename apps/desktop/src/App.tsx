@@ -19,7 +19,7 @@ import {
   X,
   Search,
 } from "lucide-react";
-import { api, call, desktop, download, errorOf } from "./api";
+import { api, call, desktop, errorOf } from "./api";
 import type { Catalog } from "./catalog";
 import type { Sheet } from "./bindings/Sheet";
 import type { Campaign } from "./bindings/Campaign";
@@ -38,7 +38,6 @@ import { WorkspaceRail, WorkspaceToolbar } from "./WorkspaceChrome";
 import ServerAccess from "./ServerAccess";
 import ConnectionBanner, { type Connection } from "./ConnectionBanner";
 import type { RoomStatus } from "./bindings/RoomStatus";
-import CampaignExport, { exportFileName } from "./CampaignExport";
 import type { KnownServer } from "./bindings/KnownServer";
 import CharacterHistory from "./CharacterHistory";
 import { prunePending } from "./offline";
@@ -795,20 +794,6 @@ export default function App() {
                       }
                     />
                   </div>
-                  <CampaignExport
-                    campaigns={campaigns}
-                    localPlayerId={installId}
-                    busy={busy}
-                    onExport={(c) =>
-                      run(async () => {
-                        download(
-                          exportFileName(c.name),
-                          await api.exportCampaign(c.id),
-                        );
-                        setToast("Campaign exported.");
-                      })
-                    }
-                  />
                 </>
               ) : (
                 <>

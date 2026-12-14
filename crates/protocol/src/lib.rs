@@ -197,9 +197,6 @@ pub enum AdminRequest {
     Overview,
     /// Creates and starts hosting a campaign. Replies `Created`.
     CreateCampaign { name: String },
-    /// Hosts a campaign exported from a desktop app (the export file's
-    /// text). Replies `Created`.
-    ImportCampaign { text: String },
     /// Issues a new join token; old tokens then admit existing members only.
     RotateToken { campaign_id: String },
     /// Appoints a member as GM, recorded as a host command in the campaign.
@@ -246,7 +243,7 @@ pub enum AdminResponse {
 pub enum AdminReply {
     /// The server after the change (or unchanged, for `Overview`).
     Overview { overview: AdminOverview },
-    /// The campaign just created or imported, now hosted.
+    /// The campaign just created, now hosted.
     Created { campaign: AdminCampaign },
     RecoveryCode { code: String, expires_at: i64 },
     /// Where the backup was written.

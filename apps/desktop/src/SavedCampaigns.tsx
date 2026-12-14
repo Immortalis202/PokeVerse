@@ -4,8 +4,7 @@ import type { SavedCampaign } from "./bindings/SavedCampaign";
 import { lastUpdated } from "./offline";
 
 /** Campaign views saved on this computer, readable offline, each with where
- * it came from and when it was last updated. Saved copies can be deleted;
- * campaigns this computer hosted before the app became a client cannot. */
+ * it came from and when it was last updated, and each can be deleted. */
 export default function SavedCampaigns({
   campaigns,
   saved,
@@ -38,8 +37,8 @@ export default function SavedCampaigns({
               <strong>{c.name}</strong>
               <small>
                 {copy
-                  ? `${copy.server ?? "Server unknown"} · ${lastUpdated(copy.cached_at)}`
-                  : "Hosted on this computer"}
+                  ? `${copy.server} · ${lastUpdated(copy.cached_at)}`
+                  : lastUpdated(undefined)}
               </small>
             </div>
             <div className="inline">
