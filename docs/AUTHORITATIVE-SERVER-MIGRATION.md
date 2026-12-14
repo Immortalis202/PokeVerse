@@ -198,13 +198,16 @@ extraction; introduce authority changes explicitly in later batches.
    machines observe the same accepted revisions, and permitted cached views
    remain usable without a connection. A browser client is not part of this
    batch; it may become a later batch of its own (see below).
-6. **Migrate existing data.** Back up source databases; import campaigns and
-   libraries with identity/ownership mapping and a reviewable conflict report.
-   Preserve IDs where valid, progression, receipts, historical engine/catalog
-   references, battle history, and recovery data. Define a cutover after which
-   old local databases cannot continue writing official state. Acceptance:
-   repeated imports do not duplicate data, migration can be rehearsed on copies,
-   and restoring the pre-cutover backups is documented.
+6. **Remove what exists only for older data.** Redefined 14 December
+   2026: the app is still in development and there is no data from
+   earlier versions to migrate. Instead of importing campaigns and
+   libraries, remove the paths that carried them: Sync, move requests,
+   the local character library, desktop-hosted campaign export and
+   import, saved views from before batch 5, and the database upgrade
+   steps. Acceptance: fresh installs and servers create only the current
+   schema; databases from earlier development builds are refused clearly;
+   the batch 3 to 5 acceptance tests pass with characters created only in
+   campaigns.
 7. **Verify the complete workflow and document operations.** Test separate
    clients, server restart, dropped acknowledgements, stale proposals, role
    changes, private snapshots, rollback, and backup restoration. Record actual
@@ -1558,6 +1561,39 @@ by `batch_5_acceptance_several_desktop_clients`. Real machines, the
 packaged app and the internet path are in the server acceptance checklist
 (sections 8–10) and remain to be run. A browser client is not part of
 this batch.
+
+### Batch 6: remove what exists only for older data (in progress)
+
+Branch `feat/no-legacy-data`, from `feat/desktop-offline`.
+
+Decisions (14 December 2026):
+
+- **No data to migrate:** the app is in development. Everything that
+  exists only for earlier versions' data goes; nothing is imported.
+- **Removed:** Sync and move requests, the local character library (with
+  its writes, previews, JSON import and export), exporting and importing
+  desktop-hosted campaigns, assigning saved views from before batch 5, and
+  every database upgrade step.
+- **Kept:** local backups (they hold sign-ins, saved views and the GM's
+  encounter drafts); the rules engine's historical versions; the rooms
+  without accounts used by the server test harness; serde defaults for
+  older JSON; the `host_id` fallback; the rules' legacy review texts.
+- **`verify_sync`** stays as a test-only replay check.
+- **Databases from earlier development builds** are refused with a
+  message naming the file to delete; restoring accepts only current
+  backups.
+- **The desktop's empty `campaigns.db`** stays for now; splitting the
+  store into server and desktop halves is a separate change.
+
+Steps, each its own commit:
+
+| Step | Scope                                                                 |
+| ---- | --------------------------------------------------------------------- |
+| 6a   | Sync and move requests                                                |
+| 6b   | The local character library; the install's identity from its own call |
+| 6c   | Desktop-hosted campaigns and saved views from before batch 5          |
+| 6d   | One current schema per database; older development databases refused  |
+| 6e   | Docs                                                                  |
 
 ## Public internet assessment
 
