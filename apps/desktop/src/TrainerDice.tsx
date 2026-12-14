@@ -59,7 +59,7 @@ export default function TrainerDice({ trainer }: { trainer: Sheet }) {
       command_id: crypto.randomUUID(),
       actor_id: trainer.owner_id,
       playerName: trainer.name,
-      description: picked
+      description: "Local · " + picked
         .map((item) => item.name + " " + item.value)
         .join(" + "),
       dice,
@@ -83,7 +83,7 @@ export default function TrainerDice({ trainer }: { trainer: Sheet }) {
           aria-label="Trainer dice pool"
         >
           <header>
-            <h3>Roll dice</h3>
+            <h3>Local roll · only you</h3>
             <button aria-label="Close dice pool" onClick={() => setOpen(false)}>
               <X size={16} />
             </button>
@@ -133,7 +133,7 @@ export default function TrainerDice({ trainer }: { trainer: Sheet }) {
           {total > 100 && <p role="alert">Use a pool of at most 100 dice.</p>}
           {last && (
             <details>
-              <summary>Last roll · {last.dice.length}d6</summary>
+              <summary>Last local roll · {last.dice.length}d6</summary>
               <p>{last.description}</p>
               <DiceResults dice={last.dice} />
             </details>

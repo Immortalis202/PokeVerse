@@ -1285,8 +1285,8 @@ export default function App() {
                 <div className="panel">
                   <h2>Back up this workspace</h2>
                   <p>
-                    Consistent SQLite backups include campaigns, memberships,
-                    and reconnect credentials.
+                    Workspace backups cover local databases only. They exclude
+                    device portraits and backgrounds. The server backs up campaign data.
                   </p>
                   <button
                     disabled={busy}

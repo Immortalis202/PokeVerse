@@ -99,7 +99,7 @@ export default function TrainerBanner({
         aria-label="Trainer canvas"
       >
         <header>
-          <h2>Trainer canvas</h2>
+          <h2>Trainer canvas · this device</h2>
           <button
             aria-label="Close canvas picker"
             onClick={() => dialog.current?.close()}

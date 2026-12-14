@@ -61,7 +61,7 @@ export default function TrainerProfile({
         <div className="profile-meta">
           {trainer.nature && <span>{trainer.nature}</span>}
           <span className="profile-money" aria-label="Money not recorded">
-            <Wallet size={15} aria-hidden="true" /> Money —
+            <Wallet size={15} aria-hidden="true" /> Balance not recorded
           </span>
           {trainer.archived && <span>Archived</span>}
         </div>
