@@ -439,8 +439,8 @@ pub fn run() {
             let catalog =
                 catalog::Catalog::open(&app.path().resource_dir()?.join("resources/catalog.db"))
                     .map_err(|e| std::io::Error::other(e.message))?;
-            let store = store::Store::open_with_catalog(&directory, &catalog)
-                .map_err(|e| std::io::Error::other(e.message))?;
+            let store =
+                store::Store::open(&directory).map_err(|e| std::io::Error::other(e.message))?;
             app.manage(AppState {
                 store: Arc::new(std::sync::Mutex::new(store)),
                 catalog: Arc::new(catalog),

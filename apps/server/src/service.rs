@@ -61,8 +61,8 @@ impl DataDir {
             )
         })?;
         let catalog = Catalog::open(catalog_path)?;
-        let mut store = Store::open_with_catalog(data_dir, &catalog)?;
-        accounts::migrate(&mut store.campaigns)?;
+        let mut store = Store::open(data_dir)?;
+        accounts::ensure_schema(&mut store.campaigns)?;
         let authority = Authority {
             server_id: store.player_id.clone(),
             store: Arc::new(Mutex::new(store)),

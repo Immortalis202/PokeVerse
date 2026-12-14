@@ -1,4 +1,4 @@
-use crate::{catalog::Catalog, model::*};
+use crate::model::*;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::{Path, PathBuf};
 
@@ -8,44 +8,6 @@ pub struct Store {
     pub directory: PathBuf,
     pub player_id: String,
 }
-/// Library tables and columns added without a schema version, created
-/// when missing: when a library opens, and after restoring an older backup.
-fn library_tables(library: &Connection) -> Result<()> {
-    // Characters of this library that moved into a campaign for good
-    // (batch 4d). The rows themselves are kept, read-only.
-    library.execute_batch(
-        "CREATE TABLE IF NOT EXISTS moved(sheet_id TEXT PRIMARY KEY,campaign_id TEXT NOT NULL,moved_at INTEGER NOT NULL);",
-    )?;
-    // When each cached campaign view was saved (batch 4g), shown offline as
-    // its last update. Older rows read as 0: unknown.
-    let timed: bool = library.query_row(
-        "SELECT EXISTS(SELECT 1 FROM pragma_table_info('campaign_cache') WHERE name='cached_at')",
-        [],
-        |r| r.get(0),
-    )?;
-    if !timed {
-        library.execute_batch(
-            "ALTER TABLE campaign_cache ADD COLUMN cached_at INTEGER NOT NULL DEFAULT 0;",
-        )?;
-    }
-    // Which server and player each saved view belongs to (batch 5), so
-    // views can be listed and cleared per signed-in account. Older rows have
-    // none until assigned or opened again.
-    for column in ["server", "player_id"] {
-        let present: bool = library.query_row(
-            "SELECT EXISTS(SELECT 1 FROM pragma_table_info('campaign_cache') WHERE name=?1)",
-            [column],
-            |r| r.get(0),
-        )?;
-        if !present {
-            library.execute_batch(&format!(
-                "ALTER TABLE campaign_cache ADD COLUMN {column} TEXT;"
-            ))?;
-        }
-    }
-    Ok(())
-}
-
 /// Which saved campaign views to delete when access to them ends.
 pub enum SavedScope<'a> {
     /// Every view saved from this server (forgetting it).
@@ -68,89 +30,78 @@ fn now() -> i64 {
         .map(|d| d.as_secs() as i64)
         .unwrap_or_default()
 }
-/// Newest `campaigns.db` schema: characters, history (5) and the battle
-/// with its rollback checkpoints (6) in their own tables.
+/// Schema versions. There are no upgrade steps: a database is created at
+/// its version, and one written at another version is refused.
 const CAMPAIGNS_VERSION: u32 = 6;
 const LIBRARY_VERSION: u32 = 4;
 
-fn migrate(path: &Path, newest: u32, schema: &str) -> Result<Connection> {
+/// This computer's own data: its identity and server sign-ins (`metadata`),
+/// per-campaign credentials of rooms without accounts, the GM's encounter
+/// drafts and the saved campaign views.
+const LIBRARY_SCHEMA: &str = "
+    CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+    CREATE TABLE credentials(campaign_id TEXT PRIMARY KEY,credential TEXT NOT NULL);
+    CREATE TABLE encounter_drafts(id TEXT PRIMARY KEY,data TEXT NOT NULL);
+    CREATE TABLE campaign_cache(
+        id TEXT PRIMARY KEY,
+        data TEXT NOT NULL,
+        cached_at INTEGER NOT NULL DEFAULT 0,
+        server TEXT,
+        player_id TEXT);";
+
+/// Opens `path`, creating it at `version` with `schema` when new. Refuses
+/// a database at another version, naming the file: an earlier development
+/// build's (or one predating schema versions) or a newer version's.
+fn open_database(path: &Path, version: u32, schema: &str) -> Result<Connection> {
     let mut c = Connection::open(path)?;
     c.busy_timeout(std::time::Duration::from_secs(5))?;
     c.execute_batch("PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON;")?;
-    let version: u32 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if version > newest {
-        return Err(AppError::new(
-            "migration",
-            "This database needs a newer PokeVerse version",
-        ));
-    }
-    if version == 0 {
-        if path.exists()
-            && c.query_row(
-                "SELECT count(*) FROM sqlite_master WHERE type='table'",
-                [],
-                |r| r.get::<_, i32>(0),
-            )? > 0
-        {
-            let backup = path.with_extension(format!("pre-migration-{}.db", id()));
-            c.execute("VACUUM INTO ?1", [backup.to_string_lossy().as_ref()])?;
-        }
+    let found: u32 = c.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    let tables: i64 = c.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE type='table'",
+        [],
+        |r| r.get(0),
+    )?;
+    if found == 0 && tables == 0 {
         let tx = c.transaction()?;
         tx.execute_batch(schema)?;
-        tx.execute_batch("PRAGMA user_version=1;")?;
+        tx.execute_batch(&format!("PRAGMA user_version={version};"))?;
         tx.commit()?;
+        return Ok(c);
+    }
+    if found > version {
+        return Err(AppError::new(
+            "migration",
+            format!("{} needs a newer PokeVerse version", path.display()),
+        ));
+    }
+    if found < version {
+        return Err(earlier_build(path));
     }
     Ok(c)
 }
-fn migrate_encounters(
-    directory: &Path,
-    library: &Connection,
-    campaigns: &Connection,
-) -> Result<()> {
-    let encounter_migrated: bool = library.query_row(
-        "SELECT EXISTS(SELECT 1 FROM metadata WHERE key='encounters_v1')",
+
+fn earlier_build(path: &Path) -> AppError {
+    AppError::new(
+        "migration",
+        format!(
+            "{} was written by an earlier development build of PokeVerse; delete it to start fresh",
+            path.display()
+        ),
+    )
+}
+
+/// The saved views of a library from before batch 5 do not record their
+/// origin: such a library is an earlier development build's.
+fn check_library(path: &Path, library: &Connection) -> Result<()> {
+    let columns: i64 = library.query_row(
+        "SELECT count(*) FROM pragma_table_info('campaign_cache')
+         WHERE name IN ('cached_at','server','player_id')",
         [],
         |r| r.get(0),
     )?;
-    if !encounter_migrated {
-        for (name, db) in [("library", &library), ("campaigns", &campaigns)] {
-            db.execute(
-                "VACUUM INTO ?1",
-                [directory
-                    .join(format!("{name}-pre-encounters-{}.db", id()))
-                    .to_string_lossy()
-                    .as_ref()],
-            )?;
-        }
-        library.execute_batch("BEGIN IMMEDIATE; CREATE TABLE encounter_drafts(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE campaign_cache(id TEXT PRIMARY KEY,data TEXT NOT NULL); INSERT INTO metadata VALUES ('encounters_v1','1'); PRAGMA user_version=3; COMMIT;")?;
-    }
-    library.execute_batch(
-        "CREATE TABLE IF NOT EXISTS campaign_cache(id TEXT PRIMARY KEY,data TEXT NOT NULL);",
-    )?;
-    let teams: bool = library.query_row(
-        "SELECT EXISTS(SELECT 1 FROM metadata WHERE key='teams_v1')",
-        [],
-        |r| r.get(0),
-    )?;
-    if !teams {
-        for (name, db) in [("library", library), ("campaigns", campaigns)] {
-            db.execute(
-                "VACUUM INTO ?1",
-                [directory
-                    .join(format!("{name}-pre-teams-{}.db", id()))
-                    .to_string_lossy()
-                    .as_ref()],
-            )?;
-        }
-        let tx = library.unchecked_transaction()?;
-        tx.execute("INSERT INTO metadata VALUES ('teams_v1','1')", [])?;
-        tx.execute_batch("PRAGMA user_version=4;")?;
-        tx.commit()?;
-    }
-    library.execute_batch("PRAGMA user_version=4;")?;
-    let version: u32 = campaigns.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if version < 4 {
-        campaigns.execute_batch("PRAGMA user_version=4;")?;
+    if columns != 3 {
+        return Err(earlier_build(path));
     }
     Ok(())
 }
@@ -195,50 +146,6 @@ const CAMPAIGN_TABLES: &str = "
         event_sequence INTEGER NOT NULL,
         data TEXT NOT NULL,
         PRIMARY KEY(campaign_id,position));";
-
-/// Schema 5: each campaign's characters and history leave its JSON row for
-/// their own tables. Schema 6: so do its battle and rollback checkpoints.
-/// Runs once, after a backup of the database.
-fn split_campaigns(directory: &Path, campaigns: &Connection) -> Result<()> {
-    let version: u32 = campaigns.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    if version >= CAMPAIGNS_VERSION {
-        return Ok(());
-    }
-    let stored: i64 = campaigns.query_row("SELECT count(*) FROM campaigns", [], |r| r.get(0))?;
-    if stored > 0 {
-        let name = if version < 5 { "split" } else { "battles" };
-        campaigns.execute(
-            "VACUUM INTO ?1",
-            [directory
-                .join(format!("campaigns-pre-{name}-{}.db", id()))
-                .to_string_lossy()
-                .as_ref()],
-        )?;
-    }
-    let rows = {
-        let mut q = campaigns.prepare("SELECT data FROM campaigns")?;
-        let rows = q
-            .query_map([], |r| r.get::<_, String>(0))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        rows
-    };
-    let tx = campaigns.unchecked_transaction()?;
-    tx.execute_batch(CAMPAIGN_TABLES)?;
-    for text in rows {
-        // Before schema 5 a row is the whole campaign; in schema 5 its
-        // characters and history are already in their tables, and the row
-        // still holds the battle.
-        let campaign = if version < 5 {
-            serde_json::from_str(&text)?
-        } else {
-            read_campaign(&tx, &text)?
-        };
-        write_campaign(&tx, &campaign)?;
-    }
-    tx.execute_batch(&format!("PRAGMA user_version={CAMPAIGNS_VERSION};"))?;
-    tx.commit()?;
-    Ok(())
-}
 
 /// The campaign's own row: everything except its characters, history,
 /// battle and rollback checkpoints. (Finished battles are not kept.)
@@ -642,7 +549,7 @@ fn read_campaign_with(db: &Connection, row: &str, recent: Option<usize>) -> Resu
         .into_iter()
         .map(|(_, text)| Ok(serde_json::from_str(&text)?))
         .collect::<Result<_>>()?;
-    // A schema 5 row (read once while migrating) still holds its battle.
+    // The battle and its checkpoints have their own rows.
     if let Some((revision, text)) = db
         .query_row(
             "SELECT revision,data FROM battles WHERE campaign_id=?1",
@@ -666,26 +573,24 @@ fn read_campaign_with(db: &Connection, row: &str, recent: Option<usize>) -> Resu
     Ok(c)
 }
 impl Store {
-    #[cfg(any(test, feature = "test-support"))]
+    /// Opens (creating when new) this computer's or server's databases in
+    /// `directory`.
     pub fn open(directory: &Path) -> Result<Self> {
-        Self::open_with_catalog(directory, &Catalog::bundled()?)
-    }
-    pub fn open_with_catalog(directory: &Path, cat: &Catalog) -> Result<Self> {
         std::fs::create_dir_all(directory)?;
-        let library = migrate(&directory.join("library.db"), LIBRARY_VERSION, "
-            CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-            CREATE TABLE sheets(id TEXT PRIMARY KEY,data TEXT NOT NULL);
-            CREATE TABLE history(id TEXT PRIMARY KEY,data TEXT NOT NULL);
-            CREATE TABLE membership(sheet_id TEXT PRIMARY KEY,campaign_id TEXT NOT NULL,baseline TEXT NOT NULL);
-            CREATE TABLE receipts(id TEXT PRIMARY KEY,data TEXT NOT NULL);
-            CREATE TABLE credentials(campaign_id TEXT PRIMARY KEY,credential TEXT NOT NULL);
-        ")?;
-        let campaigns = migrate(&directory.join("campaigns.db"), CAMPAIGNS_VERSION, "
-            CREATE TABLE campaigns(id TEXT PRIMARY KEY,data TEXT NOT NULL);
-            CREATE TABLE members(campaign_id TEXT NOT NULL,player_id TEXT NOT NULL,credential_hash TEXT NOT NULL,PRIMARY KEY(campaign_id,player_id));
-            CREATE TABLE receipts(campaign_id TEXT NOT NULL,id TEXT NOT NULL,actor_id TEXT NOT NULL,PRIMARY KEY(campaign_id,id));
-            CREATE TABLE room_tokens(campaign_id TEXT PRIMARY KEY,token TEXT NOT NULL);
-        ")?;
+        let library_path = directory.join("library.db");
+        let library = open_database(&library_path, LIBRARY_VERSION, LIBRARY_SCHEMA)?;
+        check_library(&library_path, &library)?;
+        let campaigns = open_database(
+            &directory.join("campaigns.db"),
+            CAMPAIGNS_VERSION,
+            &format!(
+                "CREATE TABLE campaigns(id TEXT PRIMARY KEY,data TEXT NOT NULL);
+                 CREATE TABLE members(campaign_id TEXT NOT NULL,player_id TEXT NOT NULL,credential_hash TEXT NOT NULL,PRIMARY KEY(campaign_id,player_id));
+                 CREATE TABLE receipts(campaign_id TEXT NOT NULL,id TEXT NOT NULL,actor_id TEXT NOT NULL,PRIMARY KEY(campaign_id,id));
+                 CREATE TABLE room_tokens(campaign_id TEXT PRIMARY KEY,token TEXT NOT NULL);
+                 {CAMPAIGN_TABLES}"
+            ),
+        )?;
         let player_id = library
             .query_row(
                 "SELECT value FROM metadata WHERE key='player_id'",
@@ -698,78 +603,6 @@ impl Store {
             "INSERT OR IGNORE INTO metadata VALUES ('player_id',?1)",
             [&player_id],
         )?;
-        library.execute_batch(
-            "CREATE TABLE IF NOT EXISTS workflow_drafts(id TEXT PRIMARY KEY,data TEXT NOT NULL);",
-        )?;
-        let migrated: bool = library.query_row(
-            "SELECT EXISTS(SELECT 1 FROM metadata WHERE key='workflow_v1')",
-            [],
-            |r| r.get(0),
-        )?;
-        if !migrated {
-            for (name, c) in [("library", &library), ("campaigns", &campaigns)] {
-                let file = directory.join(format!("{name}-pre-workflow-{}.db", id()));
-                c.execute("VACUUM INTO ?1", [file.to_string_lossy().as_ref()])?;
-            }
-            let rows = {
-                let mut q = library.prepare("SELECT id,data FROM sheets")?;
-                let rows = q
-                    .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
-                    .collect::<std::result::Result<Vec<_>, _>>()?;
-                rows
-            };
-            library.execute_batch("BEGIN IMMEDIATE")?;
-            for (key, text) in rows {
-                let mut s: Sheet = serde_json::from_str(&text)?;
-                if s.workflow.is_none() {
-                    s.workflow = Some(crate::creation::build(&s, cat));
-                    let history=Progression {id:id(),sheet_id:s.id.clone(),revision:s.revision,description:format!("Workflow migration: legacy XP {} converted 1:1 to Training Points; sheet requires review",s.xp),xp_cost:0,before:serde_json::from_str(&text)?,after:s.clone()};
-                    library.execute(
-                        "INSERT INTO history VALUES (?1,?2)",
-                        params![history.id, serde_json::to_string(&history)?],
-                    )?;
-                }
-                library.execute(
-                    "UPDATE sheets SET data=?2 WHERE id=?1",
-                    params![key, serde_json::to_string(&s)?],
-                )?;
-            }
-            let old_campaigns = {
-                let mut q = campaigns.prepare("SELECT id,data FROM campaigns")?;
-                let rows = q
-                    .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
-                    .collect::<std::result::Result<Vec<_>, _>>()?;
-                rows
-            };
-            for (key, text) in old_campaigns {
-                let mut campaign: Campaign = serde_json::from_str(&text)?;
-                // Currency migration does not adopt a new rules/habitat catalog.
-                // The appointed GM explicitly accepts that change in the room.
-                for s in campaign.sheets.values_mut() {
-                    if s.workflow.is_none() {
-                        s.workflow = Some(crate::creation::build(s, cat));
-                    }
-                }
-                campaign.proposals.clear();
-                campaign.battle_undo.clear();
-                campaigns.execute(
-                    "UPDATE campaigns SET data=?2 WHERE id=?1",
-                    params![key, serde_json::to_string(&campaign)?],
-                )?;
-            }
-            library.execute(
-                "INSERT INTO metadata VALUES ('workflow_v1','xp-to-tp-1:1')",
-                [],
-            )?;
-            library.execute_batch("COMMIT")?;
-            library.execute_batch("PRAGMA user_version=2;")?;
-            campaigns.execute_batch("PRAGMA user_version=2;")?;
-        }
-        migrate_encounters(directory, &library, &campaigns)?;
-        split_campaigns(directory, &campaigns)?;
-        // Tables added within schema 5 (all IF NOT EXISTS).
-        campaigns.execute_batch(CAMPAIGN_TABLES)?;
-        library_tables(&library)?;
         Ok(Self {
             library,
             campaigns,
@@ -957,18 +790,16 @@ impl Store {
                 directory.join(name),
                 rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
             )?;
-            let newest = if name == "campaigns.db" {
+            let version = if name == "campaigns.db" {
                 CAMPAIGNS_VERSION
             } else {
                 LIBRARY_VERSION
             };
+            // Only backups of the current schema: there are no upgrades.
             if connection.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))?
                 != "ok"
-                || !(2..=newest).contains(&connection.query_row(
-                    "PRAGMA user_version",
-                    [],
-                    |r| r.get::<_, u32>(0),
-                )?)
+                || connection.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))?
+                    != version
             {
                 return Err(AppError::new(
                     "validation",
@@ -991,7 +822,8 @@ impl Store {
             ));
         }
         // Verify the table shapes before modifying either live connection.
-        library.prepare("SELECT data FROM sheets")?;
+        check_library(&directory.join("library.db"), &library)
+            .map_err(|_| AppError::new("validation", "Invalid or incompatible backup"))?;
         campaigns.prepare("SELECT data FROM campaigns")?;
         let rollback = self.backup()?;
         fn copy(source: &Connection, destination: &mut Connection) -> Result<()> {
@@ -1002,11 +834,8 @@ impl Store {
             )?;
             Ok(())
         }
-        let result = copy(&library, &mut self.library)
-            .and_then(|_| copy(&campaigns, &mut self.campaigns))
-            .and_then(|_| migrate_encounters(&self.directory, &self.library, &self.campaigns))
-            .and_then(|_| split_campaigns(&self.directory, &self.campaigns))
-            .and_then(|_| library_tables(&self.library));
+        let result =
+            copy(&library, &mut self.library).and_then(|_| copy(&campaigns, &mut self.campaigns));
         if let Err(error) = result {
             for (name, destination) in [
                 ("library.db", &mut self.library),

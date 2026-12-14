@@ -368,15 +368,9 @@ fn capture_resolution_is_atomic_authorized_and_closed_once() {
     assert_eq!(done.sheets[&q.request.sheet.id].owner_id, second.owner_id);
 }
 #[test]
-fn draft_migration_backup_is_once_and_catalog_adoption_preserves_history() {
+fn drafts_persist_and_catalog_adoption_preserves_history() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path()).unwrap();
-    let backups = std::fs::read_dir(dir.path())
-        .unwrap()
-        .filter_map(|p| p.ok())
-        .filter(|p| p.file_name().to_string_lossy().contains("pre-encounters"))
-        .count();
-    assert_eq!(backups, 2);
     let (mut c, _, e) = setup();
     store
         .library
@@ -392,14 +386,6 @@ fn draft_migration_backup_is_once_and_catalog_adoption_preserves_history() {
         .query_row("SELECT count(*) FROM encounter_drafts", [], |r| r.get(0))
         .unwrap();
     assert_eq!(count, 1);
-    assert_eq!(
-        backups,
-        std::fs::read_dir(dir.path())
-            .unwrap()
-            .filter_map(|p| p.ok())
-            .filter(|p| p.file_name().to_string_lossy().contains("pre-encounters"))
-            .count()
-    );
     c.catalog_hash = "previous".into();
     let (next, _) = transition(&c, &c.gm_id, &Action::AdoptCatalog, &catalog()).unwrap();
     assert_eq!(next.catalog_hash, catalog().hash);

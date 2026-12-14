@@ -650,99 +650,42 @@ async fn other_application_builds_interoperate_when_protocol_catalog_and_engine_
     service.shutdown().await;
 }
 
-// ---- Accounts (batch 3b): schema upgrade, enrollment, admins and audit. ----
+// ---- Accounts (batch 3b): schema, enrollment, admins and audit. ----
 
 use crate::accounts;
 
-/// A data directory as a batch 2/2b server left it: members, no accounts.
-fn legacy_data_dir() -> (tempfile::TempDir, String, String, Vec<(String, String)>) {
+#[test]
+fn a_fresh_data_directory_has_the_current_account_schema() {
     let data = tempfile::tempdir().unwrap();
-    let catalog = Catalog::bundled().unwrap();
-    let store = Store::open_with_catalog(data.path(), &catalog).unwrap();
-    let official = Campaign::new(
-        "Official".into(),
-        store.player_id.clone(),
-        catalog.hash.clone(),
+    let admin = DataDir::open(data.path(), &catalog_path()).unwrap();
+    let store = room::lock(&admin.store).unwrap();
+    assert_eq!(
+        accounts::schema_version(&store.campaigns).unwrap(),
+        accounts::SCHEMA_VERSION
     );
-    let testing = Campaign::new(
-        "Testing".into(),
-        store.player_id.clone(),
-        catalog.hash.clone(),
-    );
-    let mut store = store;
-    store.put_campaign(&official).unwrap();
-    store.put_campaign(&testing).unwrap();
-    let (alice, bob) = (id(), id());
-    let rows = vec![
-        (
-            official.id.clone(),
-            alice.clone(),
-            "hash-alice-official".to_string(),
-        ),
-        (
-            testing.id.clone(),
-            alice.clone(),
-            "hash-alice-testing".to_string(),
-        ),
-        (
-            official.id.clone(),
-            bob.clone(),
-            "hash-bob-official".to_string(),
-        ),
-    ];
-    for (campaign, player, hash) in &rows {
-        store
-            .campaigns
-            .execute(
-                "INSERT INTO members VALUES (?1,?2,?3)",
-                [campaign, player, hash],
-            )
-            .unwrap();
-    }
-    assert_eq!(accounts::schema_version(&store.campaigns).unwrap(), 0);
-    (
-        data,
-        alice,
-        bob,
-        rows.into_iter().map(|(_, p, h)| (p, h)).collect(),
-    )
+    drop(store);
+    drop(admin);
+    // Opening it again changes nothing.
+    DataDir::open(data.path(), &catalog_path()).unwrap();
 }
 
 #[test]
-fn upgrade_turns_members_into_accounts_and_credentials_into_devices_once() {
-    let (data, alice, bob, credentials) = legacy_data_dir();
-    for _ in 0..2 {
-        let admin = DataDir::open(data.path(), &catalog_path()).unwrap();
-        let store = room::lock(&admin.store).unwrap();
-        assert_eq!(
-            accounts::schema_version(&store.campaigns).unwrap(),
-            accounts::SCHEMA_VERSION
-        );
-        let mut devices: Vec<(String, String)> = store
+fn a_data_directory_from_before_accounts_is_refused() {
+    let data = tempfile::tempdir().unwrap();
+    {
+        // Members enrolled without accounts, as servers did before batch 3.
+        let store = Store::open(data.path()).unwrap();
+        store
             .campaigns
-            .prepare("SELECT player_id,credential_hash FROM devices ORDER BY credential_hash")
-            .unwrap()
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .unwrap()
-            .collect::<std::result::Result<_, _>>()
+            .execute(
+                "INSERT INTO members VALUES ('campaign','player','hash')",
+                [],
+            )
             .unwrap();
-        devices.sort();
-        let mut expected = credentials.clone();
-        expected.sort();
-        assert_eq!(devices, expected, "same hashes, no duplicates on reopen");
-        drop(store);
-        let listed = admin.accounts().unwrap();
-        let ids: Vec<_> = listed.iter().map(|a| a.player_id.clone()).collect();
-        assert_eq!(ids.len(), 2);
-        assert!(ids.contains(&alice) && ids.contains(&bob));
-        let alice_account = listed.iter().find(|a| a.player_id == alice).unwrap();
-        assert_eq!(alice_account.campaigns.len(), 2);
-        assert_eq!(alice_account.devices.len(), 2);
-        assert!(alice_account
-            .devices
-            .iter()
-            .any(|d| d.name == "Joined Official"));
     }
+    let refused = DataDir::open(data.path(), &catalog_path()).err().unwrap();
+    assert_eq!(refused.code, "version");
+    assert!(refused.message.contains("earlier development build"));
 }
 
 #[test]
@@ -761,65 +704,6 @@ fn data_written_by_a_newer_server_is_refused() {
     }
     let refused = DataDir::open(data.path(), &catalog_path()).err().unwrap();
     assert_eq!(refused.code, "version");
-}
-
-#[tokio::test]
-async fn players_enrolled_before_the_upgrade_reconnect_unchanged() {
-    let data = tempfile::tempdir().unwrap();
-    let player = Client::new();
-    let (campaign_id, token) = {
-        // Enroll through a pre-accounts host, exactly as batch 2b did.
-        let store = Store::open(data.path()).unwrap();
-        let campaign = Campaign::new(
-            "Official".into(),
-            store.player_id.clone(),
-            Catalog::bundled().unwrap().hash,
-        );
-        let mut store = store;
-        store.put_campaign(&campaign).unwrap();
-        let mut hosting = room::start_loopback(
-            Arc::new(Mutex::new(store)),
-            Arc::new(Catalog::bundled().unwrap()),
-            campaign.id.clone(),
-            quiet(),
-        )
-        .await
-        .unwrap();
-        let address = hosting.info.address.replace("<host-ip>", "127.0.0.1");
-        let (remote, _) = pokeverse_client::join(
-            player.store.clone(),
-            player.catalog.clone(),
-            JoinRequest {
-                address,
-                token: hosting.info.token.clone(),
-            },
-            quiet(),
-        )
-        .await
-        .unwrap();
-        remote.task.abort();
-        let _ = hosting.host.shutdown.send(true);
-        let _ = hosting.stop.take().unwrap().send(());
-        (campaign.id, hosting.info.token.clone())
-    };
-    let config = config(data.path());
-    let service = Service::start(&config).await.unwrap();
-    let (remote, c) = player.join(&service, &token).await.unwrap();
-    assert_eq!(c.id, campaign_id);
-    remote.task.abort();
-    let account = service
-        .data()
-        .accounts()
-        .unwrap()
-        .into_iter()
-        .find(|a| a.player_id == player.player_id())
-        .unwrap();
-    assert_eq!(account.devices.len(), 1);
-    assert!(
-        account.devices[0].last_seen_at.is_some(),
-        "reconnecting marks the migrated device as seen"
-    );
-    service.shutdown().await;
 }
 
 #[tokio::test]
@@ -3201,63 +3085,6 @@ fn campaigns_are_stored_as_rows_and_reassembled_exactly() {
 }
 
 #[test]
-fn version_4_campaigns_are_split_once_after_a_backup() {
-    let dir = tempfile::tempdir().unwrap();
-    let original = stored_campaign(&id());
-    drop(Store::open(dir.path()).unwrap());
-    {
-        // The layout before schema 5: the whole campaign in one row.
-        let db = rusqlite::Connection::open(dir.path().join("campaigns.db")).unwrap();
-        db.execute_batch("DROP TABLE characters; DROP TABLE events; PRAGMA user_version=4;")
-            .unwrap();
-        db.execute(
-            "INSERT INTO campaigns VALUES (?1,?2)",
-            rusqlite::params![original.id, serde_json::to_string(&original).unwrap()],
-        )
-        .unwrap();
-    }
-    let backups = || {
-        std::fs::read_dir(dir.path())
-            .unwrap()
-            .filter(|e| {
-                e.as_ref()
-                    .unwrap()
-                    .file_name()
-                    .to_string_lossy()
-                    .starts_with("campaigns-pre-split-")
-            })
-            .count()
-    };
-    let store = Store::open(dir.path()).unwrap();
-    assert!(same(
-        &store.campaign(&original.id).unwrap().unwrap(),
-        &original
-    ));
-    assert_eq!(
-        count(
-            &store,
-            "SELECT count(*) FROM characters WHERE campaign_id=?1",
-            &original.id
-        ),
-        3
-    );
-    let version: u32 = store
-        .campaigns
-        .query_row("PRAGMA user_version", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(version, 6);
-    assert_eq!(backups(), 1);
-    drop(store);
-    // Reopening neither splits again nor backs up again.
-    let store = Store::open(dir.path()).unwrap();
-    assert!(same(
-        &store.campaign(&original.id).unwrap().unwrap(),
-        &original
-    ));
-    assert_eq!(backups(), 1);
-}
-
-#[test]
 fn a_command_writes_only_what_changed() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = Store::open(dir.path()).unwrap();
@@ -3385,72 +3212,6 @@ fn the_battle_and_its_checkpoints_are_stored_as_their_own_rows() {
         ),
         1
     );
-}
-
-#[test]
-fn schema_5_battles_move_to_their_rows_once_after_a_backup() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut original = battling_campaign(2);
-    Store::open(dir.path())
-        .unwrap()
-        .put_campaign(&original)
-        .unwrap();
-    {
-        // Schema 5: the battle and its checkpoints inside the campaign row,
-        // which knew nothing of a battle revision.
-        let db = rusqlite::Connection::open(dir.path().join("campaigns.db")).unwrap();
-        let mut row = serde_json::to_value(&original).unwrap();
-        row["sheets"] = serde_json::json!({});
-        row["events"] = serde_json::json!([]);
-        row.as_object_mut().unwrap().remove("battle_revision");
-        db.execute(
-            "UPDATE campaigns SET data=?2 WHERE id=?1",
-            rusqlite::params![original.id, row.to_string()],
-        )
-        .unwrap();
-        db.execute_batch(
-            "DELETE FROM battles; DELETE FROM battle_checkpoints; PRAGMA user_version=5;",
-        )
-        .unwrap();
-    }
-    let backups = || {
-        std::fs::read_dir(dir.path())
-            .unwrap()
-            .filter(|e| {
-                e.as_ref()
-                    .unwrap()
-                    .file_name()
-                    .to_string_lossy()
-                    .starts_with("campaigns-pre-battles-")
-            })
-            .count()
-    };
-    original.battle_revision = 0;
-    let store = Store::open(dir.path()).unwrap();
-    assert!(same(
-        &store.campaign(&original.id).unwrap().unwrap(),
-        &original
-    ));
-    assert_eq!(
-        count(
-            &store,
-            "SELECT count(*) FROM battle_checkpoints WHERE campaign_id=?1",
-            &original.id
-        ),
-        2
-    );
-    let version: u32 = store
-        .campaigns
-        .query_row("PRAGMA user_version", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!((version, backups()), (6, 1));
-    drop(store);
-    let store = Store::open(dir.path()).unwrap();
-    assert!(same(
-        &store.campaign(&original.id).unwrap().unwrap(),
-        &original
-    ));
-    assert_eq!(backups(), 1);
 }
 
 #[test]

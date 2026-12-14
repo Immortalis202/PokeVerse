@@ -1587,13 +1587,13 @@ Decisions (14 December 2026):
 
 Steps, each its own commit:
 
-| Step | Scope                                                                |
-| ---- | -------------------------------------------------------------------- |
-| 6a   | Sync and move requests (done)                                        |
-| 6b   | The local character library; the install's identity (done)           |
-| 6c   | Desktop-hosted campaigns and saved views from before batch 5 (done)  |
-| 6d   | One current schema per database; older development databases refused |
-| 6e   | Docs                                                                 |
+| Step | Scope                                                               |
+| ---- | ------------------------------------------------------------------- |
+| 6a   | Sync and move requests (done)                                       |
+| 6b   | The local character library; the install's identity (done)          |
+| 6c   | Desktop-hosted campaigns and saved views from before batch 5 (done) |
+| 6d   | One current schema per database; older databases refused (done)     |
+| 6e   | Docs                                                                |
 
 **6a outcome (Sync and move requests).**
 
@@ -1652,11 +1652,49 @@ Steps, each its own commit:
 - **Saved views always record their origin:** `SavedCampaign.server` and
   `player_id` are plain strings, `save_view` takes both, and
   `available_campaigns` returns saved views only. Rows without an origin
-  are skipped until 6d makes the columns required.
+  are skipped (see 6d).
 - **Tests.** Deleted: moving a desktop-hosted campaign (and the import
   step of the admin socket test). Rewritten without views of unknown
   origin: saved views by scope, the visible list, and when views were
   saved.
+
+**6d decision (14 December 2026).** Today's schema versions stay
+current (`library.db` 4, `campaigns.db` 6, server accounts 2): the
+databases of the latest development builds already have the final shape,
+apart from unused tables left in `library.db`, and keep working. Deleting
+a server's `library.db` would change the server's identity, which every
+campaign records as its host, so refusing them would cost a server its
+campaigns.
+
+**6d outcome (one current schema per database).**
+
+- **Store.** `Store::open(directory)` (replacing `open_with_catalog`,
+  whose catalog only served the experience conversion) creates each
+  database at its version with one schema: `library.db` holds
+  `metadata`, `credentials`, `encounter_drafts` and `campaign_cache`;
+  `campaigns.db` the campaign tables. A database at another version is
+  refused naming the file: an earlier development build's ("delete it to
+  start fresh"), one with tables but no version, or a newer version's. A
+  `library.db` whose saved views do not record their origin (before
+  batch 5) counts as an earlier build's. Removed: the upgrade steps
+  (experience to Training Points, encounters, teams, the schema 5 and 6
+  splits, columns added without a version) and their `pre-*` backup
+  copies, which every new data directory used to write six of.
+- **Restoring** accepts only backups at the current versions and runs no
+  upgrade afterwards.
+- **Server accounts.** `accounts::ensure_schema` (was `migrate`) creates
+  the tables at version 2 in one step; a data directory with members but
+  no accounts, or at version 1, is refused ("start the server with a new
+  data directory"). The `members` to accounts conversion is gone.
+- **Tests.** Deleted: the upgrade tests (schema 4 and 5 splits, members
+  to accounts, players enrolled before accounts, the team upgrade). Kept
+  without their upgrade parts: old battles defaulting to active, and
+  encounter drafts persisting. New: a fresh store has exactly the current
+  tables and writes no other files; databases at other versions (earlier,
+  unversioned, without saved-view origins, newer) are refused naming the
+  file; backups at another version are not restored; a fresh server data
+  directory starts at the current account schema, and one with members
+  but no accounts is refused.
 
 ## Public internet assessment
 

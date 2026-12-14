@@ -1650,3 +1650,128 @@ async fn clients_receive_a_recent_window_and_read_older_history() {
     remote.task.abort();
     let _ = hosted.stop.take().unwrap().send(());
 }
+
+// ---- One schema per database (batch 6d). ----
+
+fn tables(db: &rusqlite::Connection) -> Vec<String> {
+    let mut query = db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+        .unwrap();
+    let names = query
+        .query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .collect::<std::result::Result<_, _>>()
+        .unwrap();
+    names
+}
+fn user_version(db: &rusqlite::Connection) -> u32 {
+    db.query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap()
+}
+
+#[test]
+fn fresh_databases_have_only_the_current_schema_and_no_upgrade_copies() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    assert_eq!(
+        tables(&store.library),
+        [
+            "campaign_cache",
+            "credentials",
+            "encounter_drafts",
+            "metadata"
+        ]
+    );
+    assert_eq!(
+        tables(&store.campaigns),
+        [
+            "battle_checkpoints",
+            "battles",
+            "campaigns",
+            "character_ops",
+            "characters",
+            "events",
+            "members",
+            "receipts",
+            "room_tokens"
+        ]
+    );
+    assert_eq!(
+        (user_version(&store.library), user_version(&store.campaigns)),
+        (4, 6)
+    );
+    let identity = store.player_id.clone();
+    drop(store);
+    // Reopening keeps the identity and writes nothing else.
+    assert_eq!(Store::open(dir.path()).unwrap().player_id, identity);
+    let files: Vec<String> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|f| f.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| !name.ends_with("-wal") && !name.ends_with("-shm"))
+        .collect();
+    let mut files = files;
+    files.sort();
+    assert_eq!(files, ["campaigns.db", "library.db"]);
+}
+
+#[test]
+fn databases_of_other_versions_are_refused_naming_the_file() {
+    let refused = |change: &dyn Fn(&Store)| {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        change(&store);
+        drop(store);
+        Store::open(dir.path()).err().unwrap()
+    };
+    let earlier = |e: AppError, file: &str| {
+        assert_eq!(e.code, "migration");
+        assert!(e.message.contains(file), "{}", e.message);
+        assert!(
+            e.message.contains("earlier development build"),
+            "{}",
+            e.message
+        );
+    };
+    earlier(
+        refused(&|s| s.library.execute_batch("PRAGMA user_version=3").unwrap()),
+        "library.db",
+    );
+    earlier(
+        refused(&|s| s.campaigns.execute_batch("PRAGMA user_version=5").unwrap()),
+        "campaigns.db",
+    );
+    // Tables without a schema version predate versions altogether.
+    earlier(
+        refused(&|s| s.library.execute_batch("PRAGMA user_version=0").unwrap()),
+        "library.db",
+    );
+    // Saved views that do not record their origin: from before batch 5.
+    earlier(
+        refused(&|s| {
+            s.library
+                .execute_batch("ALTER TABLE campaign_cache DROP COLUMN server")
+                .unwrap()
+        }),
+        "library.db",
+    );
+    let newer = refused(&|s| s.campaigns.execute_batch("PRAGMA user_version=7").unwrap());
+    assert!(newer.message.contains("campaigns.db") && newer.message.contains("newer"));
+}
+
+#[test]
+fn backups_of_other_versions_are_not_restored() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let backup = store.backup().unwrap();
+    let older =
+        rusqlite::Connection::open(std::path::Path::new(&backup).join("library.db")).unwrap();
+    older.execute_batch("PRAGMA user_version=3").unwrap();
+    drop(older);
+    let id = std::path::Path::new(&backup)
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(store.restore_backup(&id).unwrap_err().code, "validation");
+}
