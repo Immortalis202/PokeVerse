@@ -129,16 +129,18 @@ export function HeldItemPicker({
   onSaved: (sheet: Sheet, trainer: Sheet) => Promise<void>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const { send, readOnly } = useCharacterSession();
+  const { send, readOnly, pending } = useCharacterSession();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
+  const transferring = useRef(false);
   const [error, setError] = useState("");
   const held = sheet.held_items ?? [];
   const canAdd = held.length < (sheet.ability === "Gluttony" ? 3 : 1);
   const [slot, setSlot] = useState("");
   const take = held.find((unit) => unit.id === slot);
   async function transfer(give: string | null, remove: string | null) {
-    if (busy || readOnly) return;
+    if (transferring.current || pending || readOnly) return;
+    transferring.current = true;
     setBusy(true);
     setError("");
     try {
@@ -155,6 +157,7 @@ export function HeldItemPicker({
     } catch (e) {
       setError(errorOf(e).message);
     } finally {
+      transferring.current = false;
       setBusy(false);
     }
   }
@@ -162,12 +165,11 @@ export function HeldItemPicker({
     <>
       <button
         className="held-trigger"
-        disabled={readOnly || trainer.archived || sheet.archived}
+        disabled={trainer.archived || sheet.archived}
         aria-haspopup="dialog"
         aria-label="Manage held items"
         onClick={() => {
           setSlot(canAdd ? "" : held[0].id);
-          setError("");
           setOpen(true);
           dialog.current?.showModal();
         }}
@@ -187,27 +189,47 @@ export function HeldItemPicker({
         )}
         <ChevronRight size={14} />
       </button>
+      {!open && (busy || pending) && (
+        <p role="status">
+          Held-item changes are waiting for confirmation. Reopen the picker to
+          see their status.
+        </p>
+      )}
+      {!open && error && <p role="alert">{error}</p>}
       <dialog
         className="bag-dialog"
         ref={dialog}
         aria-label="Manage held items"
         onClose={() => setOpen(false)}
-        onCancel={(e) => {
-          if (busy) e.preventDefault();
-        }}
       >
         {open && (
           <>
             <div className="section-head">
               <h2>Give an item to {sheet.name}</h2>
               <button
-                disabled={busy || readOnly}
                 aria-label="Close bag"
                 onClick={() => dialog.current?.close()}
               >
                 <X size={17} />
               </button>
             </div>
+            {busy || pending ? (
+              <p role="status" className="notice">
+                {busy
+                  ? "Updating held items…"
+                  : "An action is waiting for server confirmation."}{" "}
+                You can close this picker safely. Do not submit again; if
+                confirmation is lost, use Retry original action after
+                reconnecting.
+              </p>
+            ) : (
+              readOnly && (
+                <p role="status" className="notice">
+                  Held items are read-only until reconnected. You can close this
+                  picker.
+                </p>
+              )
+            )}
             {held.map((unit) => (
               <div className="bag-held" key={unit.id}>
                 <ItemSprite name={unit.name} />
@@ -215,7 +237,7 @@ export function HeldItemPicker({
                   Holding <strong>{unit.name}</strong>
                 </span>
                 <button
-                  disabled={busy || readOnly}
+                  disabled={busy || pending || readOnly}
                   onClick={() => transfer(null, unit.id)}
                 >
                   Return to bag
@@ -228,7 +250,7 @@ export function HeldItemPicker({
                 <select
                   value={slot}
                   onChange={(e) => setSlot(e.target.value)}
-                  disabled={busy || readOnly}
+                  disabled={busy || pending || readOnly}
                 >
                   {canAdd && <option value="">Add another berry</option>}
                   {held.map((u) => (
@@ -248,7 +270,7 @@ export function HeldItemPicker({
             <BagList
               trainer={trainer}
               catalog={catalog}
-              disabled={busy || readOnly}
+              disabled={busy || pending || readOnly}
               onChoose={(name) => transfer(name, take?.id ?? null)}
             />
           </>

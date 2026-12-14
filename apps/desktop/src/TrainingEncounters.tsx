@@ -1477,6 +1477,7 @@ export default function TrainingEncounters({
       )}
       {editor && encounter && captures[editor] && (
         <SheetEditor
+          onError={(error) => setError(error.message)}
           key={editor}
           catalog={catalog}
           initial={captures[editor].request.sheet}

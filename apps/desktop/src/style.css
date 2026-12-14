@@ -881,6 +881,26 @@ main.library-main {
   box-shadow: 0 20px 80px var(--shadow);
   overflow: hidden;
 }
+.workflow-dialog {
+  padding: 16px;
+  border: 0;
+  margin: auto;
+  max-width: none;
+  max-height: none;
+  width: 100vw;
+  height: 100dvh;
+  background: transparent;
+  color: inherit;
+}
+.workflow-dialog[open] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.workflow-dialog::backdrop {
+  background: var(--scrim);
+  backdrop-filter: blur(3px);
+}
 .modal.editor {
   width: 760px;
 }

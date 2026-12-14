@@ -298,6 +298,8 @@ export default function App() {
       return result;
     } catch (value) {
       const e = errorOf(value);
+      // The originating editor may have been dismissed while awaiting the server.
+      setError(e);
       if (!["timeout", "disconnected", "pending"].includes(e.code))
         rememberPending(null, c.id);
       throw e;
@@ -695,6 +697,7 @@ export default function App() {
                   value={{
                     campaign,
                     send: editable && !busy ? send : undefined,
+                    pending: !!pending,
                   }}
                 >
                   <TrainerProfile
@@ -1386,6 +1389,7 @@ export default function App() {
       {editor && (
         <SheetEditor
           initial={editor}
+          onError={setError}
           catalog={catalog}
           trainers={(adjusting && campaign
             ? sheetValues(campaign.sheets)
@@ -1409,6 +1413,7 @@ export default function App() {
             campaign
               ? {
                   offline: !connected,
+                  pending: !!pending,
                   commit: async (request) => {
                     proposed.current = false;
                     await send({ type: "commit_workflow", request });

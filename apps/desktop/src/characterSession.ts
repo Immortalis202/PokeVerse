@@ -7,8 +7,10 @@ export type SendCharacterAction = (action: Action) => Promise<Campaign>;
 export const CharacterSession = createContext<{
   campaign: Campaign | null;
   send?: SendCharacterAction;
+  /** An unacknowledged campaign command must settle before another write. */
+  pending?: boolean;
 }>({ campaign: null });
 export function useCharacterSession() {
-  const { campaign, send } = useContext(CharacterSession);
-  return { campaign, send, readOnly: desktop && !send };
+  const { campaign, send, pending = false } = useContext(CharacterSession);
+  return { campaign, send, pending, readOnly: desktop && !send };
 }

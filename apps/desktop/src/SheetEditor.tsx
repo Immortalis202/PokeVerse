@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PokemonGender } from "./bindings/PokemonGender";
 import type { Sheet } from "./bindings/Sheet";
 import type { WorkflowRequest } from "./bindings/WorkflowRequest";
 import type { WorkflowPreview } from "./bindings/WorkflowPreview";
+import type { AppError } from "./bindings/AppError";
 import type { Catalog, Species, CatalogEntry } from "./catalog";
 import { attributes, ranks, isOrdinaryEvolution } from "./catalog";
 import { api, errorOf } from "./api";
@@ -63,6 +64,8 @@ export type CampaignSave = {
   propose: (request: WorkflowRequest) => Promise<void>;
   /** Not connected to the campaign: changes cannot be saved. */
   offline: boolean;
+  /** Retained command: only the original command may be retried. */
+  pending?: boolean;
   /** The GM adjusts this character directly, as its approver: only
    * `gmAdjustments` are offered and they apply at once. */
   adjust?: (request: WorkflowRequest) => Promise<void>;
@@ -82,6 +85,7 @@ export default function SheetEditor({
   captureSave,
   campaign,
   readOnly,
+  onError,
 }: {
   initial: Sheet;
   catalog: Catalog;
@@ -96,7 +100,26 @@ export default function SheetEditor({
   campaign?: CampaignSave;
   /** Shown instead of saving: the character cannot change here. */
   readOnly?: string;
+  /** Keep rejected writes visible even after this editor is dismissed. */
+  onError?: (error: AppError) => void;
 }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const mounted = useRef(false);
+  const submitting = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    const previous =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
+    const element = dialog.current;
+    element?.showModal();
+    return () => {
+      mounted.current = false;
+      element?.close();
+      if (previous?.isConnected) previous.focus();
+    };
+  }, []);
   const gmAdjust = !!campaign?.adjust;
   const [request, setRequest] = useState<WorkflowRequest>(
     () =>
@@ -227,6 +250,14 @@ export default function SheetEditor({
     };
   }, [request, previewRequest]);
   async function submit() {
+    if (
+      submitting.current ||
+      readOnly ||
+      campaign?.offline ||
+      campaign?.pending
+    )
+      return;
+    submitting.current = true;
     setBusy(true);
     setError("");
     try {
@@ -236,11 +267,14 @@ export default function SheetEditor({
         await (needsGm ? campaign.propose : campaign.commit)(request);
       else throw new Error("This character cannot change here.");
       await saved();
-      close();
+      if (mounted.current) close();
     } catch (e) {
-      setError(errorOf(e).message);
+      const error = errorOf(e);
+      onError?.(error);
+      if (mounted.current) setError(error.message);
     } finally {
-      setBusy(false);
+      submitting.current = false;
+      if (mounted.current) setBusy(false);
     }
   }
   const number = (
@@ -297,12 +331,52 @@ export default function SheetEditor({
             ? "Finalize sheet review"
             : "Apply progression";
   return (
-    <div className="overlay">
-      <div
-        className="modal editor"
-        role="dialog"
-        aria-label="Character workflow"
-      >
+    <dialog
+      className="workflow-dialog"
+      ref={dialog}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Character workflow"
+      tabIndex={-1}
+      onKeyDown={(event) => {
+        if (event.key !== "Tab") return;
+        const nodes = [
+          ...event.currentTarget.querySelectorAll<HTMLElement>(
+            "button, input, select, textarea, a[href], [tabindex]",
+          ),
+        ].filter(
+          (node) =>
+            node.tabIndex >= 0 &&
+            !node.matches(":disabled") &&
+            node.getClientRects().length > 0,
+        );
+        const first = nodes[0],
+          last = nodes.at(-1);
+        if (!first || !last) {
+          event.preventDefault();
+          event.currentTarget.focus();
+        } else if (
+          event.shiftKey &&
+          (document.activeElement === first ||
+            document.activeElement === event.currentTarget)
+        ) {
+          event.preventDefault();
+          last.focus();
+        } else if (
+          !event.shiftKey &&
+          (document.activeElement === last ||
+            document.activeElement === event.currentTarget)
+        ) {
+          event.preventDefault();
+          first.focus();
+        }
+      }}
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+    >
+      <div className="modal editor">
         <div className="modal-head">
           <div>
             <span className="eyebrow">
@@ -314,7 +388,9 @@ export default function SheetEditor({
             </span>
             <h2>{initial.revision ? sheet.name : `Create ${sheet.kind}`}</h2>
           </div>
-          <button onClick={close}>Close</button>
+          <button autoFocus onClick={close}>
+            Close
+          </button>
         </div>
         {creation && (
           <div className="tabs">
@@ -1120,6 +1196,13 @@ export default function SheetEditor({
             </p>
           )
         )}
+        {(busy || campaign?.pending) && (
+          <p role="status" className="notice">
+            Waiting for server confirmation. You can close this editor safely;
+            if confirmation is lost, use Retry original action before submitting
+            another change.
+          </p>
+        )}
         <div className="modal-foot inline between">
           {creation && (
             <div className="inline">
@@ -1149,6 +1232,7 @@ export default function SheetEditor({
                   !preview ||
                   !!preview.errors.length ||
                   !!campaign?.offline ||
+                  !!campaign?.pending ||
                   (creation && visible !== "Review")
                 }
                 onClick={() => submit()}
@@ -1159,6 +1243,6 @@ export default function SheetEditor({
           </div>
         </div>
       </div>
-    </div>
+    </dialog>
   );
 }
