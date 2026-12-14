@@ -1,0 +1,726 @@
+{
+  "purpose": "Unchanged JSON source evidence for 5A roll inventory; no PDF review or new rulings. Names absent from the source directory are not synthesized.",
+  "moves": {
+    "Lucky Chant": {
+      "source": "Pokerole-Data/v3.0/Moves/Lucky Chant.json",
+      "sha256": "222103c326abc97a2228aa1410fc4baf9fe96da32ec5a50165cc984fd0eda345",
+      "Effect": "Target User and Allies in Range. Unique. Targets can Re-roll one un-successful die from all their rolls. Critical Hits do not grant Bonus dice against the Targets. Whole Scene Duration. Out of battle, good things happen at Storyteller's Discretion.",
+      "Attributes": {
+        "Unique": true,
+        "Duration": "wholeScene"
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "LuckyChant",
+            "Affects": "Targets"
+          }
+        ]
+      }
+    },
+    "Thunder Shock": {
+      "source": "Pokerole-Data/v3.0/Moves/Thunder Shock.json",
+      "sha256": "102b55901adbdb98b1f45132224173182c7d5eb36f5d870e9d8490a241bcf991",
+      "Effect": "Single Target. Roll 1 Chance die to Paralyze the Target.",
+      "Attributes": {},
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Paralyze",
+            "Affects": "Targets",
+            "ChanceDice": 1
+          }
+        ]
+      }
+    },
+    "Lunar Dance": {
+      "source": "Pokerole-Data/v3.0/Moves/Lunar Dance.json",
+      "sha256": "e617281ed9b5554e37b0043b1f5bd27e08ea377c371453bcecc9821c32eaeece",
+      "Effect": "Target Self. Unique. Roll the User's Remaining HP as Typeless Damage dice to itself. One allied Target restores its full HP and it is cured from any Status Condition, if it was fainted, restore conciousness. If the chosen Target is not in-battle, it is called out and ready to fight with the same remaining actions as the user.",
+      "Attributes": {
+        "UserFaints": true,
+        "Unique": true
+      },
+      "AddedEffects": {}
+    },
+    "Submission": {
+      "source": "Pokerole-Data/v3.0/Moves/Submission.json",
+      "sha256": "e03fb8198dbe0cabec5c36acf5f1cbd681e129f674c5c1460f597ffa1a848719",
+      "Effect": "Single Target. Low Accuracy 2. Recoil.",
+      "Attributes": {
+        "Recoil": true,
+        "AccuracyReduction": -2
+      },
+      "AddedEffects": {}
+    },
+    "Flare Blitz": {
+      "source": "Pokerole-Data/v3.0/Moves/Flare Blitz.json",
+      "sha256": "d8a52e0936a9a6a5e41a472ca3074d047d9b28d9db70ff1bc5dc77503d1d6c6c",
+      "Effect": "Single Target. Recoil. Roll 1 Chance die to inflict 3rd Degree Burn on the Target.",
+      "Attributes": {
+        "Recoil": true
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Burn3",
+            "ChanceDice": 1,
+            "Affects": "Targets"
+          }
+        ]
+      }
+    },
+    "Head Smash": {
+      "source": "Pokerole-Data/v3.0/Moves/Head Smash.json",
+      "sha256": "64e34235fa1628df2106b49462b169d4605d96aa52eba15157d0266f65dc99b8",
+      "Effect": "Single Target. Low Accuracy 2. Recoil.",
+      "Attributes": {
+        "Recoil": true,
+        "AccuracyReduction": 2
+      },
+      "AddedEffects": {}
+    },
+    "Belly Drum": {
+      "source": "Pokerole-Data/v3.0/Moves/Belly Drum.json",
+      "sha256": "edd1f54f82623a499c8fe0b3c74fc81abf5cfbf2ae5a5574332b1f7c3272bcc5",
+      "Effect": "Target Self. Roll half of the User's HP as Typeless Damage Dice to itself, ignore defenses. Increase User's Strength by 3.",
+      "Attributes": {},
+      "AddedEffects": {
+        "StatChanges": [
+          {
+            "Stats": [
+              "Strength"
+            ],
+            "Stages": 3,
+            "Affects": "User"
+          }
+        ],
+        "FixedDamage": {
+          "Type": "MaxHpPercentage",
+          "Value": 0.5,
+          "Target": "Targets"
+        }
+      }
+    },
+    "Fillet Away": {
+      "source": "Pokerole-Data/v3.0/Moves/Fillet Away.json",
+      "sha256": "5a940418009d1b219133eb78f471d8fc8b548f573e3b51d08da75fa8ad7312a5",
+      "Effect": "Target Self. Deal 2 Damage to the User. Increase the User's Strength, Dexterity and Special by 2.",
+      "Attributes": {},
+      "AddedEffects": {}
+    },
+    "Curse": {
+      "source": "Pokerole-Data/v3.0/Moves/Curse.json",
+      "sha256": "e03d3138d1096ab290fef0c813e17f534d0c27d92a5c3615f3fc6eb1894bd8ea",
+      "Effect": "Single Target. Roll half of the User's HP as Typeless Damage Dice to itself, ignoring defenses. The Target will remove 1 success from all of their Rolls until the Curse if lifted.",
+      "Attributes": {
+        "Duration": "Permanent"
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Curse",
+            "Affects": "Targets"
+          }
+        ]
+      }
+    },
+    "Flame Burst": {
+      "source": "Pokerole-Data/v3.0/Moves/Flame Burst.json",
+      "sha256": "2f9642b1546339c43b995b3fa21328b7d223b1a61ffc2dc398e78443f041f6eb",
+      "Effect": "Single Target. After dealing damage, the User may roll 1 die of Fire-Type Damage against two other targets, ignoring defenses.",
+      "Attributes": {},
+      "AddedEffects": {}
+    },
+    "Help Another": {
+      "source": "Pokerole-Data/v3.0/Moves/Help Another.json",
+      "sha256": "5f52074738915c4118f67a193f17d24ea247228956d119cb91a5758c32140f0b",
+      "Effect": "Target One Ally. Reaction 1. Roll your Accuracy as if it were Chance dice. Add 1 die to the Accuracy Roll of your Ally for each Success (result of 6) obtained this way. Up to 3 Characters may attempt to help a single Action. Up to 6 Dice may be added this way.",
+      "Attributes": {
+        "Reaction": 1
+      },
+      "AddedEffects": {}
+    },
+    "Grudge": {
+      "source": "Pokerole-Data/v3.0/Moves/Grudge.json",
+      "sha256": "4acc5e9814882c719a01a3468127aa698dcb36e01bf77dbb61fb9b1c5bcc6457",
+      "Effect": "Single Target. The User Faints. Reduce the Target's Will to 0 points and reset any effect it got from spending them. Roll Target's Loyalty at the end of the round, increase difficulty by 1 each round. Failing this roll faints the Target.",
+      "Attributes": {
+        "UserFaints": true
+      },
+      "AddedEffects": {}
+    },
+    "Malignant Chain": {
+      "source": "Pokerole-Data/v3.0/Moves/Malignant Chain.json",
+      "sha256": "1c25e89b938d8008aaf035209dab5366622ec07b34cc13ac8aee3e2b72fa3120",
+      "Effect": "Single Target. Unique. Roll 5 Chance Dice to Badly Poison the Target. At the end of the Round, if the Target was Poisoned by this Move, roll their Loyalty, get at least 3 successes, if it fails, from the next Round the Target becomes the user's Ally untl the poison is healed.",
+      "Attributes": {
+        "Unique": true
+      },
+      "AddedEffects": {}
+    },
+    "Hold Hands": {
+      "source": "Pokerole-Data/v3.0/Moves/Hold Hands.json",
+      "sha256": "b8d149810cd53479d952064217135a4408c8e67b04c56bfffa5789fdf697b07a",
+      "Effect": "Single Target. The battle may end at the Storyteller's discretion. Target may resist rolling their Will Score against the Accuracy of this Move. Out of battle, aid to reduce hostile intent.",
+      "Attributes": {},
+      "AddedEffects": {}
+    },
+    "Leech Seed": {
+      "source": "Pokerole-Data/v3.0/Moves/Leech Seed.json",
+      "sha256": "be64308d4e679b554af2174df6bd2c7232cd56cf163478af842077c9a04c6aaa",
+      "Effect": "Single Target. Low Accuracy 1. Spend 1 Will point to activate. At the end of each Round, Roll 2 Dice of Typeless Damage against the target ignoring defenses. The User heals 1 HP for every damage dealt this way. Grass-Type Pokémon are immune to this Effect. Whole Scene Duration.",
+      "Attributes": {
+        "AccuracyReduction": -1
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Leech Seed",
+            "Affects": "Targets"
+          }
+        ]
+      }
+    },
+    "Fire Pledge": {
+      "source": "Pokerole-Data/v3.0/Moves/Fire Pledge.json",
+      "sha256": "aaad8c62225de3d116613ba9414de4154087b41ef6d17d11dcbdaf65b9c7e08e",
+      "Effect": "Area Move. This Effect Targets the Battle Field: At the End of the Round, Roll 2 Dice of Fire-Type Damage to everyone without immunity to Ground on the field ignoring defenses. Duration 4 Rounds.",
+      "Attributes": {},
+      "AddedEffects": {}
+    },
+    "Water Pledge": {
+      "source": "Pokerole-Data/v3.0/Moves/Water Pledge.json",
+      "sha256": "7e3ece22cba21b5a1bbd3e34c865aa385dce4b1067bf3056b299152816485c6e",
+      "Effect": "Area Move. This Effect Targets the Battlefield: Add 2 Dice to all Chance Dice rolls of everyone in the field. Duration 4 Rounds.",
+      "Attributes": {
+        "Duration": 4
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "WaterPledge",
+            "Affects": "Targets",
+            "Rounds": 4
+          }
+        ],
+        "TerrainEffect": "WaterPledge"
+      }
+    },
+    "Magma Storm": {
+      "source": "Pokerole-Data/v3.0/Moves/Magma Storm.json",
+      "sha256": "2ebb5b151c3f909ec0ffa970ed5ac32dcedec0b1c5fdb921690bcc5be3a8bf50",
+      "Effect": "Single Target. Low Accuracy 2. Lethal. Blocks. Roll 3 Fire-Type Damage Dice ignoring defenses at the end of each Round. Duration 4 Rounds.",
+      "Attributes": {
+        "BlockDamagePool": 3,
+        "AccuracyReduction": -2,
+        "Lethal": true,
+        "Duration": 4
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Block",
+            "Affects": "Targets"
+          }
+        ]
+      }
+    },
+    "Powder": {
+      "source": "Pokerole-Data/v3.0/Moves/Powder.json",
+      "sha256": "3ab663962e8962c427407ac0014d812a42816280eb575a22faa7b8f57af31d9a",
+      "Effect": "Single Target. Powder Move. The next time the Target uses a Fire-Type Move, Roll Typeless Damage Dice equal to that Move's power, ignore defenses.",
+      "Attributes": {
+        "PowderMove": true
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Powder",
+            "Affects": "Targets"
+          }
+        ]
+      }
+    },
+    "Acupressure": {
+      "source": "Pokerole-Data/v3.0/Moves/Acupressure.json",
+      "sha256": "87d876ee564d04ca8426d8bf4cda49244447a5f8738ab4ab298cfa5fcdeb9cb9",
+      "Effect": "Target Self. Increase by 1 one of the User's Attributes or Traits at Random (Strength, Dexterity, Special, Defense, Sp. Defense, Accuracy, Evasion). If this Move is used again, the previous Attribute increase is removed.",
+      "Attributes": {},
+      "AddedEffects": {}
+    },
+    "Conversion": {
+      "source": "Pokerole-Data/v3.0/Moves/Conversion.json",
+      "sha256": "6531cb6c6a6b51ee1928a7e325526bd549b42bd9428ff01025e490e626c3e4cc",
+      "Effect": "Target Self. Unique. Change the User's Main Type at random. Whole Scene Duration.",
+      "Attributes": {
+        "Unique": true,
+        "Duration": "wholeScene"
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Conversion",
+            "Affects": "User"
+          }
+        ]
+      }
+    },
+    "Conversion 2": {
+      "source": "Pokerole-Data/v3.0/Moves/Conversion 2.json",
+      "sha256": "ad2cfa29d47f46993a041783e7baf90637424d643433263d3ed51108cf7d99bc",
+      "Effect": "Target Self. Unique. After being dealt damage by a Physical or Special Move, change the User's Main Type to a Type resistant to that Move. Whole Scene Duration.",
+      "Attributes": {
+        "Unique": true,
+        "Duration": "wholeScene"
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Conversion2",
+            "Affects": "User"
+          }
+        ]
+      }
+    },
+    "Tri Attack": {
+      "source": "Pokerole-Data/v3.0/Moves/Tri Attack.json",
+      "sha256": "db42e748186fbb03a78dc462ec1612ad0903bbf08b1a7026de083b75a6e8f9f3",
+      "Effect": "Single Target. Roll 2 Chance Dice to inflict 1st Degree Burn on the Target. Roll 2 Chance Dice to Freeze the Target. Roll 2 Chance Dice to Paralyze the Target.",
+      "Attributes": {},
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Paralyze",
+            "Affects": "Targets",
+            "ChanceDice": 2
+          },
+          {
+            "Type": "Burn",
+            "Affects": "Targets",
+            "ChanceDice": 2
+          },
+          {
+            "Type": "Freeze",
+            "Affects": "Targets",
+            "ChanceDice": 2
+          }
+        ]
+      }
+    },
+    "Secret Power": {
+      "source": "Pokerole-Data/v3.0/Moves/Secret Power.json",
+      "sha256": "cdb6234de4d7cf7a134da3500b6e55b2fdf37ad6434921a01ce1d22f9d89bf3a",
+      "Effect": "Single Target. Roll 3 Chance Dice to Inflict Status determined by the environment or active Terrain. See more on p. 530",
+      "Attributes": {},
+      "AddedEffects": {}
+    },
+    "Magnitude": {
+      "source": "Pokerole-Data/v3.0/Moves/Magnitude.json",
+      "sha256": "56bfca4b3b7c929faf7e1e1323a1063ad278785c34f84811fb8eb751deb16ed5",
+      "Effect": "Area Move. Ranged. Before you roll damage, Roll 1 die to determine this Move's Power. If the Target is out of range due to using the Move \"Dig\" this Move hits anyways.",
+      "Attributes": {
+        "PhysicalRanged": true,
+        "Ranged": true
+      },
+      "AddedEffects": {}
+    },
+    "Present": {
+      "source": "Pokerole-Data/v3.0/Moves/Present.json",
+      "sha256": "d8c81f66f56609e8f0d8b1745836c5b5d798d452744a330b5a385bc0037cca4e",
+      "Effect": "Single Target. Low Accuracy 1. *Target rolls 1 die with a 50-50 chance of dealing 2 Set Damage to the Target or Restoring 2 HP to the Target.",
+      "Attributes": {
+        "AccuracyReduction": -1
+      },
+      "AddedEffects": {}
+    },
+    "Fickle Beam": {
+      "source": "Pokerole-Data/v3.0/Moves/Fickle Beam.json",
+      "sha256": "30c30bae427ca465777cd58483cfd6e73240a24e815a5efaecaeb1b6d31604d3",
+      "Effect": "Single Target Before you roll damage, Roll 1 die to determine this Move's Power. ",
+      "Attributes": {},
+      "AddedEffects": {}
+    },
+    "Metronome": {
+      "source": "Pokerole-Data/v3.0/Moves/Metronome.json",
+      "sha256": "25b69687084cbaa2c96dc09a3aef06b327beb0630a5b324c64ef47710e27b84e",
+      "Effect": "Single Target. Copy Move. Roll a die to determine Physical or Special category, roll a die to determine this Move's Power. The appearance, Type and added effects of this Move becomes the same of a Physical or Special Move of the same Power at Storyteller's Discretion.",
+      "Attributes": {},
+      "AddedEffects": {}
+    },
+    "Sleep Talk": {
+      "source": "Pokerole-Data/v3.0/Moves/Sleep Talk.json",
+      "sha256": "1d05f06bfe14398d828ce079d0597ae9bfae07d59d2842c41a2123571e0715f1",
+      "Effect": "If the user is not asleep, this Move fails. Instead of making a roll to try to wake up, the user may choose to use Sleep Talk instead. Choose a Move on the user's Move set at random and Target Random foe with it. Sleep Talk can be repeated up to 5 times per Round.",
+      "Attributes": {},
+      "AddedEffects": {}
+    },
+    "Springtide Storm": {
+      "source": "Pokerole-Data/v3.0/Moves/Springtide Storm.json",
+      "sha256": "78377a8dded96377acb665a819b0299897aaa684305b6212ecb1276bda55cb70",
+      "Effect": "Area Move. Lethal. Low Accuracy 2. *Choose one: Roll 3 Chance Dice to increase by 1 the User's Strength, Special, Dexterity, Defense & Sp. Defense. Or, Roll 3 Chance dice to Reduce by 2 the affected Defense & Sp. Defense.",
+      "Attributes": {
+        "Lethal": true,
+        "AccuracyReduction": -2
+      },
+      "AddedEffects": {}
+    },
+    "Grapple": {
+      "source": "Pokerole-Data/v3.0/Moves/Grapple.json",
+      "sha256": "4a774d839aa122dd381f756fa119fda26a79bc3eb6d26b27a6081c2c59eb7ff8",
+      "Effect": "Single Target. Blocks. The Target may resist this Maneuver by rolling Strength or Dexterity and scoring the same or more Successes than the User. The User can't Act while Grappling. The User can release the Grapple at any point to act.",
+      "Attributes": {
+        "BlockDamagePool": 0
+      },
+      "AddedEffects": {}
+    },
+    "Ambush": {
+      "source": "Pokerole-Data/v3.0/Moves/Ambush.json",
+      "sha256": "12fba925111ed2ca5c402910a76b91ac57a7aa8d12b9e075c9fb0788fb642a05",
+      "Effect": "Single Target. Before the Battle starts, Target may resist by rolling: Insight + Alert and scoring the same or more Successes. The User has 1 Action before Initiatives are rolled in which the Target can't act. Other foes can still Evade or Clash during this time.",
+      "Attributes": {},
+      "AddedEffects": {}
+    },
+    "Ember": {
+      "source": "Pokerole-Data/v3.0/Moves/Ember.json",
+      "sha256": "0e9d7407f171e103a5cfe31f70df74cfd49b154aeb441c6dde697b3cf8d51e16",
+      "Effect": "Single Target. Roll 1 Chance Die to inflict 1st Degree Burn on the Target.",
+      "Attributes": {},
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Burn",
+            "ChanceDice": 1,
+            "Affects": "Targets"
+          }
+        ]
+      }
+    },
+    "Leaf Tornado": {
+      "source": "Pokerole-Data/v3.0/Moves/Leaf Tornado.json",
+      "sha256": "22590ecc30822705a75409bb6dc05294408f47783029f2873359855f97211baf",
+      "Effect": "Single Target. Low Accuracy 1. Roll 5 Chance Dice to Reduce 1 Success from all Accuracy Rolls of the foe.",
+      "Attributes": {
+        "AccuracyReduction": -1
+      },
+      "AddedEffects": {
+        "StatChanges": [
+          {
+            "Stats": [
+              "Accuracy"
+            ],
+            "Stages": -1,
+            "ChanceDice": 5,
+            "Affects": "Targets"
+          }
+        ]
+      }
+    },
+    "Mud Bomb": {
+      "source": "Pokerole-Data/v3.0/Moves/Mud Bomb.json",
+      "sha256": "2cbe9cf1f84e6b62a14a7016757a0572fff1750a7d9373e78af1fc526956bebe",
+      "Effect": "Single Target. Low Accuracy 2. Projectile Move. Roll 3 Chance Die to Reduce 1 success to all Accuracy rolls of the Target.",
+      "Attributes": {
+        "AccuracyReduction": -2,
+        "ProjectileMove": true
+      },
+      "AddedEffects": {
+        "StatChanges": [
+          {
+            "Stats": [
+              "Accuracy"
+            ],
+            "Stages": -1,
+            "ChanceDice": 3,
+            "Affects": "Targets"
+          }
+        ]
+      }
+    },
+    "Muddy Water": {
+      "source": "Pokerole-Data/v3.0/Moves/Muddy Water.json",
+      "sha256": "b1c4b5273a95826ba500fb2a2ec38195de4ce0a56ba14066ad2470265b3cbfa2",
+      "Effect": "Target All Foes in Range. Low Accuracy 2. Roll 3 Chance Dice to Reduce 1 success to all the Accuracy Rolls of those affected.",
+      "Attributes": {
+        "AccuracyReduction": -2
+      },
+      "AddedEffects": {
+        "StatChanges": [
+          {
+            "Stats": [
+              "Accuracy"
+            ],
+            "Stages": -1,
+            "ChanceDice": 3,
+            "Affects": "Targets"
+          }
+        ]
+      }
+    },
+    "Night Daze": {
+      "source": "Pokerole-Data/v3.0/Moves/Night Daze.json",
+      "sha256": "080f7dc56c78b423461b4bf464318c7198f09a679e30a609a1233f3ed17f1d43",
+      "Effect": "Single Target. Roll 4 Chance Dice to Reduce 1 Success from all Accuracy rolls of the foe. Outside of battle, obscuring effects last for a whole scene.",
+      "Attributes": {},
+      "AddedEffects": {
+        "StatChanges": [
+          {
+            "Stats": [
+              "Accuracy"
+            ],
+            "Stages": -1,
+            "ChanceDice": 4,
+            "Affects": "Targets"
+          }
+        ]
+      }
+    },
+    "Octazooka": {
+      "source": "Pokerole-Data/v3.0/Moves/Octazooka.json",
+      "sha256": "6d9964934934fc820b3824991df5ca6fa4ce108c33dc3b91110d4309347a78a2",
+      "Effect": "Single Target. Low Accuracy 2. Projectile Move. Roll 5 Chance Dice to Reduce 1 success to all Accuracy Rolls of the foe.",
+      "Attributes": {
+        "AccuracyReduction": -2,
+        "ProjectileMove": true
+      },
+      "AddedEffects": {
+        "StatChanges": [
+          {
+            "Stats": [
+              "Accuracy"
+            ],
+            "Stages": -1,
+            "ChanceDice": 5,
+            "Affects": "Targets"
+          }
+        ]
+      }
+    },
+    "Luster Purge": {
+      "source": "Pokerole-Data/v3.0/Moves/Luster Purge.json",
+      "sha256": "9500be8bfb78f960093a8ac72bb603b8c2303d26f2cc1b16928138859e8490d2",
+      "Effect": "Single Target. Unique. Roll 5 Chance Dice to Reduce Sp. Defense by 1. *This effect can stack up to 3 times per Target.",
+      "Attributes": {
+        "Unique": true
+      },
+      "AddedEffects": {
+        "StatChanges": [
+          {
+            "Stats": [
+              "SpDef"
+            ],
+            "Stages": -1,
+            "ChanceDice": 5,
+            "Affects": "Targets"
+          }
+        ]
+      }
+    },
+    "Mist Ball": {
+      "source": "Pokerole-Data/v3.0/Moves/Mist Ball.json",
+      "sha256": "2c0683cb3b00e150a0aeb21771cd7ca9862d8d9e5ffed3debfafc9fe5e2838d6",
+      "Effect": "Single Target. Unique. Projectile Move. Roll 5 Chance Dice to Reduce the Target's Special by 1. *This Effect can be stacked up to 3 times per target.",
+      "Attributes": {
+        "ProjectileMove": true,
+        "Unique": true
+      },
+      "AddedEffects": {
+        "StatChanges": [
+          {
+            "Stats": [
+              "Special"
+            ],
+            "Stages": -1,
+            "ChanceDice": 5,
+            "Affects": "Targets"
+          }
+        ]
+      }
+    },
+    "Matcha Gotcha": {
+      "source": "Pokerole-Data/v3.0/Moves/Matcha Gotcha.json",
+      "sha256": "c6b30fffba9fe7f7b6022bb04f35d35c3e6a6de312265eea1531f0d7ee3d53ed",
+      "Effect": "Target All Foes in Range. Projectile Move. Low Accuracy 1. The User restores hp equal to half the damage dealt, rounded down. Roll 2 Chance Dice to inflict 1st Degree Burn on the Target. If the user is Frozen solid, destroy the ice block.",
+      "Attributes": {
+        "AccuracyReduction": -1
+      },
+      "AddedEffects": {}
+    },
+    "Bounce": {
+      "source": "Pokerole-Data/v3.0/Moves/Bounce.json",
+      "sha256": "eab96d8c826fdbb452f23981141b19fcb7d3dd793b7f783d1010d65798d8b61f",
+      "Effect": "Single Target. Charge Move. Out of Range while Charging. Vulnerable while charging to: Thunder / Twister / Sky Uppercut / Gust / Hurricane / Smack Down. Roll 3 Chance Dice to Paralyze the Target.",
+      "Attributes": {
+        "Charge": true,
+        "Vulnerable": true
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Paralyze",
+            "Affects": "Targets",
+            "ChanceDice": 3
+          }
+        ]
+      }
+    },
+    "Freeze Shock": {
+      "source": "Pokerole-Data/v3.0/Moves/Freeze Shock.json",
+      "sha256": "58fbbe4cf352dc76face5d3654467fa1704288ff34a1d731d56458d0d23d692d",
+      "Effect": "Single Target. Low Accuracy 1. Charge Move. Ranged. Lethal. Unique. Roll 3 Chance Dice to Paralyze the Target.",
+      "Attributes": {
+        "Lethal": true,
+        "PhysicalRanged": true,
+        "Charge": true,
+        "AccuracyReduction": -1,
+        "Unique": true,
+        "Ranged": true
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Paralyze",
+            "ChanceDice": 3,
+            "Affects": "Targets"
+          }
+        ]
+      }
+    },
+    "Ice Burn": {
+      "source": "Pokerole-Data/v3.0/Moves/Ice Burn.json",
+      "sha256": "8f63b8e1d235c16a8fd4b81b4e718f533d6fc7feb5a4d6e30d1a00eda68bc7d0",
+      "Effect": "Single Target. Low Accuracy 1. Lethal. Charge Move. Unique. Roll 3 Chance Dice to Inflict 1st Degree Burn on the Target.",
+      "Attributes": {
+        "Lethal": true,
+        "Charge": true,
+        "AccuracyReduction": -1,
+        "Unique": true
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Burn",
+            "Affects": "Targets",
+            "ChanceDice": 3
+          }
+        ]
+      }
+    },
+    "Sky Attack": {
+      "source": "Pokerole-Data/v3.0/Moves/Sky Attack.json",
+      "sha256": "07b957bc34875b8c5c3e550c0cdf07709fb80394a6e4ae66a6abe6f503b22c04",
+      "Effect": "Single Target. Low Accuracy 1. Charge Move. High Critical. Lethal. Roll 3 Chance Dice to Flinch the Target.",
+      "Attributes": {
+        "HighCritical": true,
+        "Lethal": true,
+        "Charge": true,
+        "AccuracyReduction": -1
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Flinch",
+            "Affects": "Targets",
+            "ChanceDice": 3
+          }
+        ]
+      }
+    },
+    "Double Iron Bash": {
+      "source": "Pokerole-Data/v3.0/Moves/Double Iron Bash.json",
+      "sha256": "62b2f8544469803b113012ffd68fef373d0d9cfa6f54178c35b6034aa67a4bd1",
+      "Effect": "Single Target. Fist Move. Unique. Double Action. Roll 3 Chance Dice to Flinch the Foe after each hit. This Move may only Flinch once.",
+      "Attributes": {
+        "Unique": true,
+        "DoubleAction": true,
+        "FistMove": true
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Flinch",
+            "Affects": "Targets",
+            "ChanceDice": 3
+          }
+        ]
+      }
+    },
+    "Twineedle": {
+      "source": "Pokerole-Data/v3.0/Moves/Twineedle.json",
+      "sha256": "86f43c88003b603e70651c7a44f23e2aaf29d508231eb805d6379115e41c87de",
+      "Effect": "Single Target. Ranged. Double Action. Roll 2 Chance Dice to Poison the Target each hit.",
+      "Attributes": {
+        "PhysicalRanged": true,
+        "DoubleAction": true,
+        "Ranged": true
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Poison",
+            "Affects": "Targets",
+            "ChanceDice": 2
+          }
+        ]
+      }
+    },
+    "Barb Barrage": {
+      "source": "Pokerole-Data/v3.0/Moves/Barb Barrage.json",
+      "sha256": "12bb0d4e1343130be05f9f0f036e7802378ccae2ed37212249c0b31dab569014",
+      "Effect": "Single Target. Roll 3 Chance Dice to Poison the Target. *If the Target already has an active Status Condition, add 2 Extra Dice to the Damage Pool of this Move.",
+      "Attributes": {
+        "PhysicalRanged": true
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Poison",
+            "Affects": "Targets",
+            "ChanceDice": 3
+          }
+        ]
+      }
+    },
+    "Bitter Malice": {
+      "source": "Pokerole-Data/v3.0/Moves/Bitter Malice.json",
+      "sha256": "eac5bc3d3060aba9faf88d6757cea9bcf0dae29601461fb277dcc701b552feaf",
+      "Effect": "Single Target. Roll 3 Chance Dice to Freeze the Foe. *If the Target already has an active Status Condition, add 2 Extra Dice to the Damage Pool of this Move.",
+      "Attributes": {},
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Freeze",
+            "Affects": "Targets",
+            "ChanceDice": 3
+          }
+        ]
+      }
+    },
+    "Volt Tackle": {
+      "source": "Pokerole-Data/v3.0/Moves/Volt Tackle.json",
+      "sha256": "40e406b819a5b326ca55b6b3164edcfc9886005ad3ffbede2b3ed12bd747cef2",
+      "Effect": "Single Target. Recoil. Roll 3 Chance die to Paralyze the Target.",
+      "Attributes": {
+        "Recoil": true
+      },
+      "AddedEffects": {
+        "Ailments": [
+          {
+            "Type": "Paralyze",
+            "Affects": "Targets",
+            "ChanceDice": 3
+          }
+        ]
+      }
+    },
+    "Jump Kick": {
+      "source": "Pokerole-Data/v3.0/Moves/Jump Kick.json",
+      "sha256": "77c3d1dbd7945cfad5ace51f40aa7dc3fc78507f0564e5d4d9eafdbbfe0765e7",
+      "Effect": "Single Target. Low Accuracy 1. If the Accuracy roll fails, Roll 4 Dice of Typeless Damage against the user, ignoring defenses.",
+      "Attributes": {
+        "AccuracyReduction": -1
+      },
+      "AddedEffects": {}
+    }
+  }
+}
