@@ -1,0 +1,555 @@
+{
+  "version": 1,
+  "purpose": "Deterministic expected roll vectors for proven missing paths. These are reviewable fixtures, not passing runtime evidence. Activate public-action regressions with each fix in 5C; do not assert the current bug as desired behavior.",
+  "matrix_requirements": [
+    "unprotected control",
+    "all successes",
+    "one failure",
+    "multiple failures: only one replacement",
+    "failed replacement",
+    "zero dice",
+    "5 succeeds at 4+ but fails at 6-only",
+    "no adjacent-pool leakage"
+  ],
+  "cases": [
+    {
+      "id": "help-another-five-fails",
+      "public_action": "SpecialMove::HelpAnother",
+      "owner": "helper",
+      "threshold": 6,
+      "pools": [
+        [
+          5,
+          5,
+          5
+        ]
+      ],
+      "replacements": [
+        6
+      ],
+      "expected_effective_pools": [
+        [
+          6,
+          5,
+          5
+        ]
+      ],
+      "expected_reserved_dice": 4,
+      "status": "pending-5C-executable-regression",
+      "expectation": "One added Accuracy die for ally; protecting ally alone gives no replacement."
+    },
+    {
+      "id": "grudge-loyalty",
+      "public_action": "SpecialMove::GrudgeCheck",
+      "owner": "affected-target",
+      "threshold": 4,
+      "pools": [
+        [
+          4,
+          1,
+          1
+        ]
+      ],
+      "replacements": [
+        4
+      ],
+      "expected_effective_pools": [
+        [
+          4,
+          4,
+          1
+        ]
+      ],
+      "expected_reserved_dice": 4,
+      "status": "pending-5C-executable-regression",
+      "expectation": "Compare successes against saved Grudge difficulty; unprotected actor cannot borrow target protection."
+    },
+    {
+      "id": "hold-hands-target-will",
+      "public_action": "SpecialMove::ResistHoldHands",
+      "owner": "resisting-target",
+      "threshold": 4,
+      "pools": [
+        [
+          4,
+          1
+        ]
+      ],
+      "replacements": [
+        4
+      ],
+      "expected_effective_pools": [
+        [
+          4,
+          4
+        ]
+      ],
+      "expected_reserved_dice": 3,
+      "status": "pending-5C-executable-regression",
+      "expectation": "Tie against two Accuracy successes resists; resolved action still cannot be replayed."
+    },
+    {
+      "id": "malignant-loyalty",
+      "public_action": "RecurringMove::Loyalty",
+      "owner": "poisoned-target",
+      "threshold": 4,
+      "pools": [
+        [
+          4,
+          4,
+          1
+        ]
+      ],
+      "replacements": [
+        4
+      ],
+      "expected_effective_pools": [
+        [
+          4,
+          4,
+          4
+        ]
+      ],
+      "expected_reserved_dice": 4,
+      "status": "pending-5C-executable-regression",
+      "expectation": "Three successes prevent next-round allegiance change."
+    },
+    {
+      "id": "ability-precheck-and-accuracy",
+      "public_action": "Accuracy + Truant/Defeatist",
+      "owner": "acting-pokemon",
+      "threshold": 4,
+      "pools": [
+        [
+          4,
+          1
+        ],
+        [
+          4,
+          1,
+          1
+        ]
+      ],
+      "replacements": [
+        4,
+        4
+      ],
+      "expected_effective_pools": [
+        [
+          4,
+          4
+        ],
+        [
+          4,
+          4,
+          1
+        ]
+      ],
+      "expected_reserved_dice": 7,
+      "status": "pending-5C-executable-regression",
+      "expectation": "Independent Loyalty and Accuracy lanes; unused reserved surplus never leaks after failure."
+    },
+    {
+      "id": "tri-attack-independent",
+      "public_action": "ResolveEffect(Tri Attack)",
+      "owner": "acting-pokemon",
+      "threshold": 6,
+      "pools": [
+        [
+          5,
+          5
+        ],
+        [
+          5,
+          5
+        ],
+        [
+          5,
+          5
+        ]
+      ],
+      "replacements": [
+        6,
+        6,
+        6
+      ],
+      "expected_effective_pools": [
+        [
+          6,
+          5
+        ],
+        [
+          6,
+          5
+        ],
+        [
+          6,
+          5
+        ]
+      ],
+      "expected_reserved_dice": 9,
+      "status": "pending-5C-executable-regression",
+      "expectation": "Burn, Freeze and Paralysis independently trigger; one per check, not one per command."
+    },
+    {
+      "id": "item-and-native-chance",
+      "public_action": "ResolveEffect(item Chance + native Chance)",
+      "owner": "item-holder-and-actor",
+      "threshold": 6,
+      "pools": [
+        [
+          5
+        ],
+        [
+          5,
+          5
+        ]
+      ],
+      "replacements": [
+        6,
+        6
+      ],
+      "expected_effective_pools": [
+        [
+          6
+        ],
+        [
+          6,
+          5
+        ]
+      ],
+      "expected_reserved_dice": 5,
+      "status": "pending-5C-executable-regression",
+      "expectation": "Each independent Chance check gets one; no adjacent-pool leak."
+    },
+    {
+      "id": "native-recoil-and-chance",
+      "public_action": "ResolveEffect(Flare Blitz/Volt Tackle)",
+      "owner": "acting-pokemon",
+      "threshold": null,
+      "pools": [
+        [
+          1,
+          1
+        ],
+        [
+          5
+        ]
+      ],
+      "replacements": [
+        6
+      ],
+      "expected_effective_pools": [
+        [
+          1,
+          1
+        ],
+        [
+          6
+        ]
+      ],
+      "expected_reserved_dice": 4,
+      "status": "pending-5C-executable-regression",
+      "expectation": "Self-damage pool is harmful and skipped; beneficial outgoing Chance uses 6-only."
+    },
+    {
+      "id": "splash-per-recipient",
+      "public_action": "ResolveEffect(Flame Burst)",
+      "owner": "acting-pokemon",
+      "threshold": 4,
+      "pools": [
+        [
+          1
+        ],
+        [
+          1
+        ]
+      ],
+      "replacements": [
+        4,
+        4
+      ],
+      "expected_effective_pools": [
+        [
+          4
+        ],
+        [
+          4
+        ]
+      ],
+      "expected_reserved_dice": 4,
+      "status": "pending-5C-executable-regression",
+      "expectation": "Each separately resolved splash target receives one success; protect source, not victims."
+    },
+    {
+      "id": "grapple-target",
+      "public_action": "ResolveEffect(Grapple)",
+      "owner": "resisting-target",
+      "threshold": 4,
+      "pools": [
+        [
+          4,
+          1
+        ]
+      ],
+      "replacements": [
+        4
+      ],
+      "expected_effective_pools": [
+        [
+          4,
+          4
+        ]
+      ],
+      "expected_reserved_dice": 3,
+      "status": "pending-5C-executable-regression",
+      "expectation": "Target meets saved Accuracy successes; caster-only protection gives none."
+    },
+    {
+      "id": "ambush-target",
+      "public_action": "ResolveEffect(Ambush)",
+      "owner": "resisting-target",
+      "threshold": 4,
+      "pools": [
+        [
+          4,
+          1
+        ]
+      ],
+      "replacements": [
+        4
+      ],
+      "expected_effective_pools": [
+        [
+          4,
+          4
+        ]
+      ],
+      "expected_reserved_dice": 3,
+      "status": "pending-5C-executable-regression",
+      "expectation": "Insight+Alert target pool uses target eligibility; zero pool has no replacement."
+    },
+    {
+      "id": "zero-status",
+      "public_action": "StatusCheck(confusion/love/sleep/burn)",
+      "owner": "subject",
+      "threshold": 4,
+      "pools": [
+        []
+      ],
+      "replacements": [],
+      "expected_effective_pools": [
+        []
+      ],
+      "expected_reserved_dice": 0,
+      "status": "pending-5C-executable-regression",
+      "expectation": "No unsuccessful face exists; expected count is exactly zero."
+    },
+    {
+      "id": "field-survival",
+      "public_action": "Battlefield::Resolve(check/drown)",
+      "owner": "affected-pokemon",
+      "threshold": 4,
+      "pools": [
+        [
+          4,
+          1
+        ]
+      ],
+      "replacements": [
+        4
+      ],
+      "expected_effective_pools": [
+        [
+          4,
+          4
+        ]
+      ],
+      "expected_reserved_dice": 3,
+      "status": "pending-5C-executable-regression",
+      "expectation": "Two successes meet difficulty two; responsible subject owns defensive survival check."
+    },
+    {
+      "id": "contest-contenders",
+      "public_action": "Battlefield::Resolve(weather/terrain-contest)",
+      "owner": "each-responsible-source",
+      "threshold": 4,
+      "pools": [
+        [
+          4,
+          1
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      "replacements": [
+        4
+      ],
+      "expected_effective_pools": [
+        [
+          4,
+          4
+        ],
+        [
+          4,
+          1
+        ]
+      ],
+      "expected_reserved_dice": 5,
+      "status": "pending-5C-executable-regression",
+      "expectation": "Only first contender protected; separate slices, first wins without tie redraw."
+    },
+    {
+      "id": "ongoing-source",
+      "public_action": "SpecialMove::Tick(Leech Seed/Fire Pledge)",
+      "owner": "responsible-source",
+      "threshold": 4,
+      "pools": [
+        [
+          4,
+          1
+        ]
+      ],
+      "replacements": [
+        4
+      ],
+      "expected_effective_pools": [
+        [
+          4,
+          4
+        ]
+      ],
+      "expected_reserved_dice": 3,
+      "status": "pending-5C-executable-regression",
+      "expectation": "Responsible protected source gets one; harmed target protection does not improve outgoing damage."
+    },
+    {
+      "id": "retaliation-source",
+      "public_action": "ResolveAbility(retaliate)/Form::Missile",
+      "owner": "responsible-ability-owner",
+      "threshold": 4,
+      "pools": [
+        [
+          4,
+          1
+        ]
+      ],
+      "replacements": [
+        4
+      ],
+      "expected_effective_pools": [
+        [
+          4,
+          4
+        ]
+      ],
+      "expected_reserved_dice": 3,
+      "status": "pending-5C-executable-regression",
+      "expectation": "Responsible Pok\u00e9mon owns retaliation; ownerless effects cannot inherit victim protection."
+    },
+    {
+      "id": "contact-prefix-and-selection",
+      "public_action": "ResolveAbility(Effect Spore)",
+      "owner": "responsible-ability-owner",
+      "threshold": null,
+      "pools": [
+        [
+          5,
+          5,
+          5
+        ],
+        [
+          2
+        ]
+      ],
+      "replacements": [
+        6
+      ],
+      "expected_effective_pools": [
+        [
+          6,
+          5,
+          5
+        ],
+        [
+          2
+        ]
+      ],
+      "expected_reserved_dice": 5,
+      "status": "pending-5C-executable-regression",
+      "expectation": "6-only trigger prefix gets one; selection suffix remains exactly 2, selecting Poison."
+    },
+    {
+      "id": "quick-draw",
+      "public_action": "ResolveAbility(extra-quickdraw)",
+      "owner": "ability-owner",
+      "threshold": 6,
+      "pools": [
+        [
+          5,
+          5,
+          5
+        ]
+      ],
+      "replacements": [
+        6
+      ],
+      "expected_effective_pools": [
+        [
+          6,
+          5,
+          5
+        ]
+      ],
+      "expected_reserved_dice": 4,
+      "status": "pending-5C-executable-regression",
+      "expectation": "Self-benefit Chance check rerolls one failure; a failed replacement cannot trigger."
+    },
+    {
+      "id": "harmful-cost",
+      "public_action": "ResolveEffect(Curse/Belly Drum/Fillet Away/recoil)",
+      "owner": "responsible-user",
+      "threshold": 4,
+      "pools": [
+        [
+          1,
+          1
+        ]
+      ],
+      "replacements": [],
+      "expected_effective_pools": [
+        [
+          1,
+          1
+        ]
+      ],
+      "expected_reserved_dice": 2,
+      "status": "pending-5C-executable-regression",
+      "expectation": "Automatically skip reroll increasing self-damage, even when protected."
+    },
+    {
+      "id": "ownerless-hazard",
+      "public_action": "Battlefield::Resolve(ownerless adverse hazard)",
+      "owner": "none",
+      "threshold": 6,
+      "pools": [
+        [
+          5,
+          5
+        ]
+      ],
+      "replacements": [],
+      "expected_effective_pools": [
+        [
+          5,
+          5
+        ]
+      ],
+      "expected_reserved_dice": 2,
+      "status": "pending-5C-executable-regression",
+      "expectation": "No responsible Pok\u00e9mon, so no Lucky Chant replacement."
+    }
+  ]
+}

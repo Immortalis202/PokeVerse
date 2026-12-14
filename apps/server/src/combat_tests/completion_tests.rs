@@ -11401,3 +11401,6 @@ fn completion_a59_mimic_and_sketch_replace_themselves() {
     let c = a48_pending(&old, &a, vec![t], "Mimic");
     assert!(a48_effect(&c, vec![]).is_err());
 }
+
+#[path = "lucky_chant_tests.rs"]
+mod lucky_chant_tests;
