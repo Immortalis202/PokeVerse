@@ -1,0 +1,570 @@
+import "./CampaignWorkspace.css";
+import { readNote, writeNote } from "./campaignNotes";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  campaignWorkspace,
+  workspaceList,
+  type WorkspaceKind,
+  type WorkspaceRecord,
+} from "./campaignApi";
+
+type Props = {
+  campaignId: string;
+  playerId: string;
+  connected: boolean;
+  mode: "notes" | "handouts" | "journal";
+  isGm: boolean;
+};
+type Draft = {
+  id: string;
+  revision: number;
+  kind: WorkspaceKind;
+  title: string;
+  body: string;
+  archived: boolean;
+  author_id: string;
+};
+const newDraft = (kind: WorkspaceKind, author: string): Draft => ({
+  id: crypto.randomUUID(),
+  revision: 0,
+  kind,
+  title: "",
+  body: "",
+  archived: false,
+  author_id: author,
+});
+const message = (error: unknown) =>
+  typeof error === "object" && error !== null && "message" in error
+    ? String(error.message)
+    : String(error);
+
+export default function CampaignNotebook({
+  campaignId,
+  playerId,
+  connected,
+  mode,
+  isGm,
+}: Props) {
+  const [records, setRecords] = useState<WorkspaceRecord[]>([]);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [journalTab, setJournalTab] = useState<"handout" | "player">("handout");
+  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
+  const [conflict, setConflict] = useState<WorkspaceRecord | null>(null);
+  const [filter, setFilter] = useState(
+    mode === "journal" ? "handout" : mode === "notes" ? "note" : "handout",
+  );
+  const [search, setSearch] = useState("");
+  const [showArchived, setShowArchived] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState("");
+  const [preview, setPreview] = useState<{
+    id: string;
+    kind: "handout" | "shared";
+    title: string;
+    body: string;
+  } | null>(null);
+  const lastWrite = useRef<{ key: string; operation_id: string } | null>(null);
+  const writeId = (item: Draft) => {
+    const key = JSON.stringify(item);
+    if (lastWrite.current?.key !== key)
+      lastWrite.current = { key, operation_id: crypto.randomUUID() };
+    return lastWrite.current.operation_id;
+  };
+  const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const load = useCallback(async () => {
+    if (!connected) return;
+    try {
+      const result = await workspaceList(campaignId);
+      setRecords(result.records);
+    } catch (e) {
+      setStatus(message(e));
+    }
+  }, [campaignId, connected]);
+  useEffect(() => {
+    void load();
+    if (!connected) return;
+    const timer = window.setInterval(() => void load(), 15000);
+    return () => window.clearInterval(timer);
+  }, [load, connected]);
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (dirty) event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  const guarded = (action: () => void) => {
+    if (dirty || preview || saving) setPendingAction(() => action);
+    else action();
+  };
+  const choose = (next: Draft | null) =>
+    guarded(() => {
+      setConflict(null);
+      setDraft(next);
+      setDirty(false);
+      setStatus("");
+    });
+  const save = async (item: Draft = draft!) => {
+    if (!item || !connected) {
+      setStatus("Disconnected. Your edits remain in this window.");
+      return;
+    }
+    if (saving) return;
+    setSaving(true);
+    setStatus("Saving…");
+    try {
+      const result = await campaignWorkspace({
+        operation: "put",
+        campaign_id: campaignId,
+        ...item,
+        operation_id: writeId(item),
+      });
+      const saved = result.records.find((r) => r.id === item.id);
+      if (!saved)
+        throw new Error(
+          "The server did not return the saved record. Refresh before retrying.",
+        );
+      setDraft(saved);
+      setDirty(false);
+      setStatus("Saved");
+      await load();
+    } catch (e) {
+      try {
+        const latest = await workspaceList(campaignId);
+        setConflict(latest.records.find((r) => r.id === item.id) ?? null);
+      } catch {
+        /* Keep the local edit. */
+      }
+      setStatus(
+        `Could not save: ${message(e)}. Your edits remain here; refresh and compare before retrying.`,
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+  useEffect(() => {
+    if (
+      !dirty ||
+      !connected ||
+      saving ||
+      !draft ||
+      !["note", "personal"].includes(draft.kind) ||
+      status.startsWith("Could not save")
+    )
+      return;
+    const timer = window.setTimeout(() => {
+      void save();
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [dirty, connected, saving, draft, status]);
+  const edit = (patch: Partial<Draft>) => {
+    setDraft((d) => (d ? { ...d, ...patch } : d));
+    setDirty(true);
+    setStatus(connected ? "Unsaved changes" : "Disconnected · unsaved changes");
+  };
+  const list = records.filter(
+    (r) =>
+      r.kind === filter &&
+      (showArchived ? r.archived : !r.archived) &&
+      `${r.title}\n${r.body}`.toLowerCase().includes(search.toLowerCase()),
+  );
+  const editable =
+    draft &&
+    (draft.kind === "note"
+      ? isGm
+      : draft.kind === "handout"
+        ? isGm
+        : draft.author_id === playerId);
+  useEffect(() => {
+    if (!draft || editable || !connected || saving) return;
+    const latest = records.find((r) => r.id === draft.id);
+    if (!latest || latest.revision !== draft.revision) setDraft(latest ?? null);
+  }, [records, connected, draft, editable, saving]);
+  const note = draft?.kind === "note" ? readNote(draft.body) : null;
+  const startCopy = (kind: "handout" | "shared") => {
+    if (!draft) return;
+    const area = bodyRef.current;
+    const selected =
+      area && area.selectionEnd > area.selectionStart
+        ? (note?.text ?? draft.body).slice(
+            area.selectionStart,
+            area.selectionEnd,
+          )
+        : "";
+    setPreview({ id: crypto.randomUUID(), kind, title: "", body: selected });
+  };
+  const publish = async (archive = false) => {
+    if (!preview || !connected || saving) return;
+    const copy = {
+      ...newDraft(preview.kind, playerId),
+      id: preview.id,
+      title: preview.title,
+      body: preview.body,
+      archived: archive,
+    };
+    setSaving(true);
+    try {
+      await campaignWorkspace({
+        operation: "put",
+        campaign_id: campaignId,
+        ...copy,
+        operation_id: writeId(copy),
+      });
+      setPreview(null);
+      setStatus(archive ? "Draft saved" : "Published");
+      await load();
+    } catch (e) {
+      setStatus(`Could not publish: ${message(e)}. Your preview remains here.`);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <section
+      className="campaign-notebook"
+      data-unsaved={dirty || !!preview || saving ? "true" : undefined}
+    >
+      <h2>
+        {mode === "notes"
+          ? "Private GM notes"
+          : mode === "handouts"
+            ? "GM Handouts"
+            : "Player Journal"}
+      </h2>
+      {!connected && (
+        <p role="status">
+          Disconnected. Saved entries require a connection; unsaved edits remain
+          in this window.
+        </p>
+      )}
+      {mode === "journal" && (
+        <>
+          <nav aria-label="Journal tabs">
+            <button
+              aria-pressed={journalTab === "handout"}
+              onClick={() =>
+                guarded(() => {
+                  setJournalTab("handout");
+                  setFilter("handout");
+                  setDraft(null);
+                  setDirty(false);
+                })
+              }
+            >
+              GM Handouts
+            </button>
+            <button
+              aria-pressed={journalTab === "player"}
+              onClick={() =>
+                guarded(() => {
+                  setJournalTab("player");
+                  setFilter("personal");
+                  setDraft(null);
+                  setDirty(false);
+                })
+              }
+            >
+              Player Journal
+            </button>
+          </nav>
+          {journalTab === "player" && (
+            <nav aria-label="Journal filters">
+              <button
+                aria-pressed={filter === "personal"}
+                onClick={() =>
+                  guarded(() => {
+                    setDraft(null);
+                    setDirty(false);
+                    setFilter("personal");
+                  })
+                }
+              >
+                My notes
+              </button>
+              <button
+                aria-pressed={filter === "shared"}
+                onClick={() =>
+                  guarded(() => {
+                    setDraft(null);
+                    setDirty(false);
+                    setFilter("shared");
+                  })
+                }
+              >
+                Shared with party
+              </button>
+            </nav>
+          )}
+        </>
+      )}
+      <div className="notebook-layout">
+        <div>
+          <label>
+            Search{" "}
+            <input value={search} onChange={(e) => setSearch(e.target.value)} />
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={showArchived}
+              onChange={(e) => setShowArchived(e.target.checked)}
+            />{" "}
+            Archived or withdrawn
+          </label>
+          {(mode === "notes" ||
+            (mode === "journal" && filter === "personal")) && (
+            <button
+              onClick={() =>
+                choose(newDraft(filter as WorkspaceKind, playerId))
+              }
+            >
+              New note
+            </button>
+          )}
+          {(mode === "handouts" ||
+            (mode === "journal" && filter === "handout")) &&
+            isGm && (
+              <button
+                onClick={() =>
+                  setPreview({
+                    id: crypto.randomUUID(),
+                    kind: "handout",
+                    title: "",
+                    body: "",
+                  })
+                }
+              >
+                Draft handout
+              </button>
+            )}
+          <ul>
+            {list.map((r) => (
+              <li key={r.id}>
+                <button onClick={() => choose(r)}>
+                  {r.title || "Untitled"}
+                  {r.kind === "shared" ? ` · ${r.author_id}` : ""}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+        {draft && (
+          <article>
+            <label>
+              Title{" "}
+              <input
+                value={draft.title}
+                readOnly={!editable || saving}
+                onChange={(e) => edit({ title: e.target.value })}
+              />
+            </label>
+            <label>
+              Text{" "}
+              <textarea
+                ref={bodyRef}
+                rows={14}
+                value={note?.text ?? draft.body}
+                readOnly={!editable || saving}
+                onChange={(e) =>
+                  edit({
+                    body: note
+                      ? writeNote({ ...note, text: e.target.value })
+                      : e.target.value,
+                  })
+                }
+              />
+            </label>
+            {note && editable && (
+              <div>
+                <label>
+                  <input
+                    type="checkbox"
+                    disabled={saving}
+                    checked={note.pinned}
+                    onChange={(e) =>
+                      edit({
+                        body: writeNote({ ...note, pinned: e.target.checked }),
+                      })
+                    }
+                  />{" "}
+                  Pin for Today
+                </label>
+                <label>
+                  Tags{" "}
+                  <input
+                    disabled={saving}
+                    value={note.tags}
+                    onChange={(e) =>
+                      edit({
+                        body: writeNote({ ...note, tags: e.target.value }),
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  Session{" "}
+                  <input
+                    disabled={saving}
+                    value={note.session}
+                    onChange={(e) =>
+                      edit({
+                        body: writeNote({ ...note, session: e.target.value }),
+                      })
+                    }
+                  />
+                </label>
+              </div>
+            )}
+            {editable && (
+              <>
+                <button
+                  disabled={!dirty || !connected || saving}
+                  onClick={() => void save()}
+                >
+                  Save
+                </button>
+                <button
+                  disabled={!connected || dirty || saving}
+                  onClick={() =>
+                    void save({ ...draft, archived: !draft.archived })
+                  }
+                >
+                  {draft.archived
+                    ? draft.kind === "handout"
+                      ? "Publish"
+                      : "Restore"
+                    : draft.kind === "shared" || draft.kind === "handout"
+                      ? "Withdraw"
+                      : "Archive"}
+                </button>
+              </>
+            )}
+            {draft.kind === "shared" &&
+              isGm &&
+              !editable &&
+              !draft.archived && (
+                <button
+                  disabled={saving || !connected}
+                  onClick={() => void save({ ...draft, archived: true })}
+                >
+                  Hide from party
+                </button>
+              )}
+            {draft.kind === "personal" && editable && (
+              <button onClick={() => startCopy("shared")}>
+                Share selected text
+              </button>
+            )}
+            {draft.kind === "note" && isGm && (
+              <button onClick={() => startCopy("handout")}>
+                Draft handout from selected text
+              </button>
+            )}
+          </article>
+        )}
+      </div>
+      {preview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Preview before publishing"
+        >
+          <h3>
+            {preview.kind === "shared" ? "Share a copy" : "Draft handout"}
+          </h3>
+          <p>
+            Only the text below will be published
+            {preview.kind === "shared" ? ` by ${playerId}` : " to the party"}.
+          </p>
+          <label>
+            Title{" "}
+            <input
+              value={preview.title}
+              onChange={(e) =>
+                setPreview({ ...preview, title: e.target.value })
+              }
+            />
+          </label>
+          <label>
+            Public text{" "}
+            <textarea
+              rows={10}
+              value={preview.body}
+              onChange={(e) => setPreview({ ...preview, body: e.target.value })}
+            />
+          </label>
+          <button
+            disabled={!connected || saving}
+            onClick={() => void publish(false)}
+          >
+            Confirm and publish
+          </button>
+          {preview.kind === "handout" && (
+            <button
+              disabled={!connected || saving}
+              onClick={() => void publish(true)}
+            >
+              Save draft
+            </button>
+          )}
+          <button onClick={() => setPreview(null)}>Cancel</button>
+        </div>
+      )}
+      {conflict && draft && (
+        <div role="alert">
+          <h3>Saved version changed</h3>
+          <p>
+            Your edit is still in the editor. Compare it with the server version
+            before choosing.
+          </p>
+          <strong>{conflict.title}</strong>
+          <pre>
+            {conflict.kind === "note"
+              ? readNote(conflict.body).text
+              : conflict.body}
+          </pre>
+          <button
+            onClick={() => {
+              setDraft({ ...draft, revision: conflict.revision });
+              setConflict(null);
+              setStatus(
+                "Could not save: review your edit, then save to replace the server version.",
+              );
+            }}
+          >
+            Keep my edit
+          </button>
+          <button
+            onClick={() => {
+              setDraft(conflict);
+              setConflict(null);
+              setDirty(false);
+              setStatus("Loaded server version");
+            }}
+          >
+            Use server version
+          </button>
+        </div>
+      )}
+      {pendingAction && (
+        <div role="dialog" aria-modal="true">
+          <p>Discard unsaved changes?</p>
+          <button
+            disabled={saving}
+            onClick={() => {
+              const action = pendingAction;
+              setPendingAction(null);
+              setPreview(null);
+              action();
+            }}
+          >
+            Discard
+          </button>
+          <button onClick={() => setPendingAction(null)}>Keep editing</button>
+        </div>
+      )}
+      <p role="status">{status}</p>
+    </section>
+  );
+}

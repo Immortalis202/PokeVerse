@@ -1,6 +1,18 @@
 # Campaign workspace for the GM
 
-Design proposal · 15 December 2026 · Baseline [GM workflow review](GM-WORKFLOW-REVIEW.md) at ce98479. This describes proposed behavior. No runtime changes are included.
+Design proposal · 15 December 2026 · Baseline [GM workflow review](GM-WORKFLOW-REVIEW.md) at ce98479. The walkthrough below describes the target experience.
+
+## Implementation status
+
+Protocol 122 requires updating the client and server together. Campaign preparation, private notebooks and published entries live in the server campaign database. Existing campaigns get the workspace tables on first use. Backup and restore include these records. Editing requires a connection. Keep the editor open to preserve unsent changes.
+
+- **Campaign** opens on Today. Use Party for squad inspection and targeted adjustments. Room handles requests and general awards.
+- **NPCs and Enemies** store private trainers, their teams, wild opponents and reusable groups. Finish each battle sheet before launch.
+- **Encounters** saves a lineup, field, private instructions and reward notes. Review starters before confirming. Reopen or save again if a source changed. Player resources persist. NPC and wild sheets are temporary copies. Reopen the preparation after battle to award participating trainers once each per run. A separate Room award is independent.
+- **Notes** supports tags, session labels, search, pins and archive. Open Manage battle to read pinned notes during combat.
+- **Journal** separates GM Handouts from Player Journal. Handouts support text previews and unpublished drafts under Archived or withdrawn. Personal notes are author-only. Sharing creates an independent party copy. The author can withdraw it and the GM can hide it.
+
+The remaining design work includes image handouts, linked records, richer NPC profiles, inline request comparisons and a fuller session recap. The battle menu currently reads pinned notes. Use Campaign to edit them. A run records participants, completion and credits. It does not preserve a battle replay. The native paired-device walkthrough below remains outstanding.
 
 ## An evening at the flooded pass
 

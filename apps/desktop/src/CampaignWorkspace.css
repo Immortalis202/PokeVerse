@@ -1,0 +1,73 @@
+.campaign-workspace,
+.campaign-notebook {
+  padding: 1.5rem;
+}
+.campaign-workspace nav,
+.campaign-notebook nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+.campaign-party,
+.notebook-layout {
+  display: grid;
+  grid-template-columns: minmax(12rem, 1fr) minmax(18rem, 2fr);
+  gap: 1.25rem;
+}
+.campaign-notebook label {
+  display: block;
+  margin: 0.75rem 0;
+}
+.campaign-notebook label input:not([type="checkbox"]),
+.campaign-notebook textarea {
+  display: block;
+  width: 100%;
+}
+.campaign-notebook ul {
+  padding-left: 1rem;
+}
+.campaign-notebook [role="dialog"] {
+  position: fixed;
+  inset: 10% 20%;
+  z-index: 20;
+  overflow: auto;
+  padding: 1.5rem;
+  background: var(--surface, #222);
+  border: 1px solid currentColor;
+  box-shadow: 0 0 0 100vmax #0009;
+}
+@media (max-width: 720px) {
+  .campaign-party,
+  .notebook-layout {
+    grid-template-columns: 1fr;
+  }
+  .campaign-notebook [role="dialog"] {
+    inset: 5%;
+  }
+}
+@media (max-height: 700px) {
+  .sidebar {
+    gap: 7px;
+    padding: 6px 0;
+  }
+  .sidebar nav {
+    gap: 2px;
+  }
+  .rail-button {
+    height: 36px;
+  }
+  .sidebar-bottom {
+    gap: 4px;
+  }
+}
+.navigation-confirm {
+  position: fixed;
+  top: 30%;
+  left: 30%;
+  z-index: 100;
+  padding: 2rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 0 0 100vmax #0009;
+}

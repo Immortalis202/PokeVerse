@@ -25,6 +25,46 @@ import { errorOf } from "./api";
 import { followWindow, prependPage, type OlderHistory } from "./history";
 import { battleAppearance } from "./sheets";
 
+import { workspaceList, type WorkspaceRecord } from "./campaignApi";
+import { readNote } from "./campaignNotes";
+
+function PinnedNotes({ campaignId }: { campaignId: string }) {
+  const [notes, setNotes] = useState<WorkspaceRecord[]>([]);
+  const [message, setMessage] = useState("Loading pinned notes…");
+  useEffect(() => {
+    let live = true;
+    workspaceList(campaignId)
+      .then(({ records }) => {
+        if (!live) return;
+        setNotes(
+          records.filter(
+            (r) => r.kind === "note" && !r.archived && readNote(r.body).pinned,
+          ),
+        );
+        setMessage("Pin notes in Campaign to see them here.");
+      })
+      .catch(() => {
+        if (live) setMessage("Reconnect to see pinned notes.");
+      });
+    return () => {
+      live = false;
+    };
+  }, [campaignId]);
+  return (
+    <details>
+      <summary>Private GM notes</summary>
+      {!notes.length && <p>{message}</p>}
+      {notes.map((n) => (
+        <article key={n.id}>
+          <strong>{n.title}</strong>
+          <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+            {readNote(n.body).text}
+          </p>
+        </article>
+      ))}
+    </details>
+  );
+}
 const eventsPerPage = 100;
 
 /** Reading history older than the campaign's recent window. */
@@ -609,6 +649,7 @@ export default function BattleMenus({
                     Close
                   </button>
                 </div>
+                <PinnedNotes campaignId={campaign.id} />
                 <div className="battle-management-actions">
                   <button
                     type="button"

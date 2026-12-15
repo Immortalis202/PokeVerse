@@ -9,6 +9,8 @@ import {
   Shield,
   House,
   Dice5,
+  Map,
+  NotebookPen,
 } from "lucide-react";
 import type { Campaign } from "./bindings/Campaign";
 import { connectionLabel, type Connection } from "./ConnectionBanner";
@@ -17,6 +19,8 @@ const pages = [
   { name: "Library", icon: Users },
   { name: "Compendium", icon: BookOpen },
   { name: "Room", icon: Radio },
+  { name: "Campaign", icon: Map },
+  { name: "Journal", icon: NotebookPen },
   { name: "Battle", icon: Swords },
   { name: "Training encounters", icon: Leaf },
   { name: "History", icon: History },
@@ -28,11 +32,13 @@ export function WorkspaceRail({
   navigate,
   connected,
   desktop,
+  isGm,
 }: {
   page: string;
   navigate: (page: string) => void;
   connected: boolean;
   desktop: boolean;
+  isGm?: boolean;
 }) {
   const item = ({ name, icon: Icon }: (typeof pages)[number]) => (
     <button
@@ -81,7 +87,11 @@ export function WorkspaceRail({
             Home · Library
           </span>
         </button>
-        {pages.filter((p) => p.name !== "Settings").map(item)}
+        {pages
+          .filter(
+            (p) => p.name !== "Settings" && (p.name !== "Campaign" || isGm),
+          )
+          .map(item)}
       </nav>
       <div className="sidebar-bottom">
         <div

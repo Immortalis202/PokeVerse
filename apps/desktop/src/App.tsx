@@ -40,6 +40,8 @@ import SheetEditor from "./SheetEditor";
 import CatalogView from "./CatalogView";
 import BattleView from "./BattleView";
 import WorkflowRoom from "./WorkflowRoom";
+import CampaignWorkspace from "./CampaignWorkspace";
+import CampaignNotebook from "./CampaignNotebook";
 import TrainingEncounters from "./TrainingEncounters";
 import ThemeSettings from "./ThemeSettings";
 import { WorkspaceRail, WorkspaceToolbar } from "./WorkspaceChrome";
@@ -58,6 +60,15 @@ import type { SavedCampaign } from "./bindings/SavedCampaign";
 
 export default function App() {
   const [page, setPage] = useState("Library");
+  const [pendingNavigation, setPendingNavigation] = useState<
+    (() => void) | null
+  >(null);
+  const guardNavigation = (action: () => void) => {
+    if (document.querySelector('[data-unsaved="true"]'))
+      setPendingNavigation(() => action);
+    else action();
+  };
+  const navigateSafely = (next: string) => guardNavigation(() => setPage(next));
   const [compendiumVisited, setCompendiumVisited] = useState(false);
   useEffect(() => {
     if (page === "Compendium") setCompendiumVisited(true);
@@ -288,12 +299,19 @@ export default function App() {
   }, [toast]);
   const rememberPending = (cmd: Command | null, cid: string) => {
     setPending(cmd);
-    if (cmd) localStorage.setItem(`pending:${cid}`, JSON.stringify(cmd));
+    if (cmd && cmd.action.type !== "start_prepared_battle")
+      localStorage.setItem(`pending:${cid}`, JSON.stringify(cmd));
     else localStorage.removeItem(`pending:${cid}`);
   };
   const loadPending = (cid: string) => {
     try {
-      setPending(JSON.parse(localStorage.getItem(`pending:${cid}`) ?? "null"));
+      const saved = JSON.parse(
+        localStorage.getItem(`pending:${cid}`) ?? "null",
+      ) as Command | null;
+      if (saved?.action.type === "start_prepared_battle") {
+        localStorage.removeItem(`pending:${cid}`);
+        setPending(null);
+      } else setPending(saved);
     } catch {
       setPending(null);
     }
@@ -432,11 +450,29 @@ export default function App() {
   const shell = (
     <div className={activeBattle ? "app-shell active-battle" : "app-shell"}>
       <DiceOverlay rolls={diceRolls} dismiss={dismissDice} />
+      {pendingNavigation && (
+        <div role="dialog" aria-modal="true" className="navigation-confirm">
+          <p>Discard unsaved changes?</p>
+          <button
+            onClick={() => {
+              const action = pendingNavigation;
+              setPendingNavigation(null);
+              action();
+            }}
+          >
+            Discard
+          </button>
+          <button onClick={() => setPendingNavigation(null)}>
+            Keep editing
+          </button>
+        </div>
+      )}
       <WorkspaceRail
         page={page}
-        navigate={setPage}
+        navigate={navigateSafely}
         connected={connected}
         desktop={desktop}
+        isGm={!!campaign && campaign.gm_id === me}
       />
       <div className="workspace">
         {!activeBattle && (
@@ -500,6 +536,58 @@ export default function App() {
           }
           ref={mainRef}
         >
+          {page === "Campaign" &&
+            campaign &&
+            catalog &&
+            campaign.gm_id === me && (
+              <CampaignWorkspace
+                key={JSON.stringify([campaign.id, me])}
+                campaign={campaign}
+                catalog={catalog}
+                playerId={me}
+                connected={connected}
+                execute={execute}
+                navigate={navigateSafely}
+                guardNavigation={guardNavigation}
+                adjust={(id) => {
+                  const target = sheetValues(campaign.sheets).find(
+                    (s) => s.id === id,
+                  );
+                  if (target && connected && !busy && !pending) {
+                    setAdjusting(true);
+                    setEditor(structuredClone(target));
+                  }
+                }}
+                award={(id) => {
+                  setRewardSheet(id);
+                  navigateSafely("Room");
+                }}
+              />
+            )}
+          {page === "Campaign" && (!campaign || campaign.gm_id !== me) && (
+            <section>
+              <h1>Campaign unavailable</h1>
+              <p>Open a campaign where you are the GM.</p>
+              <button onClick={() => navigateSafely("Room")}>Open Room</button>
+            </section>
+          )}
+          {page === "Journal" && !campaign && (
+            <section>
+              <h1>Journal</h1>
+              <p>Open a campaign to access its journal.</p>
+              <button onClick={() => navigateSafely("Room")}>Open Room</button>
+            </section>
+          )}
+          {page === "Journal" && campaign && (
+            <CampaignNotebook
+              key={`${campaign.id}:${me}:${campaign.gm_id === me}:journal`}
+              campaignId={campaign.id}
+              playerId={me}
+              connected={connected}
+              mode="journal"
+              isGm={campaign.gm_id === me}
+            />
+          )}
           {error && (
             <div className="error" role="alert">
               <div>
@@ -596,7 +684,7 @@ export default function App() {
                       <br className="wide" /> Open one to create and play your
                       characters.
                     </p>
-                    <button onClick={() => setPage("Room")}>
+                    <button onClick={() => navigateSafely("Room")}>
                       Open a room <ArrowUpRight size={17} />
                     </button>
                   </div>
@@ -639,7 +727,7 @@ export default function App() {
                       Create trainer
                     </button>
                   ) : (
-                    <button onClick={() => setPage("Room")}>
+                    <button onClick={() => navigateSafely("Room")}>
                       Open a campaign
                     </button>
                   )}
@@ -853,67 +941,71 @@ export default function App() {
                     {!Object.keys(campaign.sheets).length && (
                       <p>No characters yet: create your trainer in Library.</p>
                     )}
-                    {sheetValues(campaign.sheets).map((s) => (
-                      <div className="list-row" key={s.id}>
-                        {s.kind === "trainer" && (
-                          <CharacterSession.Provider
-                            value={{
-                              campaign,
-                              send: connected ? send : undefined,
-                            }}
-                          >
-                            <div
-                              className="roster-scene"
-                              style={{
-                                backgroundImage:
-                                  campaign.backgrounds?.[s.id] &&
-                                  campaign.backgrounds[s.id] !== "Default"
-                                    ? "url(/trainer-fields/" +
-                                      campaign.backgrounds[
-                                        s.id
-                                      ]!.toLowerCase() +
-                                      ".webp)"
-                                    : undefined,
-                              }}
-                            >
-                              <TrainerPortrait
-                                viewOnly
-                                trainerId={s.id}
-                                name={s.name}
-                              />
-                            </div>
-                          </CharacterSession.Provider>
-                        )}
-                        <div>
-                          <strong>{s.name}</strong>
-                          <small>
-                            {s.owner_id === me ? "Your sheet" : "Other player"}{" "}
-                            · {s.kind} · {s.rank}
-                          </small>
-                        </div>
-                        {s.kind === "trainer" &&
-                          (campaign.gm_id === me || s.owner_id === me) && (
+                    {sheetValues(campaign.sheets)
+                      .filter((s) => s.owner_id !== "campaign:opponent")
+                      .map((s) => (
+                        <div className="list-row" key={s.id}>
+                          {s.kind === "trainer" && (
                             <CharacterSession.Provider
                               value={{
                                 campaign,
-                                send: editable && !busy ? send : undefined,
-                                pending: !!pending,
+                                send: connected ? send : undefined,
                               }}
                             >
-                              <TrainerWallet trainer={s} />
+                              <div
+                                className="roster-scene"
+                                style={{
+                                  backgroundImage:
+                                    campaign.backgrounds?.[s.id] &&
+                                    campaign.backgrounds[s.id] !== "Default"
+                                      ? "url(/trainer-fields/" +
+                                        campaign.backgrounds[
+                                          s.id
+                                        ]!.toLowerCase() +
+                                        ".webp)"
+                                      : undefined,
+                                }}
+                              >
+                                <TrainerPortrait
+                                  viewOnly
+                                  trainerId={s.id}
+                                  name={s.name}
+                                />
+                              </div>
                             </CharacterSession.Provider>
                           )}
-                        <span>
-                          {canViewBattleHp(campaign, me, s)
-                            ? `HP ${s.hp}/${s.max_hp} · `
-                            : ""}
-                          TP{" "}
-                          {s.workflow?.training_points ??
-                            (s.kind === "trainer" ? 0 : s.xp)}
-                        </span>
-                      </div>
-                    ))}
-                    <button onClick={() => setPage("Battle")}>
+                          <div>
+                            <strong>{s.name}</strong>
+                            <small>
+                              {s.owner_id === me
+                                ? "Your sheet"
+                                : "Other player"}{" "}
+                              · {s.kind} · {s.rank}
+                            </small>
+                          </div>
+                          {s.kind === "trainer" &&
+                            (campaign.gm_id === me || s.owner_id === me) && (
+                              <CharacterSession.Provider
+                                value={{
+                                  campaign,
+                                  send: editable && !busy ? send : undefined,
+                                  pending: !!pending,
+                                }}
+                              >
+                                <TrainerWallet trainer={s} />
+                              </CharacterSession.Provider>
+                            )}
+                          <span>
+                            {canViewBattleHp(campaign, me, s)
+                              ? `HP ${s.hp}/${s.max_hp} · `
+                              : ""}
+                            TP{" "}
+                            {s.workflow?.training_points ??
+                              (s.kind === "trainer" ? 0 : s.xp)}
+                          </span>
+                        </div>
+                      ))}
+                    <button onClick={() => navigateSafely("Battle")}>
                       Open battle control <Swords size={16} />
                     </button>
                   </div>
@@ -994,7 +1086,11 @@ export default function App() {
                           >
                             <option value="">Select character</option>
                             {sheetValues(campaign.sheets)
-                              .filter((s) => !s.archived)
+                              .filter(
+                                (s) =>
+                                  !s.archived &&
+                                  s.owner_id !== "campaign:opponent",
+                              )
                               .map((s) => (
                                 <option key={s.id} value={s.id}>
                                   {s.name} ·{" "}
@@ -1099,7 +1195,9 @@ export default function App() {
               <div className="empty">
                 <History size={30} />
                 <h3>Your story is still unwritten.</h3>
-                <button onClick={() => setPage("Room")}>Open a campaign</button>
+                <button onClick={() => navigateSafely("Room")}>
+                  Open a campaign
+                </button>
               </div>
             </>
           )}

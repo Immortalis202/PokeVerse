@@ -25,7 +25,10 @@ export default function CharacterHistory({
 }) {
   const gm = campaign.gm_id === playerId;
   const characters = sheetValues(campaign.sheets)
-    .filter((s) => gm || s.owner_id === playerId)
+    .filter(
+      (s) =>
+        s.owner_id !== "campaign:opponent" && (gm || s.owner_id === playerId),
+    )
     .sort((a, b) =>
       a.kind === b.kind
         ? a.name.localeCompare(b.name)

@@ -150,7 +150,10 @@ export default function TrainingEncounters({
   const gm = campaign?.gm_id === playerId,
     trainers = campaign
       ? sheetValues(campaign.sheets).filter(
-          (s) => s.kind === "trainer" && !s.archived,
+          (s) =>
+            s.kind === "trainer" &&
+            !s.archived &&
+            s.owner_id !== "campaign:opponent",
         )
       : [];
   const published =
