@@ -240,6 +240,11 @@ fn prepared_run_change(
                     .as_u64()
                     .ok_or_else(|| AppError::new("validation", "Invalid preparation revision"))?;
                 if let Some((source, sheet)) = key.split_once('/') {
+                    // Inline wild sheets are versioned with the preparation. The
+                    // launch verifier compares each copy with its embedded source.
+                    if source == "@wild" && expected == 0 {
+                        continue;
+                    }
                     let source_record: Option<WorkspaceRecord> = db.query_row("SELECT id,revision,kind,title,body,archived,author_id FROM workspace_records WHERE campaign_id=?1 AND id=?2",params![current.id,source],workspace_row).optional()?;
                     let source_record = source_record
                         .filter(|r| {
@@ -298,7 +303,7 @@ fn prepared_run_change(
                 }
             }
         }
-        let body = serde_json::json!({"source":preparation_id,"finished":false,"trainers":trainers,"awards":{}}).to_string();
+        let body = serde_json::json!({"source":preparation_id,"publicTitle":scene["publicTitle"].as_str(),"startedRevision":next.revision,"finished":false,"trainers":trainers,"awards":{}}).to_string();
         db.execute(
             "INSERT INTO workspace_records VALUES(?1,?2,1,'run',?3,?4,0,?5)",
             params![current.id, battle.id, entry.title, body, actor],
@@ -319,6 +324,8 @@ fn prepared_run_change(
             let mut run: serde_json::Value =
                 serde_json::from_str(&body).map_err(|_| AppError::new("storage", "Invalid run"))?;
             run["finished"] = true.into();
+            run["finishedRevision"] = next.revision.into();
+            run["rounds"] = current.battle.as_ref().unwrap().round.into();
             db.execute("UPDATE workspace_records SET body=?3,revision=revision+1 WHERE campaign_id=?1 AND id=?2",params![current.id,id,run.to_string()])?;
         }
     }
@@ -673,7 +680,11 @@ impl Host {
                 tx.execute("INSERT OR REPLACE INTO trainer_images(campaign_id,trainer_id,version,pixels) VALUES(?1,?2,?3,?4)",params![next.id,trainer_id,next.portraits[trainer_id].version,pixels])?;
             }
         }
-        verify_preparation::check(&tx, &current, &cmd.action)?;
+        if let Some(title) = verify_preparation::check(&tx, &current, &cmd.action)? {
+            if let Some(event) = next.events.last_mut() {
+                event.description = format!("{} · {}", title, event.description);
+            }
+        }
         prepared_run_change(&tx, &current, &next, actor, &cmd.action)?;
         pokeverse_core::store::save_campaign_change(&tx, &current, &next)?;
         if cmd.action.records_character_history() {

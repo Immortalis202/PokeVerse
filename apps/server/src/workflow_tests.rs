@@ -2597,6 +2597,13 @@ fn prepared_battle_permission_restart_privacy_and_reset() {
 
 #[test]
 fn prepared_host_checks_saved_roster_and_awards_once() {
+    check_prepared_host(false);
+}
+#[test]
+fn prepared_host_checks_inline_wild_roster_and_awards_once() {
+    check_prepared_host(true);
+}
+fn check_prepared_host(inline: bool) {
     use serde_json::json;
     let (mut c, t, p) = campaign_with_characters("player");
     let dir = tempfile::tempdir().unwrap();
@@ -2606,7 +2613,7 @@ fn prepared_host_checks_saved_roster_and_awards_once() {
     store.put_campaign(&c).unwrap();
     let mut wild = pokemon(&trainer("Rookie"), "Pikachu");
     wild.trainer_id = None;
-    let key = format!("wild/{}", wild.id);
+    let key = format!("{}/{}", if inline { "@wild" } else { "wild" }, wild.id);
     let put = |name: &str, kind: &str, data: serde_json::Value| {
         room::workspace(
             &store,
@@ -2626,11 +2633,13 @@ fn prepared_host_checks_saved_roster_and_awards_once() {
         )
         .unwrap();
     };
-    put("wild", "enemy", json!({"sheets":[wild]}));
+    if !inline {
+        put("wild", "enemy", json!({"sheets":[wild]}));
+    }
     put(
         "scene",
         "encounter",
-        json!({"slots":1,"field":null,"revisions":{(p.clone()):c.sheets[&p].revision,(key.clone()):1},"choices":{(p.clone()):{"side":"Players","active":true},(key.clone()):{"side":"Opponents","active":true}}}),
+        json!({"sheets":if inline {vec![wild.clone()]}else{vec![]},"publicTitle":"Flooded pass","instructions":"Secret plan","slots":1,"field":null,"revisions":{(p.clone()):c.sheets[&p].revision,(key.clone()):if inline {0}else{1}},"choices":{(p.clone()):{"side":"Players","active":true},(key.clone()):{"side":"Opponents","active":true}}}),
     );
     let host = room::open_host(
         Arc::new(Mutex::new(store)),
@@ -2667,6 +2676,16 @@ fn prepared_host_checks_saved_roster_and_awards_once() {
     }
     assert_eq!(host.apply(&gm, &bad).unwrap_err().code, "stale");
     let started = host.apply(&gm, &launch).unwrap();
+    let public = pokeverse_core::privacy::for_player(&started, "player");
+    assert!(public
+        .events
+        .last()
+        .unwrap()
+        .description
+        .contains("Flooded pass"));
+    assert!(!serde_json::to_string(&public)
+        .unwrap()
+        .contains("Secret plan"));
     let run_id = started.battle.as_ref().unwrap().id.clone();
     assert_eq!(host.apply(&gm, &launch).unwrap().revision, started.revision);
     let ended = host.apply(&gm, &cmd(Action::EndBattle)).unwrap();

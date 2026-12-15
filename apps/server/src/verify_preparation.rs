@@ -27,7 +27,11 @@ fn matches_copy(original: &Sheet, copy: &Sheet, trainer_id: Option<String>) -> R
     }
     Ok(())
 }
-pub(super) fn check(db: &rusqlite::Connection, c: &Campaign, action: &Action) -> Result<()> {
+pub(super) fn check(
+    db: &rusqlite::Connection,
+    c: &Campaign,
+    action: &Action,
+) -> Result<Option<String>> {
     let Action::StartPreparedBattle {
         preparation_id,
         source_keys,
@@ -40,7 +44,7 @@ pub(super) fn check(db: &rusqlite::Connection, c: &Campaign, action: &Action) ->
         ..
     } = action
     else {
-        return Ok(());
+        return Ok(None);
     };
     let scene = body(db, c, preparation_id)?;
     let choices = scene["choices"].as_object().ok_or_else(changed)?;
@@ -70,13 +74,25 @@ pub(super) fn check(db: &rusqlite::Connection, c: &Campaign, action: &Action) ->
             }
             continue;
         };
-        let data = body(db, c, source)?;
+        let external;
+        let data = if source == "@wild" {
+            if revisions[key].as_u64() != Some(0) {
+                return Err(changed());
+            }
+            &scene
+        } else {
+            external = body(db, c, source)?;
+            &external
+        };
         let sheets: Vec<Sheet> =
             serde_json::from_value(data["sheets"].clone()).map_err(|_| changed())?;
         let original = sheets
             .iter()
             .find(|s| s.id == original_id && s.kind == "pokemon")
             .ok_or_else(changed)?;
+        if source == "@wild" && (original.trainer_id.is_some() || !active_sheet_ids.contains(id)) {
+            return Err(changed());
+        }
         let copy = opponents.iter().find(|s| &s.id == id).ok_or_else(changed)?;
         if let Some(t) = &original.trainer_id {
             let original_trainer = sheets
@@ -100,5 +116,15 @@ pub(super) fn check(db: &rusqlite::Connection, c: &Campaign, action: &Action) ->
         }
         matches_copy(original, copy, copy.trainer_id.clone())?;
     }
-    Ok(())
+    let title = scene["publicTitle"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    if title.is_some_and(|s| s.chars().count() > 150 || s.chars().any(char::is_control)) {
+        return Err(AppError::new(
+            "validation",
+            "Use one public title of up to 150 characters",
+        ));
+    }
+    Ok(title.map(str::to_owned))
 }
