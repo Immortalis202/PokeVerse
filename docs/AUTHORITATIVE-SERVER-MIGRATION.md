@@ -117,6 +117,12 @@ target/                Build output for both apps (untracked)
   through the protocol, catalog and engine, not their version numbers. The
   client reports the shared crates' version as its build in `Hello`.
 - A browser client (`apps/web`) or shared UI packages remain possible later.
+  Decided 13 December 2026: not in batch 5. A browser client would need the
+  server to serve the interface and the catalog over HTTP, check connection
+  origins and answer previews itself, plus a second network client in
+  TypeScript and browser-stored device credentials, for a reduced app. It
+  becomes worthwhile only if players need to play without installing the app
+  (for example on devices without a desktop build).
 - Separate repositories were considered and not chosen: both applications
   must use the identical rules engine and protocol, so a split would need a
   third repository for the shared crates and coordinated releases for every
@@ -186,11 +192,12 @@ extraction; introduce authority changes explicitly in later batches.
    and campaign/battle operations. Ensure linked operations stay atomic.
    Acceptance: modifying a client database cannot modify official server state;
    each accepted operation is authorized, validated, persistent, and retry-safe.
-5. **Adapt clients and offline views.** Introduce common request/subscription
-   interfaces; implement network adapters, authenticated cache partitioning,
-   connection status, and explicit stale/offline states. Acceptance: desktop and
-   browser clients observe the same accepted revisions, and permitted cached
-   views remain usable without a connection.
+5. **Adapt clients and offline views.** Desktop only (decided 13 December
+   2026): implement authenticated cache partitioning, connection status, and
+   explicit stale/offline states. Acceptance: desktop clients on several
+   machines observe the same accepted revisions, and permitted cached views
+   remain usable without a connection. A browser client is not part of this
+   batch; it may become a later batch of its own (see below).
 6. **Migrate existing data.** Back up source databases; import campaigns and
    libraries with identity/ownership mapping and a reviewable conflict report.
    Preserve IDs where valid, progression, receipts, historical engine/catalog
@@ -1336,6 +1343,221 @@ operation is authorized, validated, persistent and retry-safe) is covered
 automatically by `batch_4_acceptance_characters_live_on_the_server`.
 Native, real-network and pre-batch-4 upgrade checks are listed in the
 server acceptance checklist and remain to be run.
+
+### Batch 5: clients and offline views (complete, desktop only)
+
+Branch `feat/desktop-offline`, started from `feat/server-characters` after
+batch 4.
+
+Decisions (13 December 2026):
+
+- **Desktop only;** a browser client is not part of this batch (see
+  [Target structure](#target-structure)).
+- **When access ends, saved views are deleted,** not hidden: forgetting a
+  server, being signed out, being removed from a campaign, or pairing to
+  another account on that server.
+- **Saved views from before batch 5** are assigned once to the server whose
+  signed-in account is the campaign's recorded player, when exactly one
+  matches; the others stay "server unknown", can be deleted by hand, and
+  are assigned when opened again.
+- **A server the app cannot talk to** (protocol, catalog or engine
+  mismatch) stops the retries, with a message to update the app and a
+  "Try now".
+- **No shared client interface** in the frontend: with one client it adds
+  indirection for little gain.
+- **The server is reached through one address** (14 December 2026):
+  `wss://pokeverse.immortalis.com/room`, behind Cloudflare Tunnel. The
+  desktop app is built with it as its default, changeable under "Other
+  server…" for local testing. With the address coming from configuration,
+  normalizing typed addresses is not needed.
+
+Steps, each its own commit:
+
+| Step | Scope                                                                               |
+| ---- | ----------------------------------------------------------------------------------- |
+| 5a   | Saved views per account, deleted when access ends (done)                            |
+| 5b   | Built-in server address; client addresses behind Cloudflare Tunnel (done)           |
+| 5c   | One connection state: reconnecting with retry times, withdrawn, incompatible (done) |
+| 5d   | Acceptance test with several desktop clients, and docs (done)                       |
+
+**5a outcome (saved views per account).**
+
+- **Where each view came from.** `campaign_cache` gains `server` and
+  `player_id` (added when missing, also after restoring older backups).
+  The client records the server address and player it connected with each
+  time it saves a view (`Store::save_view`); an older view never replaces
+  a newer one.
+- **What is listed.** `saved_campaigns` (replacing `campaign_cache_times`)
+  and the campaign list show only views whose server sign-in still exists
+  with the same player, views of rooms without accounts saved as this
+  install, and views whose server is not known yet. Campaigns this
+  computer hosted are listed as before.
+- **Deleting** (`Store::clear_saved`, returning the campaigns deleted):
+  - Forget this server: every view from it.
+  - Signed out (`revoked`), detected while connected, when reconnecting,
+    when opening a campaign or on an account request: that player's
+    views from the server.
+  - Removed (`removed`, `not_member`): that campaign's view.
+  - Pairing to another account: the previous account's views from that
+    server.
+  - **Delete saved copy** (new): one view.
+  - The deleted campaigns travel in the `room-status` event; the app
+    reloads its lists, drops retained commands of campaigns no longer
+    saved (`pending:<id>`), and leaves a campaign viewed offline whose
+    copy is gone.
+- **Older views** are assigned once at startup (`assign_saved_servers`,
+  marked `saved_servers_v1`).
+- **Interface.** The Room page's saved-campaign list shows each copy's
+  server (or "Server unknown") and last update, with **View offline** and
+  **Delete saved copy** (confirmed by a second click). Forget this server
+  says it also deletes the server's saved campaigns.
+- **Tests.**
+  - Store: views record server and player; an older view does not replace
+    a newer one; each deleting scope deletes exactly its views.
+  - Listing and assignment: only current sign-ins' views (and
+    account-less rooms saved as this install, and unknown ones) are
+    listed; assignment with one, several or no matches, once; forgetting
+    a server deletes its views.
+  - Real server: a removed client loses that campaign's view, a signed-out
+    device loses its account's views (and the event names them), pairing
+    deletes the previous account's views and later views are saved as the
+    new account.
+  - Frontend: the saved-campaign list (server, unknown server, hosted,
+    deletion) and dropping retained commands.
+
+**5b outcome (built-in server address).**
+
+- **Desktop.** The build setting `VITE_DEFAULT_SERVER` (in
+  `apps/desktop/.env`, overridable when building) names the app's server,
+  `wss://pokeverse.immortalis.com/room`. Joining and pairing show it by
+  name and ask only for the join token or pairing code; **Other server…**
+  takes another address and **Use pokeverse.immortalis.com** returns to it.
+  My servers shows the built-in server even before this computer signs in
+  to it. A build with no default asks for an address as before.
+- **Server.** `--client-ip-header <NAME>` (`POKEVERSE_CLIENT_IP_HEADER`)
+  reads the client's address from a header a trusted proxy sets, before
+  `X-Forwarded-For`; Cloudflare Tunnel uses `CF-Connecting-IP`. It is read
+  only from `--trusted-proxy` peers, and an unreadable value falls back to
+  `X-Forwarded-For`. The startup log names the header.
+- **Docs.** The server guide's new "Cloudflare Tunnel" section: tunnel
+  and ingress configuration, the server's loopback listen address and
+  proxy options, checking that the log shows players' public addresses,
+  WebSocket and idle-timeout notes, and keeping to one address. The README
+  and the server acceptance checklist follow.
+- **Tests.** The client address from `CF-Connecting-IP` from a trusted
+  proxy, ignored from others, and falling back when unreadable; the
+  address field with the built-in server, another server and no built-in
+  server; server names.
+
+**5c outcome (one connection state).**
+
+Decisions (14 December 2026): the server names what differs; **Try now**
+while reconnecting attempts at once but keeps the growing wait; a
+handshake from another protocol is answered as a version mismatch.
+
+- **Client state.** The Rust client reports a `RoomStatus` (protocol
+  crate, exported to TypeScript; not sent over the network): a
+  `ConnectionState` — `connecting` (set by the app while joining or
+  opening), `connected`, `reconnecting { attempt, retry_at }` (Unix
+  milliseconds), `withdrawn { code }` and `incompatible { differs }` — with
+  a message and the campaigns whose saved views a withdrawal deleted.
+- **Reconnecting.** Unchanged schedule, 2 s doubling to 30 s
+  (`client::Retry`; tests use milliseconds through `join_with` and
+  `open_with`). `revoked`, `removed` and `not_member` end the client, as
+  before (`removed` on reconnect now too). `version` stops it: it waits
+  for **Try now** (`Remote::retry`, the desktop command `retry_room`),
+  then attempts once; a server that answers otherwise puts it back on
+  the usual schedule. Try now does nothing while connected or attempting.
+- **Server.** A refused handshake lists the parts that differ in the
+  error's `conflicts` (`protocol`, `catalog`, `engine`) and gives both
+  sides' protocol and engine in its message. A handshake this server
+  cannot read that carries another `protocol` is refused with `version`
+  instead of `format`, so it no longer counts towards the address lockout.
+- **App.** One `connection` state (plus "viewing a saved campaign
+  offline") replaces `connected`, `connectionMessage` and `roomEnded`;
+  `connected` is derived from it for the controls that need a connection.
+  The new `ConnectionBanner` shows, for example, "Reconnecting (attempt 3,
+  next try in 8 s). Read-only, showing revision 412, last updated …"
+  with a live countdown and **Try now**; withdrawn access with **Leave
+  room**; an incompatible server names what differs, says to update the
+  app (or the server, if the app is current) and offers **Try now**. The
+  toolbar says Connected, Connecting…, Reconnecting…, Signed out, Removed,
+  Update needed or Offline · read-only. Retained commands keep their own
+  notice; retrying them still needs a connection.
+- **Tests.**
+  - Real server: attempts are numbered with increasing start times while
+    the server is down, and the client is connected again once it
+    restarts on the same address; an incompatible server (another
+    catalog) stops the attempts, Try now makes exactly one, and with the
+    real server back Try now reconnects; Try now connects before a 60 s
+    wait; a member removed (and the token rotated) while away is
+    `withdrawn` with `not_member` and their saved view cleared; the
+    revoked and removed tests check the `withdrawn` state.
+  - Server: every differing part is named; handshakes of another protocol
+    (readable or not) get `version`, malformed ones of this protocol
+    `format`.
+  - Frontend: notices, labels and actions for every state, the countdown
+    and older servers that do not say what differs.
+
+**5d decisions (14 December 2026).** One device per player stays: the
+test checks the refusal and the server guide lists it as a limit; lifting
+it would be a step of its own. 5d is done in two commits: the acceptance
+test (5d-1) and the docs (5d-2).
+
+**5d-1 outcome (batch 5 acceptance test).**
+
+`batch_5_acceptance_several_desktop_clients` runs the batch 5 criterion
+end to end against a real server over WebSockets, with a GM, two players
+(Alice and Bob) and Alice's paired phone, each its own install:
+
+1. The campaign is created, the three join and the GM is appointed;
+   Alice pairs her phone. Each install opens the campaign and reports
+   `connected`.
+2. Alice and Bob create a trainer from the same revision at once: one is
+   accepted, the other refused as `stale`, then accepted when retried on
+   the new revision.
+3. The GM awards Alice's trainer. Every install reaches the same
+   revision with the same characters; the points show for the GM and
+   Alice, and each trainer's private equipment only for its owner.
+4. Alice's phone is refused with `room_full` while her laptop is
+   connected, and opens the campaign as Alice once the laptop leaves.
+5. The server restarts: every install reports `reconnecting`, then
+   `connected` at the same revision (nothing applied twice), and the next
+   command reaches everyone.
+6. With the server stopped, each install's listed saved copy is at the
+   last revision, Bob's without Alice's private details, and opening the
+   campaign fails.
+7. Back online, Bob is removed while connected: he reports `withdrawn`
+   (`removed`) with the campaign cleared, and his copy is gone while the
+   GM's and Alice's stay.
+
+Incompatible servers, Try now, sign-out and pairing deletions and the
+built-in address are left to the 5a–5c tests. It passed five runs in a
+row, as did the batch 3 and 4 acceptance tests.
+
+**5d-2 outcome (docs).**
+
+- **Server acceptance:** covers batches 3 to 5 and names the new test.
+  Steps changed by 5c now describe the reconnecting banner, **Leave
+  room**, the "Signed out" and "Removed" labels and a removal deleting
+  the saved copy. New section 10 (desktop clients and offline views) for
+  real machines: the built-in server address, the same changes on three
+  machines, the reconnecting countdown and **Try now**, an incompatible
+  build ("Update needed"), the one-device refusal, offline copies, and
+  deleting copies. It has not been run.
+- **Server guide:** current limits say how a mismatched app behaves and
+  that a dropped connection can briefly block the same player's
+  reconnect; the acceptance section mentions several desktop clients.
+- **README:** the offline paragraph describes the reconnecting banner,
+  **Try now**, "Update needed" and **Delete saved copy**.
+
+**Batch 5 is complete.** Its acceptance criterion (desktop clients on
+several machines observe the same accepted revisions, and permitted
+cached views remain usable without a connection) is covered over loopback
+by `batch_5_acceptance_several_desktop_clients`. Real machines, the
+packaged app and the internet path are in the server acceptance checklist
+(sections 8–10) and remain to be run. A browser client is not part of
+this batch.
 
 ## Public internet assessment
 

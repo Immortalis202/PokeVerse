@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Copy, KeyRound, RefreshCw, Server } from "lucide-react";
 import { api, errorOf } from "./api";
+import ServerAddressField from "./ServerAddressField";
+import { defaultServer, serverName } from "./server";
 import type { AccountView } from "./bindings/AccountView";
 import type { AppError } from "./bindings/AppError";
 import type { KnownServer } from "./bindings/KnownServer";
@@ -225,7 +227,8 @@ export function ServerCard({
         </button>
         {confirming === "forget" && (
           <small className="muted">
-            Only this install forgets the sign-in. To block this device, sign it
+            Only this install forgets the sign-in, and it deletes this server's
+            saved campaigns from this computer. To block this device, sign it
             out from another device first.
           </small>
         )}
@@ -244,7 +247,7 @@ export function PairDevice({
   busy: boolean;
   onPair: (address: string, code: string, deviceName: string) => void;
 }) {
-  const [address, setAddress] = useState("");
+  const [address, setAddress] = useState(defaultServer);
   const [code, setCode] = useState("");
   const [deviceName, setDeviceName] = useState("");
   const known = servers.some((s) => s.address === address.trim());
@@ -256,14 +259,7 @@ export function PairDevice({
         Already playing on another computer? Create a pairing code there
         (Account & devices), then enter it here.
       </p>
-      <label>
-        Server address
-        <input
-          placeholder="wss://your-server.example/room"
-          value={address}
-          onChange={(e) => setAddress(e.target.value)}
-        />
-      </label>
+      <ServerAddressField value={address} onChange={setAddress} />
       <label>
         Pairing code
         <input
@@ -385,7 +381,17 @@ export default function ServerAccess({
           </p>
         </div>
       </div>
-      {servers.length === 0 && (
+      {defaultServer && !servers.some((s) => s.address === defaultServer) && (
+        <div className="panel" aria-label="Built-in server">
+          <h3>{serverName(defaultServer)}</h3>
+          <p className="muted">
+            Not signed in on this computer yet. Join a campaign with its
+            invitation token, or pair this device with a code from your other
+            computer.
+          </p>
+        </div>
+      )}
+      {servers.length === 0 && !defaultServer && (
         <p className="muted">
           Not signed in to a server yet. Join with an invitation or pair this
           device.

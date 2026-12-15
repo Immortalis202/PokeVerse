@@ -411,6 +411,23 @@ pub struct Library {
     pub history: Vec<Progression>,
 }
 
+/// A campaign view saved on this computer, readable offline.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct SavedCampaign {
+    pub campaign_id: String,
+    pub name: String,
+    pub revision: u32,
+    /// When the view was saved, in seconds since the Unix epoch (0 unknown).
+    #[ts(type = "number")]
+    pub cached_at: i64,
+    /// The server it came from; unknown for views saved before batch 5
+    /// until the campaign is opened again.
+    pub server: Option<String>,
+    /// The player it was saved as.
+    pub player_id: Option<String>,
+}
+
 /// Where a character of this computer's library stands now that characters
 /// live in campaigns on the server.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]

@@ -2934,7 +2934,10 @@ fn cached_campaigns_record_when_they_were_saved() {
         .unwrap();
     store
         .library
-        .execute("INSERT INTO campaign_cache VALUES ('old','{}')", [])
+        .execute(
+            "INSERT INTO campaign_cache(id,data) VALUES ('old','{}')",
+            [],
+        )
         .unwrap();
     drop(store);
     let store = Store::open(dir.path()).unwrap();

@@ -194,10 +194,16 @@ fn local_characters(state: State<AppState>) -> Result<Vec<LocalCharacter>> {
 fn mark_moved(state: State<AppState>, campaign_id: String, sheet_ids: Vec<String>) -> Result<()> {
     client::lock(&state.store)?.mark_moved(&campaign_id, &sheet_ids)
 }
-/// When each cached campaign view was saved (seconds since the epoch).
+/// The campaign views saved on this computer that it may still read
+/// offline, with where they came from and when they were saved.
 #[tauri::command]
-fn campaign_cache_times(state: State<AppState>) -> Result<BTreeMap<String, i64>> {
-    client::lock(&state.store)?.cache_times()
+fn saved_campaigns(state: State<AppState>) -> Result<Vec<SavedCampaign>> {
+    client::visible_saved(&*client::lock(&state.store)?)
+}
+/// Deletes one saved campaign view from this computer.
+#[tauri::command]
+fn delete_saved_campaign(state: State<AppState>, campaign_id: String) -> Result<Vec<String>> {
+    client::lock(&state.store)?.clear_saved(store::SavedScope::One(&campaign_id))
 }
 #[tauri::command]
 fn get_catalog(state: State<AppState>) -> Result<serde_json::Value> {
@@ -234,9 +240,17 @@ fn list_campaigns(state: State<AppState>) -> Result<Vec<Campaign>> {
     let store = client::lock(&state.store)?;
     // Each campaign is shown as the player this install acts as there.
     let players = client::campaign_players(&store)?;
+    // Saved views whose access ended or whose sign-in was forgotten are not
+    // listed; campaigns this computer hosted always are.
+    let visible: std::collections::BTreeSet<String> = client::visible_saved(&store)?
+        .into_iter()
+        .map(|v| v.campaign_id)
+        .chain(store.campaign_headers()?.into_iter().map(|c| c.id))
+        .collect();
     Ok(store
         .available_campaigns()?
         .iter()
+        .filter(|c| visible.contains(&c.id))
         .map(|c| privacy::for_player(c, players.get(&c.id).unwrap_or(&store.player_id)))
         .collect())
 }
@@ -256,7 +270,7 @@ fn list_servers(state: State<AppState>) -> Result<Vec<KnownServer>> {
     client::known_servers(&*client::lock(&state.store)?)
 }
 #[tauri::command]
-fn forget_server(state: State<AppState>, address: String) -> Result<()> {
+fn forget_server(state: State<AppState>, address: String) -> Result<Vec<String>> {
     client::forget_server(&*client::lock(&state.store)?, &address)
 }
 #[tauri::command]
@@ -315,6 +329,14 @@ async fn leave_room(state: State<'_, AppState>) -> Result<()> {
     match std::mem::replace(&mut *session, Session::Idle) {
         Session::Remote(remote) => remote.task.abort(),
         Session::Idle => {}
+    }
+    Ok(())
+}
+/// "Try now": the open campaign's client reconnects at once.
+#[tauri::command]
+async fn retry_room(state: State<'_, AppState>) -> Result<()> {
+    if let Session::Remote(remote) = &*state.session.lock().await {
+        remote.retry.now();
     }
     Ok(())
 }
@@ -459,6 +481,7 @@ pub fn run() {
                     .map_err(|e| std::io::Error::other(e.message))?;
             let store = store::Store::open_with_catalog(&directory, &catalog)
                 .map_err(|e| std::io::Error::other(e.message))?;
+            client::assign_saved_servers(&store).map_err(|e| std::io::Error::other(e.message))?;
             app.manage(AppState {
                 store: Arc::new(std::sync::Mutex::new(store)),
                 catalog: Arc::new(catalog),
@@ -482,7 +505,8 @@ pub fn run() {
             preview_campaign_point_transfer,
             local_characters,
             mark_moved,
-            campaign_cache_times,
+            saved_campaigns,
+            delete_saved_campaign,
             get_catalog,
             catalog_entry,
             compendium_detail,
@@ -496,6 +520,7 @@ pub fn run() {
             open_server_campaign,
             join_room,
             leave_room,
+            retry_room,
             room_command,
             campaign_history,
             character_history,
