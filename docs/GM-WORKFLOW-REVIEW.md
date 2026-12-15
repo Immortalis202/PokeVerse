@@ -1,5 +1,7 @@
 # GM session workflow review
 
+The [Campaign workspace plan](GM-CAMPAIGN-PLAN.md) covers the missing GM preparation tools, NPC teams, prepared battles, private notes, GM Handouts and Player Journal.
+
 Source review: 15 December 2026, after integrating `origin/main` at `7cd0faf` with the local trainer work. This describes the current code. Native desktop use and a real multi-machine session have not been tested in this review.
 
 ## Session walkthrough
