@@ -128,6 +128,26 @@ export type Action =
   | { type: "status_check"; combatant_id: string; kind: string; reason: string }
   | { type: "spend_will"; combatant_id: string; mode: string; reason: string }
   | {
+      type: "reward_prepared";
+      run_id: string;
+      sheet_id: string;
+      xp: number;
+      reason: string;
+    }
+  | {
+      type: "start_prepared_battle";
+      source_keys: string[];
+      preparation_id: string;
+      preparation_revision: number;
+      reviewed_revision: number;
+      opponents: Array<Sheet>;
+      environment: EncounterField | null;
+      sheet_ids: Array<string>;
+      sides: { [key in string]?: string };
+      active_sheet_ids: Array<string>;
+      slots_per_side: number;
+    }
+  | {
       type: "start_team_battle";
       environment: EncounterField | null;
       sheet_ids: Array<string>;

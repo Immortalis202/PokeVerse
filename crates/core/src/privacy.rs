@@ -249,6 +249,7 @@ pub fn for_player(campaign: &Campaign, player: &str) -> Campaign {
     if player == campaign.gm_id {
         return view;
     }
+    crate::prepared::hide_reserves(&mut view);
     view.backgrounds.retain(|id, _| {
         campaign
             .sheets

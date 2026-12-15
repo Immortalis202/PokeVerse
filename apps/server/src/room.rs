@@ -22,9 +22,351 @@ use std::{
 };
 use tokio::sync::{broadcast, oneshot};
 
+#[path = "verify_preparation.rs"]
+mod verify_preparation;
 pub use pokeverse_core::shared::{lock, Notify, SharedStore};
 pub(crate) fn hash(s: &str) -> String {
     format!("{:x}", Sha256::digest(s.as_bytes()))
+}
+
+// Workspace data never enters campaign snapshots, gameplay history or command queues.
+pub(crate) fn workspace(
+    store: &Store,
+    campaign: &str,
+    actor: &str,
+    request: &WorkspaceRequest,
+) -> Result<Vec<WorkspaceRecord>> {
+    if request.campaign_id != campaign {
+        return Err(AppError::new("permission", "Wrong campaign"));
+    }
+    let db = &store.campaigns;
+    let gm: String = db.query_row(
+        "SELECT json_extract(data,'$.gm_id') FROM campaigns WHERE id=?1",
+        [campaign],
+        |r| r.get(0),
+    )?;
+    let member: bool = actor == store.player_id
+        || db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM members WHERE campaign_id=?1 AND player_id=?2)",
+            params![campaign, actor],
+            |r| r.get(0),
+        )?;
+    if !member {
+        return Err(AppError::new("permission", "Campaign membership required"));
+    }
+    db.execute_batch("CREATE TABLE IF NOT EXISTS workspace_records(campaign_id TEXT NOT NULL,id TEXT NOT NULL,revision INTEGER NOT NULL,kind TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,archived INTEGER NOT NULL,author_id TEXT NOT NULL,PRIMARY KEY(campaign_id,id)); CREATE TABLE IF NOT EXISTS workspace_receipts(campaign_id TEXT NOT NULL,operation_id TEXT NOT NULL,actor_id TEXT NOT NULL,request_hash TEXT NOT NULL,result TEXT NOT NULL,PRIMARY KEY(campaign_id,operation_id));")?;
+    if request.operation == "put" {
+        if request.id.is_empty()
+            || request.id.len() > 100
+            || request.operation_id.is_empty()
+            || request.operation_id.len() > 100
+            || request.title.len() > 4096
+            || request.body.len() > 262144
+            || !matches!(
+                request.kind.as_str(),
+                "note" | "npc" | "enemy" | "encounter" | "handout" | "personal" | "shared"
+            )
+        {
+            return Err(AppError::new("validation", "Invalid workspace record"));
+        }
+        let fingerprint = hash(
+            &serde_json::to_string(request)
+                .map_err(|_| AppError::new("validation", "Invalid workspace request"))?,
+        );
+        let tx = db.unchecked_transaction()?;
+        let receipt: Option<(String,String,String)> = tx.query_row("SELECT actor_id,request_hash,result FROM workspace_receipts WHERE campaign_id=?1 AND operation_id=?2", params![campaign,request.operation_id], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+        if let Some((owner, previous, result)) = receipt {
+            if owner != actor || previous != fingerprint {
+                return Err(AppError::new("conflict", "Operation ID already used"));
+            }
+            // Re-check role before returning a stored private result.
+            let records: Vec<WorkspaceRecord> = serde_json::from_str(&result)
+                .map_err(|_| AppError::new("storage", "Invalid workspace receipt"))?;
+            for record in &records {
+                let current: Option<WorkspaceRecord> = tx.query_row("SELECT id,revision,kind,title,body,archived,author_id FROM workspace_records WHERE campaign_id=?1 AND id=?2", params![campaign,record.id], workspace_row).optional()?;
+                let allowed_moderation =
+                    record.kind == "shared" && record.archived && actor == gm && request.archived;
+                if (!workspace_can_read(record, actor, &gm) && !allowed_moderation)
+                    || !current
+                        .as_ref()
+                        .is_some_and(|r| workspace_can_read(r, actor, &gm) || allowed_moderation)
+                {
+                    return Err(AppError::new("permission", "Workspace access denied"));
+                }
+            }
+            return Ok(records);
+        }
+        let existing: Option<WorkspaceRecord> = tx.query_row("SELECT id,revision,kind,title,body,archived,author_id FROM workspace_records WHERE campaign_id=?1 AND id=?2", params![campaign,request.id], workspace_row).optional()?;
+        if let Some(ref record) = existing {
+            let moderating = actor == gm
+                && record.kind == "shared"
+                && !record.archived
+                && request.kind == record.kind
+                && request.archived
+                && request.title == record.title
+                && request.body == record.body;
+            if !workspace_can_write(record, actor, &gm) && !moderating {
+                return Err(AppError::new("permission", "Workspace access denied"));
+            }
+            if record.kind != request.kind || record.revision != request.revision {
+                return Err(AppError::new("conflict", "Workspace record changed"));
+            }
+        } else {
+            if request.revision != 0 {
+                return Err(AppError::new("conflict", "Workspace record missing"));
+            }
+            if matches!(
+                request.kind.as_str(),
+                "note" | "npc" | "enemy" | "encounter" | "handout"
+            ) && actor != gm
+            {
+                return Err(AppError::new("permission", "GM access required"));
+            }
+        }
+        let author = existing
+            .as_ref()
+            .map(|r| r.author_id.clone())
+            .unwrap_or_else(|| actor.to_string());
+        let revision = request
+            .revision
+            .checked_add(1)
+            .ok_or_else(|| AppError::new("validation", "Revision overflow"))?;
+        let record = WorkspaceRecord {
+            id: request.id.clone(),
+            revision,
+            kind: request.kind.clone(),
+            title: request.title.clone(),
+            body: request.body.clone(),
+            archived: request.archived,
+            author_id: author,
+        };
+        tx.execute("INSERT INTO workspace_records VALUES(?1,?2,?3,?4,?5,?6,?7,?8) ON CONFLICT(campaign_id,id) DO UPDATE SET revision=excluded.revision,title=excluded.title,body=excluded.body,archived=excluded.archived", params![campaign,record.id,record.revision,record.kind,record.title,record.body,record.archived,record.author_id])?;
+        let records = vec![record];
+        let result = serde_json::to_string(&records)
+            .map_err(|_| AppError::new("storage", "Cannot serialize workspace receipt"))?;
+        tx.execute(
+            "INSERT INTO workspace_receipts VALUES(?1,?2,?3,?4,?5)",
+            params![campaign, request.operation_id, actor, fingerprint, result],
+        )?;
+        tx.commit()?;
+        return Ok(records);
+    }
+    if request.operation != "list" {
+        return Err(AppError::new("validation", "Unknown workspace operation"));
+    }
+    let mut statement = db.prepare("SELECT id,revision,kind,title,body,archived,author_id FROM workspace_records WHERE campaign_id=?1 AND id>?2 ORDER BY id")?;
+    let mut records = Vec::new();
+    for row in statement.query_map(params![campaign, request.id], workspace_row)? {
+        let record = row?;
+        if workspace_can_read(&record, actor, &gm) {
+            records.push(record);
+            if records.len() == 32 {
+                break;
+            }
+        }
+    }
+    Ok(records)
+}
+fn workspace_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<WorkspaceRecord> {
+    Ok(WorkspaceRecord {
+        id: r.get(0)?,
+        revision: r.get(1)?,
+        kind: r.get(2)?,
+        title: r.get(3)?,
+        body: r.get(4)?,
+        archived: r.get(5)?,
+        author_id: r.get(6)?,
+    })
+}
+fn workspace_can_read(r: &WorkspaceRecord, actor: &str, gm: &str) -> bool {
+    match r.kind.as_str() {
+        "note" | "npc" | "enemy" | "encounter" | "run" => actor == gm,
+        "personal" => actor == r.author_id,
+        "handout" => !r.archived || actor == gm,
+        "shared" => !r.archived || actor == r.author_id,
+        _ => false,
+    }
+}
+fn workspace_can_write(r: &WorkspaceRecord, actor: &str, gm: &str) -> bool {
+    match r.kind.as_str() {
+        "note" | "npc" | "enemy" | "encounter" | "handout" => actor == gm,
+        "personal" | "shared" => actor == r.author_id,
+        _ => false,
+    }
+}
+
+/// Updates private run records in the same transaction as the gameplay change.
+fn prepared_run_change(
+    db: &rusqlite::Connection,
+    current: &Campaign,
+    next: &Campaign,
+    actor: &str,
+    action: &Action,
+) -> Result<()> {
+    if matches!(
+        action,
+        Action::StartPreparedBattle { .. } | Action::RewardPrepared { .. }
+    ) || (current.battle.as_ref().is_some_and(|b| b.active)
+        && next.battle.as_ref().is_some_and(|b| !b.active))
+    {
+        db.execute_batch("CREATE TABLE IF NOT EXISTS workspace_records(campaign_id TEXT NOT NULL,id TEXT NOT NULL,revision INTEGER NOT NULL,kind TEXT NOT NULL,title TEXT NOT NULL,body TEXT NOT NULL,archived INTEGER NOT NULL,author_id TEXT NOT NULL,PRIMARY KEY(campaign_id,id));")?;
+    }
+    if let Action::StartPreparedBattle {
+        preparation_id,
+        preparation_revision,
+        reviewed_revision,
+        sheet_ids,
+        ..
+    } = action
+    {
+        if actor != current.gm_id {
+            return Err(AppError::new("permission", "GM access required"));
+        }
+        if *reviewed_revision != current.revision {
+            return Err(AppError::new("stale", "Campaign changed since review"));
+        }
+        let entry: Option<WorkspaceRecord> = db.query_row("SELECT id,revision,kind,title,body,archived,author_id FROM workspace_records WHERE campaign_id=?1 AND id=?2",params![current.id,preparation_id],workspace_row).optional()?;
+        let entry = entry
+            .filter(|r| r.kind == "encounter" && !r.archived && r.revision == *preparation_revision)
+            .ok_or_else(|| AppError::new("stale", "Preparation changed or was archived"))?;
+        let scene: serde_json::Value = serde_json::from_str(&entry.body)
+            .map_err(|_| AppError::new("validation", "Invalid preparation"))?;
+        if let Some(revisions) = scene.get("revisions") {
+            let revisions = revisions
+                .as_object()
+                .ok_or_else(|| AppError::new("validation", "Invalid preparation revisions"))?;
+            for (key, expected) in revisions {
+                let expected = expected
+                    .as_u64()
+                    .ok_or_else(|| AppError::new("validation", "Invalid preparation revision"))?;
+                if let Some((source, sheet)) = key.split_once('/') {
+                    let source_record: Option<WorkspaceRecord> = db.query_row("SELECT id,revision,kind,title,body,archived,author_id FROM workspace_records WHERE campaign_id=?1 AND id=?2",params![current.id,source],workspace_row).optional()?;
+                    let source_record = source_record
+                        .filter(|r| {
+                            !r.archived
+                                && matches!(r.kind.as_str(), "npc" | "enemy")
+                                && u64::from(r.revision) == expected
+                        })
+                        .ok_or_else(|| {
+                            AppError::new("stale", "An opponent changed or was archived")
+                        })?;
+                    let data: serde_json::Value = serde_json::from_str(&source_record.body)
+                        .map_err(|_| AppError::new("validation", "Invalid opponent"))?;
+                    if !data
+                        .get("sheets")
+                        .and_then(|v| v.as_array())
+                        .is_some_and(|sheets| {
+                            sheets
+                                .iter()
+                                .any(|v| v.get("id").and_then(|v| v.as_str()) == Some(sheet))
+                        })
+                    {
+                        return Err(AppError::new("stale", "An opponent is missing"));
+                    }
+                } else if !current
+                    .sheets
+                    .get(key)
+                    .is_some_and(|s| !s.archived && u64::from(s.revision) == expected)
+                {
+                    return Err(AppError::new(
+                        "stale",
+                        "A participant changed or was archived",
+                    ));
+                }
+            }
+        }
+        let battle = next
+            .battle
+            .as_ref()
+            .filter(|b| b.active)
+            .ok_or_else(|| AppError::new("battle", "Prepared battle missing"))?;
+        let mut trainers = std::collections::BTreeSet::new();
+        for id in sheet_ids {
+            if let Some(sheet) = current.sheets.get(id) {
+                let trainer = if sheet.kind == "trainer" {
+                    Some(sheet.id.as_str())
+                } else {
+                    sheet.trainer_id.as_deref()
+                };
+                if let Some(id) = trainer.filter(|id| {
+                    current
+                        .sheets
+                        .get(*id)
+                        .is_some_and(|s| s.kind == "trainer" && !s.archived)
+                }) {
+                    trainers.insert(id.to_string());
+                }
+            }
+        }
+        let body = serde_json::json!({"source":preparation_id,"finished":false,"trainers":trainers,"awards":{}}).to_string();
+        db.execute(
+            "INSERT INTO workspace_records VALUES(?1,?2,1,'run',?3,?4,0,?5)",
+            params![current.id, battle.id, entry.title, body, actor],
+        )?;
+    }
+    if current.battle.as_ref().is_some_and(|b| b.active)
+        && next.battle.as_ref().is_some_and(|b| !b.active)
+    {
+        let id = &current.battle.as_ref().unwrap().id;
+        let body: Option<String> = db
+            .query_row(
+                "SELECT body FROM workspace_records WHERE campaign_id=?1 AND id=?2 AND kind='run'",
+                params![current.id, id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(body) = body {
+            let mut run: serde_json::Value =
+                serde_json::from_str(&body).map_err(|_| AppError::new("storage", "Invalid run"))?;
+            run["finished"] = true.into();
+            db.execute("UPDATE workspace_records SET body=?3,revision=revision+1 WHERE campaign_id=?1 AND id=?2",params![current.id,id,run.to_string()])?;
+        }
+    }
+    if let Action::RewardPrepared {
+        run_id,
+        sheet_id,
+        xp,
+        ..
+    } = action
+    {
+        if actor != current.gm_id {
+            return Err(AppError::new("permission", "GM access required"));
+        }
+        let body: Option<String> = db
+            .query_row(
+                "SELECT body FROM workspace_records WHERE campaign_id=?1 AND id=?2 AND kind='run'",
+                params![current.id, run_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let mut run: serde_json::Value =
+            serde_json::from_str(&body.ok_or_else(|| AppError::new("missing", "Run not found"))?)
+                .map_err(|_| AppError::new("storage", "Invalid run"))?;
+        if run.get("finished").and_then(|v| v.as_bool()) != Some(true)
+            || !run
+                .get("trainers")
+                .and_then(|v| v.as_array())
+                .is_some_and(|a| a.iter().any(|v| v.as_str() == Some(sheet_id)))
+        {
+            return Err(AppError::new(
+                "validation",
+                "Trainer did not participate in a finished run",
+            ));
+        }
+        let awards = run
+            .get_mut("awards")
+            .and_then(|v| v.as_object_mut())
+            .ok_or_else(|| AppError::new("storage", "Invalid run awards"))?;
+        if awards.contains_key(sheet_id) {
+            return Err(AppError::new(
+                "conflict",
+                "Trainer already received this run's award",
+            ));
+        }
+        awards.insert(sheet_id.clone(), (*xp).into());
+        db.execute("UPDATE workspace_records SET body=?3,revision=revision+1 WHERE campaign_id=?1 AND id=?2",params![current.id,run_id,run.to_string()])?;
+    }
+    Ok(())
 }
 
 pub struct Host {
@@ -71,6 +413,13 @@ impl Host {
         let answer = || -> Result<ServerMessage> {
             let store = lock(&self.store)?;
             match &read.read {
+                ReadRequest::Workspace { request } => {
+                    let records = workspace(&store, &self.campaign_id, player, request)?;
+                    Ok(ServerMessage::WorkspaceResult {
+                        request_id: read.request_id.clone(),
+                        records,
+                    })
+                }
                 ReadRequest::Portrait {
                     trainer_id,
                     version,
@@ -324,6 +673,8 @@ impl Host {
                 tx.execute("INSERT OR REPLACE INTO trainer_images(campaign_id,trainer_id,version,pixels) VALUES(?1,?2,?3,?4)",params![next.id,trainer_id,next.portraits[trainer_id].version,pixels])?;
             }
         }
+        verify_preparation::check(&tx, &current, &cmd.action)?;
+        prepared_run_change(&tx, &current, &next, actor, &cmd.action)?;
         pokeverse_core::store::save_campaign_change(&tx, &current, &next)?;
         if cmd.action.records_character_history() {
             pokeverse_core::store::record_character_changes(
@@ -1290,7 +1641,7 @@ async fn upgrade(
     let address = client_address(&rooms.policy, peer, &headers);
     match rooms.admit(address) {
         Ok(ticket) => ws
-            .max_message_size(512 * 1024)
+            .max_message_size(2 * 1024 * 1024)
             .on_upgrade(move |socket| serve_socket(rooms, socket, ticket))
             .into_response(),
         Err(e) => {
@@ -1542,5 +1893,329 @@ impl Delivered {
                 })
             }
         }
+    }
+}
+#[cfg(test)]
+mod workspace_tests {
+    use super::*;
+    fn req(c: &str, id: &str, kind: &str) -> WorkspaceRequest {
+        WorkspaceRequest {
+            operation: "put".into(),
+            campaign_id: c.into(),
+            id: id.into(),
+            revision: 0,
+            kind: kind.into(),
+            title: "secret title".into(),
+            body: "secret body".into(),
+            archived: false,
+            operation_id: format!("op-{id}"),
+        }
+    }
+    #[test]
+    fn workspace_privacy_retry_roles_and_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path()).unwrap();
+        let gm = store.player_id.clone();
+        let mut campaign = Campaign::new("Test".into(), gm.clone(), "catalog".into());
+        store.put_campaign(&campaign).unwrap();
+        for player in ["alice", "bob"] {
+            store
+                .campaigns
+                .execute(
+                    "INSERT INTO members VALUES(?1,?2,?3)",
+                    params![campaign.id, player, "credential"],
+                )
+                .unwrap();
+        }
+        let mut note = req(&campaign.id, "note", "note");
+        assert_eq!(
+            workspace(&store, &campaign.id, &gm, &note).unwrap()[0].revision,
+            1
+        );
+        assert_eq!(
+            workspace(&store, &campaign.id, &gm, &note).unwrap()[0].revision,
+            1
+        );
+        note.body = "changed".into();
+        assert_eq!(
+            workspace(&store, &campaign.id, &gm, &note)
+                .unwrap_err()
+                .code,
+            "conflict"
+        );
+        note.operation_id = "new-operation".into();
+        assert_eq!(
+            workspace(&store, &campaign.id, &gm, &note)
+                .unwrap_err()
+                .code,
+            "conflict"
+        );
+        let personal = req(&campaign.id, "personal", "personal");
+        workspace(&store, &campaign.id, "alice", &personal).unwrap();
+        let mut shared = req(&campaign.id, "shared", "shared");
+        workspace(&store, &campaign.id, "alice", &shared).unwrap();
+        let mut list = req(&campaign.id, "", "");
+        list.operation = "list".into();
+        let bob = workspace(&store, &campaign.id, "bob", &list).unwrap();
+        assert_eq!(bob.len(), 1);
+        assert_eq!(bob[0].id, "shared");
+        assert!(workspace(&store, &campaign.id, &gm, &list)
+            .unwrap()
+            .iter()
+            .all(|r| r.id != "personal"));
+        shared.revision = 1;
+        shared.archived = true;
+        shared.operation_id = "withdraw".into();
+        workspace(&store, &campaign.id, "alice", &shared).unwrap();
+        assert!(workspace(&store, &campaign.id, "bob", &list)
+            .unwrap()
+            .is_empty());
+        let backup = store.backup().unwrap();
+        let backup_id = std::path::Path::new(&backup)
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .to_owned();
+        note.revision = 1;
+        note.operation_id = "edit".into();
+        workspace(&store, &campaign.id, &gm, &note).unwrap();
+        store.restore_backup(&backup_id).unwrap();
+        assert_eq!(
+            workspace(&store, &campaign.id, &gm, &list)
+                .unwrap()
+                .iter()
+                .find(|r| r.id == "note")
+                .unwrap()
+                .body,
+            "secret body"
+        );
+        campaign.gm_id = "bob".into();
+        store.put_campaign(&campaign).unwrap();
+        assert!(workspace(&store, &campaign.id, &gm, &list)
+            .unwrap()
+            .iter()
+            .all(|r| r.id != "note"));
+        assert!(workspace(&store, &campaign.id, "bob", &list)
+            .unwrap()
+            .iter()
+            .any(|r| r.id == "note"));
+        assert_eq!(
+            workspace(&store, &campaign.id, &gm, &note)
+                .unwrap_err()
+                .code,
+            "permission"
+        );
+        assert!(workspace(&store, &campaign.id, "stranger", &list).is_err());
+    }
+}
+#[cfg(test)]
+mod workspace_quality_tests {
+    use super::*;
+    fn request(campaign: &str, id: &str, kind: &str) -> WorkspaceRequest {
+        WorkspaceRequest {
+            operation: "put".into(),
+            campaign_id: campaign.into(),
+            id: id.into(),
+            revision: 0,
+            kind: kind.into(),
+            title: "title".into(),
+            body: "body".into(),
+            archived: false,
+            operation_id: format!("op-{id}"),
+        }
+    }
+    #[test]
+    fn workspace_moderation_membership_pagination_and_receipts() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path()).unwrap();
+        let gm = store.player_id.clone();
+        let mut campaign = Campaign::new("Test".into(), gm.clone(), "catalog".into());
+        store.put_campaign(&campaign).unwrap();
+        for actor in ["alice", "bob"] {
+            store
+                .campaigns
+                .execute(
+                    "INSERT INTO members VALUES(?1,?2,?3)",
+                    params![campaign.id, actor, "credential"],
+                )
+                .unwrap();
+        }
+        let mut shared = request(&campaign.id, "shared", "shared");
+        workspace(&store, &campaign.id, "alice", &shared).unwrap();
+        shared.revision = 1;
+        shared.operation_id = "hide".into();
+        shared.archived = true;
+        shared.body = "tampered".into();
+        assert_eq!(
+            workspace(&store, &campaign.id, &gm, &shared)
+                .unwrap_err()
+                .code,
+            "permission"
+        );
+        shared.body = "body".into();
+        assert!(workspace(&store, &campaign.id, &gm, &shared).is_ok());
+        assert!(workspace(&store, &campaign.id, &gm, &shared).is_ok());
+        let mut personal = request(&campaign.id, "personal", "personal");
+        personal.archived = true;
+        workspace(&store, &campaign.id, "alice", &personal).unwrap();
+        let mut list = request(&campaign.id, "", "note");
+        list.operation = "list".into();
+        assert!(workspace(&store, &campaign.id, &gm, &list)
+            .unwrap()
+            .iter()
+            .all(|r| r.id != "personal" && r.id != "shared"));
+        let mut handout = request(&campaign.id, "handout", "handout");
+        workspace(&store, &campaign.id, &gm, &handout).unwrap();
+        let published = handout.clone();
+        handout.archived = true;
+        handout.revision = 1;
+        handout.operation_id = "archive".into();
+        workspace(&store, &campaign.id, &gm, &handout).unwrap();
+        campaign.gm_id = "bob".into();
+        store.put_campaign(&campaign).unwrap();
+        assert_eq!(
+            workspace(&store, &campaign.id, &gm, &published)
+                .unwrap_err()
+                .code,
+            "permission"
+        );
+        assert_eq!(
+            workspace(&store, &campaign.id, &gm, &handout)
+                .unwrap_err()
+                .code,
+            "permission"
+        );
+        for i in 0..40 {
+            let item = request(&campaign.id, &format!("item-{i:02}"), "note");
+            workspace(&store, &campaign.id, "bob", &item).unwrap();
+        }
+        let page1 = workspace(&store, &campaign.id, "bob", &list).unwrap();
+        assert_eq!(page1.len(), 32);
+        list.id = page1.last().unwrap().id.clone();
+        let page2 = workspace(&store, &campaign.id, "bob", &list).unwrap();
+        assert_eq!(page1.len() + page2.len(), 41);
+        assert!(page2.iter().all(|r| r.id > list.id));
+        store
+            .campaigns
+            .execute(
+                "DELETE FROM members WHERE campaign_id=?1 AND player_id='alice'",
+                [&campaign.id],
+            )
+            .unwrap();
+        assert_eq!(
+            workspace(&store, &campaign.id, "alice", &personal)
+                .unwrap_err()
+                .code,
+            "permission"
+        );
+        assert_eq!(
+            workspace(&store, &campaign.id, "alice", &list)
+                .unwrap_err()
+                .code,
+            "permission"
+        );
+    }
+}
+#[cfg(test)]
+mod prepared_run_tests {
+    use super::*;
+    #[test]
+    fn workspace_prepared_run_transaction_and_awards() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path()).unwrap();
+        let gm = store.player_id.clone();
+        let current = Campaign::new("Test".into(), gm.clone(), "catalog".into());
+        let preparation = WorkspaceRequest {
+            operation: "put".into(),
+            campaign_id: current.id.clone(),
+            id: "prep".into(),
+            revision: 0,
+            kind: "encounter".into(),
+            title: "Encounter".into(),
+            body: "{\"revisions\":{}}".into(),
+            archived: false,
+            operation_id: "prep-op".into(),
+        };
+        workspace(&store, &current.id, &gm, &preparation).err(); // campaign must exist
+        store.put_campaign(&current).unwrap();
+        workspace(&store, &current.id, &gm, &preparation).unwrap();
+        let mut next = current.clone();
+        next.battle = Some(Battle {
+            flow: None,
+            slots_per_side: 1,
+            trainer_switches: Default::default(),
+            trainer_actions: Default::default(),
+            id: "battle".into(),
+            active: true,
+            round: 1,
+            phase: "test".into(),
+            combatants: vec![],
+            automatic_validation: true,
+        });
+        let action = Action::StartPreparedBattle {
+            preparation_id: "prep".into(),
+            preparation_revision: 1,
+            reviewed_revision: current.revision,
+            source_keys: vec![],
+            opponents: vec![],
+            environment: None,
+            sheet_ids: vec![],
+            sides: Default::default(),
+            active_sheet_ids: vec![],
+            slots_per_side: 1,
+        };
+        {
+            let tx = store.campaigns.transaction().unwrap();
+            prepared_run_change(&tx, &current, &next, &gm, &action).unwrap();
+        }
+        let count: i64 = store
+            .campaigns
+            .query_row(
+                "SELECT count(*) FROM workspace_records WHERE kind='run'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 0);
+        {
+            let tx = store.campaigns.transaction().unwrap();
+            prepared_run_change(&tx, &current, &next, &gm, &action).unwrap();
+            tx.commit().unwrap();
+        }
+        store
+            .campaigns
+            .execute(
+                "UPDATE workspace_records SET body=?1 WHERE id='battle'",
+                [r#"{"source":"prep","finished":false,"trainers":["trainer"],"awards":{}}"#],
+            )
+            .unwrap();
+        let reward = Action::RewardPrepared {
+            run_id: "battle".into(),
+            sheet_id: "trainer".into(),
+            xp: 3,
+            reason: "reward".into(),
+        };
+        assert!(prepared_run_change(&store.campaigns, &next, &next, &gm, &reward).is_err());
+        let mut ended = next.clone();
+        ended.battle.as_mut().unwrap().active = false;
+        prepared_run_change(&store.campaigns, &next, &ended, &gm, &Action::EndBattle).unwrap();
+        prepared_run_change(&store.campaigns, &ended, &ended, &gm, &reward).unwrap();
+        assert_eq!(
+            prepared_run_change(&store.campaigns, &ended, &ended, &gm, &reward)
+                .unwrap_err()
+                .code,
+            "conflict"
+        );
+        let body: String = store
+            .campaigns
+            .query_row(
+                "SELECT body FROM workspace_records WHERE id='battle'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let value: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(value["awards"]["trainer"], 3);
     }
 }

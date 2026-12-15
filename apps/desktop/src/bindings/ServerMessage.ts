@@ -4,8 +4,14 @@ import type { AppError } from "./AppError";
 import type { Campaign } from "./Campaign";
 import type { CharacterHistoryEntry } from "./CharacterHistoryEntry";
 import type { Event } from "./Event";
+import type { WorkspaceRecord } from "./WorkspaceRecord";
 
 export type ServerMessage =
+  | {
+      type: "workspace_result";
+      request_id: string;
+      records: Array<WorkspaceRecord>;
+    }
   | { type: "portrait"; request_id: string; rgba: string }
   | {
       type: "welcome";

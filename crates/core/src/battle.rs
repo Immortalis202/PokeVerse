@@ -8,7 +8,16 @@ pub fn transition(
     dice: Vec<u8>,
     catalog: &Catalog,
 ) -> Result<(Campaign, String)> {
+    if matches!(action, Action::StartPreparedBattle { .. }) {
+        return crate::prepared::start(current, actor, action, catalog);
+    }
     let (mut next, log) = transition_with_history(current, actor, action, dice, catalog)?;
+    if current.engine == ENGINE
+        && current.battle.as_ref().is_some_and(|b| b.active)
+        && next.battle.as_ref().is_some_and(|b| !b.active)
+    {
+        crate::prepared::finish(&mut next);
+    }
     // Finished battles are not kept. Once no battle is active, its rollback
     // steps and any archived battles are discarded, so ending a battle cannot
     // be rolled back. The just-ended battle stays in `battle` until the next
@@ -332,6 +341,12 @@ fn transition_with_history(
         }
     };
     let description = match action {
+        Action::StartPreparedBattle { .. } => {
+            return Err(AppError::new(
+                "battle",
+                "Use the prepared launch entry point",
+            ))
+        }
         Action::SetPortrait { .. }
         | Action::SetBackground { .. }
         | Action::TrainerRoll { .. }
@@ -1484,7 +1499,13 @@ fn transition_with_history(
             p.initiative = *initiative;
             format!("GM override for {}: {}", p.name, reason)
         }
-        Action::Reward {
+        Action::RewardPrepared {
+            sheet_id,
+            xp,
+            reason,
+            ..
+        }
+        | Action::Reward {
             sheet_id,
             xp,
             reason,
@@ -1556,6 +1577,7 @@ fn transition_with_history(
             | Action::TransferPoints { .. }
             | Action::GmAdjust { .. }
             | Action::Reward { .. }
+            | Action::RewardPrepared { .. }
             | Action::UpgradeRules
             | Action::ApproveWorkflow { .. }
             | Action::SetRulesProfile { .. }

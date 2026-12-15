@@ -4836,3 +4836,70 @@ async fn batch_7_acceptance_complete_workflow() {
     }
     service.shutdown().await;
 }
+#[tokio::test]
+async fn workspace_loopback_routes_private_results_and_reassignment() {
+    use pokeverse_protocol::{ServerMessage, WorkspaceRequest};
+    let (_data, config, official, service) = serve_one(Policy::default()).await;
+    let first = Client::new();
+    let second = Client::new();
+    let (a, _) = first.join(&service, &official.token).await.unwrap();
+    let (b, _) = second.join(&service, &official.token).await.unwrap();
+    a.task.abort();
+    b.task.abort();
+    service.shutdown().await;
+    DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .assign_gm(&official.campaign.id, &first.player_id())
+        .unwrap();
+    let service = Service::start(&config).await.unwrap();
+    let (a, _) = first.join(&service, &official.token).await.unwrap();
+    let (b, _) = second.join(&service, &official.token).await.unwrap();
+    let mut request = WorkspaceRequest {
+        operation: "put".into(),
+        campaign_id: official.campaign.id.clone(),
+        id: "private".into(),
+        revision: 0,
+        kind: "note".into(),
+        title: "hidden".into(),
+        body: "private body".into(),
+        archived: false,
+        operation_id: "operation".into(),
+    };
+    let answer = a
+        .reader
+        .read(ReadRequest::Workspace {
+            request: request.clone(),
+        })
+        .await
+        .unwrap();
+    assert!(matches!(answer,ServerMessage::WorkspaceResult { records,.. } if records.len()==1));
+    request.operation = "list".into();
+    request.id.clear();
+    let answer = b
+        .reader
+        .read(ReadRequest::Workspace {
+            request: request.clone(),
+        })
+        .await
+        .unwrap();
+    assert!(matches!(answer,ServerMessage::WorkspaceResult { records,.. } if records.is_empty()));
+    a.task.abort();
+    b.task.abort();
+    service.shutdown().await;
+    DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .assign_gm(&official.campaign.id, &second.player_id())
+        .unwrap();
+    let service = Service::start(&config).await.unwrap();
+    let (a, _) = first.join(&service, &official.token).await.unwrap();
+    let (b, _) = second.join(&service, &official.token).await.unwrap();
+    assert!(
+        matches!(a.reader.read(ReadRequest::Workspace {request:request.clone()}).await.unwrap(),ServerMessage::WorkspaceResult {records,..} if records.is_empty())
+    );
+    assert!(
+        matches!(b.reader.read(ReadRequest::Workspace {request}).await.unwrap(),ServerMessage::WorkspaceResult {records,..} if records.len()==1 && records[0].body=="private body")
+    );
+    a.task.abort();
+    b.task.abort();
+    service.shutdown().await;
+}

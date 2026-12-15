@@ -895,6 +895,24 @@ pub enum Action {
         reason: String,
     },
 
+    RewardPrepared {
+        run_id: String,
+        sheet_id: String,
+        xp: i32,
+        reason: String,
+    },
+    StartPreparedBattle {
+        source_keys: Vec<String>,
+        preparation_id: String,
+        preparation_revision: u32,
+        reviewed_revision: u32,
+        opponents: Vec<Sheet>,
+        environment: Option<crate::combat::field::EncounterField>,
+        sheet_ids: Vec<String>,
+        sides: BTreeMap<String, String>,
+        active_sheet_ids: Vec<String>,
+        slots_per_side: u32,
+    },
     StartTeamBattle {
         #[serde(default)]
         environment: Option<crate::combat::field::EncounterField>,
@@ -1097,6 +1115,7 @@ impl Action {
                 | Action::TransferPoints { .. }
                 | Action::GmAdjust { .. }
                 | Action::Reward { .. }
+                | Action::RewardPrepared { .. }
                 | Action::ResolveTraining { .. }
         )
     }

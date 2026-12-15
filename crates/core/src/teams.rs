@@ -27,18 +27,27 @@ pub fn start(
             .get(id)
             .filter(|p| p.kind == "pokemon" && !p.archived)
             .ok_or_else(|| AppError::new("validation", "Register campaign Pokémon only"))?;
-        let t = p
-            .trainer_id
-            .as_ref()
-            .and_then(|id| c.sheets.get(id))
-            .filter(|t| t.kind == "trainer" && !t.archived && t.owner_id == p.owner_id)
-            .ok_or_else(|| {
-                AppError::new(
+        if p.owner_id == crate::prepared::OWNER && p.trainer_id.is_none() {
+            if !starters.contains(id) {
+                return Err(AppError::new(
                     "validation",
-                    "Every roster Pokémon needs its active campaign trainer",
-                )
-            })?;
-        let _ = t;
+                    "Wild Pokémon must start on the field",
+                ));
+            }
+        } else {
+            let t = p
+                .trainer_id
+                .as_ref()
+                .and_then(|id| c.sheets.get(id))
+                .filter(|t| t.kind == "trainer" && !t.archived && t.owner_id == p.owner_id)
+                .ok_or_else(|| {
+                    AppError::new(
+                        "validation",
+                        "Every roster Pokémon needs its active campaign trainer",
+                    )
+                })?;
+            let _ = t;
+        }
         let side = sides
             .get(id)
             .filter(|s| ["Players", "Opponents"].contains(&s.as_str()))

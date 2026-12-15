@@ -10,6 +10,7 @@ pub mod diagnostics;
 pub mod encounter;
 pub mod model;
 pub mod points;
+mod prepared;
 pub mod privacy;
 pub mod rules;
 pub mod shared;

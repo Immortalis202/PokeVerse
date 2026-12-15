@@ -6,6 +6,7 @@ use pokeverse_client as client;
 use pokeverse_core::{catalog, combat, creation, diagnostics, encounter, model::*, privacy, store};
 use pokeverse_protocol::{
     AccountRequest, JoinRequest, KnownServer, ReadRequest, RoomCommand, ServerMessage,
+    WorkspaceRequest,
 };
 use std::{collections::BTreeMap, sync::Arc};
 use tauri::{Emitter, Manager, State};
@@ -74,7 +75,12 @@ fn save_encounter_draft(
     encounter: encounter::TrainingEncounter,
 ) -> Result<()> {
     let store = client::lock(&state.store)?;
-    if campaign.gm_id != store.player_id || campaign.id != encounter.campaign_id {
+    if &campaign.gm_id
+        != client::campaign_players(&store)?
+            .get(&campaign.id)
+            .unwrap_or(&store.player_id)
+        || campaign.id != encounter.campaign_id
+    {
         return Err(AppError::new(
             "permission",
             "Only the GM may prepare this encounter",
@@ -100,12 +106,18 @@ fn preview_capture(
     trainer_id: String,
     edited: Option<WorkflowRequest>,
 ) -> Result<encounter::CapturePreview> {
-    if campaign.gm_id != client::lock(&state.store)?.player_id {
+    let store = client::lock(&state.store)?;
+    if &campaign.gm_id
+        != client::campaign_players(&store)?
+            .get(&campaign.id)
+            .unwrap_or(&store.player_id)
+    {
         return Err(AppError::new(
             "permission",
             "Only the GM can preview captures",
         ));
     }
+    drop(store);
     let individual = encounter
         .individuals
         .iter()
@@ -361,6 +373,45 @@ async fn room_read(state: &State<'_, AppState>, read: ReadRequest) -> Result<Ser
     }
 }
 #[tauri::command]
+async fn campaign_workspace(
+    state: State<'_, AppState>,
+    request: WorkspaceRequest,
+) -> Result<ServerMessage> {
+    if request.operation != "list" {
+        return room_read(&state, ReadRequest::Workspace { request }).await;
+    }
+    let mut request = request;
+    let mut all = Vec::new();
+    loop {
+        match room_read(
+            &state,
+            ReadRequest::Workspace {
+                request: request.clone(),
+            },
+        )
+        .await?
+        {
+            ServerMessage::WorkspaceResult {
+                request_id,
+                records,
+            } => {
+                let more = records.len() == 32;
+                if let Some(last) = records.last() {
+                    request.id = last.id.clone();
+                }
+                all.extend(records);
+                if !more {
+                    return Ok(ServerMessage::WorkspaceResult {
+                        request_id,
+                        records: all,
+                    });
+                }
+            }
+            _ => return Err(AppError::new("workspace", "Unexpected workspace reply")),
+        }
+    }
+}
+#[tauri::command]
 async fn trainer_portrait(
     state: State<'_, AppState>,
     trainer_id: String,
@@ -519,6 +570,7 @@ pub fn run() {
             retry_room,
             room_command,
             trainer_portrait,
+            campaign_workspace,
             campaign_history,
             character_history,
             backup,

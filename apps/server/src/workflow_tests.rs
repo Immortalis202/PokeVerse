@@ -2501,3 +2501,190 @@ fn trainer_rolls_are_authoritative_private_and_retry_safe() {
         }
     }
 }
+
+#[test]
+fn prepared_battle_permission_restart_privacy_and_reset() {
+    let (campaign, _, player_id) = campaign_with_characters("player");
+    let npc = trainer("Rookie");
+    let opponent = pokemon(&npc, "Pikachu");
+    let mut reserve = pokemon(&npc, "Bulbasaur");
+    reserve.name = "Secret NPC reserve".into();
+    let mut wild = pokemon(&npc, "Caterpie");
+    wild.trainer_id = None;
+    wild.name = "Wild starter".into();
+    let mut launch = Action::StartPreparedBattle {
+        source_keys: vec![],
+        preparation_id: "scene".into(),
+        preparation_revision: 1,
+        reviewed_revision: campaign.revision,
+        opponents: vec![npc.clone(), opponent.clone(), wild.clone(), reserve.clone()],
+        environment: None,
+        sheet_ids: vec![
+            player_id.clone(),
+            opponent.id.clone(),
+            wild.id.clone(),
+            reserve.id.clone(),
+        ],
+        sides: BTreeMap::from([
+            (player_id.clone(), "Players".into()),
+            (opponent.id.clone(), "Opponents".into()),
+            (wild.id.clone(), "Opponents".into()),
+            (reserve.id.clone(), "Opponents".into()),
+        ]),
+        active_sheet_ids: vec![player_id.clone(), opponent.id.clone(), wild.id.clone()],
+        slots_per_side: 2,
+    };
+    assert!(act(&campaign, "player", launch.clone()).is_err());
+    let started = act(&campaign, "gm", launch.clone()).unwrap();
+    assert!(act(&started, "gm", launch.clone()).is_err());
+    let view = pokeverse_core::privacy::for_player(&started, "player");
+    assert!(!view.sheets.contains_key(&reserve.id));
+    assert!(!serde_json::to_string(&view)
+        .unwrap()
+        .contains("Secret NPC reserve"));
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    store.put_campaign(&started).unwrap();
+    drop(store);
+    let store = Store::open(dir.path()).unwrap();
+    let mut resumed = store.campaign(&campaign.id).unwrap().unwrap();
+    assert!(resumed.battle.as_ref().unwrap().active);
+    let b = resumed.battle.as_mut().unwrap();
+    b.combatants
+        .iter_mut()
+        .find(|p| p.sheet_id == player_id)
+        .unwrap()
+        .hp = 0;
+    b.combatants
+        .iter_mut()
+        .find(|p| p.sheet_id == opponent.id)
+        .unwrap()
+        .hp = 0;
+    let ended = act(&resumed, "gm", Action::EndBattle).unwrap();
+    assert_eq!(ended.sheets[&player_id].hp, 0);
+    assert!(!ended.sheets.contains_key(&opponent.id));
+    assert!(!ended.sheets.contains_key(&wild.id));
+    assert!(!ended.sheets.contains_key(&npc.id));
+    let mut ready = ended.clone();
+    ready.sheets.get_mut(&player_id).unwrap().hp = campaign.sheets[&player_id].hp;
+    ready.revision += 1;
+    assert!(act(&ready, "gm", launch.clone()).is_err());
+    if let Action::StartPreparedBattle {
+        reviewed_revision, ..
+    } = &mut launch
+    {
+        *reviewed_revision = ready.revision;
+    }
+    let again = act(&ready, "gm", launch).unwrap();
+    let b = again.battle.as_ref().unwrap();
+    assert_eq!(
+        b.combatants
+            .iter()
+            .find(|p| p.sheet_id == opponent.id)
+            .unwrap()
+            .hp,
+        opponent.hp
+    );
+    assert_eq!(
+        b.combatants
+            .iter()
+            .find(|p| p.sheet_id == wild.id)
+            .unwrap()
+            .hp,
+        wild.hp
+    );
+}
+
+#[test]
+fn prepared_host_checks_saved_roster_and_awards_once() {
+    use serde_json::json;
+    let (mut c, t, p) = campaign_with_characters("player");
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let gm = store.player_id.clone();
+    c.gm_id = gm.clone();
+    store.put_campaign(&c).unwrap();
+    let mut wild = pokemon(&trainer("Rookie"), "Pikachu");
+    wild.trainer_id = None;
+    let key = format!("wild/{}", wild.id);
+    let put = |name: &str, kind: &str, data: serde_json::Value| {
+        room::workspace(
+            &store,
+            &c.id,
+            &gm,
+            &WorkspaceRequest {
+                operation: "put".into(),
+                campaign_id: c.id.clone(),
+                id: name.into(),
+                revision: 0,
+                kind: kind.into(),
+                title: name.into(),
+                body: data.to_string(),
+                archived: false,
+                operation_id: id(),
+            },
+        )
+        .unwrap();
+    };
+    put("wild", "enemy", json!({"sheets":[wild]}));
+    put(
+        "scene",
+        "encounter",
+        json!({"slots":1,"field":null,"revisions":{(p.clone()):c.sheets[&p].revision,(key.clone()):1},"choices":{(p.clone()):{"side":"Players","active":true},(key.clone()):{"side":"Opponents","active":true}}}),
+    );
+    let host = room::open_host(
+        Arc::new(Mutex::new(store)),
+        Arc::new(catalog()),
+        c.id.clone(),
+        Arc::new(|_, _| {}),
+        false,
+    )
+    .unwrap();
+    let cmd = |action| Command {
+        id: id(),
+        expected_revision: host.snapshot().unwrap().revision,
+        action,
+    };
+    wild.id = id();
+    wild.owner_id = "campaign:opponent".into();
+    wild.notes.clear();
+    wild.workflow.as_mut().unwrap().ledger.clear();
+    let launch = cmd(Action::StartPreparedBattle {
+        preparation_id: "scene".into(),
+        preparation_revision: 1,
+        reviewed_revision: c.revision,
+        source_keys: vec![p.clone(), key],
+        opponents: vec![wild.clone()],
+        environment: None,
+        sheet_ids: vec![p.clone(), wild.id.clone()],
+        active_sheet_ids: vec![p.clone(), wild.id.clone()],
+        sides: BTreeMap::from([(p, "Players".into()), (wild.id, "Opponents".into())]),
+        slots_per_side: 1,
+    });
+    let mut bad = launch.clone();
+    if let Action::StartPreparedBattle { opponents, .. } = &mut bad.action {
+        opponents[0].name = "Changed".into();
+    }
+    assert_eq!(host.apply(&gm, &bad).unwrap_err().code, "stale");
+    let started = host.apply(&gm, &launch).unwrap();
+    let run_id = started.battle.as_ref().unwrap().id.clone();
+    assert_eq!(host.apply(&gm, &launch).unwrap().revision, started.revision);
+    let ended = host.apply(&gm, &cmd(Action::EndBattle)).unwrap();
+    let points = |c: &Campaign| c.sheets[&t].workflow.as_ref().unwrap().training_points;
+    let reward = cmd(Action::RewardPrepared {
+        run_id,
+        sheet_id: t.clone(),
+        xp: 3,
+        reason: "Session".into(),
+    });
+    host.apply(&gm, &reward).unwrap();
+    assert_eq!(
+        points(&host.apply(&gm, &reward).unwrap()),
+        points(&ended) + 3
+    );
+    assert_eq!(
+        host.apply(&gm, &cmd(reward.action)).unwrap_err().code,
+        "conflict"
+    );
+    assert_eq!(points(&host.snapshot().unwrap()), points(&ended) + 3);
+}

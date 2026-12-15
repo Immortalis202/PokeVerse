@@ -12,7 +12,7 @@ use ts_rs::TS;
 /// handshake, server messages, commands/actions or the campaign snapshot.
 /// Rule changes bump the engine version instead. Peers must match exactly;
 /// the application build version is informational only.
-pub const PROTOCOL: u32 = 121;
+pub const PROTOCOL: u32 = 122;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
@@ -31,8 +31,9 @@ pub struct RoomCommand {
     pub dice_appearance: Option<DiceAppearance>,
 }
 
-/// A read on a room connection: answered only to its sender, it changes
-/// nothing. Sent instead of a command; `request_id` matches the reply.
+/// A request on a room connection, answered only to its sender. Most requests
+/// are reads; workspace puts persist separately from gameplay commands.
+/// `request_id` matches the reply.
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub struct RoomRead {
@@ -44,6 +45,9 @@ pub struct RoomRead {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub enum ReadRequest {
+    Workspace {
+        request: WorkspaceRequest,
+    },
     Portrait {
         trainer_id: String,
         version: u32,
@@ -65,6 +69,33 @@ pub enum ReadRequest {
         before: Option<i64>,
         limit: u32,
     },
+}
+
+/// A workspace operation travels separately from gameplay revisions.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct WorkspaceRequest {
+    pub operation: String,
+    pub campaign_id: String,
+    pub id: String,
+    pub revision: u32,
+    pub kind: String,
+    pub title: String,
+    pub body: String,
+    pub archived: bool,
+    pub operation_id: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct WorkspaceRecord {
+    pub id: String,
+    pub revision: u32,
+    pub kind: String,
+    pub title: String,
+    pub body: String,
+    pub archived: bool,
+    pub author_id: String,
 }
 
 impl From<Command> for RoomCommand {
@@ -105,6 +136,10 @@ pub struct Hello {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub enum ServerMessage {
+    WorkspaceResult {
+        request_id: String,
+        records: Vec<WorkspaceRecord>,
+    },
     Portrait {
         request_id: String,
         rgba: String,
