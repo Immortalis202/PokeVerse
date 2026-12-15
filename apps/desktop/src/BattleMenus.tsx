@@ -25,11 +25,67 @@ import { errorOf } from "./api";
 import { followWindow, prependPage, type OlderHistory } from "./history";
 import { battleAppearance } from "./sheets";
 
-import { workspaceList, type WorkspaceRecord } from "./campaignApi";
-import { readNote } from "./campaignNotes";
+import {
+  campaignWorkspace,
+  workspaceList,
+  type WorkspaceRecord,
+} from "./campaignApi";
+import { readNote, writeNote } from "./campaignNotes";
 
-function PinnedNotes({ campaignId }: { campaignId: string }) {
+function PinnedNotes({
+  campaignId,
+  onDirty,
+}: {
+  campaignId: string;
+  onDirty: (value: boolean) => void;
+}) {
   const [notes, setNotes] = useState<WorkspaceRecord[]>([]);
+  const [title, setTitle] = useState("");
+  const [text, setText] = useState("");
+  useEffect(() => onDirty(!!(title || text)), [title, text, onDirty]);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState("");
+  const pending = useRef<{
+    key: string;
+    id: string;
+    operationId: string;
+  } | null>(null);
+  const save = async () => {
+    if (saving || !title.trim() || !text.trim()) return;
+    const key = JSON.stringify([campaignId, title, text]);
+    if (pending.current?.key !== key)
+      pending.current = {
+        key,
+        id: crypto.randomUUID(),
+        operationId: crypto.randomUUID(),
+      };
+    const attempt = pending.current;
+    setSaving(true);
+    setStatus("Saving…");
+    try {
+      const result = await campaignWorkspace({
+        operation: "put",
+        campaign_id: campaignId,
+        id: attempt.id,
+        revision: 0,
+        kind: "note",
+        title: title.trim(),
+        body: writeNote({ text, pinned: false, tags: "", session: "" }),
+        archived: false,
+        operation_id: attempt.operationId,
+      });
+      if (!result.records.some((r) => r.id === attempt.id))
+        throw new Error("Saved note was not returned. Retry to confirm.");
+      setTitle("");
+      setText("");
+      pending.current = null;
+      setStatus("Saved private note.");
+    } catch (e) {
+      setStatus(errorOf(e).message);
+    } finally {
+      setSaving(false);
+    }
+  };
   const [message, setMessage] = useState("Loading pinned notes…");
   useEffect(() => {
     let live = true;
@@ -53,6 +109,47 @@ function PinnedNotes({ campaignId }: { campaignId: string }) {
   return (
     <details>
       <summary>Private GM notes</summary>
+      {(title || text) && (
+        <p data-unsaved="true">Save this note before ending the battle.</p>
+      )}
+      <label>
+        Quick note title
+        <input
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          disabled={saving}
+        />
+      </label>
+      <label>
+        Quick note
+        <textarea
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          disabled={saving}
+        />
+      </label>
+      <button
+        type="button"
+        disabled={saving || !title.trim() || !text.trim()}
+        onClick={() => void save()}
+      >
+        Save private note
+      </button>
+      {(title || text) && (
+        <button
+          type="button"
+          disabled={saving}
+          onClick={() => {
+            setText("");
+            setTitle("");
+            setStatus("");
+            pending.current = null;
+          }}
+        >
+          Discard quick note
+        </button>
+      )}
+      {status && <p role="status">{status}</p>}
       {!notes.length && <p>{message}</p>}
       {notes.map((n) => (
         <article key={n.id}>
@@ -97,6 +194,8 @@ export default function BattleMenus({
   olderEvents?: OlderEvents;
 }) {
   // Older pages read from the server, joined to the recent window.
+  const [noteDirty, setNoteDirty] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
   const [older, setOlder] = useState<OlderHistory | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [olderError, setOlderError] = useState("");
@@ -637,7 +736,7 @@ export default function BattleMenus({
             aria-label="Battle management"
             hidden={!managementOpen}
           >
-            {managementOpen && (
+            {
               <>
                 <div className="battle-menu-heading">
                   <h2>Manage battle</h2>
@@ -649,7 +748,10 @@ export default function BattleMenus({
                     Close
                   </button>
                 </div>
-                <PinnedNotes campaignId={campaign.id} />
+                <PinnedNotes campaignId={campaign.id} onDirty={setNoteDirty} />
+                {noteDirty && (
+                  <p>Save or discard the quick note to end battle.</p>
+                )}
                 <div className="battle-management-actions">
                   <button
                     type="button"
@@ -663,17 +765,71 @@ export default function BattleMenus({
                   </button>
                   <button
                     type="button"
-                    disabled={management.disabled}
+                    disabled={management.disabled || noteDirty}
                     onClick={() => {
-                      closeManagement();
-                      void management.execute({ type: "end_battle" });
+                      if (
+                        battle.combatants.some(
+                          (c) => c.owner_id === "campaign:opponent",
+                        )
+                      )
+                        setConfirmEnd(true);
+                      else {
+                        closeManagement();
+                        void management.execute({ type: "end_battle" });
+                      }
                     }}
                   >
                     <Flag size={16} aria-hidden="true" /> End battle
                   </button>
                 </div>
+                {confirmEnd &&
+                  battle.combatants.some(
+                    (c) => c.owner_id === "campaign:opponent",
+                  ) && (
+                    <div
+                      role="alertdialog"
+                      aria-label="Confirm end prepared battle"
+                    >
+                      <h3>End this prepared battle?</h3>
+                      <p>
+                        Player HP and conditions will be written back. Opponent
+                        battle copies are discarded; saved NPC teams start fresh
+                        next time.
+                      </p>
+                      {battle.combatants.some((c) => c.pending_damage) && (
+                        <p>Pending damage decisions remain.</p>
+                      )}
+                      {battle.flow &&
+                        (battle.flow.queue.length > 0 ||
+                          battle.flow.window ||
+                          battle.flow.deferred ||
+                          battle.flow.held.length > 0) && (
+                          <p>
+                            Queued actions, held actions or a decision window
+                            remain unresolved.
+                          </p>
+                        )}
+                      <button
+                        type="button"
+                        disabled={management.disabled || noteDirty}
+                        onClick={() => {
+                          setConfirmEnd(false);
+                          closeManagement();
+                          void management.execute({ type: "end_battle" });
+                        }}
+                      >
+                        Confirm end battle
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmEnd(false)}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  )}
               </>
-            )}
+            }
           </section>
         </>
       )}

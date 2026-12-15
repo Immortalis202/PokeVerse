@@ -16,18 +16,22 @@ export default function CharacterHistory({
   catalog,
   connected,
   load,
+  onlySheetId,
 }: {
   campaign: Campaign;
   playerId: string;
   catalog: Catalog;
   connected: boolean;
+  onlySheetId?: string;
   load: (sheetId: string, before: number | null) => Promise<HistoryPage>;
 }) {
   const gm = campaign.gm_id === playerId;
   const characters = sheetValues(campaign.sheets)
     .filter(
       (s) =>
-        s.owner_id !== "campaign:opponent" && (gm || s.owner_id === playerId),
+        (!onlySheetId || onlySheetId === s.id) &&
+        s.owner_id !== "campaign:opponent" &&
+        (gm || s.owner_id === playerId),
     )
     .sort((a, b) =>
       a.kind === b.kind

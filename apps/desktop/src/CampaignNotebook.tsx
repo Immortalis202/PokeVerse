@@ -1,4 +1,10 @@
 import "./CampaignWorkspace.css";
+import type { Campaign } from "./bindings/Campaign";
+import {
+  convertHandoutImage,
+  readHandout,
+  writeHandout,
+} from "./handoutImages";
 import { readNote, writeNote } from "./campaignNotes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -14,6 +20,9 @@ type Props = {
   connected: boolean;
   mode: "notes" | "handouts" | "journal";
   isGm: boolean;
+  campaign?: Campaign;
+  initialId?: string;
+  onOpenRecord?: (kind: string, id: string) => void;
 };
 type Draft = {
   id: string;
@@ -44,6 +53,9 @@ export default function CampaignNotebook({
   connected,
   mode,
   isGm,
+  campaign,
+  initialId,
+  onOpenRecord,
 }: Props) {
   const [records, setRecords] = useState<WorkspaceRecord[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -57,12 +69,14 @@ export default function CampaignNotebook({
   const [showArchived, setShowArchived] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [converting, setConverting] = useState(false);
   const [status, setStatus] = useState("");
   const [preview, setPreview] = useState<{
     id: string;
     kind: "handout" | "shared";
     title: string;
     body: string;
+    image?: string;
   } | null>(null);
   const lastWrite = useRef<{ key: string; operation_id: string } | null>(null);
   const writeId = (item: Draft) => {
@@ -72,6 +86,8 @@ export default function CampaignNotebook({
     return lastWrite.current.operation_id;
   };
   const bodyRef = useRef<HTMLTextAreaElement>(null);
+  const openedInitial = useRef("");
+  const [linkChoice, setLinkChoice] = useState("");
   const load = useCallback(async () => {
     if (!connected) return;
     try {
@@ -88,6 +104,29 @@ export default function CampaignNotebook({
     return () => window.clearInterval(timer);
   }, [load, connected]);
   useEffect(() => {
+    const key = `${campaignId}:${initialId ?? ""}`;
+    if (
+      !initialId ||
+      openedInitial.current === key ||
+      dirty ||
+      preview ||
+      saving
+    )
+      return;
+    const found = records.find(
+      (r) =>
+        r.id === initialId &&
+        ((mode === "notes" && r.kind === "note") ||
+          ((mode === "handouts" || mode === "journal") &&
+            r.kind === "handout")),
+    );
+    if (!found) return;
+    openedInitial.current = key;
+    setDraft(found);
+    setFilter(found.kind);
+    setShowArchived(found.archived);
+  }, [records, initialId, campaignId, mode, dirty, preview, saving]);
+  useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
       if (dirty) event.preventDefault();
     };
@@ -95,7 +134,8 @@ export default function CampaignNotebook({
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
   const guarded = (action: () => void) => {
-    if (dirty || preview || saving) setPendingAction(() => action);
+    if (dirty || preview || saving || converting)
+      setPendingAction(() => action);
     else action();
   };
   const choose = (next: Draft | null) =>
@@ -167,7 +207,9 @@ export default function CampaignNotebook({
     (r) =>
       r.kind === filter &&
       (showArchived ? r.archived : !r.archived) &&
-      `${r.title}\n${r.body}`.toLowerCase().includes(search.toLowerCase()),
+      `${r.title}\n${r.kind === "handout" ? readHandout(r.body).text : r.body}`
+        .toLowerCase()
+        .includes(search.toLowerCase()),
   );
   const editable =
     draft &&
@@ -182,6 +224,22 @@ export default function CampaignNotebook({
     if (!latest || latest.revision !== draft.revision) setDraft(latest ?? null);
   }, [records, connected, draft, editable, saving]);
   const note = draft?.kind === "note" ? readNote(draft.body) : null;
+  const handout = draft?.kind === "handout" ? readHandout(draft.body) : null;
+  const linkOptions = [
+    ...records
+      .filter(
+        (r) =>
+          ["npc", "enemy", "encounter", "note", "handout"].includes(r.kind) &&
+          r.id !== draft?.id,
+      )
+      .map((r) => ({ kind: r.kind, id: r.id, label: r.title || "Untitled" })),
+    ...Object.values(campaign?.sheets ?? {})
+      .filter((sheet) => sheet != null)
+      .filter(
+        (sheet) => sheet.owner_id !== "campaign:opponent" && !sheet.archived,
+      )
+      .map((sheet) => ({ kind: "sheet", id: sheet.id, label: sheet.name })),
+  ];
   const startCopy = (kind: "handout" | "shared") => {
     if (!draft) return;
     const area = bodyRef.current;
@@ -195,12 +253,15 @@ export default function CampaignNotebook({
     setPreview({ id: crypto.randomUUID(), kind, title: "", body: selected });
   };
   const publish = async (archive = false) => {
-    if (!preview || !connected || saving) return;
+    if (!preview || !connected || saving || converting) return;
     const copy = {
       ...newDraft(preview.kind, playerId),
       id: preview.id,
       title: preview.title,
-      body: preview.body,
+      body:
+        preview.kind === "handout"
+          ? writeHandout({ text: preview.body, image: preview.image })
+          : preview.body,
       archived: archive,
     };
     setSaving(true);
@@ -223,7 +284,9 @@ export default function CampaignNotebook({
   return (
     <section
       className="campaign-notebook"
-      data-unsaved={dirty || !!preview || saving ? "true" : undefined}
+      data-unsaved={
+        dirty || !!preview || saving || converting ? "true" : undefined
+      }
     >
       <h2>
         {mode === "notes"
@@ -364,19 +427,168 @@ export default function CampaignNotebook({
               <textarea
                 ref={bodyRef}
                 rows={14}
-                value={note?.text ?? draft.body}
+                value={note?.text ?? handout?.text ?? draft.body}
                 readOnly={!editable || saving}
                 onChange={(e) =>
                   edit({
                     body: note
                       ? writeNote({ ...note, text: e.target.value })
-                      : e.target.value,
+                      : handout
+                        ? writeHandout({ ...handout, text: e.target.value })
+                        : e.target.value,
                   })
                 }
               />
             </label>
+            {handout?.image && (
+              <img
+                src={handout.image}
+                alt="Handout"
+                style={{ maxWidth: "100%" }}
+              />
+            )}
+            {handout && editable && (
+              <label>
+                Replace image{" "}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  disabled={saving || converting}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      setConverting(true);
+                      void convertHandoutImage(file)
+                        .then((image) => {
+                          setDraft((current) =>
+                            current && current.id === draft.id
+                              ? {
+                                  ...current,
+                                  body: writeHandout({
+                                    ...readHandout(current.body),
+                                    image,
+                                  }),
+                                }
+                              : current,
+                          );
+                          setDirty(true);
+                        })
+                        .catch((error) => setStatus(message(error)))
+                        .finally(() => setConverting(false));
+                    }
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            )}
+            {handout?.image && editable && (
+              <button
+                onClick={() =>
+                  edit({ body: writeHandout({ text: handout.text }) })
+                }
+              >
+                Remove image
+              </button>
+            )}
+            {note && (
+              <div aria-label="Markdown preview">
+                <strong>Preview</strong>
+                {note.text.split("\n").map((line, index) => (
+                  <p key={index}>
+                    {line
+                      .split(/(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g)
+                      .map((part, i) =>
+                        part.startsWith("**") && part.endsWith("**") ? (
+                          <strong key={i}>{part.slice(2, -2)}</strong>
+                        ) : part.startsWith("*") && part.endsWith("*") ? (
+                          <em key={i}>{part.slice(1, -1)}</em>
+                        ) : part.startsWith("`") && part.endsWith("`") ? (
+                          <code key={i}>{part.slice(1, -1)}</code>
+                        ) : (
+                          part
+                        ),
+                      )}
+                  </p>
+                ))}
+              </div>
+            )}
             {note && editable && (
               <div>
+                <label>
+                  Place{" "}
+                  <input
+                    value={note.place ?? ""}
+                    onChange={(e) =>
+                      edit({
+                        body: writeNote({ ...note, place: e.target.value }),
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  Link record{" "}
+                  <select
+                    value={linkChoice}
+                    onChange={(e) => setLinkChoice(e.target.value)}
+                  >
+                    <option value="">Choose a record</option>
+                    {linkOptions.map((link) => (
+                      <option
+                        key={`${link.kind}:${link.id}`}
+                        value={JSON.stringify(link)}
+                      >
+                        {link.kind}: {link.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  disabled={!linkChoice || saving}
+                  onClick={() => {
+                    const link = JSON.parse(linkChoice);
+                    edit({
+                      body: writeNote({
+                        ...note,
+                        links: [
+                          ...(note.links ?? []).filter(
+                            (item) =>
+                              item.kind !== link.kind || item.id !== link.id,
+                          ),
+                          link,
+                        ],
+                      }),
+                    });
+                    setLinkChoice("");
+                  }}
+                >
+                  Add link
+                </button>
+                {(note.links ?? []).map((link) => (
+                  <div key={`${link.kind}:${link.id}`}>
+                    <button
+                      onClick={() => onOpenRecord?.(link.kind, link.id)}
+                      disabled={!onOpenRecord}
+                    >
+                      {link.kind}: {link.label}
+                    </button>
+                    <button
+                      disabled={saving}
+                      onClick={() =>
+                        edit({
+                          body: writeNote({
+                            ...note,
+                            links: note.links?.filter(
+                              (item) =>
+                                item.kind !== link.kind || item.id !== link.id,
+                            ),
+                          }),
+                        })
+                      }
+                    >
+                      Remove link
+                    </button>
+                  </div>
+                ))}
                 <label>
                   <input
                     type="checkbox"
@@ -419,13 +631,13 @@ export default function CampaignNotebook({
             {editable && (
               <>
                 <button
-                  disabled={!dirty || !connected || saving}
+                  disabled={!dirty || !connected || saving || converting}
                   onClick={() => void save()}
                 >
                   Save
                 </button>
                 <button
-                  disabled={!connected || dirty || saving}
+                  disabled={!connected || dirty || saving || converting}
                   onClick={() =>
                     void save({ ...draft, archived: !draft.archived })
                   }
@@ -474,7 +686,7 @@ export default function CampaignNotebook({
             {preview.kind === "shared" ? "Share a copy" : "Draft handout"}
           </h3>
           <p>
-            Only the text below will be published
+            Only the content shown here will be published
             {preview.kind === "shared" ? ` by ${playerId}` : " to the party"}.
           </p>
           <label>
@@ -494,21 +706,69 @@ export default function CampaignNotebook({
               onChange={(e) => setPreview({ ...preview, body: e.target.value })}
             />
           </label>
+          {preview.kind === "handout" && (
+            <>
+              <label>
+                Choose image{" "}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif"
+                  disabled={converting}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) {
+                      setConverting(true);
+                      void convertHandoutImage(file)
+                        .then((image) =>
+                          setPreview((current) =>
+                            current && current.id === preview.id
+                              ? { ...current, image }
+                              : current,
+                          ),
+                        )
+                        .catch((error) => setStatus(message(error)))
+                        .finally(() => setConverting(false));
+                    }
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              {preview.image && (
+                <>
+                  <img
+                    src={preview.image}
+                    alt="Player preview"
+                    style={{ maxWidth: "100%" }}
+                  />
+                  <button
+                    onClick={() => setPreview({ ...preview, image: undefined })}
+                  >
+                    Remove image
+                  </button>
+                </>
+              )}
+            </>
+          )}
           <button
-            disabled={!connected || saving}
+            disabled={!connected || saving || converting}
             onClick={() => void publish(false)}
           >
             Confirm and publish
           </button>
           {preview.kind === "handout" && (
             <button
-              disabled={!connected || saving}
+              disabled={!connected || saving || converting}
               onClick={() => void publish(true)}
             >
               Save draft
             </button>
           )}
-          <button onClick={() => setPreview(null)}>Cancel</button>
+          <button
+            disabled={saving || converting}
+            onClick={() => setPreview(null)}
+          >
+            Cancel
+          </button>
         </div>
       )}
       {conflict && draft && (

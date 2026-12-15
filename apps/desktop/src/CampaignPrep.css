@@ -26,3 +26,10 @@
     grid-template-columns: 1fr;
   }
 }
+
+.campaign-prep-portrait {
+  display: block;
+  max-width: 180px;
+  max-height: 180px;
+  object-fit: contain;
+}

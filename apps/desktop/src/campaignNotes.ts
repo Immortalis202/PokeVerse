@@ -1,8 +1,11 @@
+export type NoteLink = { kind: string; id: string; label: string };
 export type NoteContent = {
   text: string;
   pinned: boolean;
   tags: string;
   session: string;
+  place?: string;
+  links?: NoteLink[];
 };
 export function readNote(body: string): NoteContent {
   try {
@@ -21,6 +24,26 @@ export function readNote(body: string): NoteContent {
         pinned: v.pinned === true,
         tags: typeof v.tags === "string" ? v.tags : "",
         session: typeof v.session === "string" ? v.session : "",
+        ...(typeof v.place === "string" && v.place ? { place: v.place } : {}),
+        ...(Array.isArray(v.links)
+          ? {
+              links: v.links.filter(
+                (link): link is NoteLink =>
+                  typeof link === "object" &&
+                  link !== null &&
+                  [
+                    "sheet",
+                    "npc",
+                    "enemy",
+                    "encounter",
+                    "note",
+                    "handout",
+                  ].includes(link.kind) &&
+                  typeof link.id === "string" &&
+                  typeof link.label === "string",
+              ),
+            }
+          : {}),
       };
     }
   } catch {

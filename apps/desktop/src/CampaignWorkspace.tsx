@@ -1,4 +1,9 @@
 import "./CampaignWorkspace.css";
+import WorkflowRoom from "./WorkflowRoom";
+import CharacterHistory from "./CharacterHistory";
+import { api } from "./api";
+import { readRun } from "./encounterReview";
+import { readHandout } from "./handoutImages";
 import { useState, useEffect } from "react";
 import { workspaceList, type WorkspaceRecord } from "./campaignApi";
 import { readNote } from "./campaignNotes";
@@ -14,6 +19,7 @@ type Props = {
   catalog: Catalog;
   playerId: string;
   connected: boolean;
+  disabled: boolean;
   execute: (action: Action) => Promise<boolean>;
   navigate: (page: string) => void;
   guardNavigation: (action: () => void) => void;
@@ -25,6 +31,7 @@ export default function CampaignWorkspace({
   catalog,
   playerId,
   connected,
+  disabled,
   execute,
   navigate,
   guardNavigation,
@@ -32,6 +39,22 @@ export default function CampaignWorkspace({
   award,
 }: Props) {
   const [tab, setTab] = useState("Today");
+  const [initialId, setInitialId] = useState<string>();
+  const onOpenRecord = (kind: string, id: string) =>
+    guardNavigation(() => {
+      const target: Record<string, string> = {
+        sheet: "Party",
+        npc: "NPCs",
+        enemy: "Enemies",
+        encounter: "Encounters",
+        note: "Notes",
+        handout: "GM Handouts",
+      };
+      if (!target[kind]) return;
+      if (kind === "sheet") setSelected(id);
+      setInitialId(id);
+      setTab(target[kind]);
+    });
   const [notes, setNotes] = useState<WorkspaceRecord[]>([]);
   useEffect(() => {
     let live = true;
@@ -41,7 +64,9 @@ export default function CampaignWorkspace({
           if (live)
             setNotes(
               result.records.filter(
-                (r) => ["encounter", "note"].includes(r.kind) && !r.archived,
+                (r) =>
+                  ["encounter", "note", "handout", "run"].includes(r.kind) &&
+                  !r.archived,
               ),
             );
         })
@@ -62,6 +87,7 @@ export default function CampaignWorkspace({
   const tabs = [
     "Today",
     "Party",
+    "Requests",
     "NPCs",
     "Enemies",
     "Encounters",
@@ -81,7 +107,12 @@ export default function CampaignWorkspace({
             key={t}
             type="button"
             aria-current={tab === t ? "page" : undefined}
-            onClick={() => guardNavigation(() => setTab(t))}
+            onClick={() =>
+              guardNavigation(() => {
+                setInitialId(undefined);
+                setTab(t);
+              })
+            }
           >
             {t}
           </button>
@@ -90,12 +121,56 @@ export default function CampaignWorkspace({
       {tab === "Today" && (
         <div>
           <h2>Today</h2>
+          {notes
+            .filter((r) => r.kind === "handout" && r.id.startsWith("recap-"))
+            .sort(
+              (a, b) => Number(b.id.split("-")[1]) - Number(a.id.split("-")[1]),
+            )
+            .slice(0, 1)
+            .map((r) => (
+              <article key={r.id} className="panel">
+                <h3>Last published recap</h3>
+                <button onClick={() => onOpenRecord("handout", r.id)}>
+                  {r.title}
+                </button>
+                <p>{readHandout(r.body).text}</p>
+              </article>
+            ))}
+          {notes
+            .filter((r) => r.kind === "run" && readRun(r).finished)
+            .sort(
+              (a, b) =>
+                (readRun(b).finishedRevision ?? 0) -
+                (readRun(a).finishedRevision ?? 0),
+            )
+            .slice(0, 1)
+            .map((r) => {
+              const run = readRun(r);
+              return (
+                <article className="panel" key={r.id}>
+                  <h3>Last battle · {r.title}</h3>
+                  <p>
+                    {run.rounds ? "Ended in round " + run.rounds + " · " : ""}
+                    {Object.keys(run.awards).length} of {run.trainers.length}{" "}
+                    trainers awarded
+                  </p>
+                  <button onClick={() => onOpenRecord("encounter", run.source)}>
+                    Review rewards and draft recap
+                  </button>
+                </article>
+              );
+            })}
           <h3>Prepared encounters</h3>
           <p>
+            {!notes.some((r) => r.kind === "encounter") &&
+              "No encounters prepared yet."}
             {notes
               .filter((r) => r.kind === "encounter")
-              .map((r) => r.title)
-              .join(" · ") || "No encounters prepared yet."}
+              .map((r) => (
+                <button key={r.id} onClick={() => onOpenRecord(r.kind, r.id)}>
+                  {r.title}
+                </button>
+              ))}
           </p>
           <h3>Pinned notes</h3>
           {!notes.some((n) => n.kind === "note" && readNote(n.body).pinned) && (
@@ -105,7 +180,10 @@ export default function CampaignWorkspace({
             .filter((n) => n.kind === "note" && readNote(n.body).pinned)
             .map((n) => (
               <p key={n.id}>
-                <strong>{n.title}</strong> · {readNote(n.body).text}
+                <button onClick={() => onOpenRecord(n.kind, n.id)}>
+                  {n.title}
+                </button>{" "}
+                · {readNote(n.body).text}
               </p>
             ))}
           {campaign.battle?.active && (
@@ -121,8 +199,16 @@ export default function CampaignWorkspace({
           <button onClick={() => setTab("Encounters")}>Encounter</button>
           <button onClick={() => setTab("Notes")}>Note</button>
           <button onClick={() => setTab("GM Handouts")}>Publish recap</button>
-          <button onClick={() => navigate("Room")}>Review requests</button>
+          <button onClick={() => setTab("Requests")}>Review requests</button>
         </div>
+      )}
+      {tab === "Requests" && (
+        <WorkflowRoom
+          campaign={campaign}
+          playerId={playerId}
+          disabled={disabled}
+          execute={execute}
+        />
       )}
       {tab === "Party" && (
         <div>
@@ -153,6 +239,45 @@ export default function CampaignWorkspace({
                 <p>
                   {sheet.rank} · HP {sheet.hp}/{sheet.max_hp}
                 </p>
+                {sheet.trainer_bio && (
+                  <dl>
+                    {Object.entries(sheet.trainer_bio)
+                      .filter(([, v]) => v)
+                      .map(([k, v]) => (
+                        <div key={k}>
+                          <dt>{k.replaceAll("_", " ")}</dt>
+                          <dd>{v}</dd>
+                        </div>
+                      ))}
+                  </dl>
+                )}
+                {sheet.workflow && (
+                  <p>
+                    Will {sheet.workflow.will}/{sheet.workflow.max_will} ·{" "}
+                    {sheet.workflow.training_points} TP ·{" "}
+                    {sheet.workflow.status}
+                  </p>
+                )}
+                <p>
+                  {[sheet.ability, sheet.nature].filter(Boolean).join(" · ")}
+                </p>
+                <p>
+                  Attributes ·{" "}
+                  {Object.entries(sheet.stats)
+                    .map(([name, value]) => name + " " + value)
+                    .join(", ")}
+                </p>
+                <p>
+                  Skills ·{" "}
+                  {Object.entries(sheet.skills)
+                    .filter(([, n]) => n)
+                    .map(([name, value]) => name + " " + value)
+                    .join(", ") || "None"}
+                </p>
+                <p>
+                  Held items ·{" "}
+                  {sheet.held_items?.map((i) => i.name).join(", ") || "None"}
+                </p>
                 <p>Conditions: {sheet.conditions.join(", ") || "None"}</p>
                 <p>Moves: {sheet.moves.join(", ") || "None"}</p>
                 <p>
@@ -161,7 +286,19 @@ export default function CampaignWorkspace({
                     .map(([name, quantity]) => `${name} × ${quantity}`)
                     .join(", ") || "Empty"}
                 </p>
-                <button disabled={!connected} onClick={() => adjust(sheet.id)}>
+                <details>
+                  <summary>Character history</summary>
+                  <CharacterHistory
+                    key={sheet.id}
+                    onlySheetId={sheet.id}
+                    campaign={campaign}
+                    catalog={catalog}
+                    connected={connected}
+                    playerId={playerId}
+                    load={(id, before) => api.characterHistory(id, before, 25)}
+                  />
+                </details>
+                <button disabled={disabled} onClick={() => adjust(sheet.id)}>
                   Adjust as GM
                 </button>
                 {sheet.kind === "trainer" && (
@@ -169,7 +306,7 @@ export default function CampaignWorkspace({
                     Award Training Points
                   </button>
                 )}
-                <button onClick={() => navigate("Room")}>
+                <button onClick={() => setTab("Requests")}>
                   Review requests
                 </button>
               </article>
@@ -177,9 +314,16 @@ export default function CampaignWorkspace({
           </div>
         </div>
       )}
+      {tab === "Encounters" && (
+        <button onClick={() => navigate("Training encounters")}>
+          Training encounters
+        </button>
+      )}
       {(tab === "NPCs" || tab === "Enemies" || tab === "Encounters") && (
         <CampaignPrep
-          key={tab}
+          key={tab + initialId}
+          initialId={initialId}
+          onOpenRecord={onOpenRecord}
           tab={tab}
           campaign={campaign}
           catalog={catalog}
@@ -191,10 +335,13 @@ export default function CampaignWorkspace({
       )}
       {tab === "Notes" && (
         <CampaignNotebook
-          key={`${campaign.id}:${playerId}:notes`}
+          key={`${campaign.id}:${playerId}:notes:${initialId}`}
           campaignId={campaign.id}
           playerId={playerId}
           connected={connected}
+          campaign={campaign}
+          initialId={initialId}
+          onOpenRecord={onOpenRecord}
           mode="notes"
           isGm
         />
@@ -205,6 +352,7 @@ export default function CampaignWorkspace({
           campaignId={campaign.id}
           playerId={playerId}
           connected={connected}
+          initialId={initialId}
           mode="handouts"
           isGm
         />

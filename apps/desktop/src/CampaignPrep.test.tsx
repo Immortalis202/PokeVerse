@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copyPreparedSheets } from "./CampaignPrep";
+import { copyPreparedSheets } from "./copyPreparedSheets";
 import { newSheet } from "./sheets";
 
 describe("private preparation copies", () => {
@@ -18,6 +18,10 @@ describe("private preparation copies", () => {
         },
       ],
     };
+    trainer.workflow!.training_points = 12;
+    trainer.workflow!.legacy_xp = 9;
+    pokemon.xp = 7;
+    pokemon.workflow!.training_points = 7;
     const [copyTrainer, copyPokemon] = copyPreparedSheets(
       [trainer, pokemon],
       "new-gm",
@@ -30,6 +34,12 @@ describe("private preparation copies", () => {
     expect(copyPokemon.held_items?.[0].origin_sheet_id).toBe(copyPokemon.id);
     expect([copyTrainer.notes, copyPokemon.notes]).toEqual(["", ""]);
     expect(trainer.notes).toBe("secret");
+    expect(copyTrainer.workflow?.training_points).toBe(0);
+    expect(copyTrainer.workflow?.legacy_xp).toBe(0);
+    expect(copyTrainer.workflow?.ledger).toEqual([]);
+    expect(copyPokemon.xp).toBe(0);
+    expect(copyPokemon.workflow?.training_points).toBe(0);
+    expect(trainer.workflow?.training_points).toBe(12);
   });
   it("keeps independent wild copies trainerless", () => {
     const wild = newSheet("gm", "pokemon");

@@ -71,3 +71,52 @@
   border: 1px solid var(--line);
   box-shadow: 0 0 0 100vmax #0009;
 }
+
+.campaign-workspace :is(article, fieldset, .list-row, .form-grid > *),
+.campaign-notebook :is(article, fieldset, .notebook-layout > *) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.campaign-party dl > div {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) 3fr;
+  gap: 0.75rem;
+  padding: 0.4rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.campaign-party dt {
+  text-transform: capitalize;
+}
+.campaign-party dd {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.campaign-workspace nav [aria-current="page"],
+.campaign-notebook nav [aria-pressed="true"] {
+  box-shadow: inset 0 -3px currentColor;
+}
+.prep-scenes .notice img {
+  object-fit: contain;
+  vertical-align: middle;
+}
+.prep-scenes .list-row {
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.campaign-notebook [aria-label="Markdown preview"] {
+  border-inline-start: 3px solid var(--line);
+  padding-inline: 1rem;
+}
+@media (max-width: 720px) {
+  .campaign-workspace,
+  .campaign-notebook {
+    padding: 0.75rem;
+  }
+  .campaign-workspace .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .campaign-workspace :is(select, input, textarea),
+  .campaign-notebook select {
+    max-width: 100%;
+  }
+}

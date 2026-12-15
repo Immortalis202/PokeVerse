@@ -6,13 +6,15 @@ Design proposal · 15 December 2026 · Baseline [GM workflow review](GM-WORKFLOW
 
 Protocol 122 requires updating the client and server together. Campaign preparation, private notebooks and published entries live in the server campaign database. Existing campaigns get the workspace tables on first use. Backup and restore include these records. Editing requires a connection. Keep the editor open to preserve unsent changes.
 
-- **Campaign** opens on Today. Use Party for squad inspection and targeted adjustments. Room handles requests and general awards.
-- **NPCs and Enemies** store private trainers, their teams, wild opponents and reusable groups. Finish each battle sheet before launch.
-- **Encounters** saves a lineup, field, private instructions and reward notes. Review starters before confirming. Reopen or save again if a source changed. Player resources persist. NPC and wild sheets are temporary copies. Reopen the preparation after battle to award participating trainers once each per run. A separate Room award is independent.
-- **Notes** supports tags, session labels, search, pins and archive. Open Manage battle to read pinned notes during combat.
-- **Journal** separates GM Handouts from Player Journal. Handouts support text previews and unpublished drafts under Archived or withdrawn. Personal notes are author-only. Sharing creates an independent party copy. The author can withdraw it and the GM can hide it.
+- **Today** links to pinned notes, prepared encounters, the last completed battle and the latest published battle recap. Party includes stats, resources, trainer profiles, history and targeted adjustments. Requests shows the proposed result beside the current sheet, warnings and a separate reason for each decision.
+- **NPCs and Enemies** support portraits, affiliations, relationships, motivations, linked notes, team editing and wild copies. Reviewed sheets still receive final server validation at launch.
+- **Encounters** supports reusable templates and one-off wild opponents. Choose a rank, quantity and exact form, then complete the sheet in the existing editor. Edit each copy independently or save it as a template. A preparation stores a private title, objectives, linked note, instructions, suggested rewards, lineup and field. Only the optional public title goes into the party log. Review the opening lineup and any changed sheets before launch.
+- **Manage battle** shows pinned GM notes and accepts quick private notes. Prepared battles show a confirmation with pending actions and consequences before ending. Player resources persist. NPC and wild sheets reset. Open the finished run to award participating trainers once each. Room awards remain independent.
+- **Recaps** start as unpublished GM Handouts. The draft uses the public title and round count. Add the outcome and next steps, then explicitly publish. Older runs without that metadata start with a generic draft. Runs record participants, completion and credits. They do not store a replay.
+- **Private notes** support tags, session labels, places, pins and links to campaign records. The inline Markdown preview accepts bold, emphasis and code. Only selected text enters a new handout preview.
+- **Journal** separates GM Handouts from Player Journal. Handouts support text, image preview and unpublished drafts under Archived or withdrawn. Local images and NPC portraits are converted to JPEG with a maximum long edge of 640 pixels to fit the current workspace record limit. Personal notes are author-only. Sharing creates an independent party copy. The author can withdraw it and the GM can hide it.
 
-The remaining design work includes image handouts, linked records, richer NPC profiles, inline request comparisons and a fuller session recap. The battle menu currently reads pinned notes. Use Campaign to edit them. A run records participants, completion and credits. It does not preserve a battle replay. The native paired-device walkthrough below remains outstanding.
+The paired-device and narrow-window walkthrough below remains outstanding. The existing Training workflow stays separate. Automatic generation of a complete legal wild build and post-battle captures are outside this implementation.
 
 ## An evening at the flooded pass
 

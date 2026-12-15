@@ -541,6 +541,7 @@ export default function App() {
             catalog &&
             campaign.gm_id === me && (
               <CampaignWorkspace
+                disabled={busy || !connected || !!pending}
                 key={JSON.stringify([campaign.id, me])}
                 campaign={campaign}
                 catalog={catalog}

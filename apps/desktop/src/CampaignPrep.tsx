@@ -8,6 +8,7 @@ import { campaignWorkspace } from "./campaignApi";
 import { newSheet } from "./sheets";
 import SheetEditor from "./SheetEditor";
 import PreparedEncounters from "./PreparedEncounters";
+import { convertHandoutImage } from "./handoutImages";
 import "./CampaignPrep.css";
 
 export type PrepProps = {
@@ -18,6 +19,8 @@ export type PrepProps = {
   connected: boolean;
   execute: (action: Action) => Promise<boolean>;
   onBattle: () => void;
+  initialId?: string;
+  onOpenRecord?: (kind: string, id: string) => void;
 };
 type RecordItem = {
   id: string;
@@ -34,6 +37,11 @@ type Body = {
   location?: string;
   tags?: string;
   attitude?: string;
+  affiliation?: string;
+  motivation?: string;
+  relationships?: string;
+  linkedNotes?: string[] | string;
+  portrait?: string;
   type?: "wild" | "group";
   members?: string[];
 };
@@ -45,38 +53,21 @@ function parse(record: RecordItem): Body {
     return { sheets: [] };
   }
 }
-export function copyPreparedSheets(sheets: Sheet[], owner: string): Sheet[] {
-  const ids = new Map(sheets.map((s) => [s.id, crypto.randomUUID()]));
-  return sheets.map((s) => {
-    const id = ids.get(s.id)!;
-    const copyItems = (items: Sheet["held_items"]) =>
-      items?.map((item) => ({
-        ...item,
-        id: crypto.randomUUID(),
-        origin_sheet_id: id,
-      }));
-    return {
-      ...s,
-      id,
-      owner_id: owner,
-      revision: 0,
-      notes: "",
-      trainer_bio: undefined,
-      trainer_id: s.trainer_id ? (ids.get(s.trainer_id) ?? null) : null,
-      held_items: copyItems(s.held_items),
-      stored_items: copyItems(s.stored_items),
-    };
-  });
-}
+import { copyPreparedSheets } from "./copyPreparedSheets";
 export default function CampaignPrep(props: PrepProps) {
   const { tab, campaign, catalog, playerId, connected } = props;
+  const [notes, setNotes] = useState<RecordItem[]>([]);
+  const [portrait, setPortrait] = useState<string | undefined>();
   const [records, setRecords] = useState<RecordItem[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(
+    props.initialId ?? null,
+  );
   const [editor, setEditor] = useState<Sheet | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [dirty, setDirty] = useState(false);
+  const [quantity, setQuantity] = useState(1);
   const [wildRank, setWildRank] = useState("Rookie");
   const [pending, setPending] = useState<{
     fingerprint: string;
@@ -97,6 +88,7 @@ export default function CampaignPrep(props: PrepProps) {
         archived: false,
         operation_id: "",
       });
+      setNotes(result.records.filter((r) => (r.kind as string) === "note"));
       setRecords(
         result.records.filter((r) => r.kind === "npc" || r.kind === "enemy"),
       );
@@ -122,6 +114,10 @@ export default function CampaignPrep(props: PrepProps) {
         body: JSON.stringify(body),
         archived: record.archived,
       };
+      if (new TextEncoder().encode(data.body).length > 262144)
+        throw Error(
+          "This preparation exceeds the 256 KiB limit. Reduce the portrait or sheet content.",
+        );
       const fingerprint = JSON.stringify(data);
       const operation_id =
         pending?.fingerprint === fingerprint
@@ -173,6 +169,16 @@ export default function CampaignPrep(props: PrepProps) {
   }
   const record = records.find((r) => r.id === selected);
   const body = record ? parse(record) : null;
+  useEffect(() => {
+    const value = record ? parse(record).portrait : undefined;
+    setPortrait(
+      value &&
+        /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value) &&
+        value.length <= 160000
+        ? value
+        : undefined,
+    );
+  }, [record?.id, record?.revision]);
   const placeholder =
     body?.type === "wild"
       ? {
@@ -285,9 +291,21 @@ export default function CampaignPrep(props: PrepProps) {
           >
             <form
               onChange={() => setDirty(true)}
-              onReset={() => setDirty(false)}
+              onReset={() => {
+                setDirty(false);
+                setPortrait(
+                  body.portrait &&
+                    /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(
+                      body.portrait,
+                    ) &&
+                    body.portrait.length <= 160000
+                    ? body.portrait
+                    : undefined,
+                );
+              }}
               onSubmit={(event) => {
                 event.preventDefault();
+                if (busy || record.archived || !connected) return;
                 const data = new FormData(event.currentTarget);
                 const title = String(data.get("title") ?? "").trim();
                 if (!title) {
@@ -304,6 +322,13 @@ export default function CampaignPrep(props: PrepProps) {
                           location: String(data.get("location") ?? ""),
                           tags: String(data.get("tags") ?? ""),
                           attitude: String(data.get("attitude") ?? ""),
+                          affiliation: String(data.get("affiliation") ?? ""),
+                          motivation: String(data.get("motivation") ?? ""),
+                          relationships: String(
+                            data.get("relationships") ?? "",
+                          ),
+                          linkedNotes: data.getAll("linkedNotes").map(String),
+                          portrait,
                         }
                       : {}),
                   },
@@ -324,12 +349,119 @@ export default function CampaignPrep(props: PrepProps) {
                 />
               </label>
               {record.kind === "npc" &&
-                (["location", "tags", "attitude"] as const).map((field) => (
+                (
+                  [
+                    "location",
+                    "tags",
+                    "attitude",
+                    "affiliation",
+                    "motivation",
+                    "relationships",
+                  ] as const
+                ).map((field) => (
                   <label key={field}>
                     {field[0].toUpperCase() + field.slice(1)}
                     <input name={field} defaultValue={body[field] ?? ""} />
                   </label>
                 ))}
+              {record.kind === "npc" && (
+                <>
+                  <fieldset>
+                    <legend>Portrait</legend>
+                    {portrait && (
+                      <img
+                        className="campaign-prep-portrait"
+                        src={portrait}
+                        alt={`${record.title} portrait`}
+                      />
+                    )}
+                    <label>
+                      Choose image
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        disabled={record.archived || busy}
+                        onChange={(e) => {
+                          const file = e.currentTarget.files?.[0];
+                          if (file) {
+                            setBusy(true);
+                            void convertHandoutImage(file)
+                              .then((value) => {
+                                setPortrait(value);
+                                setDirty(true);
+                              })
+                              .catch((err) => setError(String(err)))
+                              .finally(() => setBusy(false));
+                          }
+                          e.currentTarget.value = "";
+                        }}
+                      />
+                    </label>
+                    {portrait && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPortrait(undefined);
+                          setDirty(true);
+                        }}
+                      >
+                        Remove portrait
+                      </button>
+                    )}
+                  </fieldset>
+                  <fieldset>
+                    <legend>Linked notes</legend>
+                    {notes.length === 0 && <p>No notes available.</p>}
+                    {(Array.isArray(body.linkedNotes)
+                      ? body.linkedNotes
+                      : (body.linkedNotes ?? "")
+                          .split(",")
+                          .map((id) => id.trim())
+                    )
+                      .filter(
+                        (id) => id && !notes.some((note) => note.id === id),
+                      )
+                      .map((id) => (
+                        <label key={id}>
+                          <input
+                            type="checkbox"
+                            name="linkedNotes"
+                            value={id}
+                            defaultChecked
+                          />{" "}
+                          Unavailable note ({id})
+                        </label>
+                      ))}
+                    {notes.map((note) => (
+                      <label key={note.id}>
+                        <input
+                          type="checkbox"
+                          name="linkedNotes"
+                          value={note.id}
+                          defaultChecked={(Array.isArray(body.linkedNotes)
+                            ? body.linkedNotes
+                            : (body.linkedNotes ?? "")
+                                .split(",")
+                                .map((id) => id.trim())
+                          ).includes(note.id)}
+                        />{" "}
+                        {note.title}
+                        {note.archived ? " (archived)" : ""}
+                        {props.onOpenRecord && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              props.onOpenRecord?.("note", note.id)
+                            }
+                          >
+                            Open
+                          </button>
+                        )}
+                      </label>
+                    ))}
+                  </fieldset>
+                </>
+              )}
               <button
                 type="submit"
                 disabled={busy || !connected || record.archived}
@@ -426,14 +558,78 @@ export default function CampaignPrep(props: PrepProps) {
                           ? "Unnamed trainer"
                           : "Unnamed Pokémon")}
                     </span>{" "}
+                    <span>
+                      {" "}
+                      {s.workflow &&
+                      ["strict", "exception"].includes(s.workflow.status)
+                        ? "Ready for battle"
+                        : `Incomplete: ${[!s.species_id && s.kind === "pokemon" ? "species" : "", !s.ability && s.kind === "pokemon" ? "ability" : "", s.moves.length === 0 && s.kind === "pokemon" ? "moves" : "", "finish battle sheet"].filter(Boolean).join(", ")}`}
+                    </span>
                     <button
                       disabled={record.archived || dirty || busy}
                       onClick={() => setEditor(s)}
                     >
                       Edit
                     </button>
+                    {s.kind === "pokemon" &&
+                      (body.type !== "wild" || body.sheets.length > 1) && (
+                        <button
+                          disabled={record.archived || dirty || busy}
+                          onClick={() =>
+                            void put(record, {
+                              ...body,
+                              sheets: body.sheets.filter(
+                                (sheet) => sheet.id !== s.id,
+                              ),
+                            }).catch(() => {})
+                          }
+                        >
+                          Remove
+                        </button>
+                      )}
                   </div>
                 ))}
+                {body.type === "wild" &&
+                  body.sheets.length > 0 &&
+                  body.sheets.length < 32 && (
+                    <>
+                      <label>
+                        Additional wild opponents
+                        <input
+                          type="number"
+                          min={1}
+                          max={32 - body.sheets.length}
+                          value={quantity}
+                          onChange={(e) => setQuantity(Number(e.target.value))}
+                        />
+                      </label>
+                      <button
+                        disabled={
+                          record.archived ||
+                          dirty ||
+                          busy ||
+                          !Number.isInteger(quantity) ||
+                          quantity < 1 ||
+                          quantity + body.sheets.length > 32
+                        }
+                        onClick={() => {
+                          const copies = Array.from(
+                            { length: quantity },
+                            () =>
+                              copyPreparedSheets([body.sheets[0]], playerId)[0],
+                          );
+                          void put(record, {
+                            ...body,
+                            sheets: [...body.sheets, ...copies],
+                          })
+                            .then(() => setQuantity(1))
+                            .catch(() => {});
+                        }}
+                      >
+                        Copy first wild opponent × {quantity}
+                      </button>
+                    </>
+                  )}
                 {record.kind === "npc" && (
                   <button
                     disabled={record.archived || dirty || busy}
@@ -457,6 +653,14 @@ export default function CampaignPrep(props: PrepProps) {
         <SheetEditor
           initial={{
             ...editor,
+            ...(!editor.revision && editor.workflow
+              ? {
+                  workflow: {
+                    ...editor.workflow,
+                    profile: campaign.rules_profile,
+                  },
+                }
+              : {}),
             owner_id: playerId,
             ...(placeholder && editor.kind === "pokemon"
               ? { trainer_id: placeholder.id }

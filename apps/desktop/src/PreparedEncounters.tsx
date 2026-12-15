@@ -1,9 +1,21 @@
 import { useEffect, useState, useRef } from "react";
+import {
+  readyFor,
+  snapshot,
+  differences,
+  readRun,
+  recapDraft,
+} from "./encounterReview";
+import { encounterSprite } from "./encounterSprite";
 import type { PrepProps } from "./CampaignPrep";
 import type { Sheet } from "./bindings/Sheet";
 import type { Action } from "./bindings/Action";
 import type { Campaign } from "./bindings/Campaign";
-import { sheetValues } from "./sheets";
+import { copyPreparedSheets } from "./copyPreparedSheets";
+import { api } from "./api";
+import { ranks } from "./catalog";
+import SheetEditor from "./SheetEditor";
+import { newSheet, sheetValues } from "./sheets";
 import {
   campaignWorkspace,
   workspaceList,
@@ -20,6 +32,11 @@ type Unit = {
   trainer?: Sheet;
 };
 type Scene = {
+  sheets?: Sheet[];
+  publicTitle?: string;
+  objectives?: string;
+  noteId?: string;
+  baseline?: Record<string, ReturnType<typeof snapshot>>;
   instructions: string;
   slots: number;
   field: ReturnType<typeof newEncounterField>;
@@ -46,7 +63,11 @@ function template(r: WorkspaceRecord): {
   } catch {}
   return { sheets: [] };
 }
-export function unitsFor(c: Campaign, records: WorkspaceRecord[]) {
+export function unitsFor(
+  c: Campaign,
+  records: WorkspaceRecord[],
+  inline: Sheet[] = [],
+) {
   const units: Unit[] = sheetValues(c.sheets)
     .filter(
       (s) =>
@@ -77,6 +98,21 @@ export function unitsFor(c: Campaign, records: WorkspaceRecord[]) {
       });
     }
   }
+  for (const sheet of inline)
+    units.push({
+      sheet,
+      label: "This encounter",
+      key: "@wild/" + sheet.id,
+      source: {
+        id: "@wild",
+        kind: "enemy",
+        revision: 0,
+        body: "",
+        title: "This encounter",
+        author_id: c.gm_id,
+        archived: false,
+      },
+    });
   return units;
 }
 export function prepareLaunch(scene: Scene, units: Unit[]) {
@@ -144,7 +180,11 @@ export default function PreparedEncounters({
   connected,
   execute,
   onBattle,
+  catalog,
+  initialId,
+  onOpenRecord,
 }: PrepProps) {
+  const opened = useRef(false);
   const [records, setRecords] = useState<WorkspaceRecord[]>([]);
   const [scene, setScene] = useState(empty);
   const [title, setTitle] = useState("");
@@ -163,13 +203,80 @@ export default function PreparedEncounters({
     key: string;
     operation_id: string;
   } | null>(null);
-  const units = unitsFor(campaign, records);
+  const units = unitsFor(campaign, records, scene.sheets);
+  const [wild, setWild] = useState<{
+    sheet: Sheet;
+    trainer: Sheet;
+    quantity: number;
+  }>();
+  const [rank, setRank] = useState("Rookie");
+  const [quantity, setQuantity] = useState(1);
+  function editWild(sheet?: Sheet) {
+    const trainer = {
+      ...newSheet(campaign.gm_id, "trainer"),
+      name: "Wild Pokémon",
+      rank: sheet?.rank ?? rank,
+    };
+    const copy = structuredClone(sheet ?? newSheet(campaign.gm_id, "pokemon"));
+    copy.revision = 0;
+    copy.trainer_id = trainer.id;
+    copy.owner_id = campaign.gm_id;
+    if (copy.workflow) {
+      copy.workflow.profile = campaign.rules_profile;
+      copy.workflow.origin = "opponent";
+    }
+    setWild({ sheet: copy, trainer, quantity: sheet ? 1 : quantity });
+  }
+  const editingCampaign = wild
+    ? {
+        ...campaign,
+        sheets: { ...campaign.sheets, [wild.trainer.id]: wild.trainer },
+      }
+    : campaign;
+  async function saveTemplate(sheet: Sheet) {
+    setBusy(true);
+    try {
+      const id = crypto.randomUUID();
+      const result = await campaignWorkspace({
+        campaign_id: campaign.id,
+        operation: "put",
+        operation_id: id,
+        id,
+        kind: "enemy",
+        title: sheet.name,
+        archived: false,
+        revision: 0,
+        body: JSON.stringify({
+          type: "wild",
+          sheets: copyPreparedSheets([sheet], campaign.gm_id),
+        }),
+      });
+      setRecords([...records, ...result.records]);
+      setStatus("Independent template saved in Enemies.");
+    } catch (error) {
+      setStatus(message(error));
+    } finally {
+      setBusy(false);
+    }
+  }
   useEffect(() => {
     let alive = true;
     if (connected)
       workspaceList(campaign.id)
         .then((r) => {
-          if (alive) setRecords(r.records);
+          if (alive) {
+            setRecords(r.records);
+            if (initialId && !opened.current) {
+              opened.current = true;
+              const found = r.records.find(
+                (x) => x.kind === "encounter" && x.id === initialId,
+              );
+              if (found) {
+                setArchived(found.archived);
+                open(found);
+              } else setStatus("The linked encounter is unavailable.");
+            }
+          }
         })
         .catch((e) => {
           if (alive) setStatus(message(e));
@@ -211,7 +318,19 @@ export default function PreparedEncounters({
     setBusy(true);
     setReview(undefined);
     try {
-      const next = { ...scene, revisions: revisions(units) };
+      const next = {
+        ...scene,
+        revisions: revisions(units),
+        baseline: Object.fromEntries(
+          units
+            .filter((u) => scene.choices[u.key])
+            .map((u) => [u.key, snapshot(u.sheet)]),
+        ),
+      };
+      if (new TextEncoder().encode(JSON.stringify(next)).length > 262144)
+        throw Error(
+          "This encounter exceeds 256 KiB. Reduce the number of embedded opponents or save them as templates.",
+        );
       const key = JSON.stringify([
         selected?.id,
         selected?.revision,
@@ -257,7 +376,7 @@ export default function PreparedEncounters({
     setStatus("");
     try {
       const latest = (await workspaceList(campaign.id)).records;
-      const all = unitsFor(campaign, latest);
+      const all = unitsFor(campaign, latest, scene.sheets);
       setRecords(latest);
       if (
         latest.find((r) => r.id === selected?.id)?.revision !==
@@ -279,6 +398,17 @@ export default function PreparedEncounters({
         );
       }
       if (!selected) return;
+      if (
+        all.some(
+          (u) =>
+            scene.choices[u.key] &&
+            (!readyFor(u.sheet, campaign.rules_profile) ||
+              (u.trainer && !readyFor(u.trainer, campaign.rules_profile))),
+        )
+      )
+        throw Error(
+          "Review all selected sheets against the current campaign rules before starting.",
+        );
       const action = {
         ...prepareLaunch(scene, all),
         preparation_id: selected.id,
@@ -303,11 +433,88 @@ export default function PreparedEncounters({
       </p>
     );
   const picked = units.filter((u) => scene.choices[u.key]);
+  const runs = records
+    .filter((r) => r.kind === "run" && readRun(r).source === selected?.id)
+    .sort(
+      (a, b) =>
+        (readRun(b).startedRevision ?? 0) - (readRun(a).startedRevision ?? 0),
+    );
+  const live = runs.some((r) => !readRun(r).finished);
+  async function draftRecap(record: WorkspaceRecord) {
+    setBusy(true);
+    try {
+      const draft = recapDraft(record);
+      const known = records.find((r) => r.id === draft.id);
+      if (!known)
+        await campaignWorkspace({
+          ...draft,
+          campaign_id: campaign.id,
+          operation: "put",
+          operation_id: draft.id,
+          revision: 0,
+        });
+      onOpenRecord?.("handout", draft.id);
+    } catch (e) {
+      setStatus(message(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <section className="prep-scenes" data-unsaved={dirty ? "true" : undefined}>
+      {wild && (
+        <SheetEditor
+          initial={wild.sheet}
+          trainers={[wild.trainer]}
+          catalog={catalog}
+          close={() => setWild(undefined)}
+          saved={async () => setWild(undefined)}
+          previewRequest={(req) =>
+            api.previewCampaignWorkflow(editingCampaign, req)
+          }
+          campaign={{
+            offline: !connected,
+            gmOwn: true,
+            propose: async () => {
+              throw Error("Private encounters do not use player requests.");
+            },
+            commit: async (req) => {
+              const result = await api.previewCampaignWorkflow(
+                editingCampaign,
+                req,
+              );
+              if (result.errors.length) throw Error(result.errors.join("; "));
+              const choices = { ...scene.choices };
+              const sheets = (scene.sheets ?? []).filter(
+                (s) => s.id !== wild.sheet.id,
+              );
+              for (let i = 0; i < wild.quantity; i++) {
+                const copy = structuredClone(result.sheet);
+                copy.trainer_id = null;
+                copy.id = i === 0 ? wild.sheet.id : crypto.randomUUID();
+                for (const item of [
+                  ...(copy.held_items ?? []),
+                  ...(copy.stored_items ?? []),
+                ]) {
+                  item.id = crypto.randomUUID();
+                  item.origin_sheet_id = copy.id;
+                }
+                sheets.push(copy);
+                choices["@wild/" + copy.id] ??= {
+                  side: "Opponents",
+                  active: true,
+                };
+              }
+              update({ sheets, choices });
+            },
+          }}
+        />
+      )}
       <div className="section-head">
         <h2>Prepared encounters</h2>
-        <button onClick={() => open()}>New encounter</button>
+        <button disabled={busy} onClick={() => open()}>
+          New encounter
+        </button>
       </div>
       <div className="panel">
         <div className="inline">
@@ -342,6 +549,46 @@ export default function PreparedEncounters({
             />
           </label>
           <label>
+            Public battle title (optional, shown in party log)
+            <input
+              maxLength={150}
+              value={scene.publicTitle ?? ""}
+              onChange={(e) => update({ publicTitle: e.target.value })}
+            />
+          </label>
+          <label>
+            Private objectives
+            <textarea
+              value={scene.objectives ?? ""}
+              onChange={(e) => update({ objectives: e.target.value })}
+            />
+          </label>
+          <label>
+            Linked GM note
+            <select
+              value={scene.noteId ?? ""}
+              onChange={(e) => update({ noteId: e.target.value })}
+            >
+              <option value="">None</option>
+              {records
+                .filter(
+                  (r) =>
+                    r.kind === "note" && (!r.archived || r.id === scene.noteId),
+                )
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.title}
+                    {r.archived ? " (archived)" : ""}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {scene.noteId && (
+            <button onClick={() => onOpenRecord?.("note", scene.noteId!)}>
+              Open private note
+            </button>
+          )}
+          <label>
             Active slots per side
             <select
               value={scene.slots}
@@ -368,6 +615,43 @@ export default function PreparedEncounters({
           </label>
         </div>
         <h3>Participants · {picked.length}/32</h3>
+        <details>
+          <summary>One-off wild opponents</summary>
+          <p>
+            Choose the species and form on the next screen. These Pokémon stay
+            in this preparation unless you save a template.
+          </p>
+          <div className="inline">
+            <label>
+              Rank
+              <select value={rank} onChange={(e) => setRank(e.target.value)}>
+                {ranks.map((r) => (
+                  <option key={r}>{r}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Quantity
+              <input
+                type="number"
+                min={1}
+                max={32 - picked.length}
+                value={quantity}
+                onChange={(e) => setQuantity(Number(e.target.value))}
+              />
+            </label>
+            <button
+              disabled={
+                !Number.isInteger(quantity) ||
+                quantity < 1 ||
+                quantity + picked.length > 32
+              }
+              onClick={() => editWild()}
+            >
+              Choose species and build
+            </button>
+          </div>
+        </details>
         {records
           .filter(
             (r) =>
@@ -446,6 +730,52 @@ export default function PreparedEncounters({
                   {u.label} · {u.sheet.name || "Incomplete"} · {u.sheet.rank} ·
                   HP {u.sheet.hp}/{u.sheet.max_hp}
                 </label>
+                {choice &&
+                  scene.revisions[u.key] != null &&
+                  scene.revisions[u.key] !==
+                    (u.source?.revision ?? u.sheet.revision) && (
+                    <p role="status">
+                      {differences(scene.baseline?.[u.key], u.sheet).join(
+                        " · ",
+                      )}
+                    </p>
+                  )}
+                {u.source?.id === "@wild" && (
+                  <div className="inline">
+                    <button onClick={() => editWild(u.sheet)}>
+                      Edit individual
+                    </button>
+                    <button onClick={() => saveTemplate(u.sheet)}>
+                      Save as template
+                    </button>
+                    <button
+                      onClick={() => {
+                        const choices = { ...scene.choices };
+                        delete choices[u.key];
+                        update({
+                          choices,
+                          sheets: scene.sheets?.filter(
+                            (s) => s.id !== u.sheet.id,
+                          ),
+                        });
+                      }}
+                    >
+                      Remove individual
+                    </button>
+                  </div>
+                )}
+                {choice && u.source?.id !== "@wild" && (
+                  <button
+                    onClick={() =>
+                      onOpenRecord?.(
+                        u.source?.kind ?? "sheet",
+                        u.source?.id ?? u.sheet.id,
+                      )
+                    }
+                  >
+                    Inspect {u.sheet.name}
+                  </button>
+                )}
                 {choice && (
                   <div className="inline">
                     <select
@@ -513,17 +843,46 @@ export default function PreparedEncounters({
           >
             {review && review.revision === campaign.revision
               ? "Confirm and start battle"
-              : "Review starters"}
+              : live
+                ? "In battle"
+                : runs.length
+                  ? "Run again · review starters"
+                  : "Review starters"}
           </button>
         </div>
         {review && review.revision === campaign.revision && (
           <div className="notice">
-            Opening lineup ·{" "}
-            {picked
-              .filter((u) => scene.choices[u.key].active)
-              .map((u) => scene.choices[u.key].side + " — " + u.sheet.name)
-              .join(" · ")}
-            . Opponents reset after battle. Player injuries persist.
+            <h3>Player preview · {scene.publicTitle || "Opening lineup"}</h3>
+            <p>
+              {[
+                scene.field.night ? "Night" : "Day",
+                scene.field.indoors ? "Inside" : "Outside",
+                scene.field.weather,
+                scene.field.terrain?.kind,
+                ...scene.field.effects.map((e) => e.kind),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+            <div className="inline">
+              {picked
+                .filter((u) => scene.choices[u.key].active)
+                .map((u) => {
+                  const image = encounterSprite(
+                    catalog.species.find((s) => s.AppId === u.sheet.species_id)
+                      ?.Image,
+                  );
+                  return (
+                    <div key={u.key}>
+                      {image && (
+                        <img src={image} alt="" width={56} height={56} />
+                      )}{" "}
+                      {scene.choices[u.key].side} · {u.sheet.name}
+                    </div>
+                  );
+                })}
+            </div>
+            <p>Opponents reset after battle. Player injuries persist.</p>
           </div>
         )}
         {dirty && (
@@ -539,88 +898,94 @@ export default function PreparedEncounters({
       {selected && (
         <section className="panel">
           <h3>Battle history and rewards</h3>
-          {records
-            .filter((r) => r.kind === "run")
-            .map((r) => {
-              const run = JSON.parse(r.body) as {
-                source: string;
-                finished: boolean;
-                trainers: string[];
-                awards: Record<string, number>;
-              };
-              if (run.source !== selected.id) return null;
-              return (
-                <article key={r.id}>
-                  <h4>
-                    {r.title} · {r.id.slice(0, 8)} ·{" "}
-                    {run.finished ? "Finished" : "In progress"}
-                  </h4>
-                  {run.trainers.map((id) => {
-                    const trainer = campaign.sheets[id];
-                    return (
-                      <form
-                        className="inline"
-                        key={id}
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          const data = new FormData(e.currentTarget);
-                          setBusy(true);
-                          try {
-                            const ok = await execute({
-                              type: "reward_prepared",
-                              run_id: r.id,
-                              sheet_id: id,
-                              xp: Number(data.get("points")),
-                              reason: String(data.get("reason")).trim(),
-                            });
-                            if (ok) setStatus("Training Points awarded.");
-                            setRecords(
-                              (await workspaceList(campaign.id)).records,
-                            );
-                          } catch (err) {
-                            setStatus(message(err));
-                          } finally {
-                            setBusy(false);
-                          }
-                        }}
-                      >
-                        <strong>{trainer?.name ?? "Former trainer"}</strong>
-                        {run.awards[id] != null ? (
-                          <span>Credited · {run.awards[id]} TP</span>
-                        ) : (
-                          run.finished &&
-                          trainer &&
-                          !trainer.archived && (
-                            <>
-                              <label>
-                                Training Points
-                                <input
-                                  name="points"
-                                  required
-                                  type="number"
-                                  min={1}
-                                  max={2147483647}
-                                />
-                              </label>
-                              <label>
-                                Public reason
-                                <input name="reason" required maxLength={240} />
-                              </label>
-                              <button
-                                type="submit"
-                                disabled={busy || campaign.battle?.active}
-                              >
-                                Award once
-                              </button>
-                            </>
-                          )
-                        )}
-                      </form>
-                    );
-                  })}
-                </article>
-              );
-            })}
+          {runs.length === 0 && <p>No battles yet.</p>}
+          {runs.map((r) => {
+            const run = readRun(r);
+            return (
+              <article key={r.id}>
+                <h4>
+                  {r.title} · {r.id.slice(0, 8)} ·{" "}
+                  {run.finished ? "Finished" : "In progress"}
+                </h4>
+                {run.finished && (
+                  <div className="inline">
+                    {run.rounds && <span>Ended in round {run.rounds}</span>}
+                    <button
+                      disabled={busy || dirty}
+                      onClick={() => draftRecap(r)}
+                    >
+                      {records.some((entry) => entry.id === recapDraft(r).id)
+                        ? "Open recap"
+                        : "Draft recap"}
+                    </button>
+                  </div>
+                )}
+                {run.trainers.map((id) => {
+                  const trainer = campaign.sheets[id];
+                  return (
+                    <form
+                      className="inline"
+                      key={id}
+                      onSubmit={async (e) => {
+                        e.preventDefault();
+                        const data = new FormData(e.currentTarget);
+                        setBusy(true);
+                        try {
+                          const ok = await execute({
+                            type: "reward_prepared",
+                            run_id: r.id,
+                            sheet_id: id,
+                            xp: Number(data.get("points")),
+                            reason: String(data.get("reason")).trim(),
+                          });
+                          if (ok) setStatus("Training Points awarded.");
+                          setRecords(
+                            (await workspaceList(campaign.id)).records,
+                          );
+                        } catch (err) {
+                          setStatus(message(err));
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    >
+                      <strong>{trainer?.name ?? "Former trainer"}</strong>
+                      {run.awards[id] != null ? (
+                        <span>Credited · {run.awards[id]} TP</span>
+                      ) : (
+                        run.finished &&
+                        trainer &&
+                        !trainer.archived && (
+                          <>
+                            <label>
+                              Training Points
+                              <input
+                                name="points"
+                                required
+                                type="number"
+                                min={1}
+                                max={2147483647}
+                              />
+                            </label>
+                            <label>
+                              Public reason
+                              <input name="reason" required maxLength={240} />
+                            </label>
+                            <button
+                              type="submit"
+                              disabled={busy || campaign.battle?.active}
+                            >
+                              Award once
+                            </button>
+                          </>
+                        )
+                      )}
+                    </form>
+                  );
+                })}
+              </article>
+            );
+          })}
         </section>
       )}
     </section>

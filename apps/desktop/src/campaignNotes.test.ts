@@ -19,4 +19,24 @@ describe("private note metadata", () => {
       '{"text":"unrecognized"}',
     );
   });
+  it("round trips private links and place while rejecting invalid links", () => {
+    const note = {
+      text: "**secret**",
+      pinned: false,
+      tags: "",
+      session: "",
+      place: "Pass",
+      links: [{ kind: "npc", id: "1", label: "Mara" }],
+    };
+    expect(readNote(writeNote(note))).toEqual(note);
+    expect(
+      readNote(
+        JSON.stringify({
+          version: 1,
+          text: "x",
+          links: [{ kind: "external", id: "1", label: "bad" }],
+        }),
+      ).links,
+    ).toEqual([]);
+  });
 });

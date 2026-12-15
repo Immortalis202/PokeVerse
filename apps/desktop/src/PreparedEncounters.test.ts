@@ -74,3 +74,19 @@ describe("Campaign preparation", () => {
     expect(() => prepareLaunch(scene, units)).toThrow(/Finish/);
   });
 });
+
+it("deploys one-off wild opponents without an enemy record or a trainer", () => {
+  const { campaign, scene, opponent, player } = fixture();
+  const wild = { ...opponent, trainer_id: null };
+  const units = unitsFor(campaign, [], [wild]);
+  const choices: typeof scene.choices = {
+    [player.id]: { side: "Players", active: true },
+    [units[1].key]: { side: "Opponents", active: true },
+  };
+  const action = prepareLaunch({ ...scene, choices }, units);
+  expect(action.source_keys).toEqual([player.id, "@wild/" + wild.id]);
+  expect(action.opponents).toHaveLength(1);
+  expect(action.opponents[0].trainer_id).toBeNull();
+  expect(action.opponents[0].id).not.toBe(wild.id);
+  expect(JSON.stringify(action)).not.toContain("hidden story");
+});

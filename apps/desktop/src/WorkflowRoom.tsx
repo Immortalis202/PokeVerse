@@ -16,11 +16,16 @@ export default function WorkflowRoom({
   disabled: boolean;
 }) {
   const [reason, setReason] = useState("");
+  const [decisionReasons, setDecisionReasons] = useState<
+    Record<string, string>
+  >({});
   const [profile, setProfile] = useState(campaign.rules_profile);
   const [previews, setPreviews] = useState<Record<string, WorkflowPreview>>({});
   const [error, setError] = useState("");
   const gm = campaign.gm_id === playerId;
   useEffect(() => {
+    setPreviews({});
+    setError("");
     setProfile(campaign.rules_profile);
     let cancelled = false;
     Promise.all(
@@ -53,7 +58,7 @@ export default function WorkflowRoom({
       {error && <div className="error">{error}</div>}
       {gm && (
         <label>
-          GM decision / profile-change reason
+          Profile-change reason
           <input
             maxLength={1000}
             value={reason}
@@ -63,6 +68,8 @@ export default function WorkflowRoom({
       )}
       {campaign.proposals.map((p) => {
         const preview = previews[p.id];
+        const current = campaign.sheets[p.request.sheet.id];
+        const decisionReason = decisionReasons[p.id] ?? "";
         return (
           <details key={p.id} open>
             <summary>
@@ -75,6 +82,59 @@ export default function WorkflowRoom({
             </p>
             {preview && (
               <>
+                {current ? (
+                  <div>
+                    <strong>Current → proposed</strong>
+                    <p>
+                      Rank: {current.rank} → {preview.sheet.rank} · HP:{" "}
+                      {current.hp}/{current.max_hp} → {preview.sheet.hp}/
+                      {preview.sheet.max_hp}
+                    </p>
+                    <p>
+                      Attributes:{" "}
+                      {Object.keys({ ...current.stats, ...preview.sheet.stats })
+                        .map(
+                          (k) =>
+                            `${k} ${current.stats[k] ?? 0} → ${preview.sheet.stats[k] ?? 0}`,
+                        )
+                        .join(" · ")}
+                    </p>
+                    <p>
+                      Skills:{" "}
+                      {Object.keys({
+                        ...current.skills,
+                        ...preview.sheet.skills,
+                      })
+                        .map(
+                          (k) =>
+                            `${k} ${current.skills[k] ?? 0} → ${preview.sheet.skills[k] ?? 0}`,
+                        )
+                        .join(" · ")}
+                    </p>
+                    <p>
+                      Moves: {current.moves.join(", ") || "none"} →{" "}
+                      {preview.sheet.moves.join(", ") || "none"}
+                    </p>
+                    <p>
+                      Ability: {current.ability || "none"} →{" "}
+                      {preview.sheet.ability || "none"}
+                    </p>
+                    <p>
+                      Inventory:{" "}
+                      {Object.entries(current.inventory)
+                        .map(([k, v]) => `${k} ${v}`)
+                        .join(", ") || "none"}{" "}
+                      →{" "}
+                      {Object.entries(preview.sheet.inventory)
+                        .map(([k, v]) => `${k} ${v}`)
+                        .join(", ") || "none"}
+                    </p>
+                  </div>
+                ) : (
+                  <p className="error">
+                    No prior sheet is available for comparison.
+                  </p>
+                )}
                 <p>
                   Cost {preview.cost} TP · Result {preview.sheet.rank} · HP{" "}
                   {preview.sheet.hp}/{preview.sheet.max_hp} · TP{" "}
@@ -83,28 +143,38 @@ export default function WorkflowRoom({
                 {preview.sheet.kind === "pokemon" && (
                   <p>Gender: {genderLabel(preview.sheet)}</p>
                 )}
-                <p>
-                  Attributes:{" "}
-                  {Object.entries(preview.sheet.stats)
-                    .map(([k, v]) => `${k} ${v}`)
-                    .join(" · ")}
-                </p>
-                <p>
-                  Skills:{" "}
-                  {Object.entries(preview.sheet.skills)
-                    .map(([k, v]) => `${k} ${v}`)
-                    .join(" · ")}
-                </p>
-                <p>
-                  Moves: {preview.sheet.moves.join(", ") || "none"} · Ability:{" "}
-                  {preview.sheet.ability}
-                </p>
-                <p>
-                  Inventory:{" "}
-                  {Object.entries(preview.sheet.inventory)
-                    .map(([k, v]) => `${k} ${v}`)
-                    .join(" · ") || "none"}
-                </p>
+                {!current && (
+                  <>
+                    {" "}
+                    <p>
+                      Attributes:{" "}
+                      {Object.entries(preview.sheet.stats)
+                        .map(([k, v]) => `${k} ${v}`)
+                        .join(" · ")}
+                    </p>
+                    <p>
+                      Skills:{" "}
+                      {Object.entries(preview.sheet.skills)
+                        .map(([k, v]) => `${k} ${v}`)
+                        .join(" · ")}
+                    </p>
+                    <p>
+                      Moves: {preview.sheet.moves.join(", ") || "none"} ·
+                      Ability: {preview.sheet.ability}
+                    </p>
+                    <p>
+                      Inventory:{" "}
+                      {Object.entries(preview.sheet.inventory)
+                        .map(([k, v]) => `${k} ${v}`)
+                        .join(" · ") || "none"}
+                    </p>
+                  </>
+                )}{" "}
+                {preview.warnings.map((warning, i) => (
+                  <p role="status" key={i}>
+                    Warning: {warning}
+                  </p>
+                ))}
                 {preview.errors.map((e, i) => (
                   <p className="error" key={i}>
                     {e}
@@ -117,10 +187,23 @@ export default function WorkflowRoom({
             )}
             {gm && (
               <div className="inline">
+                <label>
+                  Decision reason
+                  <input
+                    maxLength={1000}
+                    value={decisionReason}
+                    onChange={(e) =>
+                      setDecisionReasons((old) => ({
+                        ...old,
+                        [p.id]: e.target.value,
+                      }))
+                    }
+                  />
+                </label>
                 <button
                   disabled={
                     disabled ||
-                    !reason.trim() ||
+                    !decisionReason.trim() ||
                     !preview ||
                     !!preview.errors.length
                   }
@@ -129,20 +212,20 @@ export default function WorkflowRoom({
                       type: "approve_workflow",
                       proposal_id: p.id,
                       accept: true,
-                      reason,
+                      reason: decisionReason,
                     })
                   }
                 >
                   Accept reviewed result
                 </button>
                 <button
-                  disabled={disabled || !reason.trim()}
+                  disabled={disabled || !decisionReason.trim()}
                   onClick={() =>
                     execute({
                       type: "approve_workflow",
                       proposal_id: p.id,
                       accept: false,
-                      reason,
+                      reason: decisionReason,
                     })
                   }
                 >
