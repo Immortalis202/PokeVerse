@@ -223,6 +223,77 @@ fn backups_are_written_and_pruned_to_the_retention_limit() {
     assert!(written[3].join("campaigns.db").is_file());
 }
 
+#[tokio::test]
+async fn restoring_a_backup_brings_back_its_state_on_a_stopped_server() {
+    let data = tempfile::tempdir().unwrap();
+    let config = fixed_address_config(data.path());
+    let official = DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .create_campaign("Official")
+        .unwrap();
+    let player = Client::new();
+    let service = Service::start(&config).await.unwrap();
+    player
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    // A running server holds the data directory: nothing can restore under it.
+    assert_eq!(
+        DataDir::open(&config.data_dir, &config.catalog)
+            .err()
+            .unwrap()
+            .code,
+        "locked"
+    );
+    service.shutdown().await;
+
+    let admin = DataDir::open(&config.data_dir, &config.catalog).unwrap();
+    let identity = room::lock(&admin.store).unwrap().player_id.clone();
+    let backup = admin.backup(10).unwrap();
+    let backup_id = backup.file_name().unwrap().to_str().unwrap().to_owned();
+    admin.create_campaign("Later").unwrap();
+    assert_eq!(admin.campaigns().unwrap().len(), 2);
+    assert_eq!(
+        admin.restore_backup("not-a-backup").err().unwrap().code,
+        "validation"
+    );
+    admin.restore_backup(&backup_id).unwrap();
+
+    // The backup's state, with the server's identity and accounts.
+    let names: Vec<_> = admin
+        .campaigns()
+        .unwrap()
+        .into_iter()
+        .map(|c| c.campaign.name)
+        .collect();
+    assert_eq!(names, ["Official"]);
+    assert_eq!(room::lock(&admin.store).unwrap().player_id, identity);
+    assert!(admin
+        .accounts()
+        .unwrap()
+        .iter()
+        .any(|a| a.player_id == player.player_id()));
+    let log = admin.admin_log(5).unwrap();
+    assert_eq!(log.last().unwrap().action, "restore_backup");
+    assert_eq!(log.last().unwrap().target, backup_id);
+    // A safety backup of the replaced state was written first.
+    let backups = std::fs::read_dir(data.path().join("backups"))
+        .unwrap()
+        .count();
+    assert_eq!(backups, 2);
+    drop(admin);
+
+    // The restored server hosts the campaign and the player rejoins.
+    let service = Service::start(&config).await.unwrap();
+    let (remote, view) = player.open(&service, &official.campaign.id).await.unwrap();
+    assert_eq!(view.name, "Official");
+    remote.task.abort();
+    service.shutdown().await;
+}
+
 #[test]
 fn campaign_names_are_validated() {
     let data = tempfile::tempdir().unwrap();
@@ -1931,6 +2002,10 @@ fn saved_views_record_where_they_came_from_and_clear_by_scope() {
     older.name = "Old A".into();
     store.save_view(&older, "ws://one", "p1").unwrap();
     assert_eq!(saved(&store)[0], row("A", "ws://one", "p1"));
+    // A full view from the server replaces it whatever its revision (after
+    // the server restored a backup).
+    store.replace_view(&older, "ws://one", "p1").unwrap();
+    assert!(saved(&store).contains(&row("Old A", "ws://one", "p1")));
 
     use pokeverse_core::store::SavedScope;
     let clear = |scope| store.clear_saved(scope).unwrap();
@@ -4347,5 +4422,409 @@ async fn batch_5_acceptance_several_desktop_clients() {
     assert!(alice.saved_copy(&campaign_id).is_some());
     gm_view.remote.task.abort();
     alice_view.remote.task.abort();
+    service.shutdown().await;
+}
+
+// ---- Batch 7 acceptance: the complete workflow on the real server. ----
+
+impl Watched {
+    /// The newest view this install received.
+    fn latest(&self) -> Campaign {
+        self.views.lock().unwrap().last().unwrap().clone()
+    }
+    /// Waits up to 5 s for a view matching `wanted`, and returns it.
+    async fn view_where(&self, wanted: impl Fn(&Campaign) -> bool) -> Campaign {
+        for _ in 0..250 {
+            if let Some(view) = self.views.lock().unwrap().iter().rev().find(|v| wanted(v)) {
+                return view.clone();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("no such view");
+    }
+}
+fn notes(sheet: &Sheet, text: &str) -> Action {
+    let mut edited = sheet.clone();
+    edited.notes = text.into();
+    Action::EditSheet {
+        sheet: Box::new(edited),
+        reason: "Notes".into(),
+    }
+}
+
+/// Batch 7: separate clients, a server restart, a dropped acknowledgement,
+/// a stale proposal, a role change, private views, rollback and backup
+/// restoration, end to end on the real server.
+#[tokio::test]
+async fn batch_7_acceptance_complete_workflow() {
+    let data = tempfile::tempdir().unwrap();
+    let config = fixed_address_config(data.path());
+    let official = DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .create_campaign("Official")
+        .unwrap();
+    let campaign_id = official.campaign.id.clone();
+    let service = Service::start(&config).await.unwrap();
+
+    // 1. A GM and two players join; the players create their characters.
+    let (gm, alice, bob) = (Client::new(), Client::new(), Client::new());
+    for install in [&gm, &alice, &bob] {
+        install
+            .join(&service, &official.token)
+            .await
+            .unwrap()
+            .0
+            .task
+            .abort();
+    }
+    admin_overview(
+        &service,
+        AdminRequest::AssignGm {
+            campaign_id: campaign_id.clone(),
+            player_id: gm.player_id(),
+        },
+    )
+    .await;
+    let gm_view = gm.open_watched(&service, &campaign_id).await;
+    let alice_view = alice.open_watched(&service, &campaign_id).await;
+    let mut bob_view = bob.open_watched(&service, &campaign_id).await;
+    let (alice_trainer, bob_trainer) = (
+        private_trainer(&alice.player_id()),
+        private_trainer(&bob.player_id()),
+    );
+    let c = command(
+        &alice_view.remote,
+        alice_view.latest().revision,
+        create(&alice_trainer),
+    )
+    .await
+    .unwrap();
+    let c = command(&bob_view.remote, c.revision, create(&bob_trainer))
+        .await
+        .unwrap();
+    let mut pokemon = crate::workflow_tests::pokemon(&c.sheets[&alice_trainer.id], "Pikachu");
+    pokemon.revision = 0;
+    pokemon.workflow.as_mut().unwrap().ledger.clear();
+    let c = command(
+        &alice_view.remote,
+        c.revision,
+        Action::CommitWorkflow {
+            request: Box::new(acceptance_request(
+                &pokemon,
+                "create",
+                Some(&c.sheets[&alice_trainer.id]),
+            )),
+        },
+    )
+    .await
+    .unwrap();
+
+    // 2. A stale proposal: Alice asks the GM for points, then changes the
+    // trainer before the GM decides. The GM's acceptance is refused; asked
+    // again on the current trainer, it is accepted.
+    let points = |c: &Campaign| {
+        c.sheets[&alice_trainer.id]
+            .workflow
+            .as_ref()
+            .map_or(0, |w| w.training_points)
+    };
+    let ask = |c: &Campaign| {
+        let mut request = acceptance_request(&c.sheets[&alice_trainer.id], "award", None);
+        request.amount = 5;
+        request
+    };
+    let approve = |proposal_id: String| Action::ApproveWorkflow {
+        proposal_id,
+        accept: true,
+        reason: "Earned in the session".into(),
+    };
+    let first = ask(&c);
+    let c = command(
+        &alice_view.remote,
+        c.revision,
+        Action::ProposeWorkflow {
+            request: Box::new(first.clone()),
+        },
+    )
+    .await
+    .unwrap();
+    let c = command(
+        &alice_view.remote,
+        c.revision,
+        notes(
+            &c.sheets[&alice_trainer.id],
+            "Changed before the GM decided",
+        ),
+    )
+    .await
+    .unwrap();
+    let refused = command(&gm_view.remote, c.revision, approve(first.operation_id))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, "stale");
+    assert!(
+        refused.message.contains("revision changed"),
+        "{}",
+        refused.message
+    );
+    let second = ask(&c);
+    let c = command(
+        &alice_view.remote,
+        c.revision,
+        Action::ProposeWorkflow {
+            request: Box::new(second.clone()),
+        },
+    )
+    .await
+    .unwrap();
+    let c = command(&gm_view.remote, c.revision, approve(second.operation_id))
+        .await
+        .unwrap();
+    assert_eq!(points(&c), 5);
+
+    // 3. A dropped acknowledgement: Bob's command reaches the server, but
+    // his connection closes before the reply. Resent with the same ID after
+    // reconnecting, it is not applied again.
+    bob_view.remote.task.abort();
+    let lost = Command {
+        id: id(),
+        expected_revision: c.revision,
+        action: notes(&c.sheets[&bob_trainer.id], "Sent as the connection dropped"),
+    };
+    let bob_hello = Hello {
+        player_id: bob.player_id(),
+        credential: bob.session_credential(&service),
+        campaign_id: Some(campaign_id.clone()),
+        ..hello("")
+    };
+    {
+        use futures_util::{SinkExt, StreamExt};
+        let mut socket = None;
+        for _ in 0..50 {
+            let mut raw = open(&service).await.unwrap();
+            raw.send(tokio_tungstenite::tungstenite::Message::Text(
+                serde_json::to_string(&bob_hello).unwrap().into(),
+            ))
+            .await
+            .unwrap();
+            let text = raw.next().await.unwrap().unwrap().into_text().unwrap();
+            if refusal(&serde_json::from_str(&text).unwrap()) == "welcome" {
+                socket = Some(raw);
+                break;
+            }
+            // The aborted connection may still be held for a moment.
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        let mut socket = socket.expect("Bob reconnects");
+        socket
+            .send(tokio_tungstenite::tungstenite::Message::Text(
+                serde_json::to_string(&lost).unwrap().into(),
+            ))
+            .await
+            .unwrap();
+        // Gone before any reply is read.
+    }
+    let applied = gm_view.reaches(c.revision + 1).await;
+    assert_eq!(
+        applied.sheets[&bob_trainer.id].notes,
+        "Sent as the connection dropped"
+    );
+    bob_view = bob.open_watched(&service, &campaign_id).await;
+    let retried = command_with_id(
+        &bob_view.remote,
+        &lost.id,
+        lost.expected_revision,
+        lost.action,
+    )
+    .await
+    .unwrap();
+    assert_eq!(retried.revision, applied.revision, "applied once");
+
+    // 4. A role change while everyone is connected: Bob becomes GM. His GM
+    // command goes through, the former GM's is refused, and each view
+    // follows: the new GM sees Alice's private equipment, the former one no
+    // longer does. Then the role is handed back.
+    let assign = |player_id: String| AdminRequest::AssignGm {
+        campaign_id: campaign_id.clone(),
+        player_id,
+    };
+    admin_overview(&service, assign(bob.player_id())).await;
+    let bob_gm = bob_view.view_where(|v| v.gm_id == bob.player_id()).await;
+    let former = gm_view.view_where(|v| v.gm_id == bob.player_id()).await;
+    assert!(bob_gm.sheets[&alice_trainer.id].stored_items.is_some());
+    assert!(former.sheets[&alice_trainer.id].stored_items.is_none());
+    let mut award = acceptance_request(&bob_gm.sheets[&alice_trainer.id], "award", None);
+    award.amount = 1;
+    let by_bob = command(
+        &bob_view.remote,
+        bob_gm.revision,
+        Action::GmAdjust {
+            request: Box::new(award.clone()),
+        },
+    )
+    .await
+    .unwrap();
+    award.operation_id = id();
+    let by_former = command(
+        &gm_view.remote,
+        by_bob.revision,
+        Action::GmAdjust {
+            request: Box::new(award),
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(by_former.code, "permission");
+    admin_overview(&service, assign(gm.player_id())).await;
+    let handed_back = |v: &Campaign| v.gm_id == gm.player_id() && v.revision > by_bob.revision;
+    let c = gm_view.view_where(handed_back).await;
+    assert!(c.sheets[&alice_trainer.id].stored_items.is_some());
+    assert!(
+        bob_view.view_where(handed_back).await.sheets[&alice_trainer.id]
+            .stored_items
+            .is_none()
+    );
+
+    // 5. Rollback: the GM starts a battle, Alice acts, and the GM rolls the
+    // step back; every client receives the same state. The fighting Pokémon
+    // is locked until the battle ends, which is final.
+    let fighting = command(
+        &gm_view.remote,
+        c.revision,
+        Action::StartBattle {
+            environment: None,
+            sheet_ids: vec![pokemon.id.clone()],
+            sides: Default::default(),
+        },
+    )
+    .await
+    .unwrap();
+    let combatant = fighting.battle.as_ref().unwrap().combatants[0].id.clone();
+    let acted = command(
+        &alice_view.remote,
+        fighting.revision,
+        Action::Initiative {
+            combatant_id: combatant.clone(),
+        },
+    )
+    .await
+    .unwrap();
+    assert!(acted.battle.as_ref().unwrap().combatants[0].initiative_rolled);
+    assert_eq!(
+        command(
+            &alice_view.remote,
+            acted.revision,
+            notes(&acted.sheets[&pokemon.id], "Mid-battle"),
+        )
+        .await
+        .unwrap_err()
+        .code,
+        "battle_locked"
+    );
+    let step = acted.rollback.clone().expect("a step to roll back");
+    let rolled = command(
+        &gm_view.remote,
+        acted.revision,
+        Action::RollbackBattle {
+            event_sequence: step.event_sequence,
+            reason: "Wrong roll".into(),
+        },
+    )
+    .await
+    .unwrap();
+    for install in [&gm_view, &alice_view, &bob_view] {
+        let view = install.reaches(rolled.revision).await;
+        assert!(!view.battle.as_ref().unwrap().combatants[0].initiative_rolled);
+    }
+    let ended = command(&gm_view.remote, rolled.revision, Action::EndBattle)
+        .await
+        .unwrap();
+    crate::tests::assert_ending_is_final(&ended);
+    let c = command(
+        &alice_view.remote,
+        ended.revision,
+        notes(&ended.sheets[&pokemon.id], "After the battle"),
+    )
+    .await
+    .unwrap();
+
+    // 6. Private views hold on a fresh connection too, not only in updates.
+    bob_view.remote.task.abort();
+    bob_view = bob.open_watched(&service, &campaign_id).await;
+    let fresh = bob_view.views.lock().unwrap()[0].clone();
+    assert_eq!(fresh.revision, c.revision);
+    assert!(fresh.sheets[&alice_trainer.id].stored_items.is_none());
+    assert!(fresh.sheets[&bob_trainer.id].stored_items.is_some());
+
+    // 7. Backup and restore: the server backs up, the session goes on, then
+    // the backup is restored on the stopped server. Everyone reconnects to
+    // the backup's state, and saved copies follow it back. A command from
+    // after the backup is unknown to the restored server, so resending it
+    // applies it again.
+    let AdminReply::Backup { path } = administer(&service, AdminRequest::Backup { keep: 10 })
+        .await
+        .unwrap()
+    else {
+        panic!("expected Backup")
+    };
+    let backup_id = Path::new(&path)
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let later = Command {
+        id: id(),
+        expected_revision: c.revision,
+        action: notes(&c.sheets[&alice_trainer.id], "After the backup"),
+    };
+    let after = command_with_id(
+        &alice_view.remote,
+        &later.id,
+        later.expected_revision,
+        later.action.clone(),
+    )
+    .await
+    .unwrap();
+    for install in [&gm_view, &alice_view, &bob_view] {
+        install.reaches(after.revision).await;
+    }
+    assert_eq!(
+        alice.saved_copy(&campaign_id).unwrap().revision,
+        after.revision
+    );
+    let everyone = [&gm_view, &alice_view, &bob_view];
+    let marks: Vec<_> = everyone.iter().map(|w| w.reported()).collect();
+    service.shutdown().await;
+    DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .restore_backup(&backup_id)
+        .unwrap();
+    let service = Service::start(&config).await.unwrap();
+    for (install, &from) in everyone.iter().zip(&marks) {
+        install.reports(from, "connected").await;
+        install.reaches(c.revision).await;
+    }
+    for install in [&gm, &alice, &bob] {
+        assert_eq!(
+            install.saved_copy(&campaign_id).unwrap().revision,
+            c.revision,
+            "the saved copy follows the server back"
+        );
+    }
+    let again = command_with_id(
+        &alice_view.remote,
+        &later.id,
+        later.expected_revision,
+        later.action,
+    )
+    .await
+    .unwrap();
+    assert_eq!(again.revision, c.revision + 1);
+    assert_eq!(again.sheets[&alice_trainer.id].notes, "After the backup");
+
+    for install in everyone {
+        install.remote.task.abort();
+    }
     service.shutdown().await;
 }

@@ -1,11 +1,9 @@
 # Authoritative server migration
 
-Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction),
-2 (standalone server), 2b (internet readiness) and 3 (identities, devices,
-server-local administration, player screens, a client-only desktop app and
-the two-application layout) are complete; 3d (Google sign-in) is deferred.
-See [Progress](#progress). Batch 4 is in progress on
-`feat/server-characters` (see [Branch scope](#branch-scope-decided-9-december-2026)).
+Planning baseline: 8 December 2026. **The migration is complete** (14
+December 2026): batches 1 to 7 are done, 3d (Google sign-in) is deferred,
+and the manual acceptance checklist has not been run yet. See
+[Current state](#current-state) and [Progress](#progress).
 
 ## Objective
 
@@ -59,6 +57,9 @@ The campaign redesign gets its own branch after the merge:
   campaign shape.
 
 ## Verified starting point
+
+Historical: the code as it was before the migration began. For today's
+state, see [Current state](#current-state).
 
 Source inspected on 7 December, with version constants rechecked on 8 December:
 application `0.102.0`, engine `0.94.0-core`, protocol `104`, database schema `4`.
@@ -1723,6 +1724,139 @@ earlier development builds are refused naming the file
 acceptance tests pass with characters created only in campaigns. Batch 7
 (verifying the complete workflow and documenting operations) is next.
 
+### Batch 7: complete workflow and operations (complete)
+
+Branch `feat/workflow-acceptance`, from `feat/no-legacy-data`.
+
+Decisions (14 December 2026):
+
+- **Server backups are restored with a command,** `restore-backup <ID>`
+  (server stopped), which checks the backup and keeps a safety copy,
+  instead of copying files by hand.
+- **A full campaign view from the server replaces the saved copy**
+  whatever its revision: after a server restore, saved copies follow the
+  server back. Live updates within a connection still never replace a
+  newer copy.
+
+Steps, each its own commit:
+
+| Step | Scope                                                                    |
+| ---- | ------------------------------------------------------------------------ |
+| 7a   | `restore-backup` on the server (done)                                    |
+| 7b   | Complete-workflow acceptance test; saved copies follow the server (done) |
+| 7c   | Operations runbook, acceptance checklist, closing the migration (done)   |
+
+The restore command comes first (7a), since the acceptance test (7b)
+restores a backup during a session.
+
+**7a outcome (`restore-backup`).**
+
+- **Command.** `pokeverse-server restore-backup <ID>`, where the ID is a
+  folder name under `<data-dir>/backups/` (`backup` prints its path). It
+  runs only on a stopped server: a running one holds the data directory's
+  lock, and the command then says to stop it first. It is not an admin
+  socket request.
+- **Checks and effect** (`DataDir::restore_backup`, using the store's
+  restore): a generated backup ID inside the backups folder, the same
+  server identity, an intact database at the current schema. A safety
+  backup of the current state is written first; both databases are then
+  replaced through SQLite's backup interface, so no `-wal` or `-shm`
+  files are left to mix states. The account schema is checked again and
+  the restore is recorded in the administration log (`restore_backup`).
+- **Tests.** On a server data directory: an unknown ID is refused; the
+  restore brings back the backup's campaigns with the server's identity
+  and accounts, logs itself and leaves a safety backup; the restarted
+  server hosts the campaign and its player opens it. While a server runs,
+  the data directory cannot be opened (`locked`). Tried once by hand with
+  the CLI: unknown ID, refusal while serving, restore and log entry.
+
+**7b outcome (complete-workflow acceptance test).**
+
+- **Saved copies follow the server.** `Store::replace_view` saves the
+  full view the server sends on connecting and reconnecting, whatever the
+  saved copy's revision; `save_view` keeps refusing older views for live
+  updates. Without this, after a server restored a backup, each app kept
+  the newer, discarded state as its offline copy.
+- **`batch_7_acceptance_complete_workflow`**, on the real server with a
+  GM and two players (Alice and Bob):
+  1. They join; the players create trainers and Alice a Pokémon.
+  2. **Stale proposal:** Alice asks the GM for points, then changes the
+     trainer; the GM's acceptance is refused as `stale` ("Character
+     revision changed; reopen the operation"). Asked again, it
+     is accepted.
+  3. **Dropped acknowledgement:** Bob's command reaches the server over a
+     connection that closes before the reply; resent with the same ID
+     after reconnecting, it returns the same revision, applied once.
+  4. **Role change** while everyone is connected: Bob becomes GM, his GM
+     adjustment goes through, the former GM's is refused (`permission`);
+     each view follows (the new GM sees Alice's private equipment, the
+     former one no longer does), and the role is handed back.
+  5. **Rollback:** the GM starts a battle, Alice rolls initiative, her
+     fighting Pokémon is locked (`battle_locked`); the GM rolls the step
+     back and every client receives the rolled-back battle; ending it is
+     final and the Pokémon can change again.
+  6. **Private views** hold on a fresh connection too.
+  7. **Backup and restore:** the server backs up, the session goes on,
+     and `restore-backup` restores it on the stopped server. Everyone
+     reconnects to the backup's revision and every saved copy follows it
+     back; a command sent after the backup is unknown to the restored
+     server, so resending it applies it again.
+
+  It passed five runs in a row with the batch 3 to 5 acceptance tests.
+  With the old saving it fails at step 7. A store test checks that
+  `replace_view` replaces a newer copy and `save_view` does not.
+
+**7c outcome (operations and closing).**
+
+- **Server guide:** Backups restore with `restore-backup` (stop, restore,
+  start; what it refuses; restoring a backup copied back from another
+  machine). A new **Operations** section covers updating the server and
+  the apps together when the protocol, catalog or engine change, a table
+  of incidents (lost devices, leaked tokens, removing someone, undoing
+  accepted changes, connection problems, disk space, moving the server)
+  and how to read the log lines and refusal codes.
+- **Server acceptance:** covers batches 3 to 7 and names the batch 7
+  test; restoring in §8 uses `restore-backup`; new §11 "Complete
+  workflow" repeats the batch 7 steps on real machines; the results table
+  has a **Network** column (loopback, LAN, private VPN, internet), so
+  real-network results stay separate from automated loopback tests.
+- **`windows-lan-acceptance.md`** is marked historical, superseded by the
+  server acceptance checklist.
+- **This plan:** the header says the migration is complete; the starting
+  point is marked historical; the starter prompt is replaced by
+  [Current state](#current-state).
+
+**Batch 7 is complete,** and with it the migration. Its automated part is
+`batch_7_acceptance_complete_workflow` with `restoring_a_backup_brings_back_its_state_on_a_stopped_server`;
+native, real-network and packaged-app results belong in the server
+acceptance checklist's results table, and none has been recorded yet.
+
+**After batch 7: stale workflow operations.** A creation, progression,
+GM adjustment or approved proposal whose character changed since it was
+prepared was refused with code `validation`, like any rule error.
+`creation::apply` now checks the revision first and refuses it as
+`stale`, the code commands on a changed campaign already use; the preview
+still lists the same message for the editor. Tests: the proposal unit
+test and the batch 7 acceptance test check the code.
+
+**After batch 7: dice color on paired installs.** The dice appearance is
+saved per install under its own player ID (Settings, and campaign rolls,
+use it). The trainer's local dice roller looked it up by the trainer's
+owner, which on a paired install is the account, so it fell back to the
+default color. The roller now takes the install's ID
+(`TrainerProfile`'s `diceAppearanceId`, `localRollColor`).
+
+**After batch 7: a refused database at startup.** When the desktop app
+could not open its catalog or a database (one from an earlier
+development build, say), its setup failed and the app exited without a
+window: release builds have no console, so the message was lost. Setup
+now records the problem (`StartupProblem`), the window opens, and the
+app asks `startup_problem` before anything else and shows the message
+with what to do (`StartupProblem.tsx`): for `library.db`, that deleting
+it signs this computer out of its servers and loses its saved copies and
+the GM's encounter drafts, while campaigns and characters stay on the
+servers. Nothing is deleted or moved by the app.
+
 ## Public internet assessment
 
 Decision (8 December 2026): the server will be reached over the **public
@@ -1804,12 +1938,27 @@ accounts on top of that encrypted, rate-limited transport.
 - No implementation, data migration, remote creation, or deployment is completed
   by adding this document.
 
-## Starter prompt for a later implementation session
+## Current state
 
-> Read AGENTS.md and docs/AUTHORITATIVE-SERVER-MIGRATION.md on
-> feat/authoritative-server. Recheck the checkout and report drift from the
-> baseline. Begin batch 1: extract reusable Rust core/protocol boundaries while
-> preserving current behavior. Keep the desktop adapter working, run relevant
-> automated checks, and commit the completed batch. Do not build application
-> packages or migrate live data. Resolve the product decisions above before
-> implementing behavior that depends on them.
+As of 14 December 2026 (application 0.102.0, engine `0.94.0-core`,
+protocol 116, schemas: `library.db` 4, `campaigns.db` 6, server
+accounts 2):
+
+- **Server** (`apps/server`, `pokeverse-server`): the only authority for
+  campaigns, characters, progression, rewards, battles and permissions.
+  Accounts and devices, server-local administration, backups and
+  `restore-backup`; see the [server guide](server.md).
+- **Desktop app** (`apps/desktop`): a client only. It joins and opens
+  campaigns on a server (built-in address
+  `wss://pokeverse.immortalis.com/room`), shows one connection state,
+  and keeps read-only saved copies per account. Characters live only in
+  campaigns.
+- **Automated evidence:** the core and server suites, with one
+  acceptance test per batch (3, 4, 5 and 7) over loopback WebSockets.
+- **Not yet done:** the manual
+  [server and client acceptance](server-acceptance.md) checklist (native
+  app, real networks, packaged builds); Google sign-in (3d); a browser
+  client; more than one device per player at a time.
+- **Branches:** batch 4 is merged into `main`; batches 5, 6 and 7 are on
+  stacked branches (`feat/desktop-offline`, `feat/no-legacy-data`,
+  `feat/workflow-acceptance`) awaiting review.

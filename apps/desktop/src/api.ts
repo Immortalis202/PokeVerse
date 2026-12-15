@@ -119,6 +119,8 @@ export const api = {
   previewCampaignWorkflow: (campaign: Campaign, request: WorkflowRequest) =>
     call<WorkflowPreview>("preview_campaign_workflow", { campaign, request }),
   installPlayerId: () => call<string>("install_player_id"),
+  /** Why the app could not open its data, if it could not. */
+  startupProblem: () => call<AppError | null>("startup_problem"),
   /** Campaign views saved on this computer that it may still read. */
   savedCampaigns: () => call<SavedCampaign[]>("saved_campaigns"),
   /** Deletes one saved campaign view; returns the campaigns deleted. */

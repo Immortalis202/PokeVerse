@@ -1,4 +1,4 @@
-# Server and client acceptance (batches 3 to 5)
+# Server and client acceptance (batches 3 to 7)
 
 Automated tests cover the server, the room client and the screens' logic
 over loopback, including the end-to-end test
@@ -15,8 +15,13 @@ paired phone on separate installs seeing the same revisions, simultaneous
 commands (one accepted, the other refused as stale and retried),
 per-player privacy, one device per player, reconnecting through a
 restart, read-only saved copies while the server is down, and a removal
-deleting only that player's copy. They do not build the applications,
-run the native desktop app, or cross a real network.
+deleting only that player's copy; and
+`batch_7_acceptance_complete_workflow`: a stale proposal, a dropped
+acknowledgement, a role change while everyone is connected, battle
+rollback seen by every client, private views on fresh connections, and a
+backup restored during a session with saved copies following it back.
+They do not build the applications, run the native desktop app, or cross
+a real network.
 
 This checklist covers that remainder. Record each result with the date,
 the commit, the machines and anything unexpected. A step not run is "not
@@ -113,8 +118,10 @@ run", never "pass".
 1. Restart the server during a session: A and B show "Reconnecting
    (attempt …, next try in … s)", counting down, then reconnect by
    themselves; no accepted action is lost or applied twice.
-2. Restore a backup as described in [Backups](server.md#backups) on a copy
-   of the data directory; the server starts with the restored state.
+2. Restore a backup with `restore-backup` as described in
+   [Backups](server.md#backups), on a copy of the data directory: it is
+   refused while the server runs, and the server then starts with the
+   restored state. `admin-log` shows the restore.
 
 ## 9. Characters on the server (batch 4)
 
@@ -162,8 +169,32 @@ run", never "pass".
 7. **Delete saved copy** removes one campaign from the list; **Forget this
    server** removes all of that server's copies.
 
+## 11. Complete workflow (batch 7)
+
+With a GM on A and players on B and C, during one session:
+
+1. A player asks the GM for a change (for example points), then edits
+   that character before the GM decides: the GM's acceptance is refused
+   ("Character revision changed"); asked again, it is accepted.
+2. Pull B's network cable (or turn off its Wi-Fi) right after B sends a
+   change, before it is confirmed. Reconnect: B's retained action shows
+   **Retry original action**; retrying it does not apply it twice (the
+   GM's History shows it once).
+3. `assign-gm` another player while everyone is connected: the GM badges
+   and GM-only controls move at once, and the former GM no longer sees
+   other players' private details.
+4. In a battle, a player acts and the GM rolls the step back: every
+   machine shows the rolled-back battle. Ending the battle is final.
+5. `backup`, make a few more changes, stop the server, `restore-backup`
+   it and start the server: every machine reconnects to the backup's
+   state, and **View a saved campaign offline** shows that state too.
+
 ## Results
 
-| Date | Commit | Machines | Steps | Result | Notes |
-| ---- | ------ | -------- | ----- | ------ | ----- |
-|      |        |          |       |        |       |
+Record where each run happened in **Network**: loopback (one machine),
+LAN, private VPN (for example Tailscale), or internet (Cloudflare Tunnel
+or nginx). Automated loopback tests are not results here.
+
+| Date | Commit | Network | Machines | Steps | Result | Notes |
+| ---- | ------ | ------- | -------- | ----- | ------ | ----- |
+|      |        |         |          |       |        |       |

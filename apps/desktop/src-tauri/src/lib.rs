@@ -409,6 +409,17 @@ async fn restore_backup(state: State<'_, AppState>, backup_id: String) -> Result
     }
     client::lock(&state.store)?.restore_backup(&backup_id)
 }
+/// Why the app could not open its catalog or databases; the other
+/// commands are unavailable then.
+struct StartupProblem(AppError);
+
+/// The startup problem, if the app could not open its data: the window
+/// shows it instead of the workspace.
+#[tauri::command]
+fn startup_problem(app: tauri::AppHandle) -> Option<AppError> {
+    app.try_state::<StartupProblem>().map(|p| p.0.clone())
+}
+
 pub fn run() {
     let portable = std::env::current_exe()
         .ok()
@@ -436,20 +447,31 @@ pub fn run() {
             }
             let profile_lock = options.open(directory.join("profile.lock"))?;
             diagnostics::initialize(&directory);
-            let catalog =
+            // A catalog or database the app cannot open (one from an
+            // earlier development build, say) is shown in the window
+            // instead of failing the start, which would close the app with
+            // no message: release builds have no console.
+            let opened =
                 catalog::Catalog::open(&app.path().resource_dir()?.join("resources/catalog.db"))
-                    .map_err(|e| std::io::Error::other(e.message))?;
-            let store =
-                store::Store::open(&directory).map_err(|e| std::io::Error::other(e.message))?;
-            app.manage(AppState {
-                store: Arc::new(std::sync::Mutex::new(store)),
-                catalog: Arc::new(catalog),
-                session: tokio::sync::Mutex::new(Session::Idle),
-                _profile_lock: profile_lock,
-            });
+                    .and_then(|catalog| Ok((catalog, store::Store::open(&directory)?)));
+            match opened {
+                Ok((catalog, store)) => {
+                    app.manage(AppState {
+                        store: Arc::new(std::sync::Mutex::new(store)),
+                        catalog: Arc::new(catalog),
+                        session: tokio::sync::Mutex::new(Session::Idle),
+                        _profile_lock: profile_lock,
+                    });
+                }
+                Err(problem) => {
+                    diagnostics::record(&problem.code);
+                    app.manage(StartupProblem(problem));
+                }
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            startup_problem,
             encounter_habitats,
             encounter_pool,
             generate_encounter,

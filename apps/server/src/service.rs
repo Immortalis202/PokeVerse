@@ -185,6 +185,18 @@ impl DataDir {
     pub fn backup(&self, keep: usize) -> Result<PathBuf> {
         self.authority.backup(keep)
     }
+
+    /// Replaces both databases with the backup `backup_id` (a folder name
+    /// under `<data-dir>/backups/`). Only on a stopped server: this data
+    /// directory's lock is held. The backup must be this server's (same
+    /// identity), intact and at the current schema; a safety backup of the
+    /// current state is written first. Recorded in the administration log.
+    pub fn restore_backup(&self, backup_id: &str) -> Result<()> {
+        let mut store = room::lock(&self.store)?;
+        store.restore_backup(backup_id)?;
+        accounts::ensure_schema(&mut store.campaigns)?;
+        accounts::log(&store.campaigns, CLI_ACTOR, "restore_backup", backup_id, "")
+    }
 }
 
 /// A running server. Dropping it without `shutdown` aborts nothing gracefully.

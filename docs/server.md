@@ -339,10 +339,73 @@ in `backups/` are never deleted. `backup` writes one immediately. Copy the
 backups off the machine regularly (for example with `restic` or `rsync`):
 they sit on the same disk as the live data.
 
-To restore, stop the server and keep a copy of the current files. Then copy
-the backup's two files over the ones in the data directory, and delete any
-leftover `library.db-wal`, `library.db-shm`, `campaigns.db-wal` and
-`campaigns.db-shm` beside them.
+To restore, stop the server and run `restore-backup <ID>`, where the ID
+is the backup's folder name under `<data-dir>/backups/` (`backup` prints
+its path):
+
+```sh
+sudo systemctl stop pokeverse
+sudo -u pokeverse pokeverse-server restore-backup 903d59e9-52fa-4478-99cb-0c9b9e3aa2be
+sudo systemctl start pokeverse
+```
+
+It refuses to run while the server does, and refuses a backup that is not
+this server's (another identity), is damaged, or was written at another
+schema. It first writes a safety backup of the current state, then
+replaces both databases and records the restore in `admin-log`. Players
+reconnect by themselves to the restored state, and their saved offline
+copies go back with it. Anything accepted after the backup is lost: a
+player who resends such a command applies it again.
+
+To restore a backup copied back from another machine, put its folder
+under `<data-dir>/backups/` first; its folder name is the ID.
+
+## Operations
+
+**Updating the server.**
+
+1. `backup`, and copy it off the machine.
+2. Stop the server, replace `pokeverse-server` and `catalog.db` with the
+   new build's, and start it.
+3. If the release changed the protocol, the catalog or the rules engine,
+   every player must install the matching app: until then their app says
+   "Update needed" and names what differs, and stops retrying. **Try
+   now** reconnects once they have updated. Releases that change only the
+   app or only the server's administration need no coordinated update.
+4. A data directory from an earlier development build is refused at
+   start ("written by an earlier development build"): start with a new
+   data directory. A newer server's data directory is refused by an older
+   server; restore a backup made before the update to go back.
+
+**When something goes wrong.**
+
+| Situation                               | What to do                                                                                                                                            |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A player lost every device              | `recovery-code <PLAYER>`, redeemed on the new device like a pairing code.                                                                             |
+| A device was lost or stolen             | `revoke-device <DEVICE>` (from `list-accounts`), or the player signs it out from another device. Its saved copies are deleted when it next connects.  |
+| A join token leaked                     | `rotate-token <CAMPAIGN>`: members keep reconnecting; share the new token with new players only.                                                      |
+| Someone must leave a campaign           | `remove-member <CAMPAIGN> <PLAYER>`, and `rotate-token` if they still know the token.                                                                 |
+| Accepted changes must be undone         | Battle steps: the GM's rollback in the app. Anything else: `restore-backup` to a backup from before (later changes are lost).                         |
+| A player cannot connect                 | Look for their address in `room handshake refused` or `connection refused` lines (below).                                                             |
+| The disk fills up                       | Lower `--keep-backups`, copy older backups off the machine, and check the log's size (journald rotates it).                                           |
+| The server must move to another machine | `backup`, copy the backup folder and set up the new machine; on it, put the folder under the new data directory's `backups/` and `restore-backup` it. |
+
+**Reading the log** (`journalctl -u pokeverse`):
+
+- `player connected` / `player disconnected`: campaign, player, device,
+  client address and app build.
+- `command accepted`: campaign, revision, actor and command ID; every
+  change to a campaign appears here.
+- `room handshake refused` with a code: `version` (app and server
+  differ), `authentication` (wrong token or credential), `format` or
+  `timeout` (these three count towards the address lockout), `revoked`, `not_member`, `room_full`
+  (the player is already connected from another device, or still from a
+  dropped connection the server has not noticed yet).
+- `connection refused` (`rate_limited`): the address is locked out after
+  too many failed handshakes, or has too many connections open.
+- `backup written`, `administration`, `device paired`, `device revoked`,
+  `recovery code issued`: administration and account changes, also in
+  `admin-log`.
 
 ## Acceptance
 

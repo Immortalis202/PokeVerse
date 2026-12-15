@@ -5,7 +5,7 @@ use pokeverse_server::{
     accounts::CLI_ACTOR,
     local,
     room::Policy,
-    service::{Config, Service, DEFAULT_PORT},
+    service::{Config, DataDir, Service, DEFAULT_PORT},
 };
 use std::{
     collections::HashMap,
@@ -37,6 +37,9 @@ Commands:
   revoke-admin <PLAYER>           Remove a server administrator
   admin-log                       Show the latest 50 administration entries
   backup                          Write a backup of the server databases
+  restore-backup <ID>             Replace the databases with a backup (a folder
+                                  name under <data-dir>/backups); only while the
+                                  server is stopped, after a safety backup
 
 Administration commands act on the running server at once, through its
 admin socket (<data-dir>/admin.sock, usable only by the server's own user;
@@ -75,6 +78,7 @@ enum Task {
     AdminLog,
     RemoveMember(String, String),
     Backup,
+    RestoreBackup(String),
 }
 
 fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
@@ -145,6 +149,7 @@ fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
         ["list-campaigns"] => Task::ListCampaigns,
         ["assign-gm", campaign, player] => Task::AssignGm((*campaign).into(), (*player).into()),
         ["backup"] => Task::Backup,
+        ["restore-backup", id] => Task::RestoreBackup((*id).into()),
         ["rotate-token", campaign] => Task::RotateToken((*campaign).into()),
         ["list-accounts"] => Task::ListAccounts,
         ["revoke-device", device] => Task::RevokeDevice((*device).into()),
@@ -191,7 +196,9 @@ fn request(task: &Task, config: &Config) -> Result<AdminRequest, AppError> {
         Task::Backup => AdminRequest::Backup {
             keep: u32::try_from(config.keep_backups).unwrap_or(u32::MAX),
         },
-        Task::Serve => unreachable!("serve is not an administration command"),
+        Task::Serve | Task::RestoreBackup(_) => {
+            unreachable!("not sent to a running server")
+        }
     })
 }
 
@@ -324,8 +331,26 @@ fn admin(task: Task, config: &Config) -> Result<(), AppError> {
             };
             println!("{path}");
         }
-        Task::Serve => unreachable!("serve is not an administration command"),
+        Task::Serve | Task::RestoreBackup(_) => {
+            unreachable!("not sent to a running server")
+        }
     }
+    Ok(())
+}
+
+/// Restores a backup on a stopped server. A running server holds the data
+/// directory's lock, so the restore is refused rather than swapping the
+/// databases under it.
+fn restore(backup_id: &str, config: &Config) -> Result<(), AppError> {
+    let data = DataDir::open(&config.data_dir, &config.catalog).map_err(|e| {
+        if e.code == "locked" {
+            AppError::new("locked", "Stop the server before restoring a backup")
+        } else {
+            e
+        }
+    })?;
+    data.restore_backup(backup_id)?;
+    println!("Restored backup {backup_id}. A safety backup of the previous state is under the backups folder.");
     Ok(())
 }
 
@@ -379,6 +404,7 @@ fn main() -> ExitCode {
                 Err(e) => Err(AppError::from(e)),
             }
         }
+        Task::RestoreBackup(id) => restore(&id, &config),
         task => admin(task, &config),
     };
     match result {
