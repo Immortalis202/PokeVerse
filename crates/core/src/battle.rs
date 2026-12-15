@@ -1,4 +1,4 @@
-use crate::{catalog::Catalog, model::*, sync};
+use crate::{catalog::Catalog, model::*};
 
 // Dice results are injected, making transitions reproducible and testable.
 pub fn transition(
@@ -714,84 +714,6 @@ fn transition_with_history(
             c.sheets.insert(result.pokemon.id.clone(), result.pokemon);
             description
         }
-        Action::ProposeMove {
-            move_id,
-            sheets,
-            reason,
-        } => {
-            validate_reason(reason)?;
-            if move_id.trim().is_empty() || move_id.len() > 200 {
-                return Err(AppError::new("validation", "A move request needs an ID"));
-            }
-            if c.moves.iter().any(|m| m.id == *move_id) {
-                return Err(AppError::new("duplicate", "Move request already submitted"));
-            }
-            if c.moves.len() >= 50 {
-                return Err(AppError::new(
-                    "limit",
-                    "The GM must resolve pending move requests before more are sent",
-                ));
-            }
-            // Moved characters belong to the player who moves them.
-            let mut moved = sheets.clone();
-            for sheet in &mut moved {
-                sheet.owner_id = actor.into();
-            }
-            check_move(&c, actor, &moved, catalog)?;
-            let count = moved.len();
-            c.moves.push(CharacterMove {
-                id: move_id.clone(),
-                actor_id: actor.into(),
-                reason: reason.trim().into(),
-                sheets: moved,
-            });
-            format!(
-                "Asked the GM to move {count} characters into the campaign: {}",
-                reason.trim()
-            )
-        }
-        Action::ResolveMove {
-            move_id,
-            accept,
-            reason,
-        } => {
-            if !gm {
-                return Err(AppError::new(
-                    "permission",
-                    "Only the GM can accept or reject move requests",
-                ));
-            }
-            validate_reason(reason)?;
-            let index = c
-                .moves
-                .iter()
-                .position(|m| m.id == *move_id)
-                .ok_or_else(|| AppError::new("missing", "Unknown move request"))?;
-            let request = c.moves.remove(index);
-            let count = request.sheets.len();
-            if *accept {
-                // The campaign may have changed since the request was sent.
-                check_move(&c, &request.actor_id, &request.sheets, catalog)?;
-                for mut sheet in request.sheets {
-                    sheet.revision = 1;
-                    // Built for other rules: the player reviews it in the
-                    // campaign (the legacy-review path), with the GM.
-                    if let Some(build) = sheet.workflow.as_mut() {
-                        if build.profile != c.rules_profile
-                            || build.version != crate::creation::VERSION
-                        {
-                            build.status = "review".into();
-                        }
-                    }
-                    c.sheets.insert(sheet.id.clone(), sheet);
-                }
-            }
-            format!(
-                "GM {} moving {count} characters into the campaign: {}",
-                if *accept { "accepted" } else { "rejected" },
-                reason.trim()
-            )
-        }
         Action::GmAdjust { request } => {
             if !gm {
                 return Err(AppError::new(
@@ -1295,121 +1217,6 @@ fn transition_with_history(
             p.pending_damage = None;
             format!("{} pending damage cancelled: {reason}", p.name)
         }
-        Action::Sync { sheets } => {
-            if sheets
-                .iter()
-                .map(|s| &s.sheet.id)
-                .collect::<std::collections::BTreeSet<_>>()
-                .len()
-                != sheets.len()
-            {
-                return Err(AppError::new("duplicate", "Submit each sheet once"));
-            }
-            if sheets.len() > 100 {
-                return Err(AppError::new("limit", "Submit at most 100 sheets"));
-            }
-            for submitted in sheets {
-                let s = &submitted.sheet;
-                if s.owner_id != actor
-                    || submitted
-                        .baseline
-                        .as_ref()
-                        .is_some_and(|b| b.id != s.id || b.owner_id != actor)
-                {
-                    return Err(AppError::new(
-                        "ownership",
-                        "Cannot submit another player's sheet",
-                    ));
-                }
-                if c.battle
-                    .as_ref()
-                    .is_some_and(|b| b.active && b.combatants.iter().any(|p| p.sheet_id == s.id))
-                {
-                    return Err(AppError::new(
-                        "battle_locked",
-                        "Participating sheets are frozen until battle ends",
-                    ));
-                }
-                let mut merged = if let Some(remote) = c.sheets.get(&s.id) {
-                    if remote.owner_id != actor {
-                        return Err(AppError::new(
-                            "ownership",
-                            "Sheet ID belongs to another player",
-                        ));
-                    }
-                    let base = submitted.baseline.as_ref().ok_or_else(|| {
-                        AppError::new(
-                            "conflict",
-                            "Existing sheet requires its synchronization baseline",
-                        )
-                    })?;
-                    sync::merge(base, s, remote, &submitted.resolutions)?
-                } else {
-                    // Synchronization only brings final changes to characters
-                    // already in the campaign; new ones are moved, and the GM
-                    // accepts them.
-                    return Err(AppError::new(
-                        "use_move",
-                        "This character is not in the campaign yet; use Move to campaign",
-                    ));
-                };
-                merged.revision = c.sheets.get(&s.id).map_or(1, |s| s.revision + 1);
-                catalog.validate(&merged)?;
-                c.sheets.insert(merged.id.clone(), merged);
-            }
-            for s in c.sheets.values().filter(|s| s.kind == "pokemon") {
-                if !c.sheets.values().any(|t| {
-                    Some(&t.id) == s.trainer_id.as_ref()
-                        && t.kind == "trainer"
-                        && t.owner_id == s.owner_id
-                }) {
-                    return Err(AppError::new(
-                        "validation",
-                        "Submit the Pokémon's trainer together with its squad",
-                    ));
-                }
-            }
-            for submitted in sheets {
-                let merged = &c.sheets[&submitted.sheet.id];
-                if core_engine(&c.engine) && merged.workflow.is_none() {
-                    return Err(AppError::new(
-                        "review_required",
-                        "Unversioned characters need guided creation or GM review",
-                    ));
-                }
-                let trainer = merged.trainer_id.as_ref().and_then(|id| c.sheets.get(id));
-                if !crate::points::has_transfers(c.sheets.values()) {
-                    crate::creation::verify_sync(
-                        current.sheets.get(&merged.id),
-                        merged,
-                        trainer,
-                        catalog,
-                    )?;
-                }
-                if merged
-                    .workflow
-                    .as_ref()
-                    .is_some_and(|b| b.profile != c.rules_profile)
-                {
-                    return Err(AppError::new(
-                        "profile",
-                        "Character and campaign rules profiles differ; request a reviewed rebuild",
-                    ));
-                }
-            }
-            if crate::points::has_transfers(c.sheets.values()) {
-                crate::points::verify_batch(
-                    &current.sheets,
-                    &c.sheets,
-                    &sheets
-                        .iter()
-                        .map(|s| s.sheet.id.clone())
-                        .collect::<Vec<_>>(),
-                    catalog,
-                )?;
-            }
-            format!("Synchronized {} sheets", sheets.len())
-        }
         Action::StartBattle {
             sheet_ids, sides, ..
         } => {
@@ -1742,14 +1549,12 @@ fn transition_with_history(
         action,
         Action::StartBattle { .. }
             | Action::StartTeamBattle { .. }
-            | Action::Sync { .. }
             | Action::CommitWorkflow { .. }
             | Action::EditSheet { .. }
             | Action::TransferItem { .. }
             | Action::ReorderSquad { .. }
             | Action::TransferPoints { .. }
             | Action::GmAdjust { .. }
-            | Action::ResolveMove { .. }
             | Action::Reward { .. }
             | Action::UpgradeRules
             | Action::ApproveWorkflow { .. }
@@ -1796,62 +1601,6 @@ fn transition_with_history(
         }
     }
     Ok((c, description))
-}
-/// Checks characters moving into the campaign for `actor`: new, distinct
-/// IDs (not in the campaign nor in another pending request), each Pokémon
-/// with its trainer (in the request, or the actor's own already in the
-/// campaign), and every sheet valid for the catalog.
-fn check_move(c: &Campaign, actor: &str, sheets: &[Sheet], catalog: &Catalog) -> Result<()> {
-    if sheets.is_empty() || sheets.len() > 100 {
-        return Err(AppError::new("limit", "Move 1 to 100 characters at a time"));
-    }
-    let mut ids = std::collections::BTreeSet::new();
-    for sheet in sheets {
-        if sheet.id.trim().is_empty() || sheet.id.len() > 200 || !ids.insert(sheet.id.as_str()) {
-            return Err(AppError::new(
-                "validation",
-                "Each moved character needs its own ID",
-            ));
-        }
-        if !["trainer", "pokemon"].contains(&sheet.kind.as_str()) {
-            return Err(AppError::new(
-                "validation",
-                "Move trainers and Pokémon only",
-            ));
-        }
-        if c.sheets.contains_key(&sheet.id)
-            || c.moves
-                .iter()
-                .any(|m| m.sheets.iter().any(|s| s.id == sheet.id))
-        {
-            return Err(AppError::new(
-                "duplicate",
-                format!(
-                    "{} is already in this campaign or waiting to join it",
-                    sheet.name
-                ),
-            ));
-        }
-    }
-    for sheet in sheets.iter().filter(|s| s.kind == "pokemon") {
-        let trainer_id = sheet.trainer_id.as_deref().unwrap_or_default();
-        let with_trainer = sheets
-            .iter()
-            .any(|t| t.id == trainer_id && t.kind == "trainer")
-            || c.sheets
-                .get(trainer_id)
-                .is_some_and(|t| t.kind == "trainer" && t.owner_id == actor && !t.archived);
-        if !with_trainer {
-            return Err(AppError::new(
-                "validation",
-                format!("Move {} with its trainer", sheet.name),
-            ));
-        }
-    }
-    for sheet in sheets {
-        catalog.validate(sheet)?;
-    }
-    Ok(())
 }
 /// Characters fighting in an active battle change only through the battle.
 fn frozen_in_battle(c: &Campaign, sheet_id: &str) -> Result<()> {

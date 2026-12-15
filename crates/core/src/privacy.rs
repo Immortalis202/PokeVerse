@@ -261,8 +261,6 @@ pub fn for_player(campaign: &Campaign, player: &str) -> Campaign {
             .get(id)
             .is_some_and(|s| s.owner_id == player)
     });
-    // Move requests carry whole sheets: only their sender sees them.
-    view.moves.retain(|m| m.actor_id == player);
     if !private_items && !private_moves {
         return view;
     }

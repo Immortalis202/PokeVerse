@@ -94,7 +94,8 @@ export default function SheetEditor({
   saved: () => Promise<void>;
   /** Starts from this request (a capture being edited). */
   draftRequest?: WorkflowRequest | null;
-  previewRequest?: (request: WorkflowRequest) => Promise<WorkflowPreview>;
+  /** Checks a request against the campaign's rules. */
+  previewRequest: (request: WorkflowRequest) => Promise<WorkflowPreview>;
   captureSave?: (request: WorkflowRequest) => Promise<void>;
   /** A campaign character: saved on the server. */
   campaign?: CampaignSave;
@@ -229,7 +230,7 @@ export default function SheetEditor({
     let cancelled = false;
     const timer = setTimeout(
       () =>
-        (previewRequest ?? api.previewWorkflow)(request)
+        previewRequest(request)
           .then((preview) => {
             if (!cancelled) {
               setChecked({ request, preview });
@@ -380,11 +381,7 @@ export default function SheetEditor({
         <div className="modal-head">
           <div>
             <span className="eyebrow">
-              {gmAdjust
-                ? "GM ADJUSTMENT"
-                : readOnly
-                  ? "ON THIS COMPUTER · READ-ONLY"
-                  : "CREATION & PROGRESSION"}
+              {gmAdjust ? "GM ADJUSTMENT" : "CREATION & PROGRESSION"}
             </span>
             <h2>{initial.revision ? sheet.name : `Create ${sheet.kind}`}</h2>
           </div>
@@ -1181,9 +1178,7 @@ export default function SheetEditor({
             )}
           </div>
         </div>
-        {readOnly ? (
-          <p className="notice">{readOnly}</p>
-        ) : campaign?.offline ? (
+        {campaign?.offline ? (
           <p className="notice">
             Reconnect to the campaign to save changes; offline, characters are
             read-only.

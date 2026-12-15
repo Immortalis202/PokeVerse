@@ -223,6 +223,77 @@ fn backups_are_written_and_pruned_to_the_retention_limit() {
     assert!(written[3].join("campaigns.db").is_file());
 }
 
+#[tokio::test]
+async fn restoring_a_backup_brings_back_its_state_on_a_stopped_server() {
+    let data = tempfile::tempdir().unwrap();
+    let config = fixed_address_config(data.path());
+    let official = DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .create_campaign("Official")
+        .unwrap();
+    let player = Client::new();
+    let service = Service::start(&config).await.unwrap();
+    player
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    // A running server holds the data directory: nothing can restore under it.
+    assert_eq!(
+        DataDir::open(&config.data_dir, &config.catalog)
+            .err()
+            .unwrap()
+            .code,
+        "locked"
+    );
+    service.shutdown().await;
+
+    let admin = DataDir::open(&config.data_dir, &config.catalog).unwrap();
+    let identity = room::lock(&admin.store).unwrap().player_id.clone();
+    let backup = admin.backup(10).unwrap();
+    let backup_id = backup.file_name().unwrap().to_str().unwrap().to_owned();
+    admin.create_campaign("Later").unwrap();
+    assert_eq!(admin.campaigns().unwrap().len(), 2);
+    assert_eq!(
+        admin.restore_backup("not-a-backup").err().unwrap().code,
+        "validation"
+    );
+    admin.restore_backup(&backup_id).unwrap();
+
+    // The backup's state, with the server's identity and accounts.
+    let names: Vec<_> = admin
+        .campaigns()
+        .unwrap()
+        .into_iter()
+        .map(|c| c.campaign.name)
+        .collect();
+    assert_eq!(names, ["Official"]);
+    assert_eq!(room::lock(&admin.store).unwrap().player_id, identity);
+    assert!(admin
+        .accounts()
+        .unwrap()
+        .iter()
+        .any(|a| a.player_id == player.player_id()));
+    let log = admin.admin_log(5).unwrap();
+    assert_eq!(log.last().unwrap().action, "restore_backup");
+    assert_eq!(log.last().unwrap().target, backup_id);
+    // A safety backup of the replaced state was written first.
+    let backups = std::fs::read_dir(data.path().join("backups"))
+        .unwrap()
+        .count();
+    assert_eq!(backups, 2);
+    drop(admin);
+
+    // The restored server hosts the campaign and the player rejoins.
+    let service = Service::start(&config).await.unwrap();
+    let (remote, view) = player.open(&service, &official.campaign.id).await.unwrap();
+    assert_eq!(view.name, "Official");
+    remote.task.abort();
+    service.shutdown().await;
+}
+
 #[test]
 fn campaign_names_are_validated() {
     let data = tempfile::tempdir().unwrap();
@@ -358,6 +429,30 @@ fn forwarded_client_address_is_trusted_only_from_configured_proxies() {
     assert_eq!(
         room::client_address(&behind_proxy, proxy, &HeaderMap::new()),
         proxy.ip()
+    );
+    // Behind Cloudflare Tunnel the client's address arrives in its own
+    // header, trusted only from the proxy and read before X-Forwarded-For.
+    let tunnel = Policy {
+        trusted_proxies: vec![proxy.ip()],
+        client_ip_header: Some("cf-connecting-ip".into()),
+        ..Policy::default()
+    };
+    headers.insert("cf-connecting-ip", "198.51.100.4".parse().unwrap());
+    assert_eq!(
+        room::client_address(&tunnel, proxy, &headers),
+        "198.51.100.4".parse::<std::net::IpAddr>().unwrap()
+    );
+    let stranger: std::net::SocketAddr = "203.0.113.50:40000".parse().unwrap();
+    assert_eq!(
+        room::client_address(&tunnel, stranger, &headers),
+        stranger.ip(),
+        "nobody else chooses their address with it"
+    );
+    headers.insert("cf-connecting-ip", "not-an-address".parse().unwrap());
+    assert_eq!(
+        room::client_address(&tunnel, proxy, &headers),
+        "203.0.113.7".parse::<std::net::IpAddr>().unwrap(),
+        "an unreadable header falls back to X-Forwarded-For"
     );
 }
 
@@ -626,99 +721,42 @@ async fn other_application_builds_interoperate_when_protocol_catalog_and_engine_
     service.shutdown().await;
 }
 
-// ---- Accounts (batch 3b): schema upgrade, enrollment, admins and audit. ----
+// ---- Accounts (batch 3b): schema, enrollment, admins and audit. ----
 
 use crate::accounts;
 
-/// A data directory as a batch 2/2b server left it: members, no accounts.
-fn legacy_data_dir() -> (tempfile::TempDir, String, String, Vec<(String, String)>) {
+#[test]
+fn a_fresh_data_directory_has_the_current_account_schema() {
     let data = tempfile::tempdir().unwrap();
-    let catalog = Catalog::bundled().unwrap();
-    let store = Store::open_with_catalog(data.path(), &catalog).unwrap();
-    let official = Campaign::new(
-        "Official".into(),
-        store.player_id.clone(),
-        catalog.hash.clone(),
+    let admin = DataDir::open(data.path(), &catalog_path()).unwrap();
+    let store = room::lock(&admin.store).unwrap();
+    assert_eq!(
+        accounts::schema_version(&store.campaigns).unwrap(),
+        accounts::SCHEMA_VERSION
     );
-    let testing = Campaign::new(
-        "Testing".into(),
-        store.player_id.clone(),
-        catalog.hash.clone(),
-    );
-    let mut store = store;
-    store.put_campaign(&official).unwrap();
-    store.put_campaign(&testing).unwrap();
-    let (alice, bob) = (id(), id());
-    let rows = vec![
-        (
-            official.id.clone(),
-            alice.clone(),
-            "hash-alice-official".to_string(),
-        ),
-        (
-            testing.id.clone(),
-            alice.clone(),
-            "hash-alice-testing".to_string(),
-        ),
-        (
-            official.id.clone(),
-            bob.clone(),
-            "hash-bob-official".to_string(),
-        ),
-    ];
-    for (campaign, player, hash) in &rows {
-        store
-            .campaigns
-            .execute(
-                "INSERT INTO members VALUES (?1,?2,?3)",
-                [campaign, player, hash],
-            )
-            .unwrap();
-    }
-    assert_eq!(accounts::schema_version(&store.campaigns).unwrap(), 0);
-    (
-        data,
-        alice,
-        bob,
-        rows.into_iter().map(|(_, p, h)| (p, h)).collect(),
-    )
+    drop(store);
+    drop(admin);
+    // Opening it again changes nothing.
+    DataDir::open(data.path(), &catalog_path()).unwrap();
 }
 
 #[test]
-fn upgrade_turns_members_into_accounts_and_credentials_into_devices_once() {
-    let (data, alice, bob, credentials) = legacy_data_dir();
-    for _ in 0..2 {
-        let admin = DataDir::open(data.path(), &catalog_path()).unwrap();
-        let store = room::lock(&admin.store).unwrap();
-        assert_eq!(
-            accounts::schema_version(&store.campaigns).unwrap(),
-            accounts::SCHEMA_VERSION
-        );
-        let mut devices: Vec<(String, String)> = store
+fn a_data_directory_from_before_accounts_is_refused() {
+    let data = tempfile::tempdir().unwrap();
+    {
+        // Members enrolled without accounts, as servers did before batch 3.
+        let store = Store::open(data.path()).unwrap();
+        store
             .campaigns
-            .prepare("SELECT player_id,credential_hash FROM devices ORDER BY credential_hash")
-            .unwrap()
-            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
-            .unwrap()
-            .collect::<std::result::Result<_, _>>()
+            .execute(
+                "INSERT INTO members VALUES ('campaign','player','hash')",
+                [],
+            )
             .unwrap();
-        devices.sort();
-        let mut expected = credentials.clone();
-        expected.sort();
-        assert_eq!(devices, expected, "same hashes, no duplicates on reopen");
-        drop(store);
-        let listed = admin.accounts().unwrap();
-        let ids: Vec<_> = listed.iter().map(|a| a.player_id.clone()).collect();
-        assert_eq!(ids.len(), 2);
-        assert!(ids.contains(&alice) && ids.contains(&bob));
-        let alice_account = listed.iter().find(|a| a.player_id == alice).unwrap();
-        assert_eq!(alice_account.campaigns.len(), 2);
-        assert_eq!(alice_account.devices.len(), 2);
-        assert!(alice_account
-            .devices
-            .iter()
-            .any(|d| d.name == "Joined Official"));
     }
+    let refused = DataDir::open(data.path(), &catalog_path()).err().unwrap();
+    assert_eq!(refused.code, "version");
+    assert!(refused.message.contains("earlier development build"));
 }
 
 #[test]
@@ -737,65 +775,6 @@ fn data_written_by_a_newer_server_is_refused() {
     }
     let refused = DataDir::open(data.path(), &catalog_path()).err().unwrap();
     assert_eq!(refused.code, "version");
-}
-
-#[tokio::test]
-async fn players_enrolled_before_the_upgrade_reconnect_unchanged() {
-    let data = tempfile::tempdir().unwrap();
-    let player = Client::new();
-    let (campaign_id, token) = {
-        // Enroll through a pre-accounts host, exactly as batch 2b did.
-        let store = Store::open(data.path()).unwrap();
-        let campaign = Campaign::new(
-            "Official".into(),
-            store.player_id.clone(),
-            Catalog::bundled().unwrap().hash,
-        );
-        let mut store = store;
-        store.put_campaign(&campaign).unwrap();
-        let mut hosting = room::start_loopback(
-            Arc::new(Mutex::new(store)),
-            Arc::new(Catalog::bundled().unwrap()),
-            campaign.id.clone(),
-            quiet(),
-        )
-        .await
-        .unwrap();
-        let address = hosting.info.address.replace("<host-ip>", "127.0.0.1");
-        let (remote, _) = pokeverse_client::join(
-            player.store.clone(),
-            player.catalog.clone(),
-            JoinRequest {
-                address,
-                token: hosting.info.token.clone(),
-            },
-            quiet(),
-        )
-        .await
-        .unwrap();
-        remote.task.abort();
-        let _ = hosting.host.shutdown.send(true);
-        let _ = hosting.stop.take().unwrap().send(());
-        (campaign.id, hosting.info.token.clone())
-    };
-    let config = config(data.path());
-    let service = Service::start(&config).await.unwrap();
-    let (remote, c) = player.join(&service, &token).await.unwrap();
-    assert_eq!(c.id, campaign_id);
-    remote.task.abort();
-    let account = service
-        .data()
-        .accounts()
-        .unwrap()
-        .into_iter()
-        .find(|a| a.player_id == player.player_id())
-        .unwrap();
-    assert_eq!(account.devices.len(), 1);
-    assert!(
-        account.devices[0].last_seen_at.is_some(),
-        "reconnecting marks the migrated device as seen"
-    );
-    service.shutdown().await;
 }
 
 #[tokio::test]
@@ -1172,6 +1151,9 @@ impl Client {
         )
         .await
     }
+    fn address_of(config: &Config) -> String {
+        format!("ws://{}/room", config.listen)
+    }
     fn address(service: &Service) -> String {
         format!("ws://{}/room", service.address())
     }
@@ -1535,6 +1517,17 @@ async fn a_revoked_desktop_client_stops_reconnecting() {
         .expect("the client gives up once its device is signed out")
         .unwrap();
     assert_eq!(last_code(&seen).as_deref(), Some("revoked"));
+    assert_eq!(state(seen.lock().unwrap().last().unwrap()), "withdrawn");
+    // The signed-out device keeps nothing of that account's campaigns.
+    let cleared = seen.lock().unwrap().last().unwrap()["cleared"].clone();
+    assert_eq!(cleared, serde_json::json!([testing.campaign.id]));
+    assert!(laptop
+        .store
+        .lock()
+        .unwrap()
+        .saved_views()
+        .unwrap()
+        .is_empty());
     service.shutdown().await;
 }
 
@@ -1903,7 +1896,178 @@ async fn a_removed_desktop_client_stops_reconnecting() {
         .expect("the client gives up once it is no longer a member")
         .unwrap();
     assert_eq!(last_code(&seen).as_deref(), Some("removed"));
+    assert_eq!(state(seen.lock().unwrap().last().unwrap()), "withdrawn");
+    // That campaign's saved view goes with the membership.
+    assert!(player
+        .store
+        .lock()
+        .unwrap()
+        .saved_views()
+        .unwrap()
+        .is_empty());
     service.shutdown().await;
+}
+
+#[tokio::test]
+async fn pairing_to_another_account_deletes_the_previous_accounts_saved_views() {
+    let (_data, official, _testing, service) = serve_two().await;
+    let (phone, laptop) = (Client::new(), Client::new());
+    phone
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    // The laptop first joins as itself, which saves its own view.
+    laptop
+        .join(&service, &official.token)
+        .await
+        .unwrap()
+        .0
+        .task
+        .abort();
+    let own = laptop.store.lock().unwrap().saved_views().unwrap();
+    assert_eq!(own.len(), 1);
+    assert_eq!(own[0].player_id, laptop.player_id());
+    let code = phone.pairing_code(&service).await;
+    laptop.account(&service, redeem(&code)).await.unwrap();
+    assert!(laptop
+        .store
+        .lock()
+        .unwrap()
+        .saved_views()
+        .unwrap()
+        .is_empty());
+    // Opening the campaign again saves it as the paired account.
+    let (remote, _) = laptop.open(&service, &official.campaign.id).await.unwrap();
+    remote.task.abort();
+    let paired = laptop.store.lock().unwrap().saved_views().unwrap();
+    assert_eq!(paired[0].player_id, phone.player_id());
+    service.shutdown().await;
+}
+
+// ---- Saved views per account (batch 5a). ----
+
+fn sign_in(store: &Store, server: &str, player: &str) {
+    store
+        .library
+        .execute(
+            "INSERT INTO metadata VALUES (?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            rusqlite::params![
+                format!("server-session:{server}"),
+                serde_json::json!({"player_id": player, "credential": "secret"}).to_string()
+            ],
+        )
+        .unwrap();
+}
+fn saved(store: &Store) -> Vec<(String, String, String)> {
+    let mut views: Vec<_> = store
+        .saved_views()
+        .unwrap()
+        .into_iter()
+        .map(|v| (v.name, v.server, v.player_id))
+        .collect();
+    views.sort();
+    views
+}
+
+#[test]
+fn saved_views_record_where_they_came_from_and_clear_by_scope() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    let campaign = |name: &str| {
+        let mut c = Campaign::new(name.into(), "gm".into(), Catalog::bundled().unwrap().hash);
+        c.revision = 5;
+        c
+    };
+    let (a, b, c, d) = (campaign("A"), campaign("B"), campaign("C"), campaign("D"));
+    store.save_view(&a, "ws://one", "p1").unwrap();
+    store.save_view(&b, "ws://one", "p2").unwrap();
+    store.save_view(&c, "ws://two", "p1").unwrap();
+    store.save_view(&d, "ws://three", "p3").unwrap();
+    let row = |name: &str, server: &str, player: &str| (name.into(), server.into(), player.into());
+    assert_eq!(
+        saved(&store),
+        vec![
+            row("A", "ws://one", "p1"),
+            row("B", "ws://one", "p2"),
+            row("C", "ws://two", "p1"),
+            row("D", "ws://three", "p3"),
+        ]
+    );
+    // An older view never replaces a newer one.
+    let mut older = a.clone();
+    older.revision = 1;
+    older.name = "Old A".into();
+    store.save_view(&older, "ws://one", "p1").unwrap();
+    assert_eq!(saved(&store)[0], row("A", "ws://one", "p1"));
+    // A full view from the server replaces it whatever its revision (after
+    // the server restored a backup).
+    store.replace_view(&older, "ws://one", "p1").unwrap();
+    assert!(saved(&store).contains(&row("Old A", "ws://one", "p1")));
+
+    use pokeverse_core::store::SavedScope;
+    let clear = |scope| store.clear_saved(scope).unwrap();
+    assert_eq!(
+        clear(SavedScope::Campaign {
+            server: "ws://one",
+            campaign_id: &a.id
+        }),
+        vec![a.id.clone()]
+    );
+    assert_eq!(
+        clear(SavedScope::Player {
+            server: "ws://one",
+            player: "p2"
+        }),
+        vec![b.id.clone()]
+    );
+    assert_eq!(clear(SavedScope::Server("ws://two")), vec![c.id.clone()]);
+    assert_eq!(clear(SavedScope::One(&d.id)), vec![d.id.clone()]);
+    assert!(store.saved_views().unwrap().is_empty());
+}
+
+#[test]
+fn only_views_of_current_sign_ins_are_listed() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    let me = store.player_id.clone();
+    let campaign =
+        |name: &str| Campaign::new(name.into(), "gm".into(), Catalog::bundled().unwrap().hash);
+    let (one, alone, own, gone) = (
+        campaign("One"),
+        campaign("Alone"),
+        campaign("Own"),
+        campaign("Gone"),
+    );
+    sign_in(&store, "ws://a", "p1");
+    sign_in(&store, "ws://c", "p3");
+    store.save_view(&one, "ws://a", "p1").unwrap();
+    store.save_view(&alone, "ws://c", "p3").unwrap();
+    // Views of rooms without accounts count when saved as this install.
+    store.save_view(&own, "ws://lan", &me).unwrap();
+    // Saved as another player than the one signed in now: not listed.
+    store.save_view(&gone, "ws://a", "p2").unwrap();
+    let names = |store: &Store| {
+        let mut names: Vec<_> = pokeverse_client::visible_saved(store)
+            .unwrap()
+            .into_iter()
+            .map(|v| v.name)
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(names(&store), ["Alone", "One", "Own"]);
+    // Another player now signed in to ws://c: its earlier view is hidden.
+    sign_in(&store, "ws://c", "p9");
+    assert!(!names(&store).contains(&"Alone".to_string()));
+    // Forgetting a server deletes its views and says which.
+    let mut forgotten = pokeverse_client::forget_server(&store, "ws://a").unwrap();
+    forgotten.sort();
+    let mut expected = vec![one.id.clone(), gone.id.clone()];
+    expected.sort();
+    assert_eq!(forgotten, expected);
 }
 
 #[tokio::test]
@@ -2162,63 +2326,6 @@ async fn players_set_display_names_that_the_server_shows() {
     service.shutdown().await;
 }
 
-// ---- Campaigns hosted from a desktop app move to a server. ----
-
-#[tokio::test]
-async fn desktop_hosted_campaigns_move_to_a_server_with_their_players() {
-    // A campaign an install hosted before the app became a client; that
-    // install's player was also its GM.
-    let host = Client::new();
-    let mut campaign = Campaign::new(
-        "Old table".into(),
-        host.player_id(),
-        Catalog::bundled().unwrap().hash,
-    );
-    campaign.revision = 7;
-    host.store.lock().unwrap().put_campaign(&campaign).unwrap();
-    let text = host
-        .store
-        .lock()
-        .unwrap()
-        .export_hosted_campaign(&campaign.id)
-        .unwrap();
-    // Only the hosting install has the full campaign to export.
-    let other = Client::new();
-    let refused = other
-        .store
-        .lock()
-        .unwrap()
-        .export_hosted_campaign(&campaign.id)
-        .err()
-        .unwrap();
-    assert_eq!(refused.code, "missing");
-
-    let data = tempfile::tempdir().unwrap();
-    let config = config(data.path());
-    let hosted = {
-        let dir = DataDir::open(&config.data_dir, &config.catalog).unwrap();
-        let hosted = dir.import_campaign(&text).unwrap();
-        assert_eq!(hosted.campaign.host_id, dir.server_id());
-        assert_eq!(dir.import_campaign(&text).err().unwrap().code, "validation");
-        assert_eq!(dir.import_campaign("{}").err().unwrap().code, "validation");
-        let newer = text.replace("\"version\": 1", "\"version\": 99");
-        assert_eq!(dir.import_campaign(&newer).err().unwrap().code, "version");
-        let log = dir.admin_log(50).unwrap();
-        assert_eq!(log.last().unwrap().action, "import_campaign");
-        hosted
-    };
-
-    // The former host joins with the new token and is still the GM, with
-    // the campaign's history intact.
-    let service = Service::start(&config).await.unwrap();
-    let (remote, joined) = host.join(&service, &hosted.token).await.unwrap();
-    assert_eq!(joined.id, campaign.id);
-    assert_eq!(joined.revision, 7);
-    assert_eq!(joined.gm_id, host.player_id());
-    remote.task.abort();
-    service.shutdown().await;
-}
-
 // ---- The local admin channel. ----
 
 /// One raw line on the admin socket and the server's answer.
@@ -2295,27 +2402,6 @@ async fn the_admin_socket_acts_on_the_running_server() {
         panic!("expected Backup")
     };
     assert!(Path::new(&path).join("campaigns.db").exists());
-    let host = Client::new();
-    let old = Campaign::new(
-        "Old table".into(),
-        host.player_id(),
-        Catalog::bundled().unwrap().hash,
-    );
-    host.store.lock().unwrap().put_campaign(&old).unwrap();
-    let text = host
-        .store
-        .lock()
-        .unwrap()
-        .export_hosted_campaign(&old.id)
-        .unwrap();
-    let AdminReply::Created { campaign: imported } =
-        run(AdminRequest::ImportCampaign { text }).await.unwrap()
-    else {
-        panic!("expected Created")
-    };
-    let (remote, joined) = host.join(&service, &imported.token).await.unwrap();
-    assert_eq!(joined.gm_id, host.player_id());
-    remote.task.abort();
 
     // Only server-side tools may act, and only with well-formed requests.
     assert_eq!(
@@ -2358,7 +2444,7 @@ async fn the_admin_socket_acts_on_the_running_server() {
     let AdminReply::Overview { overview } = run(AdminRequest::Overview).await.unwrap() else {
         panic!("expected Overview")
     };
-    assert_eq!(overview.campaigns.len(), 3);
+    assert_eq!(overview.campaigns.len(), 2);
 }
 
 #[cfg(unix)]
@@ -2436,35 +2522,6 @@ async fn command(
         .unwrap()
 }
 
-/// A starter trainer for `owner`, built through the creation workflow, with
-/// equipment only its owner may see.
-fn acceptance_trainer(owner: &str, catalog: &Catalog) -> Sheet {
-    let mut source = crate::workflow_tests::trainer("Rookie");
-    source.owner_id = owner.into();
-    // A stored-items list makes equipment private in the campaign; filled
-    // lists need GM approval at creation, so it stays empty here.
-    source.stored_items = Some(vec![]);
-    source.workflow = Some(pokeverse_core::creation::build(&source, catalog));
-    source.workflow.as_mut().unwrap().allocations.clear();
-    source.workflow.as_mut().unwrap().origin = "starter".into();
-    let request = WorkflowRequest {
-        operation_id: id(),
-        expected_revision: 0,
-        trainer_revision: None,
-        rules_version: 1,
-        catalog_hash: catalog.hash.clone(),
-        kind: "create".into(),
-        sheet: source,
-        move_name: String::new(),
-        replacement: String::new(),
-        method: String::new(),
-        target_species: String::new(),
-        amount: 0,
-        reason: "Acceptance trainer".into(),
-    };
-    pokeverse_core::creation::apply(None, None, &request, catalog, None).unwrap()
-}
-
 #[cfg(unix)]
 #[tokio::test]
 async fn batch_3_acceptance_server_admin_and_clients_end_to_end() {
@@ -2531,32 +2588,12 @@ async fn batch_3_acceptance_server_admin_and_clients_end_to_end() {
     let (gm_remote, view) = gm.open(&service, &official.id).await.unwrap();
     let after_rules = command(&gm_remote, view.revision, rules()).await.unwrap();
 
-    // 4. The player moves a trainer in and the GM accepts it; its equipment
-    // stays private to its owner.
-    let trainer = acceptance_trainer(&player.player_id(), &player.catalog);
-    let move_id = id();
-    let asked = command(
-        &player_remote,
-        after_rules.revision,
-        Action::ProposeMove {
-            move_id: move_id.clone(),
-            sheets: vec![trainer.clone()],
-            reason: "Joining the campaign".into(),
-        },
-    )
-    .await
-    .unwrap();
-    let synced = command(
-        &gm_remote,
-        asked.revision,
-        Action::ResolveMove {
-            move_id,
-            accept: true,
-            reason: "Welcome".into(),
-        },
-    )
-    .await
-    .unwrap();
+    // 4. The player creates a trainer in the campaign; its equipment stays
+    // private to its owner.
+    let trainer = private_trainer(&player.player_id());
+    let synced = command(&player_remote, after_rules.revision, create(&trainer))
+        .await
+        .unwrap();
     gm_remote.task.abort();
     assert!(synced.sheets[&trainer.id].stored_items.is_some());
     player_remote.task.abort();
@@ -2848,37 +2885,21 @@ async fn batch_4_acceptance_characters_live_on_the_server() {
         ),
         "workflow_required"
     );
+    // Nor can the player award the points to themselves.
+    let mut self_award = acceptance_request(&forged, "award", None);
+    self_award.amount = 9999;
     assert_eq!(
         code(
             command(
                 &player_remote,
                 view.revision,
-                Action::Sync {
-                    sheets: vec![SyncSheet {
-                        sheet: forged.clone(),
-                        baseline: Some(view.sheets[&trainer.id].clone()),
-                        resolutions: Default::default(),
-                    }],
+                Action::GmAdjust {
+                    request: Box::new(self_award),
                 },
             )
             .await
         ),
-        "provenance"
-    );
-    assert_eq!(
-        code(
-            command(
-                &player_remote,
-                view.revision,
-                Action::ProposeMove {
-                    move_id: id(),
-                    sheets: vec![forged.clone()],
-                    reason: "Forged".into(),
-                },
-            )
-            .await
-        ),
-        "duplicate"
+        "permission"
     );
     // No command was accepted (the history did not grow) and the GM's live
     // view still holds the characters as created.
@@ -2946,32 +2967,12 @@ async fn batch_4_acceptance_characters_live_on_the_server() {
         (20, points(&awarded, &pokemon.id) + 10)
     );
 
-    // 5. The other player moves a character in; the GM accepts it.
-    let newcomer = acceptance_trainer(&other.player_id(), &other.catalog);
+    // 5. The other player creates a trainer; it belongs to that player.
+    let newcomer = private_trainer(&other.player_id());
     let (other_remote, _) = other.open(&service, &official.id).await.unwrap();
-    let move_id = id();
-    let asked = command(
-        &other_remote,
-        moved.revision,
-        Action::ProposeMove {
-            move_id: move_id.clone(),
-            sheets: vec![newcomer.clone()],
-            reason: "Joining".into(),
-        },
-    )
-    .await
-    .unwrap();
-    let joined = command(
-        &gm_remote,
-        asked.revision,
-        Action::ResolveMove {
-            move_id,
-            accept: true,
-            reason: "Welcome".into(),
-        },
-    )
-    .await
-    .unwrap();
+    let joined = command(&other_remote, moved.revision, create(&newcomer))
+        .await
+        .unwrap();
     assert_eq!(joined.sheets[&newcomer.id].owner_id, other.player_id());
     other_remote.task.abort();
 
@@ -3160,63 +3161,6 @@ fn campaigns_are_stored_as_rows_and_reassembled_exactly() {
 }
 
 #[test]
-fn version_4_campaigns_are_split_once_after_a_backup() {
-    let dir = tempfile::tempdir().unwrap();
-    let original = stored_campaign(&id());
-    drop(Store::open(dir.path()).unwrap());
-    {
-        // The layout before schema 5: the whole campaign in one row.
-        let db = rusqlite::Connection::open(dir.path().join("campaigns.db")).unwrap();
-        db.execute_batch("DROP TABLE characters; DROP TABLE events; PRAGMA user_version=4;")
-            .unwrap();
-        db.execute(
-            "INSERT INTO campaigns VALUES (?1,?2)",
-            rusqlite::params![original.id, serde_json::to_string(&original).unwrap()],
-        )
-        .unwrap();
-    }
-    let backups = || {
-        std::fs::read_dir(dir.path())
-            .unwrap()
-            .filter(|e| {
-                e.as_ref()
-                    .unwrap()
-                    .file_name()
-                    .to_string_lossy()
-                    .starts_with("campaigns-pre-split-")
-            })
-            .count()
-    };
-    let store = Store::open(dir.path()).unwrap();
-    assert!(same(
-        &store.campaign(&original.id).unwrap().unwrap(),
-        &original
-    ));
-    assert_eq!(
-        count(
-            &store,
-            "SELECT count(*) FROM characters WHERE campaign_id=?1",
-            &original.id
-        ),
-        3
-    );
-    let version: u32 = store
-        .campaigns
-        .query_row("PRAGMA user_version", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(version, 6);
-    assert_eq!(backups(), 1);
-    drop(store);
-    // Reopening neither splits again nor backs up again.
-    let store = Store::open(dir.path()).unwrap();
-    assert!(same(
-        &store.campaign(&original.id).unwrap().unwrap(),
-        &original
-    ));
-    assert_eq!(backups(), 1);
-}
-
-#[test]
 fn a_command_writes_only_what_changed() {
     let dir = tempfile::tempdir().unwrap();
     let mut store = Store::open(dir.path()).unwrap();
@@ -3345,72 +3289,6 @@ fn the_battle_and_its_checkpoints_are_stored_as_their_own_rows() {
         ),
         1
     );
-}
-
-#[test]
-fn schema_5_battles_move_to_their_rows_once_after_a_backup() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut original = battling_campaign(2);
-    Store::open(dir.path())
-        .unwrap()
-        .put_campaign(&original)
-        .unwrap();
-    {
-        // Schema 5: the battle and its checkpoints inside the campaign row,
-        // which knew nothing of a battle revision.
-        let db = rusqlite::Connection::open(dir.path().join("campaigns.db")).unwrap();
-        let mut row = serde_json::to_value(&original).unwrap();
-        row["sheets"] = serde_json::json!({});
-        row["events"] = serde_json::json!([]);
-        row.as_object_mut().unwrap().remove("battle_revision");
-        db.execute(
-            "UPDATE campaigns SET data=?2 WHERE id=?1",
-            rusqlite::params![original.id, row.to_string()],
-        )
-        .unwrap();
-        db.execute_batch(
-            "DELETE FROM battles; DELETE FROM battle_checkpoints; PRAGMA user_version=5;",
-        )
-        .unwrap();
-    }
-    let backups = || {
-        std::fs::read_dir(dir.path())
-            .unwrap()
-            .filter(|e| {
-                e.as_ref()
-                    .unwrap()
-                    .file_name()
-                    .to_string_lossy()
-                    .starts_with("campaigns-pre-battles-")
-            })
-            .count()
-    };
-    original.battle_revision = 0;
-    let store = Store::open(dir.path()).unwrap();
-    assert!(same(
-        &store.campaign(&original.id).unwrap().unwrap(),
-        &original
-    ));
-    assert_eq!(
-        count(
-            &store,
-            "SELECT count(*) FROM battle_checkpoints WHERE campaign_id=?1",
-            &original.id
-        ),
-        2
-    );
-    let version: u32 = store
-        .campaigns
-        .query_row("PRAGMA user_version", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!((version, backups()), (6, 1));
-    drop(store);
-    let store = Store::open(dir.path()).unwrap();
-    assert!(same(
-        &store.campaign(&original.id).unwrap().unwrap(),
-        &original
-    ));
-    assert_eq!(backups(), 1);
 }
 
 #[test]
@@ -4004,5 +3882,957 @@ async fn a_players_character_changes_reach_the_gm_live() {
         .expect("the GM receives both sides of the transfer live");
     gm_remote.task.abort();
     player_remote.task.abort();
+    service.shutdown().await;
+}
+
+/// A config whose address stays the same across restarts.
+fn fixed_address_config(data_dir: &Path) -> Config {
+    let mut config = config(data_dir);
+    config.listen = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    config
+}
+/// Reconnects quickly, so tests see several attempts.
+const FAST: pokeverse_client::Retry = pokeverse_client::Retry {
+    first: std::time::Duration::from_millis(100),
+    max: std::time::Duration::from_millis(400),
+};
+impl Client {
+    async fn join_retrying(
+        &self,
+        service: &Service,
+        token: &str,
+        retry: pokeverse_client::Retry,
+    ) -> (pokeverse_client::Remote, Arc<Mutex<Vec<serde_json::Value>>>) {
+        let (notify, seen) = statuses();
+        let (remote, _) = pokeverse_client::join_with(
+            self.store.clone(),
+            self.catalog.clone(),
+            JoinRequest {
+                address: Self::address(service),
+                token: token.into(),
+            },
+            notify,
+            retry,
+        )
+        .await
+        .unwrap();
+        (remote, seen)
+    }
+}
+/// Waits for a status matching `wanted`, reported as the
+/// `from`th or later, and returns it.
+async fn status_where(
+    seen: &Mutex<Vec<serde_json::Value>>,
+    from: usize,
+    wanted: impl Fn(&serde_json::Value) -> bool,
+) -> serde_json::Value {
+    // Refused TCP connections on Windows can still be completing when a
+    // restarted listener opens. Allow that attempt and the next retry to finish.
+    let timeout = std::time::Duration::from_secs(if cfg!(windows) { 20 } else { 5 });
+    let deadline = tokio::time::Instant::now() + timeout;
+    while tokio::time::Instant::now() < deadline {
+        if let Some(found) = seen.lock().unwrap().iter().skip(from).find(|s| wanted(s)) {
+            return found.clone();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("no such status in {:?}", seen.lock().unwrap());
+}
+fn state(status: &serde_json::Value) -> &str {
+    status["state"].as_str().unwrap_or_default()
+}
+fn statuses_since(seen: &Mutex<Vec<serde_json::Value>>, from: usize) -> Vec<serde_json::Value> {
+    seen.lock().unwrap()[from..].to_vec()
+}
+
+#[tokio::test]
+async fn a_desktop_client_reports_each_reconnect_attempt_until_the_server_returns() {
+    let data = tempfile::tempdir().unwrap();
+    let config = fixed_address_config(data.path());
+    let official = DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .create_campaign("Official")
+        .unwrap();
+    let service = Service::start(&config).await.unwrap();
+    let player = Client::new();
+    let (remote, seen) = player.join_retrying(&service, &official.token, FAST).await;
+    assert_eq!(state(&seen.lock().unwrap()[0]), "connected");
+
+    service.shutdown().await;
+    let started = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64;
+    status_where(&seen, 0, |s| s["attempt"] == 3).await;
+    // Each attempt is numbered and says when it starts.
+    let attempts: Vec<_> = statuses_since(&seen, 1)
+        .into_iter()
+        .filter(|s| state(s) == "reconnecting")
+        .collect();
+    assert_eq!(attempts[0]["attempt"], 1);
+    assert_eq!(attempts[1]["attempt"], 2);
+    assert!(attempts[0]["retry_at"].as_u64().unwrap() >= started);
+    assert!(attempts[1]["retry_at"].as_u64() > attempts[0]["retry_at"].as_u64());
+
+    let from = seen.lock().unwrap().len();
+    let service = Service::start(&config).await.unwrap();
+    status_where(&seen, from, |s| state(s) == "connected").await;
+    assert!(statuses_since(&seen, from)
+        .iter()
+        .all(|s| matches!(state(s), "reconnecting" | "connected")));
+    remote.task.abort();
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn an_incompatible_server_stops_reconnecting_until_try_now() {
+    use futures_util::{SinkExt, StreamExt};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let data = tempfile::tempdir().unwrap();
+    let config = fixed_address_config(data.path());
+    let official = DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .create_campaign("Official")
+        .unwrap();
+    let service = Service::start(&config).await.unwrap();
+    let player = Client::new();
+    let (remote, seen) = player.join_retrying(&service, &official.token, FAST).await;
+    service.shutdown().await;
+
+    // A server with another catalog takes the address: it refuses every
+    // handshake, as a real one would.
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let listener = tokio::net::TcpListener::bind(config.listen).await.unwrap();
+    let mut newer = Catalog::bundled().unwrap();
+    newer.hash = "newer".into();
+    let counted = attempts.clone();
+    let stub = tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let Ok(mut socket) = tokio_tungstenite::accept_async(stream).await else {
+                continue;
+            };
+            counted.fetch_add(1, Ordering::SeqCst);
+            let Some(Ok(message)) = socket.next().await else {
+                continue;
+            };
+            let hello: pokeverse_protocol::Hello =
+                serde_json::from_str(message.to_text().unwrap()).unwrap();
+            let error = room::check_compatible(&hello, &newer).unwrap_err();
+            let reply = pokeverse_protocol::ServerMessage::Error {
+                command_id: None,
+                error,
+            };
+            let _ = socket
+                .send(tokio_tungstenite::tungstenite::Message::Text(
+                    serde_json::to_string(&reply).unwrap().into(),
+                ))
+                .await;
+        }
+    });
+
+    let incompatible = status_where(&seen, 0, |s| state(s) == "incompatible").await;
+    assert_eq!(incompatible["differs"], serde_json::json!(["catalog"]));
+    assert!(incompatible["message"]
+        .as_str()
+        .unwrap()
+        .contains("another catalog"));
+    // Retrying cannot help, so the client stops.
+    let tried = attempts.load(Ordering::SeqCst);
+    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+    assert_eq!(attempts.load(Ordering::SeqCst), tried);
+
+    // Try now makes one attempt, and the client stays stopped.
+    let from = seen.lock().unwrap().len();
+    remote.retry.now();
+    status_where(&seen, from, |s| state(s) == "incompatible").await;
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    assert_eq!(attempts.load(Ordering::SeqCst), tried + 1);
+
+    // The compatible server is back: Try now reconnects.
+    stub.abort();
+    let _ = stub.await;
+    let service = Service::start(&config).await.unwrap();
+    let from = seen.lock().unwrap().len();
+    remote.retry.now();
+    status_where(&seen, from, |s| state(s) == "connected").await;
+    remote.task.abort();
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn try_now_reconnects_before_the_next_scheduled_attempt() {
+    let data = tempfile::tempdir().unwrap();
+    let config = fixed_address_config(data.path());
+    let official = DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .create_campaign("Official")
+        .unwrap();
+    let service = Service::start(&config).await.unwrap();
+    let player = Client::new();
+    let slow = pokeverse_client::Retry {
+        first: std::time::Duration::from_secs(60),
+        max: std::time::Duration::from_secs(60),
+    };
+    let (remote, seen) = player.join_retrying(&service, &official.token, slow).await;
+    service.shutdown().await;
+    status_where(&seen, 0, |s| state(s) == "reconnecting").await;
+    let service = Service::start(&config).await.unwrap();
+    let from = seen.lock().unwrap().len();
+    remote.retry.now();
+    status_where(&seen, from, |s| state(s) == "connected").await;
+    remote.task.abort();
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_member_removed_while_away_is_withdrawn_on_reconnect() {
+    let data = tempfile::tempdir().unwrap();
+    let config = fixed_address_config(data.path());
+    let official = DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .create_campaign("Official")
+        .unwrap();
+    let service = Service::start(&config).await.unwrap();
+    let player = Client::new();
+    let (remote, seen) = player.join_retrying(&service, &official.token, FAST).await;
+    service.shutdown().await;
+    {
+        // Removed, and the token they joined with no longer admits anyone.
+        let admin = DataDir::open(&config.data_dir, &config.catalog).unwrap();
+        admin
+            .remove_member(&official.campaign.id, &player.player_id())
+            .unwrap();
+        admin.rotate_token(&official.campaign.id).unwrap();
+    }
+    let service = Service::start(&config).await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(8), remote.task)
+        .await
+        .expect("the client stops once it is no longer a member")
+        .unwrap();
+    let last = seen.lock().unwrap().last().unwrap().clone();
+    assert_eq!(state(&last), "withdrawn");
+    assert_eq!(last["code"], "not_member");
+    assert_eq!(last["cleared"], serde_json::json!([official.campaign.id]));
+    service.shutdown().await;
+}
+
+// ---- Batch 5 acceptance: several desktop clients and offline views. ----
+
+/// One install's open campaign: its connection, and every campaign view
+/// and connection status it reported.
+struct Watched {
+    remote: pokeverse_client::Remote,
+    views: Arc<Mutex<Vec<Campaign>>>,
+    statuses: Arc<Mutex<Vec<serde_json::Value>>>,
+}
+impl Watched {
+    /// Waits up to 5 s for a view at `revision`, and returns it.
+    async fn reaches(&self, revision: u32) -> Campaign {
+        for _ in 0..250 {
+            if let Some(view) = self.views.lock().unwrap().last() {
+                if view.revision == revision {
+                    return view.clone();
+                }
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!(
+            "no view at revision {revision}; last {:?}",
+            self.views.lock().unwrap().last().map(|v| v.revision)
+        );
+    }
+    /// Waits for a connection status after the `from`th matching `state`.
+    async fn reports(&self, from: usize, wanted: &str) -> serde_json::Value {
+        status_where(&self.statuses, from, |s| state(s) == wanted).await
+    }
+    fn reported(&self) -> usize {
+        self.statuses.lock().unwrap().len()
+    }
+}
+impl Client {
+    /// Opens a campaign this install belongs to, recording what it
+    /// reports. A connection of the same player that just closed may still
+    /// be held for a moment, so `room_full` is retried briefly.
+    async fn open_watched(&self, service: &Service, campaign_id: &str) -> Watched {
+        let views = Arc::new(Mutex::new(Vec::<Campaign>::new()));
+        let (sink, statuses) = (views.clone(), Arc::new(Mutex::new(vec![])));
+        let status_sink = statuses.clone();
+        let notify: Notify = Arc::new(move |event, value| match event {
+            "room-message" => {
+                if let Some(campaign) = value.get("campaign") {
+                    sink.lock()
+                        .unwrap()
+                        .push(serde_json::from_value(campaign.clone()).unwrap());
+                }
+            }
+            "room-status" => status_sink.lock().unwrap().push(value),
+            _ => {}
+        });
+        for _ in 0..50 {
+            match pokeverse_client::open_with(
+                self.store.clone(),
+                self.catalog.clone(),
+                Self::address(service),
+                campaign_id.into(),
+                notify.clone(),
+                FAST,
+            )
+            .await
+            {
+                Ok((remote, view)) => {
+                    views.lock().unwrap().push(view);
+                    return Watched {
+                        remote,
+                        views,
+                        statuses,
+                    };
+                }
+                Err(e) if e.code == "room_full" => {
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await
+                }
+                Err(e) => panic!("{e:?}"),
+            }
+        }
+        panic!("the previous connection was never released");
+    }
+    /// The saved copy of `campaign_id` this install may read offline.
+    fn saved_copy(&self, campaign_id: &str) -> Option<Campaign> {
+        let store = self.store.lock().unwrap();
+        let listed = pokeverse_client::visible_saved(&store)
+            .unwrap()
+            .iter()
+            .any(|v| v.campaign_id == campaign_id);
+        listed
+            .then(|| store.available_campaigns().unwrap())
+            .and_then(|all| all.into_iter().find(|c| c.id == campaign_id))
+    }
+}
+/// A new trainer for `owner` through the creation workflow, with equipment
+/// only its owner may see.
+fn private_trainer(owner: &str) -> Sheet {
+    let mut trainer = crate::workflow_tests::trainer("Rookie");
+    trainer.id = id();
+    trainer.owner_id = owner.into();
+    trainer.revision = 0;
+    trainer.stored_items = Some(vec![]);
+    trainer.workflow.as_mut().unwrap().ledger.clear();
+    trainer
+}
+fn create(sheet: &Sheet) -> Action {
+    Action::CommitWorkflow {
+        request: Box::new(acceptance_request(sheet, "create", None)),
+    }
+}
+
+/// Batch 5: desktop clients on several machines observe the same accepted
+/// revisions, and permitted saved views stay usable without a connection.
+#[tokio::test]
+async fn batch_5_acceptance_several_desktop_clients() {
+    let data = tempfile::tempdir().unwrap();
+    let config = fixed_address_config(data.path());
+    let official = DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .create_campaign("Official")
+        .unwrap();
+    let campaign_id = official.campaign.id.clone();
+    let service = Service::start(&config).await.unwrap();
+
+    // 1. A GM and two players, Alice and Bob, join; Alice also pairs her
+    // phone. Each install opens the campaign.
+    let (gm, alice, bob, phone) = (Client::new(), Client::new(), Client::new(), Client::new());
+    for install in [&gm, &alice, &bob] {
+        install
+            .join(&service, &official.token)
+            .await
+            .unwrap()
+            .0
+            .task
+            .abort();
+    }
+    admin_overview(
+        &service,
+        AdminRequest::AssignGm {
+            campaign_id: campaign_id.clone(),
+            player_id: gm.player_id(),
+        },
+    )
+    .await;
+    let code = alice.pairing_code(&service).await;
+    phone.account(&service, redeem(&code)).await.unwrap();
+    let gm_view = gm.open_watched(&service, &campaign_id).await;
+    let alice_view = alice.open_watched(&service, &campaign_id).await;
+    let bob_view = bob.open_watched(&service, &campaign_id).await;
+    let everyone = [&gm_view, &alice_view, &bob_view];
+    for install in everyone {
+        install.reports(0, "connected").await;
+    }
+
+    // 2. Alice and Bob each create a trainer from the same revision: the
+    // server accepts one and refuses the other as stale; retried on the
+    // new revision, it is accepted too.
+    let start = alice_view.views.lock().unwrap()[0].revision;
+    let (alice_trainer, bob_trainer) = (
+        private_trainer(&alice.player_id()),
+        private_trainer(&bob.player_id()),
+    );
+    let (by_alice, by_bob) = tokio::join!(
+        command(&alice_view.remote, start, create(&alice_trainer)),
+        command(&bob_view.remote, start, create(&bob_trainer)),
+    );
+    let (accepted, (late, late_trainer)) = match (by_alice, by_bob) {
+        (Ok(accepted), Err(refused)) => {
+            assert_eq!(refused.code, "stale");
+            (accepted, (&bob_view, &bob_trainer))
+        }
+        (Err(refused), Ok(accepted)) => {
+            assert_eq!(refused.code, "stale");
+            (accepted, (&alice_view, &alice_trainer))
+        }
+        other => panic!("exactly one of two simultaneous commands applies: {other:?}"),
+    };
+    assert_eq!(accepted.revision, start + 1);
+    let both = command(&late.remote, accepted.revision, create(late_trainer))
+        .await
+        .unwrap();
+
+    // 3. The GM awards Alice's trainer; every install reaches the same
+    // revision with the same characters in the same state.
+    let mut award = acceptance_request(&both.sheets[&alice_trainer.id], "award", None);
+    award.amount = 30;
+    let awarded = command(
+        &gm_view.remote,
+        both.revision,
+        Action::GmAdjust {
+            request: Box::new(award),
+        },
+    )
+    .await
+    .unwrap();
+    let points = |c: &Campaign| {
+        c.sheets[&alice_trainer.id]
+            .workflow
+            .as_ref()
+            .map(|w| w.training_points)
+    };
+    let mut seen = vec![];
+    for install in everyone {
+        seen.push(install.reaches(awarded.revision).await);
+    }
+    for view in &seen {
+        let ids: Vec<_> = view.sheets.keys().collect();
+        assert_eq!(ids, awarded.sheets.keys().collect::<Vec<_>>());
+        assert_eq!(
+            view.sheets[&bob_trainer.id].name,
+            awarded.sheets[&bob_trainer.id].name
+        );
+    }
+    assert_eq!(points(&seen[0]), Some(30));
+    assert_eq!(points(&seen[1]), Some(30));
+    // Each sees only what is theirs to see.
+    assert!(seen[1].sheets[&alice_trainer.id].stored_items.is_some());
+    assert!(seen[2].sheets[&alice_trainer.id].stored_items.is_none());
+    assert!(seen[1].sheets[&bob_trainer.id].stored_items.is_none());
+
+    // 4. One device per player: Alice's phone is refused while her laptop
+    // is connected, and gets in once it leaves, as Alice.
+    let refused = pokeverse_client::open(
+        phone.store.clone(),
+        phone.catalog.clone(),
+        Client::address(&service),
+        campaign_id.clone(),
+        quiet(),
+    )
+    .await
+    .err()
+    .unwrap();
+    assert_eq!(refused.code, "room_full");
+    alice_view.remote.task.abort();
+    let phone_view = phone.open_watched(&service, &campaign_id).await;
+    let on_phone = phone_view.views.lock().unwrap()[0].clone();
+    assert_eq!(on_phone.revision, awarded.revision);
+    assert!(on_phone.sheets[&alice_trainer.id].stored_items.is_some());
+    phone_view.remote.task.abort();
+    let alice_view = alice.open_watched(&service, &campaign_id).await;
+    let everyone = [&gm_view, &alice_view, &bob_view];
+
+    // 5. The server restarts: every install reports its reconnect attempts,
+    // then is connected again at the same revision, with nothing applied
+    // twice; the next command reaches everyone.
+    let marks: Vec<_> = everyone.iter().map(|w| w.reported()).collect();
+    service.shutdown().await;
+    for (install, &from) in everyone.iter().zip(&marks) {
+        install.reports(from, "reconnecting").await;
+    }
+    let service = Service::start(&config).await.unwrap();
+    for (install, &from) in everyone.iter().zip(&marks) {
+        install.reports(from, "connected").await;
+        assert_eq!(install.reaches(awarded.revision).await.sheets.len(), 2);
+    }
+    let mut award = acceptance_request(&awarded.sheets[&alice_trainer.id], "award", None);
+    award.amount = 5;
+    let last = command(
+        &gm_view.remote,
+        awarded.revision,
+        Action::GmAdjust {
+            request: Box::new(award),
+        },
+    )
+    .await
+    .unwrap();
+    for install in everyone {
+        install.reaches(last.revision).await;
+    }
+
+    // 6. Without the server each install still reads its saved copy at the
+    // last revision, with only what it was allowed to see; opening the
+    // campaign fails, so the copy is read-only.
+    service.shutdown().await;
+    for install in [&gm, &alice, &bob] {
+        let copy = install.saved_copy(&campaign_id).expect("a saved copy");
+        assert_eq!(copy.revision, last.revision);
+        assert!(pokeverse_client::open(
+            install.store.clone(),
+            install.catalog.clone(),
+            Client::address_of(&config),
+            campaign_id.clone(),
+            quiet(),
+        )
+        .await
+        .is_err());
+    }
+    assert_eq!(points(&alice.saved_copy(&campaign_id).unwrap()), Some(35));
+    let bobs = bob.saved_copy(&campaign_id).unwrap();
+    assert!(bobs.sheets[&alice_trainer.id].stored_items.is_none());
+
+    // 7. Bob is removed while connected: he is told at once and his saved
+    // copy goes; the others keep theirs.
+    let marks: Vec<_> = everyone.iter().map(|w| w.reported()).collect();
+    let service = Service::start(&config).await.unwrap();
+    for (install, &from) in everyone.iter().zip(&marks) {
+        install.reports(from, "connected").await;
+    }
+    admin_overview(
+        &service,
+        AdminRequest::RemoveMember {
+            campaign_id: campaign_id.clone(),
+            player_id: bob.player_id(),
+        },
+    )
+    .await;
+    let withdrawn = bob_view.reports(marks[2], "withdrawn").await;
+    assert_eq!(withdrawn["code"], "removed");
+    assert_eq!(withdrawn["cleared"], serde_json::json!([campaign_id]));
+    assert!(bob.saved_copy(&campaign_id).is_none());
+    assert!(gm.saved_copy(&campaign_id).is_some());
+    assert!(alice.saved_copy(&campaign_id).is_some());
+    gm_view.remote.task.abort();
+    alice_view.remote.task.abort();
+    service.shutdown().await;
+}
+
+// ---- Batch 7 acceptance: the complete workflow on the real server. ----
+
+impl Watched {
+    /// The newest view this install received.
+    fn latest(&self) -> Campaign {
+        self.views.lock().unwrap().last().unwrap().clone()
+    }
+    /// Waits up to 5 s for a view matching `wanted`, and returns it.
+    async fn view_where(&self, wanted: impl Fn(&Campaign) -> bool) -> Campaign {
+        for _ in 0..250 {
+            if let Some(view) = self.views.lock().unwrap().iter().rev().find(|v| wanted(v)) {
+                return view.clone();
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        panic!("no such view");
+    }
+}
+fn notes(sheet: &Sheet, text: &str) -> Action {
+    let mut edited = sheet.clone();
+    edited.notes = text.into();
+    Action::EditSheet {
+        sheet: Box::new(edited),
+        reason: "Notes".into(),
+    }
+}
+
+/// Batch 7: separate clients, a server restart, a dropped acknowledgement,
+/// a stale proposal, a role change, private views, rollback and backup
+/// restoration, end to end on the real server.
+#[tokio::test]
+async fn batch_7_acceptance_complete_workflow() {
+    let data = tempfile::tempdir().unwrap();
+    let config = fixed_address_config(data.path());
+    let official = DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .create_campaign("Official")
+        .unwrap();
+    let campaign_id = official.campaign.id.clone();
+    let service = Service::start(&config).await.unwrap();
+
+    // 1. A GM and two players join; the players create their characters.
+    let (gm, alice, bob) = (Client::new(), Client::new(), Client::new());
+    for install in [&gm, &alice, &bob] {
+        install
+            .join(&service, &official.token)
+            .await
+            .unwrap()
+            .0
+            .task
+            .abort();
+    }
+    admin_overview(
+        &service,
+        AdminRequest::AssignGm {
+            campaign_id: campaign_id.clone(),
+            player_id: gm.player_id(),
+        },
+    )
+    .await;
+    let gm_view = gm.open_watched(&service, &campaign_id).await;
+    let alice_view = alice.open_watched(&service, &campaign_id).await;
+    let mut bob_view = bob.open_watched(&service, &campaign_id).await;
+    let (alice_trainer, bob_trainer) = (
+        private_trainer(&alice.player_id()),
+        private_trainer(&bob.player_id()),
+    );
+    let c = command(
+        &alice_view.remote,
+        alice_view.latest().revision,
+        create(&alice_trainer),
+    )
+    .await
+    .unwrap();
+    let c = command(&bob_view.remote, c.revision, create(&bob_trainer))
+        .await
+        .unwrap();
+    let mut pokemon = crate::workflow_tests::pokemon(&c.sheets[&alice_trainer.id], "Pikachu");
+    pokemon.revision = 0;
+    pokemon.workflow.as_mut().unwrap().ledger.clear();
+    let c = command(
+        &alice_view.remote,
+        c.revision,
+        Action::CommitWorkflow {
+            request: Box::new(acceptance_request(
+                &pokemon,
+                "create",
+                Some(&c.sheets[&alice_trainer.id]),
+            )),
+        },
+    )
+    .await
+    .unwrap();
+
+    // 2. A stale proposal: Alice asks the GM for points, then changes the
+    // trainer before the GM decides. The GM's acceptance is refused; asked
+    // again on the current trainer, it is accepted.
+    let points = |c: &Campaign| {
+        c.sheets[&alice_trainer.id]
+            .workflow
+            .as_ref()
+            .map_or(0, |w| w.training_points)
+    };
+    let ask = |c: &Campaign| {
+        let mut request = acceptance_request(&c.sheets[&alice_trainer.id], "award", None);
+        request.amount = 5;
+        request
+    };
+    let approve = |proposal_id: String| Action::ApproveWorkflow {
+        proposal_id,
+        accept: true,
+        reason: "Earned in the session".into(),
+    };
+    let first = ask(&c);
+    let c = command(
+        &alice_view.remote,
+        c.revision,
+        Action::ProposeWorkflow {
+            request: Box::new(first.clone()),
+        },
+    )
+    .await
+    .unwrap();
+    let c = command(
+        &alice_view.remote,
+        c.revision,
+        notes(
+            &c.sheets[&alice_trainer.id],
+            "Changed before the GM decided",
+        ),
+    )
+    .await
+    .unwrap();
+    let refused = command(&gm_view.remote, c.revision, approve(first.operation_id))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, "stale");
+    assert!(
+        refused.message.contains("revision changed"),
+        "{}",
+        refused.message
+    );
+    let second = ask(&c);
+    let c = command(
+        &alice_view.remote,
+        c.revision,
+        Action::ProposeWorkflow {
+            request: Box::new(second.clone()),
+        },
+    )
+    .await
+    .unwrap();
+    let c = command(&gm_view.remote, c.revision, approve(second.operation_id))
+        .await
+        .unwrap();
+    assert_eq!(points(&c), 5);
+
+    // 3. A dropped acknowledgement: Bob's command reaches the server, but
+    // his connection closes before the reply. Resent with the same ID after
+    // reconnecting, it is not applied again.
+    bob_view.remote.task.abort();
+    let lost = Command {
+        id: id(),
+        expected_revision: c.revision,
+        action: notes(&c.sheets[&bob_trainer.id], "Sent as the connection dropped"),
+    };
+    let bob_hello = Hello {
+        player_id: bob.player_id(),
+        credential: bob.session_credential(&service),
+        campaign_id: Some(campaign_id.clone()),
+        ..hello("")
+    };
+    {
+        use futures_util::{SinkExt, StreamExt};
+        let mut socket = None;
+        for _ in 0..50 {
+            let mut raw = open(&service).await.unwrap();
+            raw.send(tokio_tungstenite::tungstenite::Message::Text(
+                serde_json::to_string(&bob_hello).unwrap().into(),
+            ))
+            .await
+            .unwrap();
+            let text = raw.next().await.unwrap().unwrap().into_text().unwrap();
+            if refusal(&serde_json::from_str(&text).unwrap()) == "welcome" {
+                socket = Some(raw);
+                break;
+            }
+            // The aborted connection may still be held for a moment.
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        let mut socket = socket.expect("Bob reconnects");
+        socket
+            .send(tokio_tungstenite::tungstenite::Message::Text(
+                serde_json::to_string(&lost).unwrap().into(),
+            ))
+            .await
+            .unwrap();
+        // Gone before any reply is read.
+    }
+    let applied = gm_view.reaches(c.revision + 1).await;
+    assert_eq!(
+        applied.sheets[&bob_trainer.id].notes,
+        "Sent as the connection dropped"
+    );
+    bob_view = bob.open_watched(&service, &campaign_id).await;
+    let retried = command_with_id(
+        &bob_view.remote,
+        &lost.id,
+        lost.expected_revision,
+        lost.action,
+    )
+    .await
+    .unwrap();
+    assert_eq!(retried.revision, applied.revision, "applied once");
+
+    // 4. A role change while everyone is connected: Bob becomes GM. His GM
+    // command goes through, the former GM's is refused, and each view
+    // follows: the new GM sees Alice's private equipment, the former one no
+    // longer does. Then the role is handed back.
+    let assign = |player_id: String| AdminRequest::AssignGm {
+        campaign_id: campaign_id.clone(),
+        player_id,
+    };
+    admin_overview(&service, assign(bob.player_id())).await;
+    let bob_gm = bob_view.view_where(|v| v.gm_id == bob.player_id()).await;
+    let former = gm_view.view_where(|v| v.gm_id == bob.player_id()).await;
+    assert!(bob_gm.sheets[&alice_trainer.id].stored_items.is_some());
+    assert!(former.sheets[&alice_trainer.id].stored_items.is_none());
+    let mut award = acceptance_request(&bob_gm.sheets[&alice_trainer.id], "award", None);
+    award.amount = 1;
+    let by_bob = command(
+        &bob_view.remote,
+        bob_gm.revision,
+        Action::GmAdjust {
+            request: Box::new(award.clone()),
+        },
+    )
+    .await
+    .unwrap();
+    award.operation_id = id();
+    let by_former = command(
+        &gm_view.remote,
+        by_bob.revision,
+        Action::GmAdjust {
+            request: Box::new(award),
+        },
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(by_former.code, "permission");
+    admin_overview(&service, assign(gm.player_id())).await;
+    let handed_back = |v: &Campaign| v.gm_id == gm.player_id() && v.revision > by_bob.revision;
+    let c = gm_view.view_where(handed_back).await;
+    assert!(c.sheets[&alice_trainer.id].stored_items.is_some());
+    assert!(
+        bob_view.view_where(handed_back).await.sheets[&alice_trainer.id]
+            .stored_items
+            .is_none()
+    );
+
+    // 5. Rollback: the GM starts a battle, Alice acts, and the GM rolls the
+    // step back; every client receives the same state. The fighting Pokémon
+    // is locked until the battle ends, which is final.
+    let fighting = command(
+        &gm_view.remote,
+        c.revision,
+        Action::StartBattle {
+            environment: None,
+            sheet_ids: vec![pokemon.id.clone()],
+            sides: Default::default(),
+        },
+    )
+    .await
+    .unwrap();
+    let combatant = fighting.battle.as_ref().unwrap().combatants[0].id.clone();
+    let acted = command(
+        &alice_view.remote,
+        fighting.revision,
+        Action::Initiative {
+            combatant_id: combatant.clone(),
+        },
+    )
+    .await
+    .unwrap();
+    assert!(acted.battle.as_ref().unwrap().combatants[0].initiative_rolled);
+    assert_eq!(
+        command(
+            &alice_view.remote,
+            acted.revision,
+            notes(&acted.sheets[&pokemon.id], "Mid-battle"),
+        )
+        .await
+        .unwrap_err()
+        .code,
+        "battle_locked"
+    );
+    let step = acted.rollback.clone().expect("a step to roll back");
+    let rolled = command(
+        &gm_view.remote,
+        acted.revision,
+        Action::RollbackBattle {
+            event_sequence: step.event_sequence,
+            reason: "Wrong roll".into(),
+        },
+    )
+    .await
+    .unwrap();
+    for install in [&gm_view, &alice_view, &bob_view] {
+        let view = install.reaches(rolled.revision).await;
+        assert!(!view.battle.as_ref().unwrap().combatants[0].initiative_rolled);
+    }
+    let ended = command(&gm_view.remote, rolled.revision, Action::EndBattle)
+        .await
+        .unwrap();
+    crate::tests::assert_ending_is_final(&ended);
+    let c = command(
+        &alice_view.remote,
+        ended.revision,
+        notes(&ended.sheets[&pokemon.id], "After the battle"),
+    )
+    .await
+    .unwrap();
+
+    // 6. Private views hold on a fresh connection too, not only in updates.
+    bob_view.remote.task.abort();
+    bob_view = bob.open_watched(&service, &campaign_id).await;
+    let fresh = bob_view.views.lock().unwrap()[0].clone();
+    assert_eq!(fresh.revision, c.revision);
+    assert!(fresh.sheets[&alice_trainer.id].stored_items.is_none());
+    assert!(fresh.sheets[&bob_trainer.id].stored_items.is_some());
+
+    // 7. Backup and restore: the server backs up, the session goes on, then
+    // the backup is restored on the stopped server. Everyone reconnects to
+    // the backup's state, and saved copies follow it back. A command from
+    // after the backup is unknown to the restored server, so resending it
+    // applies it again.
+    let AdminReply::Backup { path } = administer(&service, AdminRequest::Backup { keep: 10 })
+        .await
+        .unwrap()
+    else {
+        panic!("expected Backup")
+    };
+    let backup_id = Path::new(&path)
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let later = Command {
+        id: id(),
+        expected_revision: c.revision,
+        action: notes(&c.sheets[&alice_trainer.id], "After the backup"),
+    };
+    let after = command_with_id(
+        &alice_view.remote,
+        &later.id,
+        later.expected_revision,
+        later.action.clone(),
+    )
+    .await
+    .unwrap();
+    for install in [&gm_view, &alice_view, &bob_view] {
+        install.reaches(after.revision).await;
+    }
+    assert_eq!(
+        alice.saved_copy(&campaign_id).unwrap().revision,
+        after.revision
+    );
+    let everyone = [&gm_view, &alice_view, &bob_view];
+    let marks: Vec<_> = everyone.iter().map(|w| w.reported()).collect();
+    service.shutdown().await;
+    DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .restore_backup(&backup_id)
+        .unwrap();
+    let service = Service::start(&config).await.unwrap();
+    for (install, &from) in everyone.iter().zip(&marks) {
+        install.reports(from, "connected").await;
+        install.reaches(c.revision).await;
+    }
+    for install in [&gm, &alice, &bob] {
+        assert_eq!(
+            install.saved_copy(&campaign_id).unwrap().revision,
+            c.revision,
+            "the saved copy follows the server back"
+        );
+    }
+    let again = command_with_id(
+        &alice_view.remote,
+        &later.id,
+        later.expected_revision,
+        later.action,
+    )
+    .await
+    .unwrap();
+    assert_eq!(again.revision, c.revision + 1);
+    assert_eq!(again.sheets[&alice_trainer.id].notes, "After the backup");
+
+    for install in everyone {
+        install.remote.task.abort();
+    }
     service.shutdown().await;
 }

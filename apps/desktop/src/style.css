@@ -733,14 +733,6 @@ main.library-main {
 .error > div {
   flex: 1;
 }
-.conflict {
-  flex-direction: row;
-  align-items: center;
-  gap: 15px;
-}
-.conflict select {
-  max-width: 230px;
-}
 .room-share {
   display: flex;
   justify-content: space-between;
@@ -1173,6 +1165,12 @@ main.library-main {
 .loading h2 {
   font-size: 17px;
   color: var(--accent-text);
+}
+.loading .startup-problem {
+  max-width: 560px;
+  margin: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 details {
   font-size: 12px;
@@ -2739,4 +2737,17 @@ main.compendium-main {
   margin: 8px 0;
   padding-inline-start: 20px;
   color: var(--text-secondary);
+}
+
+/* A button that reads as a link (for example "Other server…"). */
+button.link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.server-address {
+  margin: 0.5rem 0;
 }

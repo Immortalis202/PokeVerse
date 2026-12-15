@@ -12,7 +12,7 @@ use ts_rs::TS;
 /// handshake, server messages, commands/actions or the campaign snapshot.
 /// Rule changes bump the engine version instead. Peers must match exactly;
 /// the application build version is informational only.
-pub const PROTOCOL: u32 = 120;
+pub const PROTOCOL: u32 = 121;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
@@ -44,7 +44,10 @@ pub struct RoomRead {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub enum ReadRequest {
-    Portrait { trainer_id: String, version: u32 },
+    Portrait {
+        trainer_id: String,
+        version: u32,
+    },
     /// Up to `limit` (1–200) history events before position `before`, the
     /// end when absent. Views carry only the most recent ones.
     History {
@@ -102,7 +105,10 @@ pub struct Hello {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub enum ServerMessage {
-    Portrait { request_id: String, rgba: String },
+    Portrait {
+        request_id: String,
+        rgba: String,
+    },
     Welcome {
         campaign: Campaign,
         credential: String,
@@ -112,7 +118,9 @@ pub enum ServerMessage {
         device_id: Option<String>,
     },
     /// The complete campaign view. Sent when a patch would not be smaller.
-    Snapshot { campaign: Campaign },
+    Snapshot {
+        campaign: Campaign,
+    },
     /// A full result for one command. Clients still raise it locally for the
     /// interface; the network now sends `Patch` plus `Acknowledged` instead.
     Accepted {
@@ -134,7 +142,10 @@ pub enum ServerMessage {
     },
     /// The command was applied. Its effects reached this connection in an
     /// earlier `Patch` or `Snapshot` at `revision` or later.
-    Acknowledged { command_id: String, revision: u32 },
+    Acknowledged {
+        command_id: String,
+        revision: u32,
+    },
     /// Reply to a `History` read: events from position `first_position`, of
     /// a history `total` events long.
     History {
@@ -151,9 +162,14 @@ pub enum ServerMessage {
         more: bool,
     },
     /// A read that could not be answered.
-    ReadFailed { request_id: String, error: AppError },
+    ReadFailed {
+        request_id: String,
+        error: AppError,
+    },
     /// Reply to `Session` and `RevokeDevice`.
-    Account { account: AccountView },
+    Account {
+        account: AccountView,
+    },
     /// Reply to `CreatePairingCode`: give the code to the new device.
     PairingCode {
         code: String,
@@ -198,12 +214,13 @@ pub enum AdminRequest {
     /// Campaigns, accounts and the latest log entries, changing nothing.
     Overview,
     /// Creates and starts hosting a campaign. Replies `Created`.
-    CreateCampaign { name: String },
-    /// Hosts a campaign exported from a desktop app (the export file's
-    /// text). Replies `Created`.
-    ImportCampaign { text: String },
+    CreateCampaign {
+        name: String,
+    },
     /// Issues a new join token; old tokens then admit existing members only.
-    RotateToken { campaign_id: String },
+    RotateToken {
+        campaign_id: String,
+    },
     /// Appoints a member as GM, recorded as a host command in the campaign.
     AssignGm {
         campaign_id: String,
@@ -214,16 +231,26 @@ pub enum AdminRequest {
         campaign_id: String,
         player_id: String,
     },
-    GrantAdmin { player_id: String },
-    RevokeAdmin { player_id: String },
+    GrantAdmin {
+        player_id: String,
+    },
+    RevokeAdmin {
+        player_id: String,
+    },
     /// Signs out any device, including an account's last one.
-    RevokeDevice { device_id: String },
+    RevokeDevice {
+        device_id: String,
+    },
     /// A pairing code valid for 24 hours, for a player who lost every
     /// device. It replaces the account's unused pairing code.
-    CreateRecoveryCode { player_id: String },
+    CreateRecoveryCode {
+        player_id: String,
+    },
     /// Writes a backup now, keeping the newest `keep` generated backups.
     /// Replies `Backup`.
-    Backup { keep: u32 },
+    Backup {
+        keep: u32,
+    },
 }
 
 /// One request on the local admin socket: who is acting (recorded in the
@@ -247,12 +274,21 @@ pub enum AdminResponse {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AdminReply {
     /// The server after the change (or unchanged, for `Overview`).
-    Overview { overview: AdminOverview },
-    /// The campaign just created or imported, now hosted.
-    Created { campaign: AdminCampaign },
-    RecoveryCode { code: String, expires_at: i64 },
+    Overview {
+        overview: AdminOverview,
+    },
+    /// The campaign just created, now hosted.
+    Created {
+        campaign: AdminCampaign,
+    },
+    RecoveryCode {
+        code: String,
+        expires_at: i64,
+    },
     /// Where the backup was written.
-    Backup { path: String },
+    Backup {
+        path: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -328,8 +364,11 @@ pub struct AccountCampaign {
 pub struct DeviceView {
     pub id: String,
     pub name: String,
+    #[ts(type = "number")]
     pub created_at: i64,
+    #[ts(type = "number | null")]
     pub last_seen_at: Option<i64>,
+    #[ts(type = "number | null")]
     pub revoked_at: Option<i64>,
 }
 
@@ -354,6 +393,46 @@ pub struct JoinRequest {
 pub struct KnownServer {
     pub address: String,
     pub player_id: String,
+}
+
+/// Where a client's connection to its campaign stands, as the client
+/// reports it to the interface (the `room-status` event). Not sent over
+/// the network.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "state", rename_all = "snake_case")]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub enum ConnectionState {
+    /// Joining or opening the campaign.
+    Connecting,
+    Connected,
+    /// Lost the server; attempt `attempt` starts at `retry_at` (Unix
+    /// milliseconds) unless "Try now" starts it sooner.
+    Reconnecting {
+        attempt: u32,
+        #[ts(type = "number")]
+        retry_at: u64,
+    },
+    /// Access ended (`revoked`, `removed`, `not_member`): the client stopped.
+    Withdrawn {
+        code: String,
+    },
+    /// The server runs another protocol, catalog or rules engine (`differs`
+    /// names which): retrying cannot help, so the client waits for "Try now".
+    Incompatible {
+        differs: Vec<String>,
+    },
+}
+
+/// The `room-status` event: the connection state, the server's or client's
+/// explanation, and the campaigns whose saved views a withdrawal deleted.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct RoomStatus {
+    #[serde(flatten)]
+    pub state: ConnectionState,
+    pub message: String,
+    #[serde(default)]
+    pub cleared: Vec<String>,
 }
 
 /// Message carrying the change from `previous` (the view last sent at

@@ -407,19 +407,6 @@ pub struct WorkflowProposal {
     pub request: WorkflowRequest,
 }
 
-/// A player's request to bring characters from their computer into the
-/// campaign: a trainer with its squad, or Pokémon for a trainer already in
-/// the campaign. The sheets are already owned by the requesting player. The
-/// GM accepts them as they are or rejects them (`Action::ResolveMove`).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
-#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
-pub struct CharacterMove {
-    pub id: String,
-    pub actor_id: String,
-    pub reason: String,
-    pub sheets: Vec<Sheet>,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub struct Progression {
@@ -432,27 +419,20 @@ pub struct Progression {
     pub after: Sheet,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
-pub struct Library {
-    pub player_id: String,
-    pub sheets: Vec<Sheet>,
-    pub history: Vec<Progression>,
-}
-
-/// Where a character of this computer's library stands now that characters
-/// live in campaigns on the server.
+/// A campaign view saved on this computer, readable offline.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
-pub struct LocalCharacter {
-    pub sheet_id: String,
-    /// The campaign it was brought into with "Bring your sheets", if any.
-    pub campaign_id: Option<String>,
-    /// It has local changes that campaign has not received yet.
-    pub changed: bool,
-    /// The campaign it has moved into for good: this copy is a read-only
-    /// leftover.
-    pub moved_to: Option<String>,
+pub struct SavedCampaign {
+    pub campaign_id: String,
+    pub name: String,
+    pub revision: u32,
+    /// When the view was saved, in seconds since the Unix epoch (0 unknown).
+    #[ts(type = "number")]
+    pub cached_at: i64,
+    /// The server it came from.
+    pub server: String,
+    /// The player it was saved as.
+    pub player_id: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -678,9 +658,6 @@ pub struct Campaign {
     pub proposals: Vec<WorkflowProposal>,
     #[serde(default)]
     pub training_encounters: Vec<crate::encounter::TrainingEncounter>,
-    /// Characters waiting for the GM to accept them into the campaign.
-    #[serde(default)]
-    pub moves: Vec<CharacterMove>,
     /// The battle's own revision: one more with every command that changes
     /// the battle (`battle::transition`). Stored with the battle's row.
     #[serde(default)]
@@ -747,7 +724,6 @@ impl Campaign {
             rules_profile: RulesProfile::default(),
             proposals: vec![],
             training_encounters: vec![],
-            moves: vec![],
             battle_revision: 0,
             rollback: None,
             history_start: 0,
@@ -758,14 +734,6 @@ impl Campaign {
             form_memory: Default::default(),
         }
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
-pub struct SyncSheet {
-    pub sheet: Sheet,
-    pub baseline: Option<Sheet>,
-    pub resolutions: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -1017,20 +985,6 @@ pub enum Action {
     GmAdjust {
         request: Box<WorkflowRequest>,
     },
-    /// Asks the GM to accept characters from the actor's computer into the
-    /// campaign. `move_id` is chosen by the client to follow the request.
-    ProposeMove {
-        move_id: String,
-        sheets: Vec<Sheet>,
-        reason: String,
-    },
-    /// The GM accepts (the characters join the campaign as they are) or
-    /// rejects a move request.
-    ResolveMove {
-        move_id: String,
-        accept: bool,
-        reason: String,
-    },
     ApproveWorkflow {
         proposal_id: String,
         accept: bool,
@@ -1083,9 +1037,6 @@ pub enum Action {
         combatant_id: String,
         sequence: u32,
         reason: String,
-    },
-    Sync {
-        sheets: Vec<SyncSheet>,
     },
     StartBattle {
         #[serde(default)]
@@ -1145,22 +1096,10 @@ impl Action {
                 | Action::TransferItem { .. }
                 | Action::TransferPoints { .. }
                 | Action::GmAdjust { .. }
-                | Action::ResolveMove { accept: true, .. }
                 | Action::Reward { .. }
                 | Action::ResolveTraining { .. }
-                | Action::Sync { .. }
         )
     }
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
-pub struct SaveRequest {
-    pub operation_id: String,
-    pub sheet: Sheet,
-    pub expected_revision: u32,
-    pub xp_cost: i32,
-    pub description: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]

@@ -11,7 +11,21 @@ import "./TrainerDice.css";
 import { errorOf } from "./api";
 import { useCharacterSession } from "./characterSession";
 
-export default function TrainerDice({ trainer }: { trainer: Sheet }) {
+/** The color of a local trainer roll: this install's dice appearance
+ * (saved under its own player ID, `appearanceId`), whoever owns the
+ * trainer. On a paired install the trainer belongs to the account. */
+export function localRollColor(appearanceId: string) {
+  return readDiceAppearance(appearanceId)?.color ?? "#9184d9";
+}
+
+export default function TrainerDice({
+  trainer,
+  appearanceId,
+}: {
+  trainer: Sheet;
+  /** This install's player ID, under which its dice appearance is saved. */
+  appearanceId: string;
+}) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [rolls, setRolls] = useState<DicePresentation[]>([]);
@@ -95,7 +109,7 @@ export default function TrainerDice({ trainer }: { trainer: Sheet }) {
         "Local · " +
         picked.map((item) => item.name + " " + item.value).join(" + "),
       dice,
-      color: readDiceAppearance(trainer.owner_id)?.color ?? "#9184d9",
+      color: localRollColor(appearanceId),
     };
     setLast(result);
     setRolls([result]);

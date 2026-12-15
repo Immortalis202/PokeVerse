@@ -285,60 +285,6 @@ fn published_updates_and_replacement_gm_preserve_preparation_and_reject_stale_pr
 }
 
 #[test]
-fn old_backup_restoration_migrates_encounter_storage_and_keeps_identity() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = Store::open(dir.path()).unwrap();
-    let identity = store.player_id.clone();
-    store.library.execute_batch("DROP TABLE encounter_drafts; DROP TABLE campaign_cache; DROP TABLE moved; DELETE FROM metadata WHERE key='encounters_v1'; PRAGMA user_version=2;").unwrap();
-    store
-        .campaigns
-        .execute_batch("PRAGMA user_version=2;")
-        .unwrap();
-    let backup = store.backup().unwrap();
-    drop(store);
-    let mut store = Store::open(dir.path()).unwrap();
-    store
-        .restore_backup(
-            std::path::Path::new(&backup)
-                .file_name()
-                .unwrap()
-                .to_str()
-                .unwrap(),
-        )
-        .unwrap();
-    assert_eq!(store.player_id, identity);
-    assert_eq!(
-        store
-            .library
-            .query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
-            .unwrap(),
-        4
-    );
-    // Restoring brings the campaigns database to the newest schema, which
-    // splits characters and history (schema 5), then the battle and its
-    // checkpoints (schema 6), into their own tables.
-    assert_eq!(
-        store
-            .campaigns
-            .query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
-            .unwrap(),
-        6
-    );
-    assert_eq!(
-        store
-            .library
-            .query_row("SELECT count(*) FROM encounter_drafts", [], |r| r
-                .get::<_, i32>(0))
-            .unwrap(),
-        0
-    );
-    // Tables added later without a schema version come back too.
-    assert!(store.local_characters().unwrap().is_empty());
-    let c = Campaign::new("Cached".into(), "gm".into(), catalog().hash);
-    store.cache_campaign(&c).unwrap();
-    assert!(store.cache_times().unwrap()[&c.id] > 0);
-}
-#[test]
 fn capture_resolution_is_atomic_authorized_and_closed_once() {
     let (c, t, e) = setup();
     let cat = catalog();
@@ -422,15 +368,9 @@ fn capture_resolution_is_atomic_authorized_and_closed_once() {
     assert_eq!(done.sheets[&q.request.sheet.id].owner_id, second.owner_id);
 }
 #[test]
-fn draft_migration_backup_is_once_and_catalog_adoption_preserves_history() {
+fn drafts_persist_and_catalog_adoption_preserves_history() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path()).unwrap();
-    let backups = std::fs::read_dir(dir.path())
-        .unwrap()
-        .filter_map(|p| p.ok())
-        .filter(|p| p.file_name().to_string_lossy().contains("pre-encounters"))
-        .count();
-    assert_eq!(backups, 2);
     let (mut c, _, e) = setup();
     store
         .library
@@ -446,21 +386,13 @@ fn draft_migration_backup_is_once_and_catalog_adoption_preserves_history() {
         .query_row("SELECT count(*) FROM encounter_drafts", [], |r| r.get(0))
         .unwrap();
     assert_eq!(count, 1);
-    assert_eq!(
-        backups,
-        std::fs::read_dir(dir.path())
-            .unwrap()
-            .filter_map(|p| p.ok())
-            .filter(|p| p.file_name().to_string_lossy().contains("pre-encounters"))
-            .count()
-    );
     c.catalog_hash = "previous".into();
     let (next, _) = transition(&c, &c.gm_id, &Action::AdoptCatalog, &catalog()).unwrap();
     assert_eq!(next.catalog_hash, catalog().hash);
     assert_eq!(next.sheets.len(), c.sheets.len());
 }
 #[tokio::test]
-async fn separate_host_and_gm_capture_reward_reconnect_and_offline_import() {
+async fn separate_host_and_gm_capture_reward_and_reconnect() {
     let host_dir = tempfile::tempdir().unwrap();
     let player_dir = tempfile::tempdir().unwrap();
     let mut host_store = Store::open(host_dir.path()).unwrap();
@@ -667,11 +599,6 @@ async fn separate_host_and_gm_capture_reward_reconnect_and_offline_import() {
     assert_eq!(reconnected.training_encounters[0].status, "resolved");
     let repeated = send(&remote, command).await;
     assert_eq!(repeated.revision, done.revision);
-    let ids = vec![
-        t.id.clone(),
-        capture.request.sheet.id.clone(),
-        pokemon.id.clone(),
-    ];
     let cached = Store::open(player_dir.path())
         .unwrap()
         .available_campaigns()
@@ -682,96 +609,6 @@ async fn separate_host_and_gm_capture_reward_reconnect_and_offline_import() {
         .campaigns()
         .unwrap()
         .is_empty());
-    let (payload, captured, cost) = {
-        let mut local = player_store.lock().unwrap();
-        local
-            .accept_campaign(&done, &ids, &BTreeMap::new(), &cat)
-            .unwrap();
-        local
-            .accept_campaign(&done, &ids, &BTreeMap::new(), &cat)
-            .unwrap();
-        let captured = local.sheet(&capture.request.sheet.id).unwrap().unwrap();
-        let trainer = local.sheet(&t.id).unwrap().unwrap();
-        let transfer = PointTransferRequest {
-            kind: "point_transfer".into(),
-            operation_id: id(),
-            trainer_id: trainer.id.clone(),
-            pokemon_id: captured.id.clone(),
-            trainer_revision: trainer.revision,
-            pokemon_revision: captured.revision,
-            catalog_hash: cat.hash.clone(),
-            amount: 50,
-            reason: "Player distribution".into(),
-        };
-        let transferred = local.commit_point_transfer(&transfer, &cat).unwrap();
-        let captured = transferred.pokemon;
-        let trainer = transferred.trainer;
-        let mut spend = super::request(&captured, "retrain", Some(&trainer));
-        spend.expected_revision = captured.revision;
-        let v = local.preview_workflow(&spend, &cat).unwrap();
-        assert!(v.errors.is_empty(), "{:?}", v.errors);
-        assert!(v.cost > 0);
-        let purchased = local.commit_workflow(&spend, &cat).unwrap();
-        assert_eq!(purchased.workflow.unwrap().training_points, 50 - v.cost);
-        let payload = local
-            .sync_payload(
-                std::slice::from_ref(&captured.id),
-                &done.id,
-                BTreeMap::new(),
-            )
-            .unwrap();
-        assert_eq!(payload.len(), 2);
-        (payload, captured, v.cost)
-    };
-    let synced = send(
-        &remote,
-        Command {
-            id: id(),
-            expected_revision: done.revision,
-            action: Action::Sync { sheets: payload },
-        },
-    )
-    .await;
-    assert_eq!(
-        synced.sheets[&t.id]
-            .workflow
-            .as_ref()
-            .unwrap()
-            .training_points,
-        8
-    );
-    assert_eq!(
-        synced.sheets[&captured.id]
-            .workflow
-            .as_ref()
-            .unwrap()
-            .training_points,
-        50 - cost
-    );
-    for _ in 0..2 {
-        player_store
-            .lock()
-            .unwrap()
-            .accept_campaign(
-                &synced,
-                std::slice::from_ref(&captured.id),
-                &BTreeMap::new(),
-                &cat,
-            )
-            .unwrap();
-    }
-    assert_eq!(
-        player_store
-            .lock()
-            .unwrap()
-            .sheet(&t.id)
-            .unwrap()
-            .unwrap()
-            .workflow
-            .unwrap()
-            .training_points,
-        8
-    );
     assert!(host.host.snapshot().unwrap().battle.is_none());
     remote.task.abort();
     if let Some(stop) = host.stop.take() {

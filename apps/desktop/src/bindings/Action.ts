@@ -11,30 +11,12 @@ import type { RulesProfile } from "./RulesProfile";
 import type { Sheet } from "./Sheet";
 import type { SpecialCommand } from "./SpecialCommand";
 import type { StandaloneCommand } from "./StandaloneCommand";
-import type { SyncSheet } from "./SyncSheet";
 import type { TacticsCommand } from "./TacticsCommand";
 import type { TrainingEncounter } from "./TrainingEncounter";
 import type { TransferCommand } from "./TransferCommand";
 import type { WorkflowRequest } from "./WorkflowRequest";
 
 export type Action =
-  | {
-      type: "set_portrait";
-      trainer_id: string;
-      previous_version: number;
-      width: number;
-      height: number;
-      crop: boolean;
-      x: number;
-      y: number;
-      rgba: string;
-    }
-  | {
-      type: "set_background";
-      trainer_id: string;
-      region: string;
-      previous: string | null;
-    }
   | { type: "standalone"; command: StandaloneCommand; reason: string }
   | { type: "form"; command: FormCommand; reason: string }
   | { type: "held_item"; command: ItemCommand; reason: string }
@@ -168,6 +150,37 @@ export type Action =
   | { type: "commit_workflow"; request: WorkflowRequest }
   | { type: "edit_sheet"; sheet: Sheet; reason: string }
   | {
+      type: "set_portrait";
+      trainer_id: string;
+      previous_version: number;
+      width: number;
+      height: number;
+      crop: boolean;
+      x: number;
+      y: number;
+      rgba: string;
+    }
+  | {
+      type: "set_background";
+      trainer_id: string;
+      region: string;
+      previous: string | null;
+    }
+  | {
+      type: "trainer_roll";
+      trainer_id: string;
+      revision: number;
+      keys: Array<string>;
+      secret: boolean;
+    }
+  | {
+      type: "set_balance";
+      trainer_id: string;
+      balance: number;
+      previous_revision: number;
+      reason: string;
+    }
+  | {
       type: "reorder_squad";
       trainer_id: string;
       ordered: Array<[string, number]>;
@@ -178,29 +191,8 @@ export type Action =
       give: string | null;
       take: string | null;
     }
-  | {
-      type: "trainer_roll";
-      trainer_id: string;
-      revision: number;
-      keys: string[];
-      secret: boolean;
-    }
-  | {
-      type: "set_balance";
-      trainer_id: string;
-      balance: number;
-      previous_revision: number;
-      reason: string;
-    }
   | { type: "transfer_points"; request: PointTransferRequest }
   | { type: "gm_adjust"; request: WorkflowRequest }
-  | {
-      type: "propose_move";
-      move_id: string;
-      sheets: Array<Sheet>;
-      reason: string;
-    }
-  | { type: "resolve_move"; move_id: string; accept: boolean; reason: string }
   | {
       type: "approve_workflow";
       proposal_id: string;
@@ -245,7 +237,6 @@ export type Action =
       sequence: number;
       reason: string;
     }
-  | { type: "sync"; sheets: Array<SyncSheet> }
   | {
       type: "start_battle";
       environment: EncounterField | null;

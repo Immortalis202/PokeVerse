@@ -4,7 +4,11 @@
 //! with the server.
 use futures_util::{SinkExt, StreamExt};
 pub use pokeverse_core::shared::{lock, Notify, SharedStore};
-use pokeverse_core::{catalog::Catalog, model::*, store::Store};
+use pokeverse_core::{
+    catalog::Catalog,
+    model::*,
+    store::{SavedScope, Store},
+};
 use pokeverse_protocol::*;
 use rusqlite::{params, OptionalExtension};
 use sha2::{Digest, Sha256};
@@ -54,7 +58,62 @@ pub struct Remote {
     pub sender: CommandSender,
     pub reader: ReadSender,
     pub task: tokio::task::JoinHandle<()>,
+    pub retry: RetryNow,
 }
+
+/// How long a client waits before reconnecting: `first` after losing the
+/// server, doubling up to `max`.
+#[derive(Debug, Clone, Copy)]
+pub struct Retry {
+    pub first: Duration,
+    pub max: Duration,
+}
+impl Default for Retry {
+    fn default() -> Self {
+        Self {
+            first: Duration::from_secs(2),
+            max: Duration::from_secs(30),
+        }
+    }
+}
+
+/// "Try now": a reconnecting client attempts at once (keeping its growing
+/// wait for later attempts); one stopped by an incompatible server tries
+/// once more. Does nothing while connected or attempting.
+#[derive(Clone, Default)]
+pub struct RetryNow(Arc<tokio::sync::Notify>);
+impl RetryNow {
+    pub fn now(&self) {
+        self.0.notify_waiters();
+    }
+}
+
+/// Reports the connection state to the interface (`room-status`).
+fn report(notify: &Notify, state: ConnectionState, message: &str, cleared: Vec<String>) {
+    let status = RoomStatus {
+        state,
+        message: message.into(),
+        cleared,
+    };
+    notify(
+        "room-status",
+        serde_json::to_value(status).unwrap_or_default(),
+    );
+}
+
+/// Codes after which reconnecting cannot get back in: the device was
+/// signed out (`revoked`) or the player removed from the campaign.
+fn withdrawn_code(code: &str) -> bool {
+    matches!(code, "revoked" | "removed" | "not_member")
+}
+
+fn unix_millis() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or_default()
+}
+
 /// Joins a campaign with its join token (an invitation, or a desktop LAN
 /// room's token).
 pub async fn join(
@@ -63,7 +122,18 @@ pub async fn join(
     request: JoinRequest,
     notify: Notify,
 ) -> Result<(Remote, Campaign)> {
-    connect_room(store, catalog, request, None, notify).await
+    join_with(store, catalog, request, notify, Retry::default()).await
+}
+
+/// [`join`] with its own reconnect timing.
+pub async fn join_with(
+    store: SharedStore,
+    catalog: Arc<Catalog>,
+    request: JoinRequest,
+    notify: Notify,
+    retry: Retry,
+) -> Result<(Remote, Campaign)> {
+    connect_room(store, catalog, request, None, notify, retry).await
 }
 
 /// Opens a campaign the account signed in at `address` already belongs to,
@@ -75,6 +145,26 @@ pub async fn open(
     campaign_id: String,
     notify: Notify,
 ) -> Result<(Remote, Campaign)> {
+    open_with(
+        store,
+        catalog,
+        address,
+        campaign_id,
+        notify,
+        Retry::default(),
+    )
+    .await
+}
+
+/// [`open`] with its own reconnect timing.
+pub async fn open_with(
+    store: SharedStore,
+    catalog: Arc<Catalog>,
+    address: String,
+    campaign_id: String,
+    notify: Notify,
+    retry: Retry,
+) -> Result<(Remote, Campaign)> {
     if server_session(&*lock(&store)?, &address)?.is_none() {
         return Err(signed_out());
     }
@@ -82,7 +172,7 @@ pub async fn open(
         address,
         token: String::new(),
     };
-    connect_room(store, catalog, request, Some(campaign_id), notify).await
+    connect_room(store, catalog, request, Some(campaign_id), notify, retry).await
 }
 
 fn signed_out() -> AppError {
@@ -98,6 +188,7 @@ async fn connect_room(
     request: JoinRequest,
     campaign_id: Option<String>,
     notify: Notify,
+    retry: Retry,
 ) -> Result<(Remote, Campaign)> {
     check_join_address(&request.address)?;
     // Pin ring for wss:// joins. rustls 0.23.48 deprecates it only for lacking
@@ -150,11 +241,24 @@ async fn connect_room(
         engine: ENGINE.into(),
     };
     let (mut socket, campaign, new_credential, device_id) =
-        connect(&request.address, &hello).await?;
+        match connect(&request.address, &hello).await {
+            Ok(connected) => connected,
+            Err(e) => {
+                // Access withdrawn while away: its saved views go too.
+                clear_withdrawn(
+                    &store,
+                    &e.code,
+                    &request.address,
+                    &hello.player_id,
+                    hello.campaign_id.as_deref().unwrap_or_default(),
+                );
+                return Err(e);
+            }
+        };
     hello.credential = Some(new_credential.clone());
     {
         let s = lock(&store)?;
-        s.cache_campaign(&campaign)?;
+        s.replace_view(&campaign, &request.address, &hello.player_id)?;
         if device_id.is_some() {
             save_server_session(
                 &s,
@@ -178,6 +282,9 @@ async fn connect_room(
     let (reader, mut reads) =
         mpsc::channel::<(ReadRequest, oneshot::Sender<Result<ServerMessage>>)>(8);
     let mut current = campaign.clone();
+    let retry_now = RetryNow::default();
+    let wake = retry_now.0.clone();
+    report(&notify, ConnectionState::Connected, "Connected", vec![]);
     let task = tokio::spawn(async move {
         // `current` is the view this client holds; server patches apply to it.
         let mut pending = BTreeMap::<String, oneshot::Sender<Result<Campaign>>>::new();
@@ -230,7 +337,7 @@ async fn connect_room(
                                     }
                                     false
                                 } else {
-                                    !receive(message,&mut current,&mut pending,&store,&notify)
+                                    !receive(message,&mut current,&mut pending,&store,&notify,(&request.address,&hello.player_id))
                                 }
                             },
                             Err(_)=>false
@@ -254,22 +361,45 @@ async fn connect_room(
                     let _=p.send(Err(AppError::new("disconnected","Room disconnected; state retained. Retry the same command ID after reconnect.")));
                 }
                 if let Some(error) = withdrawn.take() {
-                    notify(
-                        "room-status",
-                        serde_json::json!({"connected":false,"message":error.message,"code":error.code}),
+                    let cleared = clear_withdrawn(
+                        &store,
+                        &error.code,
+                        &request.address,
+                        &hello.player_id,
+                        &current.id,
                     );
+                    let state = ConnectionState::Withdrawn { code: error.code };
+                    report(&notify, state, &error.message, cleared);
                     return;
                 }
-                notify(
-                    "room-status",
-                    serde_json::json!({"connected":false,"message":"Server unavailable; battle paused. Reconnecting…"}),
-                );
-                let mut delay = 2;
+                let mut message = "Server unavailable; battle paused.".to_string();
+                let mut delay = retry.first;
+                let mut attempt = 0;
+                // Set while the server is incompatible: retrying cannot
+                // help, so the next attempt waits for "Try now".
+                let mut stopped = false;
                 loop {
-                    tokio::time::sleep(Duration::from_secs(delay)).await;
+                    if stopped {
+                        wake.notified().await;
+                    } else {
+                        attempt += 1;
+                        let retry_at = unix_millis() + delay.as_millis() as u64;
+                        report(
+                            &notify,
+                            ConnectionState::Reconnecting { attempt, retry_at },
+                            &message,
+                            vec![],
+                        );
+                        tokio::select! {
+                            _ = tokio::time::sleep(delay) => {}
+                            _ = wake.notified() => {}
+                        }
+                    }
                     match connect(&request.address, &hello).await {
                         Ok((new_socket, campaign, _, _)) => {
-                            if let Err(e) = lock(&store).and_then(|s| s.cache_campaign(&campaign)) {
+                            if let Err(e) = lock(&store).and_then(|s| {
+                                s.replace_view(&campaign, &request.address, &hello.player_id)
+                            }) {
                                 pokeverse_core::diagnostics::record(&e.code);
                             }
                             current = campaign.clone();
@@ -280,29 +410,38 @@ async fn connect_room(
                                 serde_json::to_value(ServerMessage::Snapshot { campaign })
                                     .unwrap_or_default(),
                             );
-                            notify(
-                                "room-status",
-                                serde_json::json!({"connected":true,"message":"Reconnected"}),
-                            );
+                            report(&notify, ConnectionState::Connected, "Reconnected", vec![]);
                             break;
                         }
-                        Err(e) => {
-                            // A signed-out device or a removed member cannot
-                            // get back in by retrying; the code tells the
-                            // interface that reconnecting stopped.
-                            let ended = matches!(e.code.as_str(), "revoked" | "not_member");
-                            notify(
-                                "room-status",
-                                if ended {
-                                    serde_json::json!({"connected":false,"message":e.message,"code":e.code})
-                                } else {
-                                    serde_json::json!({"connected":false,"message":e.message})
-                                },
+                        // A signed-out device or a removed member cannot
+                        // get back in by retrying: the client stops.
+                        Err(e) if withdrawn_code(&e.code) => {
+                            let cleared = clear_withdrawn(
+                                &store,
+                                &e.code,
+                                &request.address,
+                                &hello.player_id,
+                                &current.id,
                             );
-                            if ended {
-                                return;
+                            let state = ConnectionState::Withdrawn { code: e.code };
+                            report(&notify, state, &e.message, cleared);
+                            return;
+                        }
+                        Err(e) if e.code == "version" => {
+                            let state = ConnectionState::Incompatible {
+                                differs: e.conflicts,
+                            };
+                            report(&notify, state, &e.message, vec![]);
+                            stopped = true;
+                        }
+                        Err(e) => {
+                            message = e.message;
+                            if stopped {
+                                // The server changed: retry on the usual schedule.
+                                stopped = false;
+                            } else {
+                                delay = (delay * 2).min(retry.max);
                             }
-                            delay = (delay * 2).min(30);
                         }
                     }
                 }
@@ -314,6 +453,7 @@ async fn connect_room(
             sender: CommandSender(sender),
             reader: ReadSender(reader),
             task,
+            retry: retry_now,
         },
         campaign,
     ))
@@ -391,6 +531,7 @@ fn receive(
     pending: &mut Pending,
     store: &SharedStore,
     notify: &Notify,
+    (server, player): (&str, &str),
 ) -> bool {
     let local = match message {
         ServerMessage::Patch {
@@ -462,7 +603,7 @@ fn receive(
         local,
         ServerMessage::Snapshot { .. } | ServerMessage::Accepted { .. }
     ) {
-        if let Err(e) = lock(store).and_then(|s| s.cache_campaign(current)) {
+        if let Err(e) = lock(store).and_then(|s| s.save_view(current, server, player)) {
             pokeverse_core::diagnostics::record(&e.code);
         }
     }
@@ -583,14 +724,59 @@ pub fn known_servers(store: &Store) -> Result<Vec<KnownServer>> {
         .collect())
 }
 
-/// Deletes this install's sign-in for `address`. The device stays valid on
-/// the server until revoked there.
-pub fn forget_server(store: &Store, address: &str) -> Result<()> {
+/// Deletes this install's sign-in for `address` and every campaign view
+/// saved from it, returning those campaigns' IDs. The device stays valid
+/// on the server until revoked there.
+pub fn forget_server(store: &Store, address: &str) -> Result<Vec<String>> {
     store.library.execute(
         "DELETE FROM metadata WHERE key=?1",
         [server_session_key(address)],
     )?;
-    Ok(())
+    store.clear_saved(SavedScope::Server(address))
+}
+
+/// Deletes the saved views that a withdrawal with `code` ends (`revoked`:
+/// the player's views from that server; `removed` or `not_member`: that
+/// campaign's), and returns their campaign IDs. Other codes clear nothing.
+fn clear_withdrawn(
+    store: &SharedStore,
+    code: &str,
+    server: &str,
+    player: &str,
+    campaign_id: &str,
+) -> Vec<String> {
+    let scope = match code {
+        "revoked" => SavedScope::Player { server, player },
+        "removed" | "not_member" if !campaign_id.is_empty() => SavedScope::Campaign {
+            server,
+            campaign_id,
+        },
+        _ => return vec![],
+    };
+    lock(store)
+        .and_then(|s| s.clear_saved(scope))
+        .unwrap_or_else(|e| {
+            pokeverse_core::diagnostics::record(&e.code);
+            vec![]
+        })
+}
+
+/// The saved campaign views this install may still read offline: those
+/// whose server sign-in exists with the same player, and those from rooms
+/// without accounts saved as this install.
+pub fn visible_saved(store: &Store) -> Result<Vec<SavedCampaign>> {
+    let sessions: BTreeMap<String, String> = known_servers(store)?
+        .into_iter()
+        .map(|s| (s.address, s.player_id))
+        .collect();
+    Ok(store
+        .saved_views()?
+        .into_iter()
+        .filter(|v| match sessions.get(&v.server) {
+            Some(signed_in) => signed_in == &v.player_id,
+            None => v.player_id == store.player_id,
+        })
+        .collect())
 }
 
 /// Sends one account request to the server at `address`, signed in with
@@ -624,7 +810,13 @@ pub async fn account(
         catalog_hash: catalog.hash.clone(),
         engine: ENGINE.into(),
     };
-    let (mut socket, reply) = handshake(address, &hello).await?;
+    let (mut socket, reply) = match handshake(address, &hello).await {
+        Ok(answer) => answer,
+        Err(e) => {
+            clear_withdrawn(store, &e.code, address, &hello.player_id, "");
+            return Err(e);
+        }
+    };
     let _ = socket.close(None).await;
     if let ServerMessage::Paired {
         player_id,
@@ -632,6 +824,15 @@ pub async fn account(
         ..
     } = &reply
     {
+        // Pairing to another account: the previous one's saved views from
+        // this server are no longer this install's to read.
+        let previous = server_session(&*lock(store)?, address)?.map(|s| s.player_id);
+        if let Some(previous) = previous.filter(|p| p != player_id) {
+            lock(store)?.clear_saved(SavedScope::Player {
+                server: address,
+                player: &previous,
+            })?;
+        }
         save_server_session(
             &*lock(store)?,
             address,

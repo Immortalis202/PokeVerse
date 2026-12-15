@@ -42,3 +42,23 @@ it("keeps face numerals legible on dark and light custom colors", () => {
   expect(diceForeground("#ffffff")).toBe("#111111");
   expect(diceForeground("#000000")).toBe("#ffffff");
 });
+
+describe("local trainer rolls", () => {
+  it("use this install's appearance even for an account's trainer", async () => {
+    const values = new Map<string, string>();
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => values.get(key) ?? null,
+      setItem: (key: string, value: string) => values.set(key, value),
+      removeItem: (key: string) => values.delete(key),
+    });
+    const { localRollColor } = await import("./TrainerDice");
+    // Saved from Settings, under the install's own ID; the paired
+    // account's ID has nothing saved.
+    saveDiceAppearance("install-local", {
+      color: "#123456",
+      design: "classic",
+    });
+    expect(localRollColor("install-local")).toBe("#123456");
+    expect(localRollColor("account-id")).toBe("#9184d9");
+  });
+});

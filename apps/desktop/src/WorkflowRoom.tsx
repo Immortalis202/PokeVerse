@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import type { Campaign } from "./bindings/Campaign";
 import type { WorkflowPreview } from "./bindings/WorkflowPreview";
 import type { Action } from "./bindings/Action";
-import type { Sheet } from "./bindings/Sheet";
 import { api, errorOf } from "./api";
 export default function WorkflowRoom({
   campaign,
@@ -50,10 +49,7 @@ export default function WorkflowRoom({
           ? `GM review · ${campaign.proposals.length} pending`
           : "My progression requests"}
       </h2>
-      <p>
-        Changes that need the GM wait here until they accept them; characters
-        moving in from a computer wait here too.
-      </p>
+      <p>Changes that need the GM wait here until they accept them.</p>
       {error && <div className="error">{error}</div>}
       {gm && (
         <label>
@@ -157,48 +153,6 @@ export default function WorkflowRoom({
           </details>
         );
       })}
-      {campaign.moves.map((m) => (
-        <details key={m.id} open>
-          <summary>
-            {gm ? "Move request" : "Waiting for the GM"} ·{" "}
-            {m.sheets.map((sheet) => sheet.name).join(", ")}
-          </summary>
-          <p>{m.reason}</p>
-          {m.sheets.map((sheet) => (
-            <MovedSheet key={sheet.id} sheet={sheet} />
-          ))}
-          {gm && (
-            <div className="inline">
-              <button
-                disabled={disabled || !reason.trim()}
-                onClick={() =>
-                  execute({
-                    type: "resolve_move",
-                    move_id: m.id,
-                    accept: true,
-                    reason,
-                  })
-                }
-              >
-                Accept into the campaign
-              </button>
-              <button
-                disabled={disabled || !reason.trim()}
-                onClick={() =>
-                  execute({
-                    type: "resolve_move",
-                    move_id: m.id,
-                    accept: false,
-                    reason,
-                  })
-                }
-              >
-                Reject
-              </button>
-            </div>
-          )}
-        </details>
-      ))}
       {gm && (
         <details>
           <summary>Campaign rules profile</summary>
@@ -242,33 +196,6 @@ export default function WorkflowRoom({
           </button>
         </details>
       )}
-    </div>
-  );
-}
-
-/** What the GM checks before accepting a character into the campaign. */
-function MovedSheet({ sheet }: { sheet: Sheet }) {
-  const pairs = (values: Record<string, number | undefined>) =>
-    Object.entries(values)
-      .map(([k, v]) => `${k} ${v}`)
-      .join(" · ") || "none";
-  return (
-    <div className="list-row">
-      <div>
-        <strong>
-          {sheet.name} · {sheet.kind === "pokemon" ? "Pokémon" : "trainer"} ·{" "}
-          {sheet.rank}
-        </strong>
-        <small>
-          HP {sheet.hp}/{sheet.max_hp} · TP{" "}
-          {sheet.workflow?.training_points ?? 0} · Ability{" "}
-          {sheet.ability || "none"}
-        </small>
-        <small>Attributes: {pairs(sheet.stats)}</small>
-        <small>Skills: {pairs(sheet.skills)}</small>
-        <small>Moves: {sheet.moves.join(", ") || "none"}</small>
-        <small>Inventory: {pairs(sheet.inventory)}</small>
-      </div>
     </div>
   );
 }

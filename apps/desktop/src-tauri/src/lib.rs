@@ -1,6 +1,7 @@
-//! Tauri desktop shell, a client only: the local library and previews run
-//! on the shared engine (`pokeverse_core`); campaigns live on a PokeVerse
-//! server, reached through `pokeverse_client`. The app hosts nothing.
+//! Tauri desktop shell, a client only: previews, the compendium and the
+//! GM's encounter drafts run on the shared engine (`pokeverse_core`);
+//! campaigns and their characters live on a PokeVerse server, reached
+//! through `pokeverse_client`. The app hosts nothing.
 use pokeverse_client as client;
 use pokeverse_core::{catalog, combat, creation, diagnostics, encounter, model::*, privacy, store};
 use pokeverse_protocol::{
@@ -135,13 +136,11 @@ fn notify(app: tauri::AppHandle) -> client::Notify {
     })
 }
 
+/// This install's own player identity. After pairing, campaigns on that
+/// server use the account's instead (`campaign_players`).
 #[tauri::command]
-fn get_library(state: State<AppState>) -> Result<Library> {
-    client::lock(&state.store)?.library()
-}
-#[tauri::command]
-fn preview_workflow(state: State<AppState>, request: WorkflowRequest) -> Result<WorkflowPreview> {
-    client::lock(&state.store)?.preview_workflow(&request, &state.catalog)
+fn install_player_id(state: State<AppState>) -> Result<String> {
+    Ok(client::lock(&state.store)?.player_id.clone())
 }
 #[tauri::command]
 fn preview_campaign_workflow(
@@ -184,20 +183,16 @@ fn preview_campaign_point_transfer(
         .ok_or_else(missing)?;
     pokeverse_core::points::apply(trainer, pokemon, &request, &state.catalog)
 }
-/// Each library character's status (campaign, local changes, moved).
+/// The campaign views saved on this computer that it may still read
+/// offline, with where they came from and when they were saved.
 #[tauri::command]
-fn local_characters(state: State<AppState>) -> Result<Vec<LocalCharacter>> {
-    client::lock(&state.store)?.local_characters()
+fn saved_campaigns(state: State<AppState>) -> Result<Vec<SavedCampaign>> {
+    client::visible_saved(&*client::lock(&state.store)?)
 }
-/// Records library characters as moved into a campaign for good.
+/// Deletes one saved campaign view from this computer.
 #[tauri::command]
-fn mark_moved(state: State<AppState>, campaign_id: String, sheet_ids: Vec<String>) -> Result<()> {
-    client::lock(&state.store)?.mark_moved(&campaign_id, &sheet_ids)
-}
-/// When each cached campaign view was saved (seconds since the epoch).
-#[tauri::command]
-fn campaign_cache_times(state: State<AppState>) -> Result<BTreeMap<String, i64>> {
-    client::lock(&state.store)?.cache_times()
+fn delete_saved_campaign(state: State<AppState>, campaign_id: String) -> Result<Vec<String>> {
+    client::lock(&state.store)?.clear_saved(store::SavedScope::One(&campaign_id))
 }
 #[tauri::command]
 fn get_catalog(state: State<AppState>) -> Result<serde_json::Value> {
@@ -234,17 +229,18 @@ fn list_campaigns(state: State<AppState>) -> Result<Vec<Campaign>> {
     let store = client::lock(&state.store)?;
     // Each campaign is shown as the player this install acts as there.
     let players = client::campaign_players(&store)?;
+    // Saved views whose access ended or whose sign-in was forgotten are not
+    // listed.
+    let visible: std::collections::BTreeSet<String> = client::visible_saved(&store)?
+        .into_iter()
+        .map(|v| v.campaign_id)
+        .collect();
     Ok(store
         .available_campaigns()?
         .iter()
+        .filter(|c| visible.contains(&c.id))
         .map(|c| privacy::for_player(c, players.get(&c.id).unwrap_or(&store.player_id)))
         .collect())
-}
-/// A campaign this install hosted before the app became a client, as a
-/// file the server's `import-campaign` accepts.
-#[tauri::command]
-fn export_campaign(state: State<AppState>, campaign_id: String) -> Result<String> {
-    client::lock(&state.store)?.export_hosted_campaign(&campaign_id)
 }
 /// The player this install acts as in each campaign it has joined.
 #[tauri::command]
@@ -256,7 +252,7 @@ fn list_servers(state: State<AppState>) -> Result<Vec<KnownServer>> {
     client::known_servers(&*client::lock(&state.store)?)
 }
 #[tauri::command]
-fn forget_server(state: State<AppState>, address: String) -> Result<()> {
+fn forget_server(state: State<AppState>, address: String) -> Result<Vec<String>> {
     client::forget_server(&*client::lock(&state.store)?, &address)
 }
 #[tauri::command]
@@ -315,6 +311,14 @@ async fn leave_room(state: State<'_, AppState>) -> Result<()> {
     match std::mem::replace(&mut *session, Session::Idle) {
         Session::Remote(remote) => remote.task.abort(),
         Session::Idle => {}
+    }
+    Ok(())
+}
+/// "Try now": the open campaign's client reconnects at once.
+#[tauri::command]
+async fn retry_room(state: State<'_, AppState>) -> Result<()> {
+    if let Session::Remote(remote) = &*state.session.lock().await {
+        remote.retry.now();
     }
     Ok(())
 }
@@ -401,28 +405,6 @@ async fn character_history(
     .await
 }
 #[tauri::command]
-fn prepare_sync(
-    state: State<AppState>,
-    sheet_ids: Vec<String>,
-    campaign_id: String,
-    resolutions: BTreeMap<String, String>,
-) -> Result<Vec<SyncSheet>> {
-    client::lock(&state.store)?.sync_payload(&sheet_ids, &campaign_id, resolutions)
-}
-#[tauri::command]
-fn export_library(state: State<AppState>) -> Result<String> {
-    Ok(serde_json::to_string_pretty(
-        &serde_json::json!({"version":1,"library":client::lock(&state.store)?.library()?}),
-    )?)
-}
-#[tauri::command]
-fn import_library(state: State<AppState>, text: String) -> Result<()> {
-    if text.len() > 10_000_000 {
-        return Err(AppError::new("limit", "Import exceeds 10 MB"));
-    }
-    client::lock(&state.store)?.import_library(&text, &state.catalog)
-}
-#[tauri::command]
 fn backup(state: State<AppState>) -> Result<String> {
     client::lock(&state.store)?.backup()
 }
@@ -446,6 +428,17 @@ async fn restore_backup(state: State<'_, AppState>, backup_id: String) -> Result
     }
     client::lock(&state.store)?.restore_backup(&backup_id)
 }
+/// Why the app could not open its catalog or databases; the other
+/// commands are unavailable then.
+struct StartupProblem(AppError);
+
+/// The startup problem, if the app could not open its data: the window
+/// shows it instead of the workspace.
+#[tauri::command]
+fn startup_problem(app: tauri::AppHandle) -> Option<AppError> {
+    app.try_state::<StartupProblem>().map(|p| p.0.clone())
+}
+
 pub fn run() {
     let portable = std::env::current_exe()
         .ok()
@@ -473,20 +466,31 @@ pub fn run() {
             }
             let profile_lock = options.open(directory.join("profile.lock"))?;
             diagnostics::initialize(&directory);
-            let catalog =
+            // A catalog or database the app cannot open (one from an
+            // earlier development build, say) is shown in the window
+            // instead of failing the start, which would close the app with
+            // no message: release builds have no console.
+            let opened =
                 catalog::Catalog::open(&app.path().resource_dir()?.join("resources/catalog.db"))
-                    .map_err(|e| std::io::Error::other(e.message))?;
-            let store = store::Store::open_with_catalog(&directory, &catalog)
-                .map_err(|e| std::io::Error::other(e.message))?;
-            app.manage(AppState {
-                store: Arc::new(std::sync::Mutex::new(store)),
-                catalog: Arc::new(catalog),
-                session: tokio::sync::Mutex::new(Session::Idle),
-                _profile_lock: profile_lock,
-            });
+                    .and_then(|catalog| Ok((catalog, store::Store::open(&directory)?)));
+            match opened {
+                Ok((catalog, store)) => {
+                    app.manage(AppState {
+                        store: Arc::new(std::sync::Mutex::new(store)),
+                        catalog: Arc::new(catalog),
+                        session: tokio::sync::Mutex::new(Session::Idle),
+                        _profile_lock: profile_lock,
+                    });
+                }
+                Err(problem) => {
+                    diagnostics::record(&problem.code);
+                    app.manage(StartupProblem(problem));
+                }
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            startup_problem,
             encounter_habitats,
             encounter_pool,
             generate_encounter,
@@ -494,34 +498,29 @@ pub fn run() {
             save_encounter_draft,
             delete_encounter_draft,
             preview_capture,
-            get_library,
-            preview_workflow,
+            install_player_id,
             preview_campaign_workflow,
             preview_battle_action,
             preview_campaign_point_transfer,
-            local_characters,
-            mark_moved,
-            campaign_cache_times,
+            saved_campaigns,
+            delete_saved_campaign,
             get_catalog,
             catalog_entry,
             compendium_detail,
             search_catalog,
             list_campaigns,
             campaign_players,
-            export_campaign,
             list_servers,
             forget_server,
             server_account,
             open_server_campaign,
             join_room,
             leave_room,
+            retry_room,
             room_command,
             trainer_portrait,
             campaign_history,
             character_history,
-            prepare_sync,
-            export_library,
-            import_library,
             backup,
             list_backups,
             restore_backup

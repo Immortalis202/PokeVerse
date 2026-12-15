@@ -1191,6 +1191,15 @@ pub fn apply(
     catalog: &Catalog,
     approval: Option<(&str, &str)>,
 ) -> Result<Sheet> {
+    // A character changed since the operation was prepared (or proposed) is
+    // stale, like a command on a changed campaign: reopen and retry. The
+    // preview reports the same as one of its errors.
+    if old.is_some_and(|old| old.revision != req.expected_revision) {
+        return Err(AppError::new(
+            "stale",
+            "Character revision changed; reopen the operation",
+        ));
+    }
     let mut result = preview(old, trainer, req, catalog);
     if !result.errors.is_empty() {
         return Err(AppError::new("validation", result.errors.join("; ")));
@@ -1231,7 +1240,10 @@ pub fn apply(
     Ok(result.sheet)
 }
 
-/// Replay the unaccepted suffix; client-supplied approval claims never authorize it.
+/// Replays the unaccepted suffix of a sheet's ledger; client-supplied
+/// approval claims never authorize it. Tests use it to check that recorded
+/// changes replay to the submitted sheet.
+#[cfg(any(test, feature = "test-support"))]
 pub fn verify_sync(
     old: Option<&Sheet>,
     submitted: &Sheet,

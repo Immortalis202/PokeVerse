@@ -24,6 +24,7 @@ function render(
       trainer={trainer}
       pokemon={pokemon}
       catalog={catalog}
+      diceAppearanceId="install"
       onEdit={() => {}}
       onPokemon={() => {}}
       onSheetSaved={async () => {}}

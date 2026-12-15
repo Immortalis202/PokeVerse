@@ -1,9 +1,10 @@
 import { attributes, type Catalog, type Species } from "./catalog";
 import { api } from "./api";
-import type { Library } from "./bindings/Library";
+import type { Sheet } from "./bindings/Sheet";
+type PreviewLibrary = { player_id: string; sheets: Sheet[]; history: [] };
 import { newBuild, newSheet } from "./sheets";
 
-export function browserPreviewLibrary(catalog: Catalog): Library {
+export function browserPreviewLibrary(catalog: Catalog): PreviewLibrary {
   const playerId = "browser-preview";
   const trainer = {
     ...newSheet(playerId, "trainer"),

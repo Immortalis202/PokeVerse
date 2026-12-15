@@ -30,7 +30,7 @@ export default function TrainerRoster({
   catalog: Catalog;
   onPokemon: (sheet: Sheet) => void;
   onAdd: () => void;
-  onCopy: () => void;
+  onCopy?: () => void;
   onSwap: (a: string, b: string) => void;
   busy: boolean;
 }) {
@@ -352,12 +352,14 @@ export default function TrainerRoster({
         {panel("Reserve", live.slice(6), "reserve")}
       </div>
       {!!archived.length && panel("Archived Pokémon", archived, "archived")}
-      <div className="trainer-roster-footer">
-        <button type="button" onClick={onCopy} disabled={busy}>
-          <Copy size={14} />
-          Copy trainer and squad
-        </button>
-      </div>
+      {onCopy && (
+        <div className="trainer-roster-footer">
+          <button type="button" onClick={onCopy} disabled={busy}>
+            <Copy size={14} />
+            Copy trainer and squad
+          </button>
+        </div>
+      )}
     </div>
   );
 }

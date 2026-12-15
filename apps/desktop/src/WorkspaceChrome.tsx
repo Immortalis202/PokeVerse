@@ -11,6 +11,7 @@ import {
   Dice5,
 } from "lucide-react";
 import type { Campaign } from "./bindings/Campaign";
+import { connectionLabel, type Connection } from "./ConnectionBanner";
 
 const pages = [
   { name: "Library", icon: Users },
@@ -87,7 +88,9 @@ export function WorkspaceRail({
           className="rail-local"
           role="img"
           aria-label={
-            desktop ? "Local library available offline" : "Browser preview"
+            desktop
+              ? "Compendium and saved campaigns available offline"
+              : "Browser preview"
           }
         >
           <Shield size={18} aria-hidden="true" />
@@ -102,7 +105,7 @@ export function WorkspaceToolbar({
   page,
   campaign,
   playerId,
-  connected,
+  connection,
   offlineView = false,
   avatar,
   libraryHeading,
@@ -111,13 +114,14 @@ export function WorkspaceToolbar({
   page: string;
   campaign: Campaign | null;
   playerId: string;
-  connected: boolean;
+  connection: Connection;
   /** A saved campaign opened without connecting: read-only. */
   offlineView?: boolean;
   avatar: string;
   libraryHeading?: import("react").ReactNode;
   actions?: import("react").ReactNode;
 }) {
+  const connected = !offlineView && connection?.state === "connected";
   return (
     <header className={libraryHeading ? "topbar topbar-library" : "topbar"}>
       <div className="workspace-heading">
@@ -157,11 +161,7 @@ export function WorkspaceToolbar({
             aria-hidden="true"
           />
           {campaign
-            ? connected
-              ? "Connected"
-              : offlineView
-                ? "Offline · read-only"
-                : "Server unavailable"
+            ? connectionLabel(connection, offlineView)
             : "Offline ready"}
         </span>
         <div className="avatar" aria-hidden="true">

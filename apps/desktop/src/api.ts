@@ -2,14 +2,12 @@ import type { PointTransferRequest } from "./bindings/PointTransferRequest";
 import type { PointTransferResult } from "./bindings/PointTransferResult";
 import type { CompendiumDetail } from "./bindings/CompendiumDetail";
 import { invoke, isTauri } from "@tauri-apps/api/core";
-import type { Library } from "./bindings/Library";
-import type { LocalCharacter } from "./bindings/LocalCharacter";
+import type { SavedCampaign } from "./bindings/SavedCampaign";
 import type { Campaign } from "./bindings/Campaign";
 import type { Command } from "./bindings/Command";
 import type { KnownServer } from "./bindings/KnownServer";
 import type { AccountRequest } from "./bindings/AccountRequest";
 import type { ServerMessage } from "./bindings/ServerMessage";
-import type { SyncSheet } from "./bindings/SyncSheet";
 import type { AppError } from "./bindings/AppError";
 import type {
   Catalog,
@@ -118,18 +116,18 @@ export const api = {
       trainerId,
       edited,
     }),
-  previewWorkflow: (request: WorkflowRequest) =>
-    call<WorkflowPreview>("preview_workflow", { request }),
   previewCampaignWorkflow: (campaign: Campaign, request: WorkflowRequest) =>
     call<WorkflowPreview>("preview_campaign_workflow", { campaign, request }),
-  library: () => call<Library>("get_library"),
-  /** When each saved campaign view was last updated (seconds; 0 unknown). */
-  cacheTimes: () => call<Record<string, number>>("campaign_cache_times"),
+  installPlayerId: () => call<string>("install_player_id"),
+  /** Why the app could not open its data, if it could not. */
+  startupProblem: () => call<AppError | null>("startup_problem"),
+  /** Campaign views saved on this computer that it may still read. */
+  savedCampaigns: () => call<SavedCampaign[]>("saved_campaigns"),
+  /** Deletes one saved campaign view; returns the campaigns deleted. */
+  deleteSavedCampaign: (campaignId: string) =>
+    call<string[]>("delete_saved_campaign", { campaignId }),
   /** Each library character's status: campaign, local changes, moved. */
-  localCharacters: () => call<LocalCharacter[]>("local_characters"),
   /** Records library characters as moved into a campaign for good. */
-  markMoved: (campaignId: string, sheetIds: string[]) =>
-    call<void>("mark_moved", { campaignId, sheetIds }),
   catalog: () => catalogCall<Catalog>("get_catalog"),
   catalogEntry: <T extends CatalogRecord>(kind: CatalogKind, id: string) =>
     catalogCall<T | null>("catalog_entry", { kind, id }),
@@ -149,18 +147,17 @@ export const api = {
   join: (address: string, token: string) =>
     call<Campaign>("join_room", { request: { address, token } }),
   leave: () => call<void>("leave_room"),
+  retryRoom: () => call<void>("retry_room"),
   /** Servers this install is signed in to. */
   servers: () => call<KnownServer[]>("list_servers"),
   /** Drops this install's sign-in; the device stays valid on the server. */
-  forgetServer: (address: string) => call<void>("forget_server", { address }),
+  forgetServer: (address: string) =>
+    call<string[]>("forget_server", { address }),
   serverAccount: (address: string, request: AccountRequest) =>
     call<ServerMessage>("server_account", { address, request }),
   /** Opens a campaign the signed-in account belongs to, without a token. */
   openServerCampaign: (address: string, campaignId: string) =>
     call<Campaign>("open_server_campaign", { address, campaignId }),
-  /** A campaign this install hosted, as a file for `import-campaign`. */
-  exportCampaign: (campaignId: string) =>
-    call<string>("export_campaign", { campaignId }),
   /** The player this install acts as in each joined campaign. */
   campaignPlayers: () => call<Record<string, string>>("campaign_players"),
   command: (
@@ -191,11 +188,6 @@ export const api = {
     if (reply.type !== "character_history") throw new Error("Unexpected reply");
     return reply;
   },
-  prepareSync: (
-    sheetIds: string[],
-    campaignId: string,
-    resolutions: Record<string, string>,
-  ) => call<SyncSheet[]>("prepare_sync", { sheetIds, campaignId, resolutions }),
 };
 export function errorOf(value: unknown): AppError {
   if (typeof value === "object" && value !== null && "message" in value)
@@ -206,16 +198,6 @@ export function errorOf(value: unknown): AppError {
       message: String(value.message),
     } as AppError;
   return { code: "error", message: String(value), conflicts: [] };
-}
-export function download(name: string, text: string) {
-  const url = URL.createObjectURL(
-    new Blob([text], { type: "application/json" }),
-  );
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
 }
 
 // Development browser preview uses the same SQLite file through Vite's local API.

@@ -1,13 +1,9 @@
 # Authoritative server migration
 
-Planning baseline: 8 December 2026. Batches 1 (core and protocol extraction),
-2 (standalone server), 2b (internet readiness) and 3 (identities, devices,
-server-local administration, player screens, a client-only desktop app and
-the two-application layout) are complete; 3d (Google sign-in) is deferred.
-Batch 4 (campaign-owned characters, progression, history paging and separate
-battle storage) is also complete and merged into `main`. See [Progress](#progress).
-The branch decisions below preserve the original planning history; batches 5–6
-and native/physical-network acceptance remain separate work.
+Planning baseline: 8 December 2026. **The migration is complete** (14
+December 2026): batches 1 to 7 are done, 3d (Google sign-in) is deferred,
+and the manual acceptance checklist has not been run yet. See
+[Current state](#current-state) and [Progress](#progress).
 
 ## Objective
 
@@ -61,6 +57,9 @@ The campaign redesign gets its own branch after the merge:
   campaign shape.
 
 ## Verified starting point
+
+Historical: the code as it was before the migration began. For today's
+state, see [Current state](#current-state).
 
 Source inspected on 7 December, with version constants rechecked on 8 December:
 application `0.102.0`, engine `0.94.0-core`, protocol `104`, database schema `4`.
@@ -119,6 +118,12 @@ target/                Build output for both apps (untracked)
   through the protocol, catalog and engine, not their version numbers. The
   client reports the shared crates' version as its build in `Hello`.
 - A browser client (`apps/web`) or shared UI packages remain possible later.
+  Decided 13 December 2026: not in batch 5. A browser client would need the
+  server to serve the interface and the catalog over HTTP, check connection
+  origins and answer previews itself, plus a second network client in
+  TypeScript and browser-stored device credentials, for a reduced app. It
+  becomes worthwhile only if players need to play without installing the app
+  (for example on devices without a desktop build).
 - Separate repositories were considered and not chosen: both applications
   must use the identical rules engine and protocol, so a split would need a
   third repository for the shared crates and coordinated releases for every
@@ -188,18 +193,22 @@ extraction; introduce authority changes explicitly in later batches.
    and campaign/battle operations. Ensure linked operations stay atomic.
    Acceptance: modifying a client database cannot modify official server state;
    each accepted operation is authorized, validated, persistent, and retry-safe.
-5. **Adapt clients and offline views.** Introduce common request/subscription
-   interfaces; implement network adapters, authenticated cache partitioning,
-   connection status, and explicit stale/offline states. Acceptance: desktop and
-   browser clients observe the same accepted revisions, and permitted cached
-   views remain usable without a connection.
-6. **Migrate existing data.** Back up source databases; import campaigns and
-   libraries with identity/ownership mapping and a reviewable conflict report.
-   Preserve IDs where valid, progression, receipts, historical engine/catalog
-   references, battle history, and recovery data. Define a cutover after which
-   old local databases cannot continue writing official state. Acceptance:
-   repeated imports do not duplicate data, migration can be rehearsed on copies,
-   and restoring the pre-cutover backups is documented.
+5. **Adapt clients and offline views.** Desktop only (decided 13 December
+   2026): implement authenticated cache partitioning, connection status, and
+   explicit stale/offline states. Acceptance: desktop clients on several
+   machines observe the same accepted revisions, and permitted cached views
+   remain usable without a connection. A browser client is not part of this
+   batch; it may become a later batch of its own (see below).
+6. **Remove what exists only for older data.** Redefined 14 December
+   2026: the app is still in development and there is no data from
+   earlier versions to migrate. Instead of importing campaigns and
+   libraries, remove the paths that carried them: Sync, move requests,
+   the local character library, desktop-hosted campaign export and
+   import, saved views from before batch 5, and the database upgrade
+   steps. Acceptance: fresh installs and servers create only the current
+   schema; databases from earlier development builds are refused clearly;
+   the batch 3 to 5 acceptance tests pass with characters created only in
+   campaigns.
 7. **Verify the complete workflow and document operations.** Test separate
    clients, server restart, dropped acknowledgements, stale proposals, role
    changes, private snapshots, rollback, and backup restoration. Record actual
@@ -1339,6 +1348,515 @@ automatically by `batch_4_acceptance_characters_live_on_the_server`.
 Native, real-network and pre-batch-4 upgrade checks are listed in the
 server acceptance checklist and remain to be run.
 
+### Batch 5: clients and offline views (complete, desktop only)
+
+Branch `feat/desktop-offline`, started from `feat/server-characters` after
+batch 4.
+
+Decisions (13 December 2026):
+
+- **Desktop only;** a browser client is not part of this batch (see
+  [Target structure](#target-structure)).
+- **When access ends, saved views are deleted,** not hidden: forgetting a
+  server, being signed out, being removed from a campaign, or pairing to
+  another account on that server.
+- **Saved views from before batch 5** are assigned once to the server whose
+  signed-in account is the campaign's recorded player, when exactly one
+  matches; the others stay "server unknown", can be deleted by hand, and
+  are assigned when opened again.
+- **A server the app cannot talk to** (protocol, catalog or engine
+  mismatch) stops the retries, with a message to update the app and a
+  "Try now".
+- **No shared client interface** in the frontend: with one client it adds
+  indirection for little gain.
+- **The server is reached through one address** (14 December 2026):
+  `wss://pokeverse.immortalis.com/room`, behind Cloudflare Tunnel. The
+  desktop app is built with it as its default, changeable under "Other
+  server…" for local testing. With the address coming from configuration,
+  normalizing typed addresses is not needed.
+
+Steps, each its own commit:
+
+| Step | Scope                                                                               |
+| ---- | ----------------------------------------------------------------------------------- |
+| 5a   | Saved views per account, deleted when access ends (done)                            |
+| 5b   | Built-in server address; client addresses behind Cloudflare Tunnel (done)           |
+| 5c   | One connection state: reconnecting with retry times, withdrawn, incompatible (done) |
+| 5d   | Acceptance test with several desktop clients, and docs (done)                       |
+
+**5a outcome (saved views per account).**
+
+- **Where each view came from.** `campaign_cache` gains `server` and
+  `player_id` (added when missing, also after restoring older backups).
+  The client records the server address and player it connected with each
+  time it saves a view (`Store::save_view`); an older view never replaces
+  a newer one.
+- **What is listed.** `saved_campaigns` (replacing `campaign_cache_times`)
+  and the campaign list show only views whose server sign-in still exists
+  with the same player, views of rooms without accounts saved as this
+  install, and views whose server is not known yet. Campaigns this
+  computer hosted are listed as before.
+- **Deleting** (`Store::clear_saved`, returning the campaigns deleted):
+  - Forget this server: every view from it.
+  - Signed out (`revoked`), detected while connected, when reconnecting,
+    when opening a campaign or on an account request: that player's
+    views from the server.
+  - Removed (`removed`, `not_member`): that campaign's view.
+  - Pairing to another account: the previous account's views from that
+    server.
+  - **Delete saved copy** (new): one view.
+  - The deleted campaigns travel in the `room-status` event; the app
+    reloads its lists, drops retained commands of campaigns no longer
+    saved (`pending:<id>`), and leaves a campaign viewed offline whose
+    copy is gone.
+- **Older views** are assigned once at startup (`assign_saved_servers`,
+  marked `saved_servers_v1`).
+- **Interface.** The Room page's saved-campaign list shows each copy's
+  server (or "Server unknown") and last update, with **View offline** and
+  **Delete saved copy** (confirmed by a second click). Forget this server
+  says it also deletes the server's saved campaigns.
+- **Tests.**
+  - Store: views record server and player; an older view does not replace
+    a newer one; each deleting scope deletes exactly its views.
+  - Listing and assignment: only current sign-ins' views (and
+    account-less rooms saved as this install, and unknown ones) are
+    listed; assignment with one, several or no matches, once; forgetting
+    a server deletes its views.
+  - Real server: a removed client loses that campaign's view, a signed-out
+    device loses its account's views (and the event names them), pairing
+    deletes the previous account's views and later views are saved as the
+    new account.
+  - Frontend: the saved-campaign list (server, unknown server, hosted,
+    deletion) and dropping retained commands.
+
+**5b outcome (built-in server address).**
+
+- **Desktop.** The build setting `VITE_DEFAULT_SERVER` (in
+  `apps/desktop/.env`, overridable when building) names the app's server,
+  `wss://pokeverse.immortalis.com/room`. Joining and pairing show it by
+  name and ask only for the join token or pairing code; **Other server…**
+  takes another address and **Use pokeverse.immortalis.com** returns to it.
+  My servers shows the built-in server even before this computer signs in
+  to it. A build with no default asks for an address as before.
+- **Server.** `--client-ip-header <NAME>` (`POKEVERSE_CLIENT_IP_HEADER`)
+  reads the client's address from a header a trusted proxy sets, before
+  `X-Forwarded-For`; Cloudflare Tunnel uses `CF-Connecting-IP`. It is read
+  only from `--trusted-proxy` peers, and an unreadable value falls back to
+  `X-Forwarded-For`. The startup log names the header.
+- **Docs.** The server guide's new "Cloudflare Tunnel" section: tunnel
+  and ingress configuration, the server's loopback listen address and
+  proxy options, checking that the log shows players' public addresses,
+  WebSocket and idle-timeout notes, and keeping to one address. The README
+  and the server acceptance checklist follow.
+- **Tests.** The client address from `CF-Connecting-IP` from a trusted
+  proxy, ignored from others, and falling back when unreadable; the
+  address field with the built-in server, another server and no built-in
+  server; server names.
+
+**5c outcome (one connection state).**
+
+Decisions (14 December 2026): the server names what differs; **Try now**
+while reconnecting attempts at once but keeps the growing wait; a
+handshake from another protocol is answered as a version mismatch.
+
+- **Client state.** The Rust client reports a `RoomStatus` (protocol
+  crate, exported to TypeScript; not sent over the network): a
+  `ConnectionState` — `connecting` (set by the app while joining or
+  opening), `connected`, `reconnecting { attempt, retry_at }` (Unix
+  milliseconds), `withdrawn { code }` and `incompatible { differs }` — with
+  a message and the campaigns whose saved views a withdrawal deleted.
+- **Reconnecting.** Unchanged schedule, 2 s doubling to 30 s
+  (`client::Retry`; tests use milliseconds through `join_with` and
+  `open_with`). `revoked`, `removed` and `not_member` end the client, as
+  before (`removed` on reconnect now too). `version` stops it: it waits
+  for **Try now** (`Remote::retry`, the desktop command `retry_room`),
+  then attempts once; a server that answers otherwise puts it back on
+  the usual schedule. Try now does nothing while connected or attempting.
+- **Server.** A refused handshake lists the parts that differ in the
+  error's `conflicts` (`protocol`, `catalog`, `engine`) and gives both
+  sides' protocol and engine in its message. A handshake this server
+  cannot read that carries another `protocol` is refused with `version`
+  instead of `format`, so it no longer counts towards the address lockout.
+- **App.** One `connection` state (plus "viewing a saved campaign
+  offline") replaces `connected`, `connectionMessage` and `roomEnded`;
+  `connected` is derived from it for the controls that need a connection.
+  The new `ConnectionBanner` shows, for example, "Reconnecting (attempt 3,
+  next try in 8 s). Read-only, showing revision 412, last updated …"
+  with a live countdown and **Try now**; withdrawn access with **Leave
+  room**; an incompatible server names what differs, says to update the
+  app (or the server, if the app is current) and offers **Try now**. The
+  toolbar says Connected, Connecting…, Reconnecting…, Signed out, Removed,
+  Update needed or Offline · read-only. Retained commands keep their own
+  notice; retrying them still needs a connection.
+- **Tests.**
+  - Real server: attempts are numbered with increasing start times while
+    the server is down, and the client is connected again once it
+    restarts on the same address; an incompatible server (another
+    catalog) stops the attempts, Try now makes exactly one, and with the
+    real server back Try now reconnects; Try now connects before a 60 s
+    wait; a member removed (and the token rotated) while away is
+    `withdrawn` with `not_member` and their saved view cleared; the
+    revoked and removed tests check the `withdrawn` state.
+  - Server: every differing part is named; handshakes of another protocol
+    (readable or not) get `version`, malformed ones of this protocol
+    `format`.
+  - Frontend: notices, labels and actions for every state, the countdown
+    and older servers that do not say what differs.
+
+**5d decisions (14 December 2026).** One device per player stays: the
+test checks the refusal and the server guide lists it as a limit; lifting
+it would be a step of its own. 5d is done in two commits: the acceptance
+test (5d-1) and the docs (5d-2).
+
+**5d-1 outcome (batch 5 acceptance test).**
+
+`batch_5_acceptance_several_desktop_clients` runs the batch 5 criterion
+end to end against a real server over WebSockets, with a GM, two players
+(Alice and Bob) and Alice's paired phone, each its own install:
+
+1. The campaign is created, the three join and the GM is appointed;
+   Alice pairs her phone. Each install opens the campaign and reports
+   `connected`.
+2. Alice and Bob create a trainer from the same revision at once: one is
+   accepted, the other refused as `stale`, then accepted when retried on
+   the new revision.
+3. The GM awards Alice's trainer. Every install reaches the same
+   revision with the same characters; the points show for the GM and
+   Alice, and each trainer's private equipment only for its owner.
+4. Alice's phone is refused with `room_full` while her laptop is
+   connected, and opens the campaign as Alice once the laptop leaves.
+5. The server restarts: every install reports `reconnecting`, then
+   `connected` at the same revision (nothing applied twice), and the next
+   command reaches everyone.
+6. With the server stopped, each install's listed saved copy is at the
+   last revision, Bob's without Alice's private details, and opening the
+   campaign fails.
+7. Back online, Bob is removed while connected: he reports `withdrawn`
+   (`removed`) with the campaign cleared, and his copy is gone while the
+   GM's and Alice's stay.
+
+Incompatible servers, Try now, sign-out and pairing deletions and the
+built-in address are left to the 5a–5c tests. It passed five runs in a
+row, as did the batch 3 and 4 acceptance tests.
+
+**5d-2 outcome (docs).**
+
+- **Server acceptance:** covers batches 3 to 5 and names the new test.
+  Steps changed by 5c now describe the reconnecting banner, **Leave
+  room**, the "Signed out" and "Removed" labels and a removal deleting
+  the saved copy. New section 10 (desktop clients and offline views) for
+  real machines: the built-in server address, the same changes on three
+  machines, the reconnecting countdown and **Try now**, an incompatible
+  build ("Update needed"), the one-device refusal, offline copies, and
+  deleting copies. It has not been run.
+- **Server guide:** current limits say how a mismatched app behaves and
+  that a dropped connection can briefly block the same player's
+  reconnect; the acceptance section mentions several desktop clients.
+- **README:** the offline paragraph describes the reconnecting banner,
+  **Try now**, "Update needed" and **Delete saved copy**.
+
+**Batch 5 is complete.** Its acceptance criterion (desktop clients on
+several machines observe the same accepted revisions, and permitted
+cached views remain usable without a connection) is covered over loopback
+by `batch_5_acceptance_several_desktop_clients`. Real machines, the
+packaged app and the internet path are in the server acceptance checklist
+(sections 8–10) and remain to be run. A browser client is not part of
+this batch.
+
+### Batch 6: remove what exists only for older data (complete)
+
+Branch `feat/no-legacy-data`, from `feat/desktop-offline`.
+
+Decisions (14 December 2026):
+
+- **No data to migrate:** the app is in development. Everything that
+  exists only for earlier versions' data goes; nothing is imported.
+- **Removed:** Sync and move requests, the local character library (with
+  its writes, previews, JSON import and export), exporting and importing
+  desktop-hosted campaigns, assigning saved views from before batch 5, and
+  every database upgrade step.
+- **Kept:** local backups (they hold sign-ins, saved views and the GM's
+  encounter drafts); the rules engine's historical versions; the rooms
+  without accounts used by the server test harness; serde defaults for
+  older JSON; the `host_id` fallback; the rules' legacy review texts.
+- **`verify_sync`** stays as a test-only replay check.
+- **Databases from earlier development builds** are refused with a
+  message naming the file to delete; restoring accepts only current
+  backups. Today's schema versions stay current, so the latest
+  development builds' databases keep working (see 6d).
+- **The desktop's empty `campaigns.db`** stays for now; splitting the
+  store into server and desktop halves is a separate change.
+
+Steps, each its own commit:
+
+| Step | Scope                                                               |
+| ---- | ------------------------------------------------------------------- |
+| 6a   | Sync and move requests (done)                                       |
+| 6b   | The local character library; the install's identity (done)          |
+| 6c   | Desktop-hosted campaigns and saved views from before batch 5 (done) |
+| 6d   | One current schema per database; older databases refused (done)     |
+| 6e   | Docs (done)                                                         |
+
+**6a outcome (Sync and move requests).**
+
+- **Removed:** the `sync`, `propose_move` and `resolve_move` actions,
+  their handlers and the move check (`battle.rs`), pending moves on the
+  campaign (`Campaign.moves`, `CharacterMove`), `SyncSheet`,
+  `Store::sync_payload` and the desktop's `prepare_sync`; in the app, the
+  Characters on this computer panel, finishing moves, the GM's move
+  review and the conflict pickers of the error banner (only Sync produced
+  `conflict`; a version refusal would have shown them too). An empty
+  roster says to create your trainer in Library. Protocol 116.
+- **Kept until 6b:** the merge (`sync.rs`) and point-transfer checks that
+  `accept_campaign` still uses. `verify_sync` is now test-only, as the
+  replay check of the rules tests.
+- **Tests.** Deleted: the move tests, the offline progression test, and
+  the Sync parts of the point and encounter tests (the capture test is
+  renamed `separate_host_and_gm_capture_reward_and_reconnect`). Rewritten:
+  batch 3 step 4 and batch 4 step 5 create characters in the campaign;
+  batch 4 step 3 checks a player cannot award points to themselves
+  instead of the Sync and move refusals; the battle lock is checked with a
+  narrative edit.
+
+**6b outcome (the local character library).**
+
+- **Removed (core):** `Store::library`, `local_characters`, `mark_moved`,
+  `sheet`, `preview_workflow`, the local writes (`commit_workflow`,
+  `save`, workflow drafts, `accept_campaign`), `import_library`, the
+  library point transfer and its chain checks (`points.rs` keeps only
+  the server's `apply`), the merge (`sync.rs`), and the `Library`,
+  `LocalCharacter` and `SaveRequest` types. The tables stay until 6d.
+- **Desktop:** `install_player_id` replaces `get_library`; the
+  library's commands (`preview_workflow`, `local_characters`,
+  `mark_moved`, `export_library`, `import_library`) are gone.
+- **App:** the install's identity is a string (`installId`). Without an
+  open campaign, Library and History say to open one; the offline
+  journal, the read-only sheet editor, its local preview and the Settings
+  panel "Personal library" are gone. The editor opens only in a campaign
+  and always previews against it. The backup panel says what backups now
+  hold: identity, sign-ins, saved views and encounter drafts. The unused
+  `cloneTrainer` is removed.
+- **Tests.** Deleted: the local save, commit, draft, transfer, import,
+  merge and reconciliation tests, the library migration test and the old
+  backup restore test (6d removes what they covered). The backup tests now
+  check a saved campaign view. The rules tests keep `verify_sync` without
+  their merge steps.
+
+**6c outcome (desktop-hosted campaigns, saved views from before batch 5).**
+
+- **Removed:** `Store::export_hosted_campaign` and `transfer.rs`; the
+  server's `import-campaign` (CLI, `AdminRequest::ImportCampaign`, the
+  authority and data-directory methods); the desktop's `export_campaign`,
+  and `list_campaigns` listing campaigns this computer hosted;
+  `assign_saved_servers`, `Store::assign_saved_view`, `cache_campaign`
+  and `cache_times`; in the app, "Move a campaign to a server", "Server
+  unknown" and "Hosted on this computer".
+- **Saved views always record their origin:** `SavedCampaign.server` and
+  `player_id` are plain strings, `save_view` takes both, and
+  `available_campaigns` returns saved views only. Rows without an origin
+  are skipped (see 6d).
+- **Tests.** Deleted: moving a desktop-hosted campaign (and the import
+  step of the admin socket test). Rewritten without views of unknown
+  origin: saved views by scope, the visible list, and when views were
+  saved.
+
+**6d decision (14 December 2026).** Today's schema versions stay
+current (`library.db` 4, `campaigns.db` 6, server accounts 2): the
+databases of the latest development builds already have the final shape,
+apart from unused tables left in `library.db`, and keep working. Deleting
+a server's `library.db` would change the server's identity, which every
+campaign records as its host, so refusing them would cost a server its
+campaigns.
+
+**6d outcome (one current schema per database).**
+
+- **Store.** `Store::open(directory)` (replacing `open_with_catalog`,
+  whose catalog only served the experience conversion) creates each
+  database at its version with one schema: `library.db` holds
+  `metadata`, `credentials`, `encounter_drafts` and `campaign_cache`;
+  `campaigns.db` the campaign tables. A database at another version is
+  refused naming the file: an earlier development build's ("delete it to
+  start fresh"), one with tables but no version, or a newer version's. A
+  `library.db` whose saved views do not record their origin (before
+  batch 5) counts as an earlier build's. Removed: the upgrade steps
+  (experience to Training Points, encounters, teams, the schema 5 and 6
+  splits, columns added without a version) and their `pre-*` backup
+  copies, which every new data directory used to write six of.
+- **Restoring** accepts only backups at the current versions and runs no
+  upgrade afterwards.
+- **Server accounts.** `accounts::ensure_schema` (was `migrate`) creates
+  the tables at version 2 in one step; a data directory with members but
+  no accounts, or at version 1, is refused ("start the server with a new
+  data directory"). The `members` to accounts conversion is gone.
+- **Tests.** Deleted: the upgrade tests (schema 4 and 5 splits, members
+  to accounts, players enrolled before accounts, the team upgrade). Kept
+  without their upgrade parts: old battles defaulting to active, and
+  encounter drafts persisting. New: a fresh store has exactly the current
+  tables and writes no other files; databases at other versions (earlier,
+  unversioned, without saved-view origins, newer) are refused naming the
+  file; backups at another version are not restored; a fresh server data
+  directory starts at the current account schema, and one with members
+  but no accounts is refused.
+
+**6e outcome (docs).**
+
+- **README:** characters live in campaigns and each install keeps its
+  sign-ins and saved copies; the paragraph on characters from earlier
+  versions, the experience conversion, library export and import, and
+  the Sync note are gone; storage says what `library.db` holds and that
+  databases from earlier development builds are refused.
+- **Server guide:** "Moving a campaign from a desktop app" and
+  `import-campaign` are gone; the upgrade paragraphs become "created at
+  the current schema; earlier development builds' data directories are
+  refused"; the limits no longer mention earlier characters or imports.
+- **Server acceptance:** §7 is now "Fresh data" (no `*-pre-*` copies;
+  earlier development builds' databases refused); the steps for moving
+  pre-batch-4 characters and the pre-batch-4 storage upgrade are gone.
+- **Training Points, training encounters:** the finishing-moves note and
+  the schema upgrade notes are gone.
+
+**Batch 6 is complete.** Fresh installs and servers create only the
+current schema (`fresh_databases_have_only_the_current_schema_and_no_upgrade_copies`,
+`a_fresh_data_directory_has_the_current_account_schema`); databases from
+earlier development builds are refused naming the file
+(`databases_of_other_versions_are_refused_naming_the_file`,
+`a_data_directory_from_before_accounts_is_refused`); and the batch 3 to 5
+acceptance tests pass with characters created only in campaigns. Batch 7
+(verifying the complete workflow and documenting operations) is next.
+
+### Batch 7: complete workflow and operations (complete)
+
+Branch `feat/workflow-acceptance`, from `feat/no-legacy-data`.
+
+Decisions (14 December 2026):
+
+- **Server backups are restored with a command,** `restore-backup <ID>`
+  (server stopped), which checks the backup and keeps a safety copy,
+  instead of copying files by hand.
+- **A full campaign view from the server replaces the saved copy**
+  whatever its revision: after a server restore, saved copies follow the
+  server back. Live updates within a connection still never replace a
+  newer copy.
+
+Steps, each its own commit:
+
+| Step | Scope                                                                    |
+| ---- | ------------------------------------------------------------------------ |
+| 7a   | `restore-backup` on the server (done)                                    |
+| 7b   | Complete-workflow acceptance test; saved copies follow the server (done) |
+| 7c   | Operations runbook, acceptance checklist, closing the migration (done)   |
+
+The restore command comes first (7a), since the acceptance test (7b)
+restores a backup during a session.
+
+**7a outcome (`restore-backup`).**
+
+- **Command.** `pokeverse-server restore-backup <ID>`, where the ID is a
+  folder name under `<data-dir>/backups/` (`backup` prints its path). It
+  runs only on a stopped server: a running one holds the data directory's
+  lock, and the command then says to stop it first. It is not an admin
+  socket request.
+- **Checks and effect** (`DataDir::restore_backup`, using the store's
+  restore): a generated backup ID inside the backups folder, the same
+  server identity, an intact database at the current schema. A safety
+  backup of the current state is written first; both databases are then
+  replaced through SQLite's backup interface, so no `-wal` or `-shm`
+  files are left to mix states. The account schema is checked again and
+  the restore is recorded in the administration log (`restore_backup`).
+- **Tests.** On a server data directory: an unknown ID is refused; the
+  restore brings back the backup's campaigns with the server's identity
+  and accounts, logs itself and leaves a safety backup; the restarted
+  server hosts the campaign and its player opens it. While a server runs,
+  the data directory cannot be opened (`locked`). Tried once by hand with
+  the CLI: unknown ID, refusal while serving, restore and log entry.
+
+**7b outcome (complete-workflow acceptance test).**
+
+- **Saved copies follow the server.** `Store::replace_view` saves the
+  full view the server sends on connecting and reconnecting, whatever the
+  saved copy's revision; `save_view` keeps refusing older views for live
+  updates. Without this, after a server restored a backup, each app kept
+  the newer, discarded state as its offline copy.
+- **`batch_7_acceptance_complete_workflow`**, on the real server with a
+  GM and two players (Alice and Bob):
+  1. They join; the players create trainers and Alice a Pokémon.
+  2. **Stale proposal:** Alice asks the GM for points, then changes the
+     trainer; the GM's acceptance is refused as `stale` ("Character
+     revision changed; reopen the operation"). Asked again, it
+     is accepted.
+  3. **Dropped acknowledgement:** Bob's command reaches the server over a
+     connection that closes before the reply; resent with the same ID
+     after reconnecting, it returns the same revision, applied once.
+  4. **Role change** while everyone is connected: Bob becomes GM, his GM
+     adjustment goes through, the former GM's is refused (`permission`);
+     each view follows (the new GM sees Alice's private equipment, the
+     former one no longer does), and the role is handed back.
+  5. **Rollback:** the GM starts a battle, Alice rolls initiative, her
+     fighting Pokémon is locked (`battle_locked`); the GM rolls the step
+     back and every client receives the rolled-back battle; ending it is
+     final and the Pokémon can change again.
+  6. **Private views** hold on a fresh connection too.
+  7. **Backup and restore:** the server backs up, the session goes on,
+     and `restore-backup` restores it on the stopped server. Everyone
+     reconnects to the backup's revision and every saved copy follows it
+     back; a command sent after the backup is unknown to the restored
+     server, so resending it applies it again.
+
+  It passed five runs in a row with the batch 3 to 5 acceptance tests.
+  With the old saving it fails at step 7. A store test checks that
+  `replace_view` replaces a newer copy and `save_view` does not.
+
+**7c outcome (operations and closing).**
+
+- **Server guide:** Backups restore with `restore-backup` (stop, restore,
+  start; what it refuses; restoring a backup copied back from another
+  machine). A new **Operations** section covers updating the server and
+  the apps together when the protocol, catalog or engine change, a table
+  of incidents (lost devices, leaked tokens, removing someone, undoing
+  accepted changes, connection problems, disk space, moving the server)
+  and how to read the log lines and refusal codes.
+- **Server acceptance:** covers batches 3 to 7 and names the batch 7
+  test; restoring in §8 uses `restore-backup`; new §11 "Complete
+  workflow" repeats the batch 7 steps on real machines; the results table
+  has a **Network** column (loopback, LAN, private VPN, internet), so
+  real-network results stay separate from automated loopback tests.
+- **`windows-lan-acceptance.md`** is marked historical, superseded by the
+  server acceptance checklist.
+- **This plan:** the header says the migration is complete; the starting
+  point is marked historical; the starter prompt is replaced by
+  [Current state](#current-state).
+
+**Batch 7 is complete,** and with it the migration. Its automated part is
+`batch_7_acceptance_complete_workflow` with `restoring_a_backup_brings_back_its_state_on_a_stopped_server`;
+native, real-network and packaged-app results belong in the server
+acceptance checklist's results table, and none has been recorded yet.
+
+**After batch 7: stale workflow operations.** A creation, progression,
+GM adjustment or approved proposal whose character changed since it was
+prepared was refused with code `validation`, like any rule error.
+`creation::apply` now checks the revision first and refuses it as
+`stale`, the code commands on a changed campaign already use; the preview
+still lists the same message for the editor. Tests: the proposal unit
+test and the batch 7 acceptance test check the code.
+
+**After batch 7: dice color on paired installs.** The dice appearance is
+saved per install under its own player ID (Settings, and campaign rolls,
+use it). The trainer's local dice roller looked it up by the trainer's
+owner, which on a paired install is the account, so it fell back to the
+default color. The roller now takes the install's ID
+(`TrainerProfile`'s `diceAppearanceId`, `localRollColor`).
+
+**After batch 7: a refused database at startup.** When the desktop app
+could not open its catalog or a database (one from an earlier
+development build, say), its setup failed and the app exited without a
+window: release builds have no console, so the message was lost. Setup
+now records the problem (`StartupProblem`), the window opens, and the
+app asks `startup_problem` before anything else and shows the message
+with what to do (`StartupProblem.tsx`): for `library.db`, that deleting
+it signs this computer out of its servers and loses its saved copies and
+the GM's encounter drafts, while campaigns and characters stay on the
+servers. Nothing is deleted or moved by the app.
+
 ## Public internet assessment
 
 Decision (8 December 2026): the server will be reached over the **public
@@ -1420,12 +1938,27 @@ accounts on top of that encrypted, rate-limited transport.
 - No implementation, data migration, remote creation, or deployment is completed
   by adding this document.
 
-## Starter prompt for a later implementation session
+## Current state
 
-> Read AGENTS.md and docs/AUTHORITATIVE-SERVER-MIGRATION.md on
-> feat/authoritative-server. Recheck the checkout and report drift from the
-> baseline. Begin batch 1: extract reusable Rust core/protocol boundaries while
-> preserving current behavior. Keep the desktop adapter working, run relevant
-> automated checks, and commit the completed batch. Do not build application
-> packages or migrate live data. Resolve the product decisions above before
-> implementing behavior that depends on them.
+As of 14 December 2026 (application 0.102.0, engine `0.94.0-core`,
+protocol 116, schemas: `library.db` 4, `campaigns.db` 6, server
+accounts 2):
+
+- **Server** (`apps/server`, `pokeverse-server`): the only authority for
+  campaigns, characters, progression, rewards, battles and permissions.
+  Accounts and devices, server-local administration, backups and
+  `restore-backup`; see the [server guide](server.md).
+- **Desktop app** (`apps/desktop`): a client only. It joins and opens
+  campaigns on a server (built-in address
+  `wss://pokeverse.immortalis.com/room`), shows one connection state,
+  and keeps read-only saved copies per account. Characters live only in
+  campaigns.
+- **Automated evidence:** the core and server suites, with one
+  acceptance test per batch (3, 4, 5 and 7) over loopback WebSockets.
+- **Not yet done:** the manual
+  [server and client acceptance](server-acceptance.md) checklist (native
+  app, real networks, packaged builds); Google sign-in (3d); a browser
+  client; more than one device per player at a time.
+- **Branches:** batch 4 is merged into `main`; batches 5, 6 and 7 are on
+  stacked branches (`feat/desktop-offline`, `feat/no-legacy-data`,
+  `feat/workflow-acceptance`) awaiting review.

@@ -61,8 +61,8 @@ impl DataDir {
             )
         })?;
         let catalog = Catalog::open(catalog_path)?;
-        let mut store = Store::open_with_catalog(data_dir, &catalog)?;
-        accounts::migrate(&mut store.campaigns)?;
+        let mut store = Store::open(data_dir)?;
+        accounts::ensure_schema(&mut store.campaigns)?;
         let authority = Authority {
             server_id: store.player_id.clone(),
             store: Arc::new(Mutex::new(store)),
@@ -94,10 +94,6 @@ impl DataDir {
 
     pub fn create_campaign(&self, name: &str) -> Result<HostedCampaign> {
         self.authority.create_campaign(CLI_ACTOR, name)
-    }
-
-    pub fn import_campaign(&self, text: &str) -> Result<HostedCampaign> {
-        self.authority.import_campaign(CLI_ACTOR, text)
     }
 
     /// Campaigns hosted by this server, oldest first.
@@ -189,6 +185,18 @@ impl DataDir {
     pub fn backup(&self, keep: usize) -> Result<PathBuf> {
         self.authority.backup(keep)
     }
+
+    /// Replaces both databases with the backup `backup_id` (a folder name
+    /// under `<data-dir>/backups/`). Only on a stopped server: this data
+    /// directory's lock is held. The backup must be this server's (same
+    /// identity), intact and at the current schema; a safety backup of the
+    /// current state is written first. Recorded in the administration log.
+    pub fn restore_backup(&self, backup_id: &str) -> Result<()> {
+        let mut store = room::lock(&self.store)?;
+        store.restore_backup(backup_id)?;
+        accounts::ensure_schema(&mut store.campaigns)?;
+        accounts::log(&store.campaigns, CLI_ACTOR, "restore_backup", backup_id, "")
+    }
 }
 
 /// A running server. Dropping it without `shutdown` aborts nothing gracefully.
@@ -229,6 +237,7 @@ impl Service {
         tracing::info!(
             address = %served.address,
             trusted_proxies = ?config.policy.trusted_proxies,
+            client_ip_header = ?config.policy.client_ip_header,
             campaigns = rooms.hosts().len(),
             catalog = %data.catalog.hash,
             engine = ENGINE,

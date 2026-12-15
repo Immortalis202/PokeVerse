@@ -158,7 +158,11 @@ export default function PokemonPointEditor({
       (desktop
         ? campaign
           ? api.previewCampaignWorkflow(campaign, request)
-          : api.previewWorkflow(request)
+          : Promise.reject({
+              code: "campaign_required",
+              message: "Open a campaign to check character changes.",
+              conflicts: [],
+            })
         : previewPoints(request, sheet, trainer)
       )
         .then((result) => {

@@ -1,5 +1,9 @@
 # Milestone 7: Windows and LAN acceptance
 
+> **Historical.** This checklist predates the PokeVerse server, when the
+> desktop app hosted campaigns. It is superseded by
+> [Server and client acceptance](server-acceptance.md).
+
 Prepared 23 October 2026 for app **0.30.0**, engine **0.23.0-core**, protocol **31**, schema **4**. Milestones 1–6 are implemented. **Milestone 7 remains pending manual acceptance.** Automated localhost tests, a portable native run, installed-app tests, direct physical LAN and private VPN are separate results.
 
 The user requested preparation of the acceptance checks. No installer, uninstaller, firewall change or native test session is run by these preparation commands. Use disposable Windows users/VMs for installation tests. The portable profiles never select the normal personal app-data directory. Do not use personal characters, room tokens or credentials as fixtures.

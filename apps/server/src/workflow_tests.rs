@@ -1,5 +1,5 @@
 use crate::room;
-use pokeverse_core::{battle, catalog::Catalog, creation as rules, model::*, store::Store, sync};
+use pokeverse_core::{battle, catalog::Catalog, creation as rules, model::*, store::Store};
 use pokeverse_protocol::*;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -22,14 +22,12 @@ fn trainer_bio_round_trip_preserves_progression_and_legacy_notes() {
     t.notes = "Keep the old journal".into();
     let legacy = serde_json::to_string(&t).unwrap();
     assert!(!legacy.contains("trainer_bio"));
-    store
-        .library
-        .execute(
-            "INSERT INTO sheets VALUES (?1,?2)",
-            rusqlite::params![t.id, legacy],
-        )
-        .unwrap();
-    let mut updated = store.sheet(&t.id).unwrap().unwrap();
+    let mut campaign = Campaign::new("Biography".into(), "gm".into(), catalog().hash);
+    campaign
+        .sheets
+        .insert(t.id.clone(), serde_json::from_str(&legacy).unwrap());
+    store.put_campaign(&campaign).unwrap();
+    let mut updated = store.campaign(&campaign.id).unwrap().unwrap().sheets[&t.id].clone();
     updated.trainer_bio = Some(TrainerBio {
         surname: "Vale".into(),
         age: "10".into(),
@@ -39,22 +37,40 @@ fn trainer_bio_round_trip_preserves_progression_and_legacy_notes() {
         rules::fingerprint(&t).unwrap(),
         rules::fingerprint(&updated).unwrap()
     );
-    let req = SaveRequest {
-        operation_id: id(),
-        sheet: updated,
-        expected_revision: t.revision,
-        xp_cost: 0,
-        description: "Edit trainer biography".into(),
-    };
-    let saved = store.save(req.clone(), &catalog()).unwrap();
-    let loaded = store.sheet(&t.id).unwrap().unwrap();
-    assert_eq!(loaded, saved);
+    let mut req = request(&t, "describe", None);
+    req.sheet = updated;
+    req.reason = "Edit trainer biography".into();
+    let next = act(
+        &campaign,
+        &t.owner_id,
+        Action::CommitWorkflow {
+            request: Box::new(req.clone()),
+        },
+    )
+    .unwrap();
+    store.put_campaign(&next).unwrap();
+    let loaded = store.campaign(&campaign.id).unwrap().unwrap().sheets[&t.id].clone();
     assert_eq!(loaded.trainer_bio.unwrap().surname, "Vale");
     assert_eq!(loaded.notes, t.notes);
-    assert_eq!(loaded.workflow, t.workflow);
+    assert_eq!(
+        loaded.workflow.as_ref().unwrap().training_points,
+        t.workflow.as_ref().unwrap().training_points
+    );
+    assert_eq!(loaded.stats, t.stats);
     let mut stale = req;
     stale.operation_id = id();
-    assert_eq!(store.save(stale, &catalog()).unwrap_err().code, "stale");
+    assert_eq!(
+        act(
+            &next,
+            &t.owner_id,
+            Action::CommitWorkflow {
+                request: Box::new(stale)
+            }
+        )
+        .unwrap_err()
+        .code,
+        "stale"
+    );
 }
 
 #[test]
@@ -119,117 +135,6 @@ fn all_rank_prices_and_champion_limits_match_reviewed_manual_fixtures() {
 }
 
 #[test]
-fn atomic_database_failure_cannot_spend_points_or_leave_a_receipt() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(dir.path()).unwrap();
-    let mut t = trainer("Rookie");
-    t.owner_id = store.player_id.clone();
-    t.revision = 0;
-    t.workflow.as_mut().unwrap().ledger.clear();
-    let t = store
-        .commit_workflow(&request(&t, "create", None), &catalog())
-        .unwrap();
-    let mut req = request(&t, "allocate", None);
-    req.sheet.skills.insert("Alert".into(), 1);
-    store.library.execute_batch("CREATE TRIGGER fail_history BEFORE INSERT ON history BEGIN SELECT RAISE(ABORT,'injected storage failure'); END;").unwrap();
-    assert!(store.commit_workflow(&req, &catalog()).is_err());
-    assert_eq!(store.sheet(&t.id).unwrap().unwrap(), t);
-    let count: i32 = store
-        .library
-        .query_row(
-            "SELECT count(*) FROM receipts WHERE id=?1",
-            [&req.operation_id],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(count, 0);
-    store
-        .library
-        .execute_batch("DROP TRIGGER fail_history;")
-        .unwrap();
-    let saved = store.commit_workflow(&req, &catalog()).unwrap();
-    assert_eq!(saved.skills["Alert"], 1);
-}
-
-#[test]
-fn approved_pull_preserves_unrelated_drafts_and_exception_decisions() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(dir.path()).unwrap();
-    let mut t = trainer("Rookie");
-    t.owner_id = store.player_id.clone();
-    t.revision = 0;
-    t.workflow.as_mut().unwrap().ledger.clear();
-    let t = store
-        .commit_workflow(&request(&t, "create", None), &catalog())
-        .unwrap();
-    let mut c = Campaign::new("Review".into(), "gm".into(), catalog().hash);
-    c.sheets.insert(t.id.clone(), t.clone());
-    store
-        .accept_campaign(
-            &c,
-            std::slice::from_ref(&t.id),
-            &BTreeMap::new(),
-            &catalog(),
-        )
-        .unwrap();
-    let local = store.sheet(&t.id).unwrap().unwrap();
-    let mut req = request(&local, "exception", None);
-    req.sheet
-        .workflow
-        .as_mut()
-        .unwrap()
-        .allocations
-        .insert("Strength".into(), 7);
-    let mut unrelated = request(&local, "bond", None);
-    unrelated.reason = "Still pending".into();
-    store.save_workflow_draft(&req).unwrap();
-    store.save_workflow_draft(&unrelated).unwrap();
-    let (proposed, _) = battle::transition(
-        &c,
-        &store.player_id,
-        &Action::ProposeWorkflow {
-            request: Box::new(req.clone()),
-        },
-        vec![],
-        &catalog(),
-    )
-    .unwrap();
-    let (accepted, _) = battle::transition(
-        &proposed,
-        "gm",
-        &Action::ApproveWorkflow {
-            proposal_id: req.operation_id,
-            accept: true,
-            reason: "Specific Strength exception approved".into(),
-        },
-        vec![],
-        &catalog(),
-    )
-    .unwrap();
-    let record = accepted.sheets[&t.id]
-        .workflow
-        .as_ref()
-        .unwrap()
-        .ledger
-        .last()
-        .unwrap();
-    assert!(record
-        .adjudications
-        .iter()
-        .any(|e| e.contains("Strength allocation")));
-    assert_eq!(
-        record.approval_reason.as_deref(),
-        Some("Specific Strength exception approved")
-    );
-    store
-        .accept_campaign(&accepted, &[t.id], &BTreeMap::new(), &catalog())
-        .unwrap();
-    let drafts = store.workflow_drafts().unwrap();
-    assert_eq!(drafts.len(), 1);
-    assert_eq!(drafts[0].operation_id, unrelated.operation_id);
-}
-
-#[test]
 fn forget_and_failed_evolution_do_not_silently_discard_allocations_or_moves() {
     let t = trainer("Rookie");
     let p = pokemon(&t, "Caterpie");
@@ -267,370 +172,6 @@ fn forget_and_failed_evolution_do_not_silently_discard_allocations_or_moves() {
     );
 }
 
-#[test]
-fn migration_preserves_balances_identity_membership_history_and_runs_once() {
-    let dir = tempfile::tempdir().unwrap();
-    let store = Store::open(dir.path()).unwrap();
-    let mut t = trainer("Rookie");
-    t.owner_id = store.player_id.clone();
-    t.workflow = None;
-    t.xp = 77;
-    let mut p = pokemon(&t, "Pikachu");
-    p.workflow = None;
-    p.xp = 123;
-    p.hp = 0;
-    let mut c = Campaign::new("Legacy campaign".into(), "gm".into(), catalog().source_hash);
-    c.sheets.insert(t.id.clone(), t.clone());
-    c.sheets.insert(p.id.clone(), p.clone());
-    for s in [&t, &p] {
-        store
-            .library
-            .execute(
-                "INSERT INTO sheets VALUES (?1,?2)",
-                rusqlite::params![s.id, serde_json::to_string(s).unwrap()],
-            )
-            .unwrap();
-    }
-    store
-        .library
-        .execute(
-            "INSERT INTO membership VALUES (?1,?2,?3)",
-            rusqlite::params![p.id, c.id, serde_json::to_string(&p).unwrap()],
-        )
-        .unwrap();
-    store
-        .campaigns
-        .execute(
-            "INSERT INTO campaigns VALUES (?1,?2)",
-            rusqlite::params![c.id, serde_json::to_string(&c).unwrap()],
-        )
-        .unwrap();
-    store
-        .library
-        .execute("DELETE FROM metadata WHERE key='workflow_v1'", [])
-        .unwrap();
-    let identity = store.player_id.clone();
-    drop(store);
-    let mut store = Store::open(dir.path()).unwrap();
-    assert_eq!(store.player_id, identity);
-    assert_eq!(store.campaigns().unwrap()[0].catalog_hash, c.catalog_hash);
-    let migrated = store.sheet(&p.id).unwrap().unwrap();
-    let b = migrated.workflow.as_ref().unwrap();
-    assert_eq!(
-        (b.training_points, b.legacy_xp, migrated.xp),
-        (123, 123, 123)
-    );
-    assert_eq!(b.status, "review");
-    assert_eq!(migrated.hp, 0);
-    assert_eq!(store.sheet(&t.id).unwrap().unwrap().xp, 77);
-    assert_eq!(
-        store
-            .sheet(&t.id)
-            .unwrap()
-            .unwrap()
-            .workflow
-            .unwrap()
-            .training_points,
-        0
-    );
-    assert_eq!(store.library().unwrap().history.len(), 2);
-    let h = store
-        .library()
-        .unwrap()
-        .history
-        .into_iter()
-        .find(|h| h.sheet_id == p.id)
-        .unwrap();
-    assert_eq!(h.before, p);
-    assert_eq!(h.after, migrated);
-    assert_eq!(
-        store.campaigns().unwrap()[0].sheets[&p.id]
-            .workflow
-            .as_ref()
-            .unwrap()
-            .training_points,
-        123
-    );
-    let membership: String = store
-        .library
-        .query_row(
-            "SELECT campaign_id FROM membership WHERE sheet_id=?1",
-            [&p.id],
-            |r| r.get(0),
-        )
-        .unwrap();
-    assert_eq!(membership, c.id);
-    let backups: Vec<_> = std::fs::read_dir(dir.path())
-        .unwrap()
-        .filter_map(|e| e.ok())
-        .filter(|e| e.file_name().to_string_lossy().contains("pre-workflow"))
-        .collect();
-    assert!(backups.len() >= 2);
-    let original = rusqlite::Connection::open(
-        backups
-            .iter()
-            .find(|e| {
-                e.file_name().to_string_lossy().starts_with("library")
-                    && rusqlite::Connection::open(e.path())
-                        .unwrap()
-                        .query_row("SELECT count(*) FROM sheets", [], |r| r.get::<_, i32>(0))
-                        .unwrap()
-                        == 2
-            })
-            .unwrap()
-            .path(),
-    )
-    .unwrap();
-    let text: String = original
-        .query_row("SELECT data FROM sheets WHERE id=?1", [&p.id], |r| r.get(0))
-        .unwrap();
-    assert_eq!(serde_json::from_str::<Sheet>(&text).unwrap(), p);
-    let backup = store.backup().unwrap();
-    store.library.execute("DELETE FROM sheets", []).unwrap();
-    store
-        .restore_backup(
-            std::path::Path::new(&backup)
-                .file_name()
-                .unwrap()
-                .to_str()
-                .unwrap(),
-        )
-        .unwrap();
-    assert_eq!(store.sheet(&p.id).unwrap().unwrap(), migrated);
-    drop(store);
-    let reopened = Store::open(dir.path()).unwrap();
-    assert_eq!(reopened.library().unwrap().history.len(), 2);
-    assert_eq!(
-        reopened
-            .sheet(&p.id)
-            .unwrap()
-            .unwrap()
-            .workflow
-            .unwrap()
-            .training_points,
-        123
-    );
-    assert_eq!(
-        reopened
-            .library
-            .query_row("PRAGMA user_version", [], |r| r.get::<_, i32>(0))
-            .unwrap(),
-        4
-    );
-}
-
-#[tokio::test]
-async fn offline_progression_reconnects_through_real_host_and_gm_approval() {
-    let host_dir = tempfile::tempdir().unwrap();
-    let player_dir = tempfile::tempdir().unwrap();
-    let mut host_store = Store::open(host_dir.path()).unwrap();
-    let gm = host_store.player_id.clone();
-    let c = Campaign::new("Progression room".into(), gm.clone(), catalog().hash);
-    host_store.put_campaign(&c).unwrap();
-    let host_store = Arc::new(Mutex::new(host_store));
-    let mut player_store = Store::open(player_dir.path()).unwrap();
-    let mut t = trainer("Rookie");
-    t.owner_id = player_store.player_id.clone();
-    t.revision = 0;
-    t.workflow.as_mut().unwrap().ledger.clear();
-    let t = player_store
-        .commit_workflow(&request(&t, "create", None), &catalog())
-        .unwrap();
-    let mut p = pokemon(&t, "Pikachu");
-    p.revision = 0;
-    p.workflow.as_mut().unwrap().ledger.clear();
-    let p = player_store
-        .commit_workflow(&request(&p, "create", Some(&t)), &catalog())
-        .unwrap();
-    let player = player_store.player_id.clone();
-    let player_store = Arc::new(Mutex::new(player_store));
-    let cat = Arc::new(catalog());
-    let notify: room::Notify = Arc::new(|_, _| {});
-    let mut hosted = room::start(
-        host_store.clone(),
-        cat.clone(),
-        c.id.clone(),
-        0,
-        notify.clone(),
-    )
-    .await
-    .unwrap();
-    let join = JoinRequest {
-        address: hosted.info.address.replace("<host-ip>", "127.0.0.1"),
-        token: hosted.info.token.clone(),
-    };
-    let (client, _) = pokeverse_client::join(
-        player_store.clone(),
-        cat.clone(),
-        join.clone(),
-        notify.clone(),
-    )
-    .await
-    .unwrap();
-    // The characters move into the campaign, and the GM accepts them.
-    let move_id = id();
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    client
-        .sender
-        .send((
-            Command {
-                id: id(),
-                expected_revision: 0,
-                action: Action::ProposeMove {
-                    move_id: move_id.clone(),
-                    sheets: vec![t.clone(), p.clone()],
-                    reason: "Joining the campaign".into(),
-                },
-            },
-            tx,
-        ))
-        .await
-        .unwrap();
-    let asked = tokio::time::timeout(std::time::Duration::from_secs(5), rx)
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-    assert_eq!(asked.moves.len(), 1);
-    let accepted = hosted
-        .host
-        .apply(
-            &gm,
-            &Command {
-                id: id(),
-                expected_revision: asked.revision,
-                action: Action::ResolveMove {
-                    move_id,
-                    accept: true,
-                    reason: "Welcome".into(),
-                },
-            },
-        )
-        .unwrap();
-    player_store
-        .lock()
-        .unwrap()
-        .accept_campaign(
-            &accepted,
-            &[t.id.clone(), p.id.clone()],
-            &BTreeMap::new(),
-            &cat,
-        )
-        .unwrap();
-    let local = player_store.lock().unwrap().sheet(&p.id).unwrap().unwrap();
-    let local_t = player_store.lock().unwrap().sheet(&t.id).unwrap().unwrap();
-    let mut award = request(&local, "award", Some(&local_t));
-    award.amount = 25;
-    player_store
-        .lock()
-        .unwrap()
-        .save_workflow_draft(&award)
-        .unwrap();
-    let proposed = hosted
-        .host
-        .apply(
-            &player,
-            &Command {
-                id: id(),
-                expected_revision: accepted.revision,
-                action: Action::ProposeWorkflow {
-                    request: Box::new(award.clone()),
-                },
-            },
-        )
-        .unwrap();
-    assert_eq!(proposed.sheets[&p.id].xp, 0);
-    let awarded = hosted
-        .host
-        .apply(
-            &gm,
-            &Command {
-                id: id(),
-                expected_revision: proposed.revision,
-                action: Action::ApproveWorkflow {
-                    proposal_id: award.operation_id,
-                    accept: true,
-                    reason: "Confirmed session award".into(),
-                },
-            },
-        )
-        .unwrap();
-    player_store
-        .lock()
-        .unwrap()
-        .accept_campaign(
-            &awarded,
-            std::slice::from_ref(&p.id),
-            &BTreeMap::new(),
-            &cat,
-        )
-        .unwrap();
-    assert!(player_store
-        .lock()
-        .unwrap()
-        .workflow_drafts()
-        .unwrap()
-        .is_empty());
-    client.task.abort();
-    let local = player_store.lock().unwrap().sheet(&p.id).unwrap().unwrap();
-    let mut learn = request(&local, "learn", Some(&local_t));
-    learn.move_name = "Thunder Shock".into();
-    let learned = player_store
-        .lock()
-        .unwrap()
-        .commit_workflow(&learn, &cat)
-        .unwrap();
-    assert_eq!(learned.xp, 25);
-    let (client, snapshot) =
-        pokeverse_client::join(player_store.clone(), cat.clone(), join, notify)
-            .await
-            .unwrap();
-    let action = player_store
-        .lock()
-        .unwrap()
-        .sync_payload(std::slice::from_ref(&p.id), &c.id, BTreeMap::new())
-        .unwrap();
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    client
-        .sender
-        .send((
-            Command {
-                id: id(),
-                expected_revision: snapshot.revision,
-                action: Action::Sync { sheets: action },
-            },
-            tx,
-        ))
-        .await
-        .unwrap();
-    let synced = tokio::time::timeout(std::time::Duration::from_secs(5), rx)
-        .await
-        .unwrap()
-        .unwrap()
-        .unwrap();
-    assert_eq!(synced.sheets[&p.id].moves, vec!["Thunder Shock"]);
-    let battled = hosted
-        .host
-        .apply(
-            &gm,
-            &Command {
-                id: id(),
-                expected_revision: synced.revision,
-                action: Action::StartBattle {
-                    environment: None,
-                    sheet_ids: vec![p.id.clone()],
-                    sides: BTreeMap::new(),
-                },
-            },
-        )
-        .unwrap();
-    assert_eq!(
-        battled.battle.unwrap().combatants[0].selected_ability,
-        "Static"
-    );
-    client.task.abort();
-    let _ = hosted.stop.take().unwrap().send(());
-}
 fn sheet(kind: &str) -> Sheet {
     Sheet {
         gender: None,
@@ -983,43 +524,6 @@ fn evolution_preparation_and_completion_preserve_identity_moves_and_allocations(
     assert!(evolved.workflow.as_ref().unwrap().evolution_ready.is_none());
 }
 #[test]
-fn offline_commits_are_atomic_idempotent_and_drafts_do_not_replace_sheets() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(dir.path()).unwrap();
-    let mut t = trainer("Rookie");
-    t.owner_id = store.player_id.clone();
-    t.revision = 0;
-    t.workflow.as_mut().unwrap().ledger.clear();
-    let req = request(&t, "create", None);
-    let t = store.commit_workflow(&req, &catalog()).unwrap();
-    assert_eq!(store.commit_workflow(&req, &catalog()).unwrap(), t);
-    let mut req = request(&t, "allocate", None);
-    req.sheet
-        .workflow
-        .as_mut()
-        .unwrap()
-        .allocations
-        .insert("Vitality".into(), 99);
-    assert!(store.commit_workflow(&req, &catalog()).is_err());
-    store.save_workflow_draft(&req).unwrap();
-    assert_eq!(store.sheet(&t.id).unwrap().unwrap(), t);
-    assert_eq!(store.workflow_drafts().unwrap().len(), 1);
-    let mut forged = t.clone();
-    forged.stats.insert("Strength".into(), 5);
-    assert!(store
-        .save(
-            SaveRequest {
-                operation_id: id(),
-                sheet: forged,
-                expected_revision: t.revision,
-                xp_cost: 0,
-                description: "Bypass".into()
-            },
-            &catalog()
-        )
-        .is_err());
-}
-#[test]
 fn sync_replays_purchases_rejects_forgery_and_keeps_progression_indivisible() {
     let t = trainer("Rookie");
     let p = pokemon(&t, "Pikachu");
@@ -1037,13 +541,6 @@ fn sync_replays_purchases_rejects_forgery_and_keeps_progression_indivisible() {
         .insert("Strength".into(), 1);
     let local = rules::apply(Some(&p), Some(&t), &req, &catalog(), None).unwrap();
     rules::verify_sync(Some(&p), &local, Some(&t), &catalog()).unwrap();
-    let mut remote = p.clone();
-    remote.notes = "independent".into();
-    let merged = sync::merge(&p, &local, &remote, &BTreeMap::new()).unwrap();
-    assert_eq!(merged.notes, "independent");
-    remote = award(&p, &t, 10);
-    let error = sync::merge(&p, &local, &remote, &BTreeMap::new()).unwrap_err();
-    assert_eq!(error.conflicts, vec!["/progression"]);
     let mut changed_trainer = t.clone();
     changed_trainer.rank = "Standard".into();
     assert_eq!(
@@ -1098,7 +595,12 @@ fn gm_proposals_are_scoped_stale_checked_and_keep_host_role_independent() {
     );
     let mut stale = proposed;
     stale.sheets.get_mut(&p.id).unwrap().revision += 1;
-    assert!(battle::transition(&stale, "gm", &action, vec![], &catalog()).is_err());
+    assert_eq!(
+        battle::transition(&stale, "gm", &action, vec![], &catalog())
+            .unwrap_err()
+            .code,
+        "stale"
+    );
     assert!(rules::verify_sync(None, &accepted.sheets[&p.id], Some(&t), &catalog()).is_err());
 }
 
@@ -1835,26 +1337,6 @@ fn s01_gender_legacy_identity_and_sync_preserve_provenance() {
     let mut req = request(&t, "describe", None);
     req.sheet.gender = Some(PokemonGender::Male);
     assert!(rules::apply(Some(&t), None, &req, &cat, None).is_err());
-    let mut local_req = request(&p, "describe", Some(&t));
-    local_req.sheet.gender = Some(PokemonGender::Male);
-    let local = rules::apply(Some(&p), Some(&t), &local_req, &cat, None).unwrap();
-    let mut remote_req = request(&p, "describe", Some(&t));
-    remote_req.sheet.gender = Some(PokemonGender::Female);
-    let remote = rules::apply(Some(&p), Some(&t), &remote_req, &cat, None).unwrap();
-    let conflict = sync::merge(&p, &local, &remote, &BTreeMap::new()).unwrap_err();
-    assert!(conflict.conflicts.contains(&"/progression".into()));
-    for (branch, expected) in [("local", &local), ("remote", &remote)] {
-        let merged = sync::merge(
-            &p,
-            &local,
-            &remote,
-            &BTreeMap::from([("/progression".into(), branch.into())]),
-        )
-        .unwrap();
-        assert_eq!(merged.gender, expected.gender);
-        assert_eq!(merged.workflow, expected.workflow);
-        rules::verify_sync(Some(&p), &merged, Some(&t), &cat).unwrap();
-    }
     let mut req = request(&p, "prepare_evolution", Some(&t));
     req.sheet.gender = Some(PokemonGender::Male);
     assert!(rules::preview(Some(&p), Some(&t), &req, &cat)
@@ -2648,161 +2130,7 @@ fn linked_changes_are_stored_whole_and_recorded_in_each_history() {
     assert_eq!(reopened.revision, before.revision);
 }
 
-// ---- Moving characters in, final changes and GM opponents (batch 4d). ----
-
-fn propose_move(
-    c: &Campaign,
-    actor: &str,
-    move_id: &str,
-    sheets: Vec<Sheet>,
-) -> pokeverse_core::model::Result<Campaign> {
-    act(
-        c,
-        actor,
-        Action::ProposeMove {
-            move_id: move_id.into(),
-            sheets,
-            reason: "Bringing my team".into(),
-        },
-    )
-}
-fn resolve_move(
-    c: &Campaign,
-    actor: &str,
-    move_id: &str,
-    accept: bool,
-) -> pokeverse_core::model::Result<Campaign> {
-    act(
-        c,
-        actor,
-        Action::ResolveMove {
-            move_id: move_id.into(),
-            accept,
-            reason: "GM decision".into(),
-        },
-    )
-}
-
-#[test]
-fn characters_move_in_once_the_gm_accepts_them() {
-    let c = Campaign::new("Moves".into(), "gm".into(), catalog().hash);
-    // Made on a computer whose install identity differs from the player's
-    // account on this server (a paired install).
-    let mut t = trainer("Rookie");
-    t.owner_id = "install".into();
-    let mut p = pokemon(&t, "Pikachu");
-    p.owner_id = "install".into();
-
-    let asked = propose_move(&c, "player", "move-1", vec![t.clone(), p.clone()]).unwrap();
-    assert!(
-        asked.sheets.is_empty(),
-        "nothing joins before the GM accepts"
-    );
-    let pending = &asked.moves[0];
-    assert_eq!(pending.actor_id, "player");
-    assert!(pending.sheets.iter().all(|s| s.owner_id == "player"));
-    // Only the sender (and the GM) see the request and its sheets.
-    assert!(pokeverse_core::privacy::for_player(&asked, "other")
-        .moves
-        .is_empty());
-    assert_eq!(
-        pokeverse_core::privacy::for_player(&asked, "player")
-            .moves
-            .len(),
-        1
-    );
-
-    let code = |result: pokeverse_core::model::Result<Campaign>| result.err().unwrap().code;
-    assert_eq!(
-        code(resolve_move(&asked, "player", "move-1", true)),
-        "permission"
-    );
-    let joined = resolve_move(&asked, "gm", "move-1", true).unwrap();
-    assert!(joined.moves.is_empty());
-    for original in [&t, &p] {
-        let s = &joined.sheets[&original.id];
-        assert_eq!((s.owner_id.as_str(), s.revision), ("player", 1));
-        assert_eq!(s.workflow, original.workflow, "accepted as they are");
-    }
-    // The player continues in the campaign as usual.
-    let mut renamed = joined.sheets[&t.id].clone();
-    renamed.name = "Ash".into();
-    commit(&joined, "player", request(&renamed, "describe", None)).unwrap();
-
-    // A rejected request adds nothing.
-    let rejected = resolve_move(&asked, "gm", "move-1", false).unwrap();
-    assert!(rejected.sheets.is_empty() && rejected.moves.is_empty());
-
-    // Refusals when asking.
-    assert_eq!(
-        code(propose_move(&asked, "player", "move-1", vec![t.clone()])),
-        "duplicate"
-    );
-    assert_eq!(
-        code(propose_move(&asked, "player", "move-2", vec![t.clone()])),
-        "duplicate",
-        "already waiting in another request"
-    );
-    assert_eq!(
-        code(propose_move(&joined, "player", "move-2", vec![t.clone()])),
-        "duplicate",
-        "already in the campaign"
-    );
-    assert_eq!(
-        code(propose_move(&c, "player", "move-2", vec![p.clone()])),
-        "validation",
-        "a Pokémon moves with its trainer"
-    );
-    assert_eq!(code(propose_move(&c, "player", "move-2", vec![])), "limit");
-    let mut broken = t.clone();
-    broken.hp = -1;
-    assert!(propose_move(&c, "player", "move-2", vec![broken]).is_err());
-    // A Pokémon can follow its trainer later, but not someone else's.
-    let mut q = pokemon(&joined.sheets[&t.id], "Eevee");
-    q.owner_id = "player".into();
-    let later = propose_move(&joined, "player", "move-3", vec![q.clone()]).unwrap();
-    assert!(resolve_move(&later, "gm", "move-3", true)
-        .unwrap()
-        .sheets
-        .contains_key(&q.id));
-    assert_eq!(
-        code(propose_move(&joined, "other", "move-4", vec![q])),
-        "validation"
-    );
-}
-
-#[test]
-fn characters_built_for_other_rules_arrive_for_review() {
-    let c = Campaign::new("Review".into(), "gm".into(), catalog().hash);
-    let mut t = trainer("Rookie");
-    t.workflow.as_mut().unwrap().profile.defenses = "vitality".into();
-    let asked = propose_move(&c, "player", "move-1", vec![t.clone()]).unwrap();
-    let joined = resolve_move(&asked, "gm", "move-1", true).unwrap();
-    let s = &joined.sheets[&t.id];
-    assert_eq!(s.workflow.as_ref().unwrap().status, "review");
-    // Progressing waits for the review.
-    let mut renamed = s.clone();
-    renamed.name = "Ash".into();
-    assert!(commit(&joined, "player", request(&renamed, "allocate", None)).is_err());
-}
-
-#[test]
-fn synchronization_only_brings_final_changes_to_campaign_characters() {
-    let c = Campaign::new("Final".into(), "gm".into(), catalog().hash);
-    let t = trainer("Rookie");
-    let refused = act(
-        &c,
-        "player",
-        Action::Sync {
-            sheets: vec![SyncSheet {
-                sheet: t,
-                baseline: None,
-                resolutions: BTreeMap::new(),
-            }],
-        },
-    );
-    assert_eq!(refused.err().unwrap().code, "use_move");
-}
+// ---- GM opponents and characters on this computer (batch 4d). ----
 
 #[test]
 fn the_gm_creates_opponents_without_asking_themselves() {
@@ -2846,151 +2174,16 @@ fn the_gm_creates_opponents_without_asking_themselves() {
 }
 
 #[test]
-fn accepted_moves_start_each_characters_history() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(dir.path()).unwrap();
-    let c = Campaign::new("Move history".into(), "gm".into(), catalog().hash);
-    store.put_campaign(&c).unwrap();
-    let store = Arc::new(Mutex::new(store));
-    let host = room::open_host(
-        store.clone(),
-        Arc::new(catalog()),
-        c.id.clone(),
-        Arc::new(|_, _| {}),
-        false,
-    )
-    .unwrap();
-    let t = trainer("Rookie");
-    let p = pokemon(&t, "Pikachu");
-    let send = |actor: &str, action: Action| {
-        host.apply(
-            actor,
-            &Command {
-                id: id(),
-                expected_revision: host.snapshot().unwrap().revision,
-                action,
-            },
-        )
-    };
-    send(
-        "player",
-        Action::ProposeMove {
-            move_id: "move-1".into(),
-            sheets: vec![t.clone(), p.clone()],
-            reason: "Bringing my team".into(),
-        },
-    )
-    .unwrap();
-    let history = |id: &str| {
-        pokeverse_core::store::character_history(&store.lock().unwrap().campaigns, &c.id, id)
-            .unwrap()
-    };
-    assert!(history(&t.id).is_empty(), "asking records nothing");
-    send(
-        "gm",
-        Action::ResolveMove {
-            move_id: "move-1".into(),
-            accept: true,
-            reason: "Welcome".into(),
-        },
-    )
-    .unwrap();
-    for id in [&t.id, &p.id] {
-        let entries = history(id);
-        assert_eq!(entries.len(), 1);
-        assert!(entries[0].description.starts_with("GM accepted moving 2"));
-        assert_eq!(entries[0].revision, 1);
-    }
-}
-
-#[test]
-fn moved_characters_keep_their_read_only_copy() {
-    let dir = tempfile::tempdir().unwrap();
-    let cat = catalog();
-    let mut store = Store::open(dir.path()).unwrap();
-    // A character brought into a campaign before batch 4d, and one that
-    // never left this computer.
-    let mut t = trainer("Rookie");
-    t.owner_id = store.player_id.clone();
-    t.revision = 0;
-    t.workflow.as_mut().unwrap().ledger.clear();
-    let t = store
-        .commit_workflow(&request(&t, "create", None), &cat)
-        .unwrap();
-    let mut alone = trainer("Rookie");
-    alone.owner_id = store.player_id.clone();
-    alone.revision = 0;
-    alone.workflow.as_mut().unwrap().ledger.clear();
-    let alone = store
-        .commit_workflow(&request(&alone, "create", None), &cat)
-        .unwrap();
-    let mut c = Campaign::new("Johto".into(), "gm".into(), cat.hash.clone());
-    c.sheets.insert(t.id.clone(), t.clone());
-    store
-        .accept_campaign(&c, std::slice::from_ref(&t.id), &BTreeMap::new(), &cat)
-        .unwrap();
-    let status = |store: &Store, id: &str| {
-        store
-            .local_characters()
-            .unwrap()
-            .into_iter()
-            .find(|l| l.sheet_id == id)
-            .unwrap()
-    };
-    let brought = status(&store, &t.id);
-    assert_eq!(brought.campaign_id.as_deref(), Some(c.id.as_str()));
-    assert!(!brought.changed, "revisions alone are not local changes");
-    assert_eq!(status(&store, &alone.id).campaign_id, None);
-
-    // A local change since the campaign last saw it.
-    let mut renamed = store.sheet(&t.id).unwrap().unwrap();
-    renamed.name = "Ash".into();
-    store
-        .commit_workflow(&request(&renamed, "describe", None), &cat)
-        .unwrap();
-    assert!(status(&store, &t.id).changed);
-
-    store
-        .mark_moved(&c.id, std::slice::from_ref(&t.id))
-        .unwrap();
-    assert_eq!(
-        store.mark_moved(&c.id, &[id()]).unwrap_err().code,
-        "missing"
-    );
-    drop(store);
-    let store = Store::open(dir.path()).unwrap();
-    assert_eq!(
-        status(&store, &t.id).moved_to.as_deref(),
-        Some(c.id.as_str())
-    );
-    assert_eq!(status(&store, &alone.id).moved_to, None);
-    // The copy stays in the library.
-    assert_eq!(store.sheet(&t.id).unwrap().unwrap().name, "Ash");
-}
-
-#[test]
 fn cached_campaigns_record_when_they_were_saved() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path()).unwrap();
-    // A library from before batch 4g: its cache has no times.
-    store
-        .library
-        .execute_batch("ALTER TABLE campaign_cache DROP COLUMN cached_at;")
-        .unwrap();
-    store
-        .library
-        .execute("INSERT INTO campaign_cache VALUES ('old','{}')", [])
-        .unwrap();
-    drop(store);
-    let store = Store::open(dir.path()).unwrap();
-    assert_eq!(store.cache_times().unwrap()["old"], 0, "unknown");
     let c = Campaign::new("Johto".into(), "gm".into(), catalog().hash);
     let before = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
         .as_secs() as i64;
-    store.cache_campaign(&c).unwrap();
-    assert!(store.cache_times().unwrap()[&c.id] >= before);
+    store.save_view(&c, "ws://server/room", "player").unwrap();
+    assert!(store.saved_views().unwrap()[0].cached_at >= before);
 }
 
 #[test]
