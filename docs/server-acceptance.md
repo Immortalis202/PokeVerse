@@ -1,4 +1,4 @@
-# Server and client acceptance (batches 3 to 5)
+# Server and client acceptance (batches 3 to 7)
 
 Automated tests cover the server, the room client and the screens' logic
 over loopback, including the end-to-end test
@@ -8,15 +8,20 @@ checks, per-player privacy, pairing, live revocation, administration
 through the admin socket, and a restart; and
 `batch_4_acceptance_characters_live_on_the_server`: characters created on
 the server, a tampered local cache changing nothing, awards and a retried
-distribution, moving a character in, the battle lock, restart with
+distribution, a second player's character, the battle lock, restart with
 history, and the read-only cache offline; and
 `batch_5_acceptance_several_desktop_clients`: a GM, two players and a
 paired phone on separate installs seeing the same revisions, simultaneous
 commands (one accepted, the other refused as stale and retried),
 per-player privacy, one device per player, reconnecting through a
 restart, read-only saved copies while the server is down, and a removal
-deleting only that player's copy. They do not build the applications,
-run the native desktop app, or cross a real network.
+deleting only that player's copy; and
+`batch_7_acceptance_complete_workflow`: a stale proposal, a dropped
+acknowledgement, a role change while everyone is connected, battle
+rollback seen by every client, private views on fresh connections, and a
+backup restored during a session with saved copies following it back.
+They do not build the applications, run the native desktop app, or cross
+a real network.
 
 This checklist covers that remainder. Record each result with the date,
 the commit, the machines and anything unexpected. A step not run is "not
@@ -25,9 +30,8 @@ run", never "pass".
 ## Setup
 
 - A Linux machine for the server, and two computers with the desktop app
-  (A and B); a third (C) for step 10. For step 7, a build from before the
-  client-only change; for step 10.4, an app or server built from another
-  commit with a different catalog, engine or protocol.
+  (A and B); a third (C) for step 10. For step 10.4, an app or server
+  built from another commit with a different catalog, engine or protocol.
 - One checkout of the commit under test, with `npm run catalog` run.
 
 ## 1. Builds
@@ -100,22 +104,24 @@ run", never "pass".
 3. `backup` while running writes a backup under `<data-dir>/backups/`.
 4. `admin-log` lists each action with actor `server-cli`.
 
-## 7. Moving a desktop-hosted campaign
+## 7. Fresh data
 
-1. With the older build, host a campaign on A with some history.
-2. With the new build on A: Room → **Move a campaign to a server** →
-   **Export campaign**.
-3. On the server: `import-campaign <FILE>` (running or stopped).
-4. A joins with the new token from the same install: A is still GM and the
-   history (revision) is intact.
+1. A new server data directory and a new app install hold only
+   `library.db` and `campaigns.db` (plus SQLite's `-wal`/`-shm` files): no
+   `*-pre-*.db` copies.
+2. Starting the server on a data directory from before accounts (batch 3),
+   or the app with a `library.db` from before batch 5, is refused with a
+   message naming what to delete or replace.
 
 ## 8. Restart and recovery
 
 1. Restart the server during a session: A and B show "Reconnecting
    (attempt …, next try in … s)", counting down, then reconnect by
    themselves; no accepted action is lost or applied twice.
-2. Restore a backup as described in [Backups](server.md#backups) on a copy
-   of the data directory; the server starts with the restored state.
+2. Restore a backup with `restore-backup` as described in
+   [Backups](server.md#backups), on a copy of the data directory: it is
+   refused while the server runs, and the server then starts with the
+   restored state. `admin-log` shows the restore.
 
 ## 9. Characters on the server (batch 4)
 
@@ -126,21 +132,14 @@ run", never "pass".
    **Adjust a character** to heal A's Pokémon; it applies at once.
 3. B awards Training Points to A's trainer; A distributes some with the
    **Training Point pool**.
-4. With a build from before batch 4, create a character on A's computer
-   and bring another into the campaign; then update A. In **Characters on
-   this computer**: **Finish moving** brings the second one's last local
-   change; **Ask the GM to move** sends the first, and B accepts it.
-5. History page on A: the trainer's entries say what changed, who made the
+4. History page on A: the trainer's entries say what changed, who made the
    change and when; **Load more** pages back. In a campaign with more than
    100 events, the battle log's **Load older events** reads older ones.
-6. Stop the server: A and B show the reconnecting banner, read-only, with
+5. Stop the server: A and B show the reconnecting banner, read-only, with
    the revision shown and when the view was last updated; every change is
    disabled. Room → **View a
    saved campaign offline** opens it read-only. Start the server: both
    reconnect by themselves.
-7. On the server machine, after updating from a pre-batch-4 data
-   directory: `campaigns-pre-split-*.db` and/or `campaigns-pre-battles-*.db`
-   copies appear once, and the campaigns open unchanged.
 
 ## 10. Desktop clients and offline views (batch 5)
 
@@ -170,8 +169,32 @@ run", never "pass".
 7. **Delete saved copy** removes one campaign from the list; **Forget this
    server** removes all of that server's copies.
 
+## 11. Complete workflow (batch 7)
+
+With a GM on A and players on B and C, during one session:
+
+1. A player asks the GM for a change (for example points), then edits
+   that character before the GM decides: the GM's acceptance is refused
+   ("Character revision changed"); asked again, it is accepted.
+2. Pull B's network cable (or turn off its Wi-Fi) right after B sends a
+   change, before it is confirmed. Reconnect: B's retained action shows
+   **Retry original action**; retrying it does not apply it twice (the
+   GM's History shows it once).
+3. `assign-gm` another player while everyone is connected: the GM badges
+   and GM-only controls move at once, and the former GM no longer sees
+   other players' private details.
+4. In a battle, a player acts and the GM rolls the step back: every
+   machine shows the rolled-back battle. Ending the battle is final.
+5. `backup`, make a few more changes, stop the server, `restore-backup`
+   it and start the server: every machine reconnects to the backup's
+   state, and **View a saved campaign offline** shows that state too.
+
 ## Results
 
-| Date | Commit | Machines | Steps | Result | Notes |
-| ---- | ------ | -------- | ----- | ------ | ----- |
-|      |        |          |       |        |       |
+Record where each run happened in **Network**: loopback (one machine),
+LAN, private VPN (for example Tailscale), or internet (Cloudflare Tunnel
+or nginx). Automated loopback tests are not results here.
+
+| Date | Commit | Network | Machines | Steps | Result | Notes |
+| ---- | ------ | ------- | -------- | ----- | ------ | ----- |
+|      |        |         |          |       |        |       |

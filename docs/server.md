@@ -221,10 +221,6 @@ address, so the same server under a local IP counts as another server.
    as an ordinary host command in campaign history, and connected players
    see it at once.
 
-To bring over a campaign hosted from a desktop app, use `import-campaign`
-instead of `create-campaign`; see
-[Moving a campaign from a desktop app](#moving-a-campaign-from-a-desktop-app).
-
 Each campaign keeps its own tokens, members, GM and history. Joining one
 campaign gives no access to another.
 
@@ -236,8 +232,8 @@ connections. Every command except `serve` works whether or not the server
 is running:
 
 - **Server running:** the command goes through the server's admin socket,
-  `<data-dir>/admin.sock`, and takes effect at once. New and imported
-  campaigns are hosted immediately, a rotated token stops admitting new
+  `<data-dir>/admin.sock`, and takes effect at once. New campaigns are
+  hosted immediately, a rotated token stops admitting new
   players, connected players see a new GM, and removed members and revoked
   devices are disconnected. Only the server's own user can open the socket
   (permissions 0600), so run commands as that user (`sudo -u pokeverse …`).
@@ -246,24 +242,6 @@ is running:
   the same logic in-process.
 - On Windows there is no admin socket, so commands need the server stopped
   there; while it runs they are refused with `locked`.
-
-## Moving a campaign from a desktop app
-
-Older versions of the app hosted campaigns themselves; the app is now a
-client only. A campaign hosted that way stays readable offline in that
-app, and can move to a server:
-
-1. On the computer that hosted it: Room → **Move a campaign to a server**
-   → choose the campaign → **Export campaign**. The file holds every
-   player's private details; hand it only to the server's administrator.
-2. On the server: `pokeverse-server import-campaign <FILE>`. It keeps the
-   campaign's ID, history and GM, makes the server its host (at once if it
-   is running), and prints a new join token. A campaign already on the
-   server, or one whose rules engine this build cannot host, is refused.
-3. Each player joins with the new token **from the same
-   app install they played on**: they keep their player identity, so
-   their characters in the campaign stay theirs, and the former GM is
-   still GM.
 
 ## Managing access
 
@@ -341,24 +319,16 @@ Account commands (see [Administration](#administration)):
   administrators. The player must have joined at least once. The role
   grants nothing remotely; it is kept for server-local tooling.
 - `admin-log` shows the latest 50 administration entries. Every
-  `create-campaign`, `import-campaign`, `assign-gm`, `rotate-token`,
+  `create-campaign`, `assign-gm`, `rotate-token`,
   `remove-member`, `grant-admin`, `revoke-admin`, `revoke-device` and
   `recovery-code` is recorded with time, actor, target and details. The actor is `server-cli`.
   Device pairings and revocations made by players are recorded too, with
   the player as the actor.
 
-The first time a newer server opens an older data directory, it upgrades it
-once. Every existing member becomes an account, and every saved reconnect
-credential becomes a device credential with the same secret, so players
-reconnect without doing anything. A player who joined two campaigns from the
-same install appears with two devices. A data directory upgraded by a newer
-server is refused by an older one; restore a backup to downgrade.
-
-Campaign storage also upgrades once, in one transaction, after writing a
-copy beside the database: `campaigns-pre-split-*.db` when characters and
-history move to their own tables (schema 5), `campaigns-pre-battles-*.db`
-when the battle and its rollback steps do (schema 6). Keep those copies
-until the upgraded server has run for a while.
+A data directory is created at its current schema in one step; there are
+no upgrade steps. One written by an earlier development build is refused
+with a message saying so: start the server with a new data directory. One
+written by a newer server is refused too.
 
 ## Backups
 
@@ -369,10 +339,73 @@ in `backups/` are never deleted. `backup` writes one immediately. Copy the
 backups off the machine regularly (for example with `restic` or `rsync`):
 they sit on the same disk as the live data.
 
-To restore, stop the server and keep a copy of the current files. Then copy
-the backup's two files over the ones in the data directory, and delete any
-leftover `library.db-wal`, `library.db-shm`, `campaigns.db-wal` and
-`campaigns.db-shm` beside them.
+To restore, stop the server and run `restore-backup <ID>`, where the ID
+is the backup's folder name under `<data-dir>/backups/` (`backup` prints
+its path):
+
+```sh
+sudo systemctl stop pokeverse
+sudo -u pokeverse pokeverse-server restore-backup 903d59e9-52fa-4478-99cb-0c9b9e3aa2be
+sudo systemctl start pokeverse
+```
+
+It refuses to run while the server does, and refuses a backup that is not
+this server's (another identity), is damaged, or was written at another
+schema. It first writes a safety backup of the current state, then
+replaces both databases and records the restore in `admin-log`. Players
+reconnect by themselves to the restored state, and their saved offline
+copies go back with it. Anything accepted after the backup is lost: a
+player who resends such a command applies it again.
+
+To restore a backup copied back from another machine, put its folder
+under `<data-dir>/backups/` first; its folder name is the ID.
+
+## Operations
+
+**Updating the server.**
+
+1. `backup`, and copy it off the machine.
+2. Stop the server, replace `pokeverse-server` and `catalog.db` with the
+   new build's, and start it.
+3. If the release changed the protocol, the catalog or the rules engine,
+   every player must install the matching app: until then their app says
+   "Update needed" and names what differs, and stops retrying. **Try
+   now** reconnects once they have updated. Releases that change only the
+   app or only the server's administration need no coordinated update.
+4. A data directory from an earlier development build is refused at
+   start ("written by an earlier development build"): start with a new
+   data directory. A newer server's data directory is refused by an older
+   server; restore a backup made before the update to go back.
+
+**When something goes wrong.**
+
+| Situation                               | What to do                                                                                                                                            |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A player lost every device              | `recovery-code <PLAYER>`, redeemed on the new device like a pairing code.                                                                             |
+| A device was lost or stolen             | `revoke-device <DEVICE>` (from `list-accounts`), or the player signs it out from another device. Its saved copies are deleted when it next connects.  |
+| A join token leaked                     | `rotate-token <CAMPAIGN>`: members keep reconnecting; share the new token with new players only.                                                      |
+| Someone must leave a campaign           | `remove-member <CAMPAIGN> <PLAYER>`, and `rotate-token` if they still know the token.                                                                 |
+| Accepted changes must be undone         | Battle steps: the GM's rollback in the app. Anything else: `restore-backup` to a backup from before (later changes are lost).                         |
+| A player cannot connect                 | Look for their address in `room handshake refused` or `connection refused` lines (below).                                                             |
+| The disk fills up                       | Lower `--keep-backups`, copy older backups off the machine, and check the log's size (journald rotates it).                                           |
+| The server must move to another machine | `backup`, copy the backup folder and set up the new machine; on it, put the folder under the new data directory's `backups/` and `restore-backup` it. |
+
+**Reading the log** (`journalctl -u pokeverse`):
+
+- `player connected` / `player disconnected`: campaign, player, device,
+  client address and app build.
+- `command accepted`: campaign, revision, actor and command ID; every
+  change to a campaign appears here.
+- `room handshake refused` with a code: `version` (app and server
+  differ), `authentication` (wrong token or credential), `format` or
+  `timeout` (these three count towards the address lockout), `revoked`, `not_member`, `room_full`
+  (the player is already connected from another device, or still from a
+  dropped connection the server has not noticed yet).
+- `connection refused` (`rate_limited`): the address is locked out after
+  too many failed handshakes, or has too many connections open.
+- `backup written`, `administration`, `device paired`, `device revoked`,
+  `recovery code issued`: administration and account changes, also in
+  `admin-log`.
 
 ## Acceptance
 
@@ -395,9 +428,7 @@ acceptance test per batch, cover the rest over loopback.
   the same admin socket later. On Windows it needs the server stopped.
   Google sign-in is deferred.
 - An install paired to another account plays as that account in the
-  server's campaigns. Its own earlier characters can be moved into them
-  (the GM accepts them, and they become the account's), but their last
-  local changes cannot be brought from it.
+  server's campaigns.
 - An install remembers its sign-in per server address. Joining the same
   server under a different address needs pairing, or a token of a campaign
   it already joined.
@@ -407,11 +438,6 @@ acceptance test per batch, cover the rest over loopback.
   the same player may be refused until the server notices the old
   connection is gone; the app keeps retrying meanwhile.
 - Characters live on the server inside each campaign, and every change to
-  them is a validated command. Characters from earlier versions are moved
-  in from each player's computer; the narrowed final synchronization and
-  baselines that allow it go away at the batch 6 cutover.
+  them is a validated command.
 - The app is read-only offline: it shows the last saved view of each
   campaign, with when it was last updated.
-- Only campaigns hosted from a desktop app can be imported (see
-  [Moving a campaign from a desktop app](#moving-a-campaign-from-a-desktop-app)).
-  Importing whole player libraries is batch 6.

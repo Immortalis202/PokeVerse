@@ -111,7 +111,6 @@ describe("character history", () => {
     battle_revision: 0,
     rollback: null,
     history_start: 0,
-    moves: [],
     training_encounters: [],
   };
   const render = (playerId: string, connected: boolean) =>

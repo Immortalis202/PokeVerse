@@ -112,22 +112,3 @@ fn items_old_sheets_keep_their_legacy_serialization_and_fingerprint() {
     );
     assert!(loaded.held_items.is_none() && loaded.stored_items.is_none());
 }
-
-#[test]
-fn items_equipment_and_inventory_are_one_reconciliation_group() {
-    let (_, p) = stocked();
-    let local = items::equip(&p, "Oran Berry", "local-unit", &catalog()).unwrap();
-    let remote = items::equip(&p, "Pecha Berry", "remote-unit", &catalog()).unwrap();
-    let error = sync::merge(&p, &local, &remote, &BTreeMap::new()).unwrap_err();
-    assert!(error.conflicts.contains(&"/progression".into()));
-    let selected = sync::merge(
-        &p,
-        &local,
-        &remote,
-        &BTreeMap::from([("/progression".into(), "local".into())]),
-    )
-    .unwrap();
-    assert_eq!(selected.held_items, local.held_items);
-    assert_eq!(selected.inventory, local.inventory);
-    assert_eq!(selected.inventory["Pecha Berry"], 1);
-}

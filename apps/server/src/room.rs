@@ -227,7 +227,6 @@ impl Host {
                     | Action::CancelDamage { .. }
                     | Action::CancelTraining { .. }
                     | Action::ApproveWorkflow { accept: false, .. }
-                    | Action::ResolveMove { accept: false, .. }
             )
         {
             return Err(AppError::new("catalog_adoption","The appointed GM must adopt the installed catalog in Training encounters before shared changes"));
@@ -783,9 +782,6 @@ impl Rooms {
             AdminRequest::Overview => {}
             AdminRequest::CreateCampaign { name } => {
                 return host_new(authority.create_campaign(actor, name)?)
-            }
-            AdminRequest::ImportCampaign { text } => {
-                return host_new(authority.import_campaign(actor, text)?)
             }
             AdminRequest::Backup { keep } => {
                 let path = authority.backup(*keep as usize)?;

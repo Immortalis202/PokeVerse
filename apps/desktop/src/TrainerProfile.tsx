@@ -63,6 +63,7 @@ export default function TrainerProfile({
   onPokemon,
   training,
   children,
+  diceAppearanceId,
 }: {
   trainer: Sheet;
   pokemon: Sheet[];
@@ -71,6 +72,8 @@ export default function TrainerProfile({
   onPokemon: (sheet: Sheet) => void;
   training: ReactNode;
   children: ReactNode;
+  /** This install's player ID, under which its dice appearance is saved. */
+  diceAppearanceId: string;
 }) {
   const [tab, setTab] = useState<Tab>("Overview");
   const id = useId();
@@ -151,7 +154,7 @@ export default function TrainerProfile({
           </button>
         ))}
       </div>
-      <TrainerDice trainer={trainer} />
+      <TrainerDice trainer={trainer} appearanceId={diceAppearanceId} />
       {tabs.map((name) => (
         <div
           key={name}

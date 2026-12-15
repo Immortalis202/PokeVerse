@@ -11,11 +11,7 @@ describe("saved campaigns", () => {
   it("lists where each copy came from and when, with deletion", () => {
     const html = renderToStaticMarkup(
       <SavedCampaigns
-        campaigns={[
-          campaign("a", "Johto"),
-          campaign("b", "Kanto"),
-          campaign("c", "Hosted"),
-        ]}
+        campaigns={[campaign("a", "Johto"), campaign("b", "Kanto")]}
         saved={[
           {
             campaign_id: "a",
@@ -30,8 +26,8 @@ describe("saved campaigns", () => {
             name: "Kanto",
             revision: 2,
             cached_at: 0,
-            server: null,
-            player_id: null,
+            server: "ws://192.168.1.20:39231/room",
+            player_id: "p1",
           },
         ]}
         busy={false}
@@ -42,11 +38,9 @@ describe("saved campaigns", () => {
     expect(html).toContain(
       "wss://pokeverse.example/room · last update unknown",
     );
-    expect(html).toContain("Server unknown · last update unknown");
-    expect(html).toContain("Hosted on this computer");
-    // Saved copies can be deleted; hosted campaigns cannot.
+    expect(html).toContain("ws://192.168.1.20:39231/room");
     expect(html.match(/Delete saved copy/g)?.length).toBe(2);
-    expect(html.match(/View offline/g)?.length).toBe(3);
+    expect(html.match(/View offline/g)?.length).toBe(2);
   });
 
   it("drops retained commands of campaigns no longer saved", () => {

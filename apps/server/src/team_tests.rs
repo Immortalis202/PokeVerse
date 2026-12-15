@@ -550,7 +550,7 @@ async fn separate_gm_three_trainers_receipts_reconnect_and_persistence() {
 }
 
 #[test]
-fn legacy_battles_default_active_and_team_migration_is_idempotent() {
+fn legacy_battles_default_active() {
     let mut value = serde_json::to_value(start().battle.unwrap()).unwrap();
     for key in ["slots_per_side", "trainer_switches", "trainer_actions"] {
         value.as_object_mut().unwrap().remove(key);
@@ -566,41 +566,4 @@ fn legacy_battles_default_active_and_team_migration_is_idempotent() {
         .combatants
         .iter()
         .all(|p| p.deployed && p.available_round == 0));
-    let dir = tempfile::tempdir().unwrap();
-    let store = Store::open(dir.path()).unwrap();
-    let owner = store.player_id.clone();
-    store
-        .library
-        .execute("DELETE FROM metadata WHERE key='teams_v1'", [])
-        .unwrap();
-    store
-        .library
-        .execute_batch("PRAGMA user_version=3")
-        .unwrap();
-    store
-        .campaigns
-        .execute_batch("PRAGMA user_version=3")
-        .unwrap();
-    drop(store);
-    let count = || {
-        std::fs::read_dir(dir.path())
-            .unwrap()
-            .filter_map(|p| p.ok())
-            .filter(|p| p.file_name().to_string_lossy().contains("pre-teams"))
-            .count()
-    };
-    let before = count();
-    let store = Store::open(dir.path()).unwrap();
-    assert_eq!(store.player_id, owner);
-    assert_eq!(
-        store
-            .library
-            .query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))
-            .unwrap(),
-        4
-    );
-    assert_eq!(count(), before + 2);
-    drop(store);
-    drop(Store::open(dir.path()).unwrap());
-    assert_eq!(count(), before + 2);
 }

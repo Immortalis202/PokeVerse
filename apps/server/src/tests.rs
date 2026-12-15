@@ -1,5 +1,5 @@
 use crate::room;
-use pokeverse_core::{battle, catalog::Catalog, model::*, store::Store, sync};
+use pokeverse_core::{battle, catalog::Catalog, model::*, store::Store};
 use pokeverse_protocol::*;
 #[path = "combat_tests.rs"]
 mod combat_tests;
@@ -72,63 +72,12 @@ fn pokemon(owner: &str, trainer_id: &str) -> Sheet {
     s.ability = "Static".into();
     s
 }
-fn request(s: Sheet) -> SaveRequest {
-    SaveRequest {
-        operation_id: id(),
-        expected_revision: s.revision,
-        sheet: s,
-        xp_cost: 0,
-        description: "Test edit".into(),
-    }
-}
 fn campaign(owner: &str) -> Campaign {
     // Legacy fixtures exercise the retained manual compatibility path.
     let mut c = Campaign::new("Test campaign".into(), owner.into(), catalog().hash);
     c.engine = LEGACY_ENGINE.into();
     c
 }
-/// Moves `sheets` into the campaign for `actor`, and the GM accepts them.
-fn moved_in(c: &Campaign, actor: &str, sheets: Vec<Sheet>) -> Campaign {
-    let move_id = id();
-    let (asked, _) = battle::transition(
-        c,
-        actor,
-        &Action::ProposeMove {
-            move_id: move_id.clone(),
-            sheets,
-            reason: "Test fixture".into(),
-        },
-        vec![],
-        &catalog(),
-    )
-    .unwrap();
-    battle::transition(
-        &asked,
-        &c.gm_id,
-        &Action::ResolveMove {
-            move_id,
-            accept: true,
-            reason: "Test fixture".into(),
-        },
-        vec![],
-        &catalog(),
-    )
-    .unwrap()
-    .0
-}
-fn sync_action(sheets: Vec<Sheet>) -> Action {
-    Action::Sync {
-        sheets: sheets
-            .into_iter()
-            .map(|sheet| SyncSheet {
-                sheet,
-                baseline: None,
-                resolutions: BTreeMap::new(),
-            })
-            .collect(),
-    }
-}
-
 fn core_battle(move_name: &str) -> (Campaign, String) {
     let t = trainer("player");
     let mut p = pokemon("player", &t.id);
@@ -896,87 +845,14 @@ fn catalog_preserves_forms_and_rejects_invalid_sheet() {
     assert!(c.validate(&p).is_err());
 }
 #[test]
-fn saving_is_persistent_transactional_and_idempotent() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut store = Store::open(dir.path()).unwrap();
-    let c = catalog();
-    let initial = trainer(&store.player_id);
-    let request = request(initial.clone());
-    let saved = store.save(request.clone(), &c).unwrap();
-    assert_eq!(saved.revision, 1);
-    assert_eq!(store.save(request, &c).unwrap(), saved);
-    assert_eq!(store.library().unwrap().history.len(), 1);
-    let mut edit = saved.clone();
-    edit.stats.insert("Strength".into(), 1);
-    let mut req = request_for(edit);
-    req.xp_cost = 3;
-    let trained = store.save(req.clone(), &c).unwrap();
-    assert_eq!(trained.xp, 7);
-    assert_eq!(store.save(req, &c).unwrap().xp, 7);
-    assert_eq!(
-        store.save(request_for(saved), &c).unwrap_err().code,
-        "stale"
-    );
-    let player = store.player_id.clone();
-    drop(store);
-    let reopened = Store::open(dir.path()).unwrap();
-    assert_eq!(reopened.player_id, player);
-    assert_eq!(reopened.sheet(&initial.id).unwrap().unwrap().xp, 7);
-}
-fn request_for(s: Sheet) -> SaveRequest {
-    request(s)
-}
-#[test]
-fn invalid_saves_leave_database_unchanged() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut s = Store::open(dir.path()).unwrap();
-    let c = catalog();
-    let mut sheet = trainer(&s.player_id);
-    sheet.hp = 100;
-    assert!(s.save(request(sheet), &c).is_err());
-    assert!(s.library().unwrap().sheets.is_empty());
-    let p = pokemon(&s.player_id, "missing-trainer");
-    assert!(s.save(request(p), &c).is_err());
-    assert!(s.library().unwrap().history.is_empty());
-}
-#[test]
-fn merge_preserves_independent_changes_and_requires_conflict_resolution() {
-    let base = trainer("player");
-    let mut local = base.clone();
-    let mut remote = base.clone();
-    local.notes = "offline notes".into();
-    remote.hp = 5;
-    remote.revision = 2;
-    let merged = sync::merge(&base, &local, &remote, &BTreeMap::new()).unwrap();
-    assert_eq!(merged.notes, "offline notes");
-    assert_eq!(merged.hp, 5);
-    local.hp = 8;
-    let error = sync::merge(&base, &local, &remote, &BTreeMap::new()).unwrap_err();
-    assert_eq!(error.conflicts, vec!["/hp"]);
-    let choices = BTreeMap::from([("/hp".into(), "remote".into())]);
-    assert_eq!(sync::merge(&base, &local, &remote, &choices).unwrap().hp, 5);
-}
-#[test]
-fn ownership_cannot_change_during_sync() {
-    let base = trainer("player");
-    let mut forged = base.clone();
-    forged.owner_id = "attacker".into();
-    assert!(sync::merge(&base, &forged, &base, &BTreeMap::new()).is_err());
-    assert!(battle::transition(
-        &campaign("gm"),
-        "attacker",
-        &sync_action(vec![base]),
-        vec![],
-        &catalog()
-    )
-    .is_err());
-}
-#[test]
 fn battle_lifecycle_persists_resources_and_freezes_participating_sheets() {
     let c = catalog();
     let t = trainer("gm");
     let p = pokemon("gm", &t.id);
-    let campaign = moved_in(&campaign("gm"), "gm", vec![t, p.clone()]);
+    let mut campaign = campaign("gm");
+    for sheet in [t, p.clone()] {
+        campaign.sheets.insert(sheet.id.clone(), sheet);
+    }
     let (active, _) = battle::transition(
         &campaign,
         "gm",
@@ -989,8 +865,14 @@ fn battle_lifecycle_persists_resources_and_freezes_participating_sheets() {
         &c,
     )
     .unwrap();
+    let mut noted = p.clone();
+    noted.notes = "Edited mid-battle".into();
+    let edit = Action::EditSheet {
+        sheet: Box::new(noted),
+        reason: "Notes".into(),
+    };
     assert_eq!(
-        battle::transition(&active, "gm", &sync_action(vec![p.clone()]), vec![], &c)
+        battle::transition(&active, "gm", &edit, vec![], &c)
             .unwrap_err()
             .code,
         "battle_locked"
@@ -1126,35 +1008,17 @@ fn invalid_resolution_is_atomic() {
     assert_eq!(active.battle.unwrap().combatants[0].actions, 0);
 }
 #[test]
-fn export_import_creates_distinct_ids_and_preserves_trainer_links() {
+fn backup_contains_saved_views_and_campaigns() {
     let dir = tempfile::tempdir().unwrap();
     let mut s = Store::open(dir.path()).unwrap();
-    let c = catalog();
-    let t = s.save(request(trainer(&s.player_id)), &c).unwrap();
-    let p = s.save(request(pokemon(&s.player_id, &t.id)), &c).unwrap();
-    let export = serde_json::json!({"version":1,"library":s.library().unwrap()}).to_string();
-    s.import_library(&export, &c).unwrap();
-    let sheets = s.library().unwrap().sheets;
-    assert_eq!(sheets.len(), 4);
-    let copied = sheets
-        .iter()
-        .find(|sheet| sheet.kind == "pokemon" && sheet.id != p.id)
-        .unwrap();
-    assert_ne!(copied.trainer_id, Some(t.id));
-    assert!(sheets
-        .iter()
-        .any(|sheet| Some(&sheet.id) == copied.trainer_id.as_ref()));
-}
-#[test]
-fn backup_contains_committed_library_and_campaign() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut s = Store::open(dir.path()).unwrap();
-    s.save(request(trainer(&s.player_id)), &catalog()).unwrap();
     let c = campaign(&s.player_id);
+    s.save_view(&c, "ws://server/room", &s.player_id.clone())
+        .unwrap();
     s.put_campaign(&c).unwrap();
     let backup = s.backup().unwrap();
     let restored = Store::open(std::path::Path::new(&backup)).unwrap();
-    assert_eq!(restored.library().unwrap().sheets.len(), 1);
+    assert_eq!(restored.player_id, s.player_id);
+    assert_eq!(restored.saved_views().unwrap()[0].campaign_id, c.id);
     assert_eq!(restored.campaigns().unwrap()[0].id, c.id);
 }
 
@@ -1162,8 +1026,9 @@ fn backup_contains_committed_library_and_campaign() {
 fn backup_restore_replaces_both_databases_and_rejects_path_traversal() {
     let directory = tempfile::tempdir().unwrap();
     let mut s = Store::open(directory.path()).unwrap();
-    let t = s.save(request(trainer(&s.player_id)), &catalog()).unwrap();
-    let c = campaign(&s.player_id);
+    let player = s.player_id.clone();
+    let c = campaign(&player);
+    s.save_view(&c, "ws://server/room", &player).unwrap();
     s.put_campaign(&c).unwrap();
     let backup = s.backup().unwrap();
     let backup_id = std::path::Path::new(&backup)
@@ -1171,14 +1036,12 @@ fn backup_restore_replaces_both_databases_and_rejects_path_traversal() {
         .unwrap()
         .to_str()
         .unwrap();
-    let mut updated = t.clone();
-    updated.name = "Changed".into();
-    s.save(request(updated), &catalog()).unwrap();
     let mut changed = c.clone();
     changed.revision = 99;
+    s.save_view(&changed, "ws://server/room", &player).unwrap();
     s.put_campaign(&changed).unwrap();
     s.restore_backup(backup_id).unwrap();
-    assert_eq!(s.sheet(&t.id).unwrap().unwrap().name, t.name);
+    assert_eq!(s.saved_views().unwrap()[0].revision, 0);
     assert_eq!(s.campaigns().unwrap()[0].revision, 0);
     assert_eq!(
         s.restore_backup("../../outside").unwrap_err().code,
@@ -1186,72 +1049,6 @@ fn backup_restore_replaces_both_databases_and_rejects_path_traversal() {
     );
 }
 
-#[test]
-fn reconciliation_preserves_offline_notes_and_applies_rewards_once() {
-    let directory = tempfile::tempdir().unwrap();
-    let mut s = Store::open(directory.path()).unwrap();
-    let catalog = catalog();
-    let mut t = crate::workflow_tests::trainer("Rookie");
-    t.owner_id = s.player_id.clone();
-    t.xp = 10;
-    let mut initial = campaign("gm");
-    initial.sheets.insert(t.id.clone(), t.clone());
-    let accepted = initial;
-    s.accept_campaign(
-        &accepted,
-        std::slice::from_ref(&t.id),
-        &BTreeMap::new(),
-        &catalog,
-    )
-    .unwrap();
-    let mut local = s.sheet(&t.id).unwrap().unwrap();
-    local.notes = "Offline training notes".into();
-    s.save(request(local), &catalog).unwrap();
-    let (rewarded, _) = battle::transition(
-        &accepted,
-        "gm",
-        &Action::Reward {
-            sheet_id: t.id.clone(),
-            xp: 5,
-            reason: "Reward".into(),
-        },
-        vec![],
-        &catalog,
-    )
-    .unwrap();
-    for _ in 0..2 {
-        s.accept_campaign(
-            &rewarded,
-            std::slice::from_ref(&t.id),
-            &BTreeMap::new(),
-            &catalog,
-        )
-        .unwrap();
-    }
-    let final_sheet = s.sheet(&t.id).unwrap().unwrap();
-    assert_eq!(final_sheet.notes, "Offline training notes");
-    assert_eq!(final_sheet.xp, 10);
-    assert_eq!(final_sheet.workflow.unwrap().training_points, 5);
-    assert_eq!(
-        s.sync_payload(&[t.id], "another-campaign", BTreeMap::new())
-            .unwrap_err()
-            .code,
-        "membership"
-    );
-}
-
-#[test]
-fn reconciliation_can_remove_inventory_keys_without_null_quantities() {
-    let mut base = trainer("owner");
-    base.inventory.insert("Potion".into(), 1);
-    let mut local = base.clone();
-    local.inventory.remove("Potion");
-    let mut remote = base.clone();
-    remote.notes = "Campaign note".into();
-    let merged = sync::merge(&base, &local, &remote, &BTreeMap::new()).unwrap();
-    assert!(!merged.inventory.contains_key("Potion"));
-    assert_eq!(merged.notes, "Campaign note");
-}
 #[tokio::test]
 async fn two_clients_reconnect_and_duplicate_commands_do_not_duplicate_rewards() {
     let host_dir = tempfile::tempdir().unwrap();
@@ -1852,4 +1649,129 @@ async fn clients_receive_a_recent_window_and_read_older_history() {
     assert_eq!(refused.code, "permission");
     remote.task.abort();
     let _ = hosted.stop.take().unwrap().send(());
+}
+
+// ---- One schema per database (batch 6d). ----
+
+fn tables(db: &rusqlite::Connection) -> Vec<String> {
+    let mut query = db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+        .unwrap();
+    let names = query
+        .query_map([], |r| r.get::<_, String>(0))
+        .unwrap()
+        .collect::<std::result::Result<_, _>>()
+        .unwrap();
+    names
+}
+fn user_version(db: &rusqlite::Connection) -> u32 {
+    db.query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap()
+}
+
+#[test]
+fn fresh_databases_have_only_the_current_schema_and_no_upgrade_copies() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path()).unwrap();
+    assert_eq!(
+        tables(&store.library),
+        [
+            "campaign_cache",
+            "credentials",
+            "encounter_drafts",
+            "metadata"
+        ]
+    );
+    assert_eq!(
+        tables(&store.campaigns),
+        [
+            "battle_checkpoints",
+            "battles",
+            "campaigns",
+            "character_ops",
+            "characters",
+            "events",
+            "members",
+            "receipts",
+            "room_tokens"
+        ]
+    );
+    assert_eq!(
+        (user_version(&store.library), user_version(&store.campaigns)),
+        (4, 6)
+    );
+    let identity = store.player_id.clone();
+    drop(store);
+    // Reopening keeps the identity and writes nothing else.
+    assert_eq!(Store::open(dir.path()).unwrap().player_id, identity);
+    let files: Vec<String> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|f| f.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| !name.ends_with("-wal") && !name.ends_with("-shm"))
+        .collect();
+    let mut files = files;
+    files.sort();
+    assert_eq!(files, ["campaigns.db", "library.db"]);
+}
+
+#[test]
+fn databases_of_other_versions_are_refused_naming_the_file() {
+    let refused = |change: &dyn Fn(&Store)| {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        change(&store);
+        drop(store);
+        Store::open(dir.path()).err().unwrap()
+    };
+    let earlier = |e: AppError, file: &str| {
+        assert_eq!(e.code, "migration");
+        assert!(e.message.contains(file), "{}", e.message);
+        assert!(
+            e.message.contains("earlier development build"),
+            "{}",
+            e.message
+        );
+    };
+    earlier(
+        refused(&|s| s.library.execute_batch("PRAGMA user_version=3").unwrap()),
+        "library.db",
+    );
+    earlier(
+        refused(&|s| s.campaigns.execute_batch("PRAGMA user_version=5").unwrap()),
+        "campaigns.db",
+    );
+    // Tables without a schema version predate versions altogether.
+    earlier(
+        refused(&|s| s.library.execute_batch("PRAGMA user_version=0").unwrap()),
+        "library.db",
+    );
+    // Saved views that do not record their origin: from before batch 5.
+    earlier(
+        refused(&|s| {
+            s.library
+                .execute_batch("ALTER TABLE campaign_cache DROP COLUMN server")
+                .unwrap()
+        }),
+        "library.db",
+    );
+    let newer = refused(&|s| s.campaigns.execute_batch("PRAGMA user_version=7").unwrap());
+    assert!(newer.message.contains("campaigns.db") && newer.message.contains("newer"));
+}
+
+#[test]
+fn backups_of_other_versions_are_not_restored() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = Store::open(dir.path()).unwrap();
+    let backup = store.backup().unwrap();
+    let older =
+        rusqlite::Connection::open(std::path::Path::new(&backup).join("library.db")).unwrap();
+    older.execute_batch("PRAGMA user_version=3").unwrap();
+    drop(older);
+    let id = std::path::Path::new(&backup)
+        .file_name()
+        .unwrap()
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(store.restore_backup(&id).unwrap_err().code, "validation");
 }

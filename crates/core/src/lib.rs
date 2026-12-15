@@ -14,6 +14,4 @@ pub mod privacy;
 pub mod rules;
 pub mod shared;
 pub mod store;
-pub mod sync;
 pub mod teams;
-pub mod transfer;

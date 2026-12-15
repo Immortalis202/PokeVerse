@@ -14,7 +14,7 @@ use pokeverse_protocol::{AccountCampaign, AccountView, DeviceView};
 use rand::Rng;
 use rusqlite::{params, Connection, OptionalExtension};
 
-/// Current server schema. Each upgrade step runs once, recorded in `server_meta`.
+/// Current server schema, recorded in `server_meta`.
 pub const SCHEMA_VERSION: u32 = 2;
 /// Seconds a pairing code stays valid.
 pub const PAIRING_TTL: i64 = 600;
@@ -50,9 +50,53 @@ pub fn schema_version(db: &Connection) -> Result<u32> {
         .unwrap_or(0))
 }
 
-/// Brings a server's `campaigns.db` to [`SCHEMA_VERSION`]. Safe to call on
-/// every start; refuses databases written by a newer server.
-pub fn migrate(db: &mut Connection) -> Result<()> {
+/// The account tables, as one schema: there are no upgrade steps.
+const SCHEMA: &str = "
+    CREATE TABLE server_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS retired_tokens(token TEXT PRIMARY KEY,campaign_id TEXT NOT NULL);
+    CREATE TABLE accounts(
+        player_id TEXT PRIMARY KEY,
+        display_name TEXT,
+        created_at INTEGER NOT NULL,
+        disabled_at INTEGER);
+    CREATE TABLE devices(
+        id TEXT PRIMARY KEY,
+        player_id TEXT NOT NULL REFERENCES accounts(player_id),
+        credential_hash TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        last_seen_at INTEGER,
+        revoked_at INTEGER);
+    CREATE INDEX devices_by_account ON devices(player_id);
+    CREATE TABLE identities(
+        issuer TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        player_id TEXT NOT NULL REFERENCES accounts(player_id),
+        email TEXT,
+        created_at INTEGER NOT NULL,
+        PRIMARY KEY(issuer,subject));
+    CREATE INDEX identities_by_account ON identities(player_id);
+    CREATE TABLE server_admins(
+        player_id TEXT PRIMARY KEY REFERENCES accounts(player_id),
+        granted_at INTEGER NOT NULL);
+    CREATE TABLE admin_log(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at INTEGER NOT NULL,
+        actor TEXT NOT NULL,
+        action TEXT NOT NULL,
+        target TEXT NOT NULL,
+        detail TEXT NOT NULL);
+    CREATE TABLE pairing_codes(
+        code_hash TEXT PRIMARY KEY,
+        player_id TEXT NOT NULL UNIQUE REFERENCES accounts(player_id),
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL);";
+
+/// Creates the account tables in a server's `campaigns.db` the first time,
+/// and otherwise checks they are at [`SCHEMA_VERSION`]. Data written by an
+/// earlier development build (with members but no accounts, or an older
+/// schema) or by a newer server is refused.
+pub fn ensure_schema(db: &mut Connection) -> Result<()> {
     let version = schema_version(db)?;
     if version > SCHEMA_VERSION {
         return Err(AppError::new(
@@ -63,82 +107,18 @@ pub fn migrate(db: &mut Connection) -> Result<()> {
     if version == SCHEMA_VERSION {
         return Ok(());
     }
+    let members: i64 = db.query_row("SELECT count(*) FROM members", [], |r| r.get(0))?;
+    if version > 0 || members > 0 {
+        return Err(AppError::new(
+            "version",
+            "This data directory was written by an earlier development build of PokeVerse; \
+             start the server with a new data directory",
+        ));
+    }
     let tx = db.transaction()?;
-    if version < 1 {
-        tx.execute_batch(
-            "CREATE TABLE IF NOT EXISTS server_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-             CREATE TABLE IF NOT EXISTS retired_tokens(token TEXT PRIMARY KEY,campaign_id TEXT NOT NULL);
-             CREATE TABLE accounts(
-                 player_id TEXT PRIMARY KEY,
-                 display_name TEXT,
-                 created_at INTEGER NOT NULL,
-                 disabled_at INTEGER);
-             CREATE TABLE devices(
-                 id TEXT PRIMARY KEY,
-                 player_id TEXT NOT NULL REFERENCES accounts(player_id),
-                 credential_hash TEXT NOT NULL UNIQUE,
-                 name TEXT NOT NULL,
-                 created_at INTEGER NOT NULL,
-                 last_seen_at INTEGER,
-                 revoked_at INTEGER);
-             CREATE INDEX devices_by_account ON devices(player_id);
-             CREATE TABLE identities(
-                 issuer TEXT NOT NULL,
-                 subject TEXT NOT NULL,
-                 player_id TEXT NOT NULL REFERENCES accounts(player_id),
-                 email TEXT,
-                 created_at INTEGER NOT NULL,
-                 PRIMARY KEY(issuer,subject));
-             CREATE INDEX identities_by_account ON identities(player_id);
-             CREATE TABLE server_admins(
-                 player_id TEXT PRIMARY KEY REFERENCES accounts(player_id),
-                 granted_at INTEGER NOT NULL);
-             CREATE TABLE admin_log(
-                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                 at INTEGER NOT NULL,
-                 actor TEXT NOT NULL,
-                 action TEXT NOT NULL,
-                 target TEXT NOT NULL,
-                 detail TEXT NOT NULL);",
-        )?;
-        // Every existing member becomes an account, and every per-campaign
-        // reconnect credential becomes a device credential with the same hash,
-        // so no client has to re-enroll.
-        let at = now();
-        tx.execute(
-            "INSERT OR IGNORE INTO accounts(player_id,created_at) SELECT DISTINCT player_id,?1 FROM members",
-            [at],
-        )?;
-        let migrated: Vec<(String, String, String)> = {
-            let mut rows = tx.prepare(
-                "SELECT m.player_id,m.credential_hash,coalesce(json_extract(c.data,'$.name'),m.campaign_id)
-                 FROM members m LEFT JOIN campaigns c ON c.id=m.campaign_id ORDER BY m.rowid",
-            )?;
-            let rows = rows
-                .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
-                .collect::<std::result::Result<_, _>>()?;
-            rows
-        };
-        for (player, credential_hash, campaign) in migrated {
-            tx.execute(
-                "INSERT OR IGNORE INTO devices(id,player_id,credential_hash,name,created_at) VALUES (?1,?2,?3,?4,?5)",
-                params![id(), player, credential_hash, format!("Joined {campaign}"), at],
-            )?;
-        }
-    }
-    if version < 2 {
-        // One unused code per account at most; only its hash is stored.
-        tx.execute_batch(
-            "CREATE TABLE pairing_codes(
-                 code_hash TEXT PRIMARY KEY,
-                 player_id TEXT NOT NULL UNIQUE REFERENCES accounts(player_id),
-                 created_at INTEGER NOT NULL,
-                 expires_at INTEGER NOT NULL);",
-        )?;
-    }
+    tx.execute_batch(SCHEMA)?;
     tx.execute(
-        "INSERT INTO server_meta VALUES ('schema_version',?1)
-         ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        "INSERT INTO server_meta VALUES ('schema_version',?1)",
         [SCHEMA_VERSION.to_string()],
     )?;
     tx.commit()?;

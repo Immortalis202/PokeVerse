@@ -231,8 +231,6 @@ pub fn for_player(campaign: &Campaign, player: &str) -> Campaign {
     if player == campaign.gm_id {
         return view;
     }
-    // Move requests carry whole sheets: only their sender sees them.
-    view.moves.retain(|m| m.actor_id == player);
     if !private_items && !private_moves {
         return view;
     }

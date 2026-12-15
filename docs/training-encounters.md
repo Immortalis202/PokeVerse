@@ -23,7 +23,7 @@ The build reads `../outputs/habitat-review/habitat-list.csv` and `pokemon-habita
 
 Catalog compatibility includes habitat data. Existing campaigns may open a room with a changed installed catalog, but shared changes require the appointed GM's **Adopt installed habitat catalog** step. Finish old battles, cancel incompatible published preparations and reject stale proposals first. Prior records remain unchanged. All clients require application 0.7.0, protocol 9 and the same catalog.
 
-Encounter storage introduced schema 3; registered battle teams advance both databases to schema 4. Before these changes, consistent `*-pre-encounters-*.db` and `*-pre-teams-*.db` copies are created. Restoration accepts same-identity schema 2–4 backups; older backups are migrated after restoration. Private rosters and remote campaign caches live in `library.db`; accepted outcomes and command receipts live in `campaigns.db`.
+The GM's private rosters and saved campaign views live in the app's `library.db`; accepted outcomes and command receipts live in the server's `campaigns.db`. Restoration accepts same-identity backups of the current schema only.
 
 ## Validation
 

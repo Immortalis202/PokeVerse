@@ -812,14 +812,6 @@ main {
 .error > div {
   flex: 1;
 }
-.conflict {
-  flex-direction: row;
-  align-items: center;
-  gap: 15px;
-}
-.conflict select {
-  max-width: 230px;
-}
 .room-share {
   display: flex;
   justify-content: space-between;
@@ -1232,6 +1224,12 @@ main {
 .loading h2 {
   font-size: 17px;
   color: var(--accent-text);
+}
+.loading .startup-problem {
+  max-width: 560px;
+  margin: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 details {
   font-size: 12px;

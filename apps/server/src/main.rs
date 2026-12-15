@@ -5,7 +5,7 @@ use pokeverse_server::{
     accounts::CLI_ACTOR,
     local,
     room::Policy,
-    service::{Config, Service, DEFAULT_PORT},
+    service::{Config, DataDir, Service, DEFAULT_PORT},
 };
 use std::{
     collections::HashMap,
@@ -21,7 +21,6 @@ Usage: pokeverse-server [COMMAND] [OPTIONS]
 Commands:
   serve                           Host every campaign of this server (default)
   create-campaign <NAME>          Create a campaign and print its join token
-  import-campaign <FILE>          Host a campaign exported from a desktop app
                                   and print its join token
   list-campaigns                  List campaigns, join tokens, GMs and members
   assign-gm <CAMPAIGN> <PLAYER>   Appoint a player who has joined as the GM
@@ -38,6 +37,9 @@ Commands:
   revoke-admin <PLAYER>           Remove a server administrator
   admin-log                       Show the latest 50 administration entries
   backup                          Write a backup of the server databases
+  restore-backup <ID>             Replace the databases with a backup (a folder
+                                  name under <data-dir>/backups); only while the
+                                  server is stopped, after a safety backup
 
 Administration commands act on the running server at once, through its
 admin socket (<data-dir>/admin.sock, usable only by the server's own user;
@@ -65,7 +67,6 @@ signs in to every campaign of its account.";
 enum Task {
     Serve,
     CreateCampaign(String),
-    ImportCampaign(PathBuf),
     ListCampaigns,
     AssignGm(String, String),
     RotateToken(String),
@@ -77,6 +78,7 @@ enum Task {
     AdminLog,
     RemoveMember(String, String),
     Backup,
+    RestoreBackup(String),
 }
 
 fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
@@ -144,10 +146,10 @@ fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
     let task = match positional.as_slice() {
         [] | ["serve"] => Task::Serve,
         ["create-campaign", name] => Task::CreateCampaign((*name).into()),
-        ["import-campaign", file] => Task::ImportCampaign(PathBuf::from(file)),
         ["list-campaigns"] => Task::ListCampaigns,
         ["assign-gm", campaign, player] => Task::AssignGm((*campaign).into(), (*player).into()),
         ["backup"] => Task::Backup,
+        ["restore-backup", id] => Task::RestoreBackup((*id).into()),
         ["rotate-token", campaign] => Task::RotateToken((*campaign).into()),
         ["list-accounts"] => Task::ListAccounts,
         ["revoke-device", device] => Task::RevokeDevice((*device).into()),
@@ -167,11 +169,6 @@ fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
 fn request(task: &Task, config: &Config) -> Result<AdminRequest, AppError> {
     Ok(match task {
         Task::CreateCampaign(name) => AdminRequest::CreateCampaign { name: name.clone() },
-        Task::ImportCampaign(file) => AdminRequest::ImportCampaign {
-            text: std::fs::read_to_string(file).map_err(|e| {
-                AppError::new("missing", format!("Cannot read {}: {e}", file.display()))
-            })?,
-        },
         Task::ListCampaigns | Task::ListAccounts | Task::AdminLog => AdminRequest::Overview,
         Task::AssignGm(campaign, player) => AdminRequest::AssignGm {
             campaign_id: campaign.clone(),
@@ -199,7 +196,9 @@ fn request(task: &Task, config: &Config) -> Result<AdminRequest, AppError> {
         Task::Backup => AdminRequest::Backup {
             keep: u32::try_from(config.keep_backups).unwrap_or(u32::MAX),
         },
-        Task::Serve => unreachable!("serve is not an administration command"),
+        Task::Serve | Task::RestoreBackup(_) => {
+            unreachable!("not sent to a running server")
+        }
     })
 }
 
@@ -213,21 +212,13 @@ fn admin(task: Task, config: &Config) -> Result<(), AppError> {
         _ => Err(unexpected()),
     };
     match task {
-        Task::CreateCampaign(_) | Task::ImportCampaign(_) => {
+        Task::CreateCampaign(_) => {
             let AdminReply::Created { campaign: c } = reply else {
                 return Err(unexpected());
             };
             println!("campaign {}", c.id);
             println!("name     {}", c.name);
             println!("token    {}", c.token);
-            if matches!(task, Task::ImportCampaign(_)) {
-                println!("revision {}", c.revision);
-                println!("gm       {}", c.gm_id.as_deref().unwrap_or("(none)"));
-                println!(
-                    "Players join with this token from the same app install they played on, \
-                     so their characters stay theirs."
-                );
-            }
         }
         Task::ListCampaigns => {
             let overview = overview(reply)?;
@@ -340,8 +331,26 @@ fn admin(task: Task, config: &Config) -> Result<(), AppError> {
             };
             println!("{path}");
         }
-        Task::Serve => unreachable!("serve is not an administration command"),
+        Task::Serve | Task::RestoreBackup(_) => {
+            unreachable!("not sent to a running server")
+        }
     }
+    Ok(())
+}
+
+/// Restores a backup on a stopped server. A running server holds the data
+/// directory's lock, so the restore is refused rather than swapping the
+/// databases under it.
+fn restore(backup_id: &str, config: &Config) -> Result<(), AppError> {
+    let data = DataDir::open(&config.data_dir, &config.catalog).map_err(|e| {
+        if e.code == "locked" {
+            AppError::new("locked", "Stop the server before restoring a backup")
+        } else {
+            e
+        }
+    })?;
+    data.restore_backup(backup_id)?;
+    println!("Restored backup {backup_id}. A safety backup of the previous state is under the backups folder.");
     Ok(())
 }
 
@@ -395,6 +404,7 @@ fn main() -> ExitCode {
                 Err(e) => Err(AppError::from(e)),
             }
         }
+        Task::RestoreBackup(id) => restore(&id, &config),
         task => admin(task, &config),
     };
     match result {

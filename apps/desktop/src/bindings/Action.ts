@@ -11,7 +11,6 @@ import type { RulesProfile } from "./RulesProfile";
 import type { Sheet } from "./Sheet";
 import type { SpecialCommand } from "./SpecialCommand";
 import type { StandaloneCommand } from "./StandaloneCommand";
-import type { SyncSheet } from "./SyncSheet";
 import type { TacticsCommand } from "./TacticsCommand";
 import type { TrainingEncounter } from "./TrainingEncounter";
 import type { TransferCommand } from "./TransferCommand";
@@ -153,13 +152,6 @@ export type Action =
   | { type: "transfer_points"; request: PointTransferRequest }
   | { type: "gm_adjust"; request: WorkflowRequest }
   | {
-      type: "propose_move";
-      move_id: string;
-      sheets: Array<Sheet>;
-      reason: string;
-    }
-  | { type: "resolve_move"; move_id: string; accept: boolean; reason: string }
-  | {
       type: "approve_workflow";
       proposal_id: string;
       accept: boolean;
@@ -203,7 +195,6 @@ export type Action =
       sequence: number;
       reason: string;
     }
-  | { type: "sync"; sheets: Array<SyncSheet> }
   | {
       type: "start_battle";
       environment: EncounterField | null;

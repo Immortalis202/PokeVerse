@@ -88,7 +88,9 @@ export function WorkspaceRail({
           className="rail-local"
           role="img"
           aria-label={
-            desktop ? "Local library available offline" : "Browser preview"
+            desktop
+              ? "Compendium and saved campaigns available offline"
+              : "Browser preview"
           }
         >
           <Shield size={18} aria-hidden="true" />

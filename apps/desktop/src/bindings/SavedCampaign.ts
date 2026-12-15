@@ -3,17 +3,20 @@
 /**
  * A campaign view saved on this computer, readable offline.
  */
-export type SavedCampaign = { campaign_id: string, name: string, revision: number, 
-/**
- * When the view was saved, in seconds since the Unix epoch (0 unknown).
- */
-cached_at: number, 
-/**
- * The server it came from; unknown for views saved before batch 5
- * until the campaign is opened again.
- */
-server: string | null, 
-/**
- * The player it was saved as.
- */
-player_id: string | null, };
+export type SavedCampaign = {
+  campaign_id: string;
+  name: string;
+  revision: number;
+  /**
+   * When the view was saved, in seconds since the Unix epoch (0 unknown).
+   */
+  cached_at: number;
+  /**
+   * The server it came from.
+   */
+  server: string;
+  /**
+   * The player it was saved as.
+   */
+  player_id: string;
+};
