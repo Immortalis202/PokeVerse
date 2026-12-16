@@ -1,4 +1,6 @@
+import { BookOpen, LockKeyhole, Plus, Users } from "lucide-react";
 import "./CampaignWorkspace.css";
+import "./CampaignNotebook.css";
 import type { Campaign } from "./bindings/Campaign";
 import {
   convertHandoutImage,
@@ -289,12 +291,24 @@ export default function CampaignNotebook({
       }
     >
       <h2>
+        <BookOpen size={22} aria-hidden="true" />
         {mode === "notes"
           ? "Private GM notes"
           : mode === "handouts"
             ? "GM Handouts"
             : "Player Journal"}
       </h2>
+      <p className="notebook-audience">
+        {mode === "notes"
+          ? "GM only · Private campaign notes"
+          : mode === "handouts"
+            ? "Party handouts · Manage what players can see"
+            : journalTab === "handout"
+              ? "Shared by the GM with the party"
+              : filter === "personal"
+                ? "Only you can see your notes"
+                : "Shared with the party"}
+      </p>
       {!connected && (
         <p role="status">
           Disconnected. Saved entries require a connection; unsaved edits remain
@@ -362,7 +376,7 @@ export default function CampaignNotebook({
         </>
       )}
       <div className="notebook-layout">
-        <div>
+        <div className="notebook-list">
           <label>
             Search{" "}
             <input value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -382,7 +396,7 @@ export default function CampaignNotebook({
                 choose(newDraft(filter as WorkspaceKind, playerId))
               }
             >
-              New note
+              <Plus size={16} aria-hidden="true" /> New note
             </button>
           )}
           {(mode === "handouts" ||
@@ -404,16 +418,51 @@ export default function CampaignNotebook({
           <ul>
             {list.map((r) => (
               <li key={r.id}>
-                <button onClick={() => choose(r)}>
+                <button
+                  aria-pressed={draft?.id === r.id}
+                  onClick={() => choose(r)}
+                >
                   {r.title || "Untitled"}
                   {r.kind === "shared" ? ` · ${r.author_id}` : ""}
                 </button>
               </li>
             ))}
           </ul>
+          {list.length === 0 && (
+            <p className="notebook-empty">
+              {search
+                ? "No entries match your search."
+                : showArchived
+                  ? "No archived entries."
+                  : "No entries yet."}
+            </p>
+          )}
         </div>
+        {!draft && (
+          <div className="notebook-empty notebook-placeholder">
+            <strong>Select an entry</strong>
+            <p>Choose an entry from the list, or create one to get started.</p>
+          </div>
+        )}
         {draft && (
-          <article>
+          <article className="notebook-editor">
+            <p className="notebook-audience notebook-privacy">
+              {draft.kind === "note" ||
+              draft.kind === "personal" ||
+              draft.archived ? (
+                <LockKeyhole size={14} aria-hidden="true" />
+              ) : (
+                <Users size={14} aria-hidden="true" />
+              )}{" "}
+              {draft.kind === "note"
+                ? "Private · GM only"
+                : draft.kind === "personal"
+                  ? "Private · Only you"
+                  : draft.archived
+                    ? "Withdrawn · Not visible to the party"
+                    : "Shared with the party"}
+              {!editable ? " · Read only" : ""}
+            </p>
             <label>
               Title{" "}
               <input
@@ -678,6 +727,7 @@ export default function CampaignNotebook({
       </div>
       {preview && (
         <div
+          className="notebook-dialog"
           role="dialog"
           aria-modal="true"
           aria-label="Preview before publishing"

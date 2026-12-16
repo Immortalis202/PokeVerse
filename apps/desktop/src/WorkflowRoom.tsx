@@ -48,7 +48,7 @@ export default function WorkflowRoom({
     };
   }, [campaign]);
   return (
-    <div className="panel">
+    <div className="panel workflow-review">
       <h2>
         {gm
           ? `GM review · ${campaign.proposals.length} pending`
@@ -66,12 +66,15 @@ export default function WorkflowRoom({
           />
         </label>
       )}
+      {campaign.proposals.length === 0 && (
+        <p className="workflow-empty">No requests are waiting for review.</p>
+      )}
       {campaign.proposals.map((p) => {
         const preview = previews[p.id];
         const current = campaign.sheets[p.request.sheet.id];
         const decisionReason = decisionReasons[p.id] ?? "";
         return (
-          <details key={p.id} open>
+          <details className="workflow-request" key={p.id} open>
             <summary>
               {p.request.sheet.name} · {p.request.kind}
             </summary>

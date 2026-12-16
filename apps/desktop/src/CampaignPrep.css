@@ -33,3 +33,349 @@
   max-height: 180px;
   object-fit: contain;
 }
+.campaign-prep,
+.prep-scenes {
+  min-width: 0;
+}
+.campaign-prep > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+.campaign-prep > header h2 {
+  margin: 0;
+}
+.campaign-prep > header p {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--text-secondary);
+}
+.campaign-prep-layout {
+  grid-template-columns: minmax(12rem, 17rem) minmax(0, 1fr);
+  align-items: start;
+}
+.campaign-prep-layout nav,
+.campaign-prep-detail,
+.prep-scenes > .panel,
+.prep-scenes > fieldset {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+.campaign-prep-layout nav button {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.campaign-prep-layout nav button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.campaign-prep-detail form {
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+}
+.campaign-prep-detail fieldset {
+  min-width: 0;
+}
+.campaign-prep-detail input:not([type="checkbox"]),
+.campaign-prep-detail textarea {
+  max-width: 100%;
+}
+.prep-scenes {
+  display: grid;
+  gap: 1rem;
+}
+.prep-scenes > .section-head {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.prep-scenes > fieldset {
+  display: grid;
+  gap: 0.75rem;
+}
+.prep-scenes .list-row {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--surface-inset);
+}
+.prep-scenes .list-row:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.prep-scenes .list-row label {
+  overflow-wrap: anywhere;
+}
+.prep-scenes article {
+  display: grid;
+  gap: 0.65rem;
+  padding: 0.8rem;
+  margin-top: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--surface-inset);
+}
+.prep-scenes article h4 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.prep-scenes article form {
+  flex-wrap: wrap;
+}
+.prep-scenes article form label {
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  .campaign-prep-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Shared preparation workspace */
+.campaign-prep > header,
+.prep-scenes-head {
+  padding: 1.15rem 1.3rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+.campaign-prep > header button,
+.prep-scenes-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.prep-scenes-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.prep-scenes-head h2,
+.prep-scenes-head p {
+  margin: 0;
+}
+.prep-scenes-head p {
+  margin-top: 0.3rem;
+  color: var(--text-secondary);
+}
+.campaign-prep-layout nav,
+.campaign-prep-detail,
+.prep-scenes > .panel,
+.prep-scenes > fieldset {
+  border-radius: 1rem;
+  padding: 1.15rem;
+}
+.prep-roster-heading,
+.prep-participant-heading,
+.prep-detail-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.prep-roster-heading > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+}
+.prep-roster-heading small,
+.prep-detail-heading small,
+.prep-participant-heading p {
+  color: var(--text-secondary);
+}
+.prep-search {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--surface-inset);
+  color: var(--text-secondary);
+}
+.prep-search input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.campaign-prep-layout nav button {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.7rem;
+  border-radius: 0.7rem;
+}
+.campaign-prep-layout nav button strong,
+.campaign-prep-layout nav button small {
+  display: block;
+}
+.campaign-prep-layout nav button small {
+  margin-top: 0.2rem;
+  opacity: 0.7;
+}
+.prep-roster-icon,
+.prep-participant-placeholder {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.65rem;
+  background: var(--surface-inset);
+  color: var(--accent);
+}
+.prep-empty,
+.prep-empty-detail {
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+.prep-empty-detail {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  align-content: center;
+  min-height: 16rem;
+  padding: 2rem;
+  border: 1px dashed var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+.prep-empty-detail h3 {
+  margin: 0.8rem 0 0;
+  color: var(--text);
+}
+.prep-empty-detail p {
+  max-width: 28rem;
+}
+.prep-detail-heading {
+  padding-bottom: 0.8rem;
+  border-bottom: 1px solid var(--line);
+}
+.prep-detail-heading h3 {
+  margin: 0.25rem 0 0;
+}
+.prep-detail-heading > span,
+.prep-participant-heading > span {
+  padding: 0.35rem 0.65rem;
+  border-radius: 2rem;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+.campaign-prep-detail form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.campaign-prep-detail form > label:has(textarea),
+.campaign-prep-detail form > fieldset {
+  grid-column: 1 / -1;
+}
+.campaign-prep-detail fieldset {
+  padding: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+}
+.prep-scene-roster {
+  display: grid;
+  gap: 0.8rem;
+}
+.prep-scene-roster button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.prep-participant-heading {
+  margin-top: 0.7rem;
+}
+.prep-participant-heading h3,
+.prep-participant-heading p {
+  margin: 0;
+}
+.prep-participant-heading p {
+  margin-top: 0.25rem;
+}
+.prep-scenes .prep-participant {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+.prep-participant > label:first-of-type {
+  flex: 1 1 17rem;
+}
+.prep-participant-sprite {
+  width: 3.5rem;
+  height: 3.5rem;
+  object-fit: contain;
+  flex: none;
+}
+.prep-scenes article form {
+  padding: 0.7rem;
+  border-radius: 0.6rem;
+  background: var(--surface);
+}
+@media (max-width: 850px) {
+  .campaign-prep-layout {
+    grid-template-columns: minmax(11rem, 14rem) minmax(0, 1fr);
+  }
+  .campaign-prep-detail form {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 650px) {
+  .campaign-prep-layout {
+    grid-template-columns: 1fr;
+  }
+  .prep-scenes-head,
+  .prep-participant-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+}
+
+.campaign-prep > header {
+  justify-content: space-between;
+}
+.prep-header-copy {
+  flex: 1 1 13rem;
+}
+.campaign-prep > header .prep-header-copy p {
+  margin-top: 0.3rem;
+}
+.prep-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+.prep-header-actions .checkbox,
+.prep-scene-roster .checkbox {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  width: auto;
+  white-space: nowrap;
+}
+.campaign-prep > header .prep-header-actions button {
+  margin: 0;
+}
+@media (max-width: 650px) {
+  .prep-header-actions {
+    justify-content: flex-start;
+  }
+}

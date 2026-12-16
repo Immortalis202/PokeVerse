@@ -1,3 +1,4 @@
+import { Plus, Swords, Search } from "lucide-react";
 import { useEffect, useState, useRef } from "react";
 import {
   readyFor,
@@ -510,13 +511,22 @@ export default function PreparedEncounters({
           }}
         />
       )}
-      <div className="section-head">
-        <h2>Prepared encounters</h2>
+      <div className="section-head prep-scenes-head">
+        <div>
+          <h2>Prepared encounters</h2>
+          <p>Build your lineup, set the scene, and review rewards.</p>
+        </div>
         <button disabled={busy} onClick={() => open()}>
-          New encounter
+          <Plus size={16} aria-hidden="true" /> New encounter
         </button>
       </div>
-      <div className="panel">
+      <div className="panel prep-scene-roster">
+        <div className="prep-roster-heading">
+          <span>
+            <Swords size={17} aria-hidden="true" /> Encounter roster
+          </span>
+          <small>Select an encounter to edit</small>
+        </div>
         <div className="inline">
           <label className="checkbox">
             <input
@@ -529,7 +539,12 @@ export default function PreparedEncounters({
           {records
             .filter((r) => r.kind === "encounter" && r.archived === archived)
             .map((r) => (
-              <button key={r.id} disabled={busy} onClick={() => open(r)}>
+              <button
+                key={r.id}
+                aria-pressed={selected?.id === r.id}
+                disabled={busy}
+                onClick={() => open(r)}
+              >
                 {r.title}
               </button>
             ))}
@@ -679,13 +694,16 @@ export default function PreparedEncounters({
               Add {r.title}
             </button>
           ))}
-        <input
-          type="search"
-          aria-label="Find participants"
-          placeholder="Search trainers and Pokémon"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+        <div className="prep-search">
+          <Search size={16} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Find participants"
+            placeholder="Search trainers and Pokémon"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </div>
         {Object.keys(scene.choices)
           .filter((k) => !units.some((u) => u.key === k))
           .map((k) => (
@@ -710,8 +728,23 @@ export default function PreparedEncounters({
           )
           .map((u) => {
             const choice = scene.choices[u.key];
+            const sprite = encounterSprite(
+              catalog.species.find((s) => s.AppId === u.sheet.species_id)
+                ?.Image,
+            );
             return (
-              <div key={u.key} className="list-row">
+              <div key={u.key} className="list-row prep-participant">
+                {sprite ? (
+                  <img
+                    className="prep-participant-sprite"
+                    src={sprite}
+                    alt=""
+                  />
+                ) : (
+                  <span className="prep-participant-sprite prep-participant-placeholder">
+                    <Swords size={22} aria-hidden="true" />
+                  </span>
+                )}
                 <label className="checkbox">
                   <input
                     type="checkbox"

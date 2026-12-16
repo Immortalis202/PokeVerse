@@ -1,3 +1,4 @@
+import { Plus, Search, Users, Swords } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { Campaign } from "./bindings/Campaign";
 import type { Action } from "./bindings/Action";
@@ -213,56 +214,88 @@ export default function CampaignPrep(props: PrepProps) {
   };
   if (tab === "Encounters") return <PreparedEncounters {...props} />;
   const kind = tab === "NPCs" ? "npc" : "enemy";
+  const rosterCount = records.filter(
+    (r) => r.kind === kind && (showArchived || !r.archived),
+  ).length;
   return (
     <section
       className="campaign-prep"
       data-unsaved={dirty ? "true" : undefined}
     >
       <header>
-        <h2>{tab}</h2>
-        <p>Private campaign preparation</p>
-        {tab === "NPCs" ? (
-          <button
-            disabled={!connected || busy || dirty}
-            onClick={() => void create("npc")}
-          >
-            New NPC
-          </button>
-        ) : (
-          <>
+        <div className="prep-header-copy">
+          <h2>{tab}</h2>
+          <p>Private campaign preparation</p>
+        </div>
+        <div className="prep-header-actions">
+          {tab === "NPCs" ? (
             <button
               disabled={!connected || busy || dirty}
-              onClick={() => void create("wild")}
+              onClick={() => void create("npc")}
             >
-              New wild Pokémon
+              <Plus size={16} aria-hidden="true" /> New NPC
             </button>
-            <button
-              disabled={!connected || busy || dirty}
-              onClick={() => void create("group")}
-            >
-              New group
-            </button>
-          </>
-        )}{" "}
-        <label>
-          <input
-            type="checkbox"
-            checked={showArchived}
-            onChange={(e) => setShowArchived(e.target.checked)}
-          />{" "}
-          Show archived
-        </label>
+          ) : (
+            <>
+              <button
+                disabled={!connected || busy || dirty}
+                onClick={() => void create("wild")}
+              >
+                New wild Pokémon
+              </button>
+              <button
+                disabled={!connected || busy || dirty}
+                onClick={() => void create("group")}
+              >
+                <Plus size={16} aria-hidden="true" /> New group
+              </button>
+            </>
+          )}{" "}
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={showArchived}
+              onChange={(e) => setShowArchived(e.target.checked)}
+            />{" "}
+            Show archived
+          </label>
+        </div>
       </header>
       {!connected && <p>Connect to view and edit preparation.</p>}
       {error && <p role="alert">{error}</p>}
       <div className="campaign-prep-layout">
-        <nav>
-          <input
-            aria-label="Search preparation"
-            placeholder="Search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
+        <nav aria-label={`${tab} roster`}>
+          <div className="prep-roster-heading">
+            <span>
+              <Users size={17} aria-hidden="true" /> Roster
+            </span>
+            <small>
+              {rosterCount} {rosterCount === 1 ? "record" : "records"}
+            </small>
+          </div>
+          <div className="prep-search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              aria-label="Search preparation"
+              placeholder="Search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          {!records.some(
+            (r) =>
+              r.kind === kind &&
+              (showArchived || !r.archived) &&
+              `${r.title} ${r.body}`
+                .toLowerCase()
+                .includes(query.toLowerCase()),
+          ) && (
+            <p className="prep-empty">
+              {query
+                ? "No matching records. Try another search."
+                : `No ${tab.toLowerCase()} yet. Create one above to get started.`}
+            </p>
+          )}
           {records
             .filter(
               (r) =>
@@ -279,16 +312,50 @@ export default function CampaignPrep(props: PrepProps) {
                 disabled={dirty || busy}
                 onClick={() => setSelected(r.id)}
               >
-                {r.title}
-                {r.archived ? " (archived)" : ""}
+                <span className="prep-roster-icon">
+                  {r.kind === "npc" ? (
+                    <Users size={18} />
+                  ) : (
+                    <Swords size={18} />
+                  )}
+                </span>
+                <span>
+                  <strong>{r.title}</strong>
+                  <small>
+                    {r.archived
+                      ? "Archived"
+                      : r.kind === "npc"
+                        ? "NPC"
+                        : parse(r).type === "group"
+                          ? "Group"
+                          : "Wild Pokémon"}
+                  </small>
+                </span>
               </button>
             ))}
         </nav>
+        {(!record || record.kind !== kind) && (
+          <div className="prep-empty-detail">
+            <Users size={30} aria-hidden="true" />
+            <h3>Select a record</h3>
+            <p>
+              Choose an entry from the roster or create a new one to prepare its
+              details and battle sheets.
+            </p>
+          </div>
+        )}
         {record && body && record.kind === kind && (
           <div
             className="campaign-prep-detail"
             key={`${record.id}:${record.revision}`}
           >
+            <div className="prep-detail-heading">
+              <div>
+                <small>PRIVATE PREPARATION</small>
+                <h3>{record.title}</h3>
+              </div>
+              <span>{record.archived ? "Archived" : "Ready to edit"}</span>
+            </div>
             <form
               onChange={() => setDirty(true)}
               onReset={() => {

@@ -1,3 +1,14 @@
+import {
+  CalendarDays,
+  Users,
+  ClipboardCheck,
+  Swords,
+  FileText,
+  ScrollText,
+  UserPlus,
+  Shield,
+  ArrowRight,
+} from "lucide-react";
 import "./CampaignWorkspace.css";
 import WorkflowRoom from "./WorkflowRoom";
 import CharacterHistory from "./CharacterHistory";
@@ -94,112 +105,174 @@ export default function CampaignWorkspace({
     "Notes",
     "GM Handouts",
   ];
+  const icons = [
+    CalendarDays,
+    Users,
+    ClipboardCheck,
+    UserPlus,
+    Shield,
+    Swords,
+    FileText,
+    ScrollText,
+  ];
   return (
     <section className="campaign-workspace">
-      <h1>Campaign</h1>
-      <p>{campaign.name} · GM</p>
+      <header className="campaign-header">
+        <span className="campaign-eyebrow">Campaign workspace / GM</span>
+        <h1>{campaign.name}</h1>
+        <p>Prepare your next session and keep your party moving.</p>
+      </header>
       {!connected && (
         <p role="status">Connect to access campaign preparation.</p>
       )}
-      <nav aria-label="Campaign sections">
-        {tabs.map((t) => (
-          <button
-            key={t}
-            type="button"
-            aria-current={tab === t ? "page" : undefined}
-            onClick={() =>
-              guardNavigation(() => {
-                setInitialId(undefined);
-                setTab(t);
-              })
-            }
-          >
-            {t}
-          </button>
-        ))}
+      <nav className="campaign-tabs" aria-label="Campaign sections">
+        {tabs.map((t, i) => {
+          const Icon = icons[i];
+          return (
+            <button
+              key={t}
+              type="button"
+              aria-current={tab === t ? "page" : undefined}
+              onClick={() =>
+                guardNavigation(() => {
+                  setInitialId(undefined);
+                  setTab(t);
+                })
+              }
+            >
+              <Icon size={16} aria-hidden="true" /> {t}
+            </button>
+          );
+        })}
       </nav>
       {tab === "Today" && (
-        <div>
-          <h2>Today</h2>
-          {notes
-            .filter((r) => r.kind === "handout" && r.id.startsWith("recap-"))
-            .sort(
-              (a, b) => Number(b.id.split("-")[1]) - Number(a.id.split("-")[1]),
-            )
-            .slice(0, 1)
-            .map((r) => (
-              <article key={r.id} className="panel">
-                <h3>Last published recap</h3>
-                <button onClick={() => onOpenRecord("handout", r.id)}>
-                  {r.title}
-                </button>
-                <p>{readHandout(r.body).text}</p>
-              </article>
-            ))}
-          {notes
-            .filter((r) => r.kind === "run" && readRun(r).finished)
-            .sort(
-              (a, b) =>
-                (readRun(b).finishedRevision ?? 0) -
-                (readRun(a).finishedRevision ?? 0),
-            )
-            .slice(0, 1)
-            .map((r) => {
-              const run = readRun(r);
-              return (
-                <article className="panel" key={r.id}>
-                  <h3>Last battle · {r.title}</h3>
+        <div className="campaign-today">
+          <div className="campaign-section-heading">
+            <div>
+              <span className="campaign-eyebrow">Session overview</span>
+              <h2>Today</h2>
+              <p>Your campaign at a glance.</p>
+            </div>
+            <div className="campaign-counts">
+              <span>
+                <Users size={16} /> {trainers.length}{" "}
+                {trainers.length === 1 ? "trainer" : "trainers"}
+              </span>
+              <span>
+                <ClipboardCheck size={16} /> {campaign.proposals.length}{" "}
+                {campaign.proposals.length === 1 ? "request" : "requests"}
+              </span>
+            </div>
+          </div>
+          <div className="campaign-today-grid">
+            <div className="campaign-overview-main">
+              {notes
+                .filter(
+                  (r) => r.kind === "handout" && r.id.startsWith("recap-"),
+                )
+                .sort(
+                  (a, b) =>
+                    Number(b.id.split("-")[1]) - Number(a.id.split("-")[1]),
+                )
+                .slice(0, 1)
+                .map((r) => (
+                  <article key={r.id} className="panel">
+                    <h3>Last published recap</h3>
+                    <button onClick={() => onOpenRecord("handout", r.id)}>
+                      {r.title}
+                    </button>
+                    <p>{readHandout(r.body).text}</p>
+                  </article>
+                ))}
+              {notes
+                .filter((r) => r.kind === "run" && readRun(r).finished)
+                .sort(
+                  (a, b) =>
+                    (readRun(b).finishedRevision ?? 0) -
+                    (readRun(a).finishedRevision ?? 0),
+                )
+                .slice(0, 1)
+                .map((r) => {
+                  const run = readRun(r);
+                  return (
+                    <article className="panel" key={r.id}>
+                      <h3>Last battle · {r.title}</h3>
+                      <p>
+                        {run.rounds
+                          ? "Ended in round " + run.rounds + " · "
+                          : ""}
+                        {Object.keys(run.awards).length} of{" "}
+                        {run.trainers.length}{" "}
+                        {run.trainers.length === 1 ? "trainer" : "trainers"}{" "}
+                        awarded
+                      </p>
+                      <button
+                        onClick={() => onOpenRecord("encounter", run.source)}
+                      >
+                        Review rewards and draft recap
+                      </button>
+                    </article>
+                  );
+                })}
+              <section className="campaign-overview-card">
+                <h3>Prepared encounters</h3>
+                <p>
+                  {!notes.some((r) => r.kind === "encounter") &&
+                    "No encounters prepared yet."}
+                  {notes
+                    .filter((r) => r.kind === "encounter")
+                    .map((r) => (
+                      <button
+                        key={r.id}
+                        onClick={() => onOpenRecord(r.kind, r.id)}
+                      >
+                        {r.title}
+                      </button>
+                    ))}
+                </p>
+              </section>
+              <section className="campaign-overview-card">
+                <h3>Pinned notes</h3>
+                {!notes.some(
+                  (n) => n.kind === "note" && readNote(n.body).pinned,
+                ) && (
                   <p>
-                    {run.rounds ? "Ended in round " + run.rounds + " · " : ""}
-                    {Object.keys(run.awards).length} of {run.trainers.length}{" "}
-                    trainers awarded
+                    Pin a private note to show it here and in Manage battle.
                   </p>
-                  <button onClick={() => onOpenRecord("encounter", run.source)}>
-                    Review rewards and draft recap
-                  </button>
-                </article>
-              );
-            })}
-          <h3>Prepared encounters</h3>
-          <p>
-            {!notes.some((r) => r.kind === "encounter") &&
-              "No encounters prepared yet."}
-            {notes
-              .filter((r) => r.kind === "encounter")
-              .map((r) => (
-                <button key={r.id} onClick={() => onOpenRecord(r.kind, r.id)}>
-                  {r.title}
+                )}
+                {notes
+                  .filter((n) => n.kind === "note" && readNote(n.body).pinned)
+                  .map((n) => (
+                    <p key={n.id}>
+                      <button onClick={() => onOpenRecord(n.kind, n.id)}>
+                        {n.title}
+                      </button>{" "}
+                      · {readNote(n.body).text}
+                    </p>
+                  ))}
+              </section>
+            </div>
+            <aside className="campaign-quick-actions">
+              <h3>Quick actions</h3>
+              <p>Prepare for your next session.</p>
+              {campaign.battle?.active && (
+                <button onClick={() => navigate("Battle")}>
+                  Resume active battle
                 </button>
-              ))}
-          </p>
-          <h3>Pinned notes</h3>
-          {!notes.some((n) => n.kind === "note" && readNote(n.body).pinned) && (
-            <p>Pin a private note to show it here and in Manage battle.</p>
-          )}
-          {notes
-            .filter((n) => n.kind === "note" && readNote(n.body).pinned)
-            .map((n) => (
-              <p key={n.id}>
-                <button onClick={() => onOpenRecord(n.kind, n.id)}>
-                  {n.title}
-                </button>{" "}
-                · {readNote(n.body).text}
-              </p>
-            ))}
-          {campaign.battle?.active && (
-            <button onClick={() => navigate("Battle")}>
-              Resume active battle
-            </button>
-          )}
-          <p>
-            {trainers.length} trainers · {campaign.proposals.length} requests
-          </p>
-          <button onClick={() => setTab("NPCs")}>New NPC</button>
-          <button onClick={() => setTab("Enemies")}>Wild opponent</button>
-          <button onClick={() => setTab("Encounters")}>Encounter</button>
-          <button onClick={() => setTab("Notes")}>Note</button>
-          <button onClick={() => setTab("GM Handouts")}>Publish recap</button>
-          <button onClick={() => setTab("Requests")}>Review requests</button>
+              )}
+
+              <button onClick={() => setTab("NPCs")}>New NPC</button>
+              <button onClick={() => setTab("Enemies")}>Wild opponent</button>
+              <button onClick={() => setTab("Encounters")}>Encounter</button>
+              <button onClick={() => setTab("Notes")}>Note</button>
+              <button onClick={() => setTab("GM Handouts")}>
+                Publish recap
+              </button>
+              <button onClick={() => setTab("Requests")}>
+                Review requests <ArrowRight size={15} />
+              </button>
+            </aside>
+          </div>
         </div>
       )}
       {tab === "Requests" && (
@@ -211,21 +284,28 @@ export default function CampaignWorkspace({
         />
       )}
       {tab === "Party" && (
-        <div>
+        <div className="campaign-party-view">
           <h2>Party</h2>
           <div className="campaign-party">
-            {" "}
-            <div>
+            <div className="campaign-party-list">
+              {trainers.length === 0 && <p>No trainers in the party yet.</p>}
               {trainers.map((t) => (
                 <div key={t.id}>
-                  <button onClick={() => setSelected(t.id)}>
-                    {t.owner_id} · {t.name}
+                  <button
+                    className="campaign-roster-trainer"
+                    aria-pressed={selected === t.id}
+                    onClick={() => setSelected(t.id)}
+                  >
+                    <Users size={16} aria-hidden="true" /> {t.name}
                   </button>
                   {sheets
                     .filter((s) => s.trainer_id === t.id)
                     .map((s) => (
                       <div key={s.id}>
-                        <button onClick={() => setSelected(s.id)}>
+                        <button
+                          aria-pressed={selected === s.id}
+                          onClick={() => setSelected(s.id)}
+                        >
                           {s.name}
                         </button>
                       </div>
@@ -233,8 +313,13 @@ export default function CampaignWorkspace({
                 </div>
               ))}
             </div>
+            {!sheet && (
+              <p className="campaign-party-empty">
+                Select a trainer or Pokémon to see their details.
+              </p>
+            )}
             {sheet && (
-              <article>
+              <article className="campaign-party-detail">
                 <h3>{sheet.name}</h3>
                 <p>
                   {sheet.rank} · HP {sheet.hp}/{sheet.max_hp}

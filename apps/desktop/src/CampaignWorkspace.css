@@ -2,7 +2,7 @@
 .campaign-notebook {
   padding: 1.5rem;
 }
-.campaign-workspace nav,
+.campaign-workspace > .campaign-tabs,
 .campaign-notebook nav {
   display: flex;
   flex-wrap: wrap;
@@ -91,7 +91,7 @@
   margin: 0;
   white-space: pre-wrap;
 }
-.campaign-workspace nav [aria-current="page"],
+.campaign-workspace > .campaign-tabs [aria-current="page"],
 .campaign-notebook nav [aria-pressed="true"] {
   box-shadow: inset 0 -3px currentColor;
 }
@@ -118,5 +118,200 @@
   .campaign-workspace :is(select, input, textarea),
   .campaign-notebook select {
     max-width: 100%;
+  }
+}
+
+/* Campaign overview: keep navigation styles local to the workspace. */
+.campaign-header {
+  margin-bottom: 1rem;
+}
+.campaign-header h1 {
+  margin: 0.15rem 0;
+}
+.campaign-header p {
+  margin: 0.25rem 0;
+  color: var(--muted, #aaa3bd);
+}
+.campaign-header .campaign-eyebrow {
+  color: var(--accent, #bba8ff);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.campaign-tabs {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 0.75rem;
+}
+.campaign-tabs button {
+  white-space: nowrap;
+}
+.campaign-today,
+.campaign-party-view {
+  min-width: 0;
+}
+.campaign-today > h2,
+.campaign-party-view > h2 {
+  margin-top: 1.25rem;
+}
+.campaign-today > .panel,
+.campaign-party-detail,
+.campaign-party-list,
+.campaign-party-empty,
+.workflow-request,
+.workflow-empty {
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  margin: 0.75rem 0;
+  background: var(--surface, #222);
+}
+.campaign-today > .panel h3,
+.campaign-party-detail h3 {
+  margin-top: 0;
+}
+.campaign-today > button,
+.campaign-today > p button {
+  margin: 0.25rem 0.4rem 0.25rem 0;
+}
+.campaign-party-list {
+  margin: 0;
+  align-self: start;
+}
+.campaign-party-list button {
+  width: 100%;
+  text-align: left;
+  margin: 0.2rem 0;
+}
+.campaign-party-list > div > div {
+  padding-left: 1rem;
+}
+.campaign-party-detail,
+.campaign-party-empty {
+  margin: 0;
+}
+.campaign-party-detail > button {
+  margin: 0.4rem 0.4rem 0 0;
+}
+.workflow-review > h2 {
+  margin-top: 0;
+}
+.workflow-request summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.workflow-request p {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 960px) {
+  .campaign-party {
+    grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr);
+  }
+}
+.campaign-section-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1.5rem 0 1rem;
+}
+.campaign-section-heading h2,
+.campaign-section-heading p {
+  margin: 0.25rem 0;
+}
+.campaign-section-heading p,
+.campaign-quick-actions p {
+  color: var(--text-secondary);
+}
+.campaign-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.campaign-counts span {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.45rem 0.7rem;
+}
+.campaign-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.campaign-tabs button[aria-current="page"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.campaign-today-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(13rem, 19rem);
+  gap: 1rem;
+  align-items: start;
+}
+.campaign-overview-main {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.campaign-overview-main > .panel,
+.campaign-overview-card,
+.campaign-quick-actions {
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  padding: 1rem;
+  margin: 0;
+}
+.campaign-overview-main h3,
+.campaign-quick-actions h3 {
+  margin: 0 0 0.6rem;
+}
+.campaign-overview-card button {
+  margin: 0.2rem 0.4rem 0.2rem 0;
+}
+.campaign-quick-actions {
+  display: grid;
+  gap: 0.5rem;
+}
+.campaign-quick-actions p {
+  margin: 0 0 0.5rem;
+}
+.campaign-quick-actions button {
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.campaign-party-list button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.campaign-roster-trainer {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: 700;
+}
+.workflow-review .workflow-request {
+  background: var(--surface);
+}
+.workflow-request summary {
+  padding: 0.3rem 0;
+}
+.workflow-review input {
+  max-width: 100%;
+}
+@media (max-width: 720px) {
+  .campaign-today-grid {
+    grid-template-columns: 1fr;
+  }
+  .campaign-section-heading {
+    align-items: start;
+    flex-direction: column;
   }
 }

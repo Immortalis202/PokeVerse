@@ -1,0 +1,125 @@
+.campaign-notebook {
+  min-width: 0;
+}
+.campaign-notebook h2 {
+  margin: 0;
+}
+.notebook-audience {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  margin: 0.45rem 0 1rem;
+}
+.campaign-notebook nav button[aria-pressed="true"],
+.notebook-list button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.notebook-layout {
+  grid-template-columns: minmax(15rem, 23rem) minmax(0, 1fr);
+  align-items: start;
+}
+.notebook-list,
+.notebook-editor,
+.notebook-placeholder {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.notebook-list ul {
+  list-style: none;
+  padding: 0;
+  margin: 1rem 0 0;
+  display: grid;
+  gap: 0.4rem;
+}
+.notebook-list li button {
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.notebook-list label,
+.notebook-editor label,
+.notebook-dialog label {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+.notebook-editor textarea {
+  min-height: 15rem;
+  resize: vertical;
+}
+.notebook-editor > button,
+.notebook-editor > div button,
+.notebook-dialog > button {
+  margin: 0.35rem 0.4rem 0.35rem 0;
+}
+.notebook-editor img,
+.notebook-dialog img {
+  max-height: 24rem;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.notebook-editor [aria-label="Markdown preview"] {
+  margin: 1rem 0;
+  padding: 1rem;
+  background: var(--surface-inset);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.notebook-empty {
+  color: var(--text-secondary);
+  padding: 1rem 0.25rem;
+}
+.notebook-placeholder {
+  padding: 2rem;
+}
+.campaign-notebook .notebook-dialog {
+  inset: 5% max(5%, calc((100% - 760px) / 2));
+  border-color: var(--accent);
+  border-radius: 14px;
+  background: var(--surface);
+}
+.campaign-notebook [role="alert"] pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 900px) {
+  .notebook-layout {
+    grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr);
+  }
+}
+@media (max-width: 720px) {
+  .notebook-layout {
+    grid-template-columns: 1fr;
+  }
+  .campaign-notebook .notebook-dialog {
+    inset: 5%;
+  }
+}
+
+.campaign-notebook h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+.notebook-privacy {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.notebook-placeholder {
+  min-height: 14rem;
+  display: grid;
+  align-content: center;
+  text-align: center;
+}
+.campaign-workspace > .campaign-notebook {
+  padding: 1rem 0 0;
+}
