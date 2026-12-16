@@ -20,6 +20,7 @@ branch `feat/virtual-tabletop`; each step records its outcome here.
 | Storage         | Files in `<data-dir>/assets/<sha256>`, not SQLite, so backups stay small. Behind a small storage interface (`put`, `get`, `exists`) so an S3 store could replace it later.                             |
 | Image prep      | The GM's app shrinks and converts images to WebP before upload (see below). The server stores the bytes it receives unchanged.                                                                         |
 | Drawing         | `react-konva`.                                                                                                                                                                                         |
+| Look            | Plain for now: functional controls in the workspace's existing styles, no custom design. Styling comes later.                                                                                          |
 | Fog of war      | Required; built after phase 1.                                                                                                                                                                         |
 
 ### Defaults (easy to change)
@@ -58,14 +59,14 @@ becomes 1–3 MB.
 
 ## Phase 1 steps
 
-| Step               | Contents                                                                                                                                                                                                        | Effort |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| 1. Model           | `crates/core/src/tabletop.rs`: tables, scenes, tokens, saved operations (`TableOp`) and live operations (`LiveOp`), permissions, per-player views, limits. Unit tests.                                          | 1.5 d  |
-| 2. Server channel  | `tabletops` table with a schema upgrade; table held per campaign and saved on every saved operation; `RoomTable` / `Table` / `TableLive` / `TableError` messages; live messages capped per player. Tests.       | 2 d    |
-| 3. Image route     | `POST /assets/<campaign>` (GM) and `GET /assets/<campaign>/<hash>` (members); header check, size and storage limits, file storage interface; nginx and Cloudflare notes in the server guide.                    | 1.5 d  |
-| 4. Desktop Rust    | `reqwest` in `crates/client`; Tauri commands `table_upload`, `table_image` (raw bytes) and `table_send`; table messages through the existing `room-message` event.                                              | 1 d    |
-| 5. Interface       | Tabletop page with map, grid and token layers; pan and zoom; live drag and save on drop; GM panel (scenes, map upload with image preparation, grid calibration, tokens, show/hide); pings; battle HP on tokens. | 3–4 d  |
-| 6. Docs and checks | User guide, manual test checklist, README.                                                                                                                                                                      | 0.5 d  |
+| Step               | Contents                                                                                                                                                                                                                                                             | Effort    |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------- |
+| 1. Model           | `crates/core/src/tabletop.rs`: tables, scenes, tokens, saved operations (`TableOp`) and live operations (`LiveOp`), permissions, per-player views, limits. Unit tests.                                                                                               | 1.5 d     |
+| 2. Server channel  | `tabletops` table with a schema upgrade; table held per campaign and saved on every saved operation; `RoomTable` / `Table` / `TableLive` / `TableError` messages; live messages capped per player. Tests.                                                            | 2 d       |
+| 3. Image route     | `POST /assets/<campaign>` (GM) and `GET /assets/<campaign>/<hash>` (members); header check, size and storage limits, file storage interface; nginx and Cloudflare notes in the server guide.                                                                         | 1.5 d     |
+| 4. Desktop Rust    | `reqwest` in `crates/client`; Tauri commands `table_upload`, `table_image` (raw bytes) and `table_send`; table messages through the existing `room-message` event.                                                                                                   | 1 d       |
+| 5. Interface       | Tabletop page with map, grid and token layers; pan and zoom; live drag and save on drop; GM panel (scenes, map upload with image preparation, grid calibration, tokens, show/hide); pings; battle HP on tokens. Plain controls in existing styles, no custom design. | 2.5–3.5 d |
+| 6. Docs and checks | User guide, manual test checklist, README.                                                                                                                                                                                                                           | 0.5 d     |
 
 ## Later
 
@@ -73,4 +74,5 @@ becomes 1–3 MB.
   fog removed from players' views on the server. Fog covers the map only
   visually: players download the whole map image.
 - Distance ruler, drawing and notes.
+- A designed look for the tabletop page.
 - Removing unused image files.
