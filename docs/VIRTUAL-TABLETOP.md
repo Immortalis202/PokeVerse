@@ -1,0 +1,76 @@
+# Virtual tabletop
+
+A shared map for a campaign's online session: the GM loads a map and
+tokens, and every player connected to the campaign sees them move live,
+as in Owlbear Rodeo or Roll20. This document is the plan of record for
+branch `feat/virtual-tabletop`; each step records its outcome here.
+
+## Decisions
+
+| Topic           | Decision                                                                                                                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Rules           | The map is visual only. Fights stay in the existing battle screen; a token linked to a combatant shows its HP.                                                                                         |
+| State           | The table is separate from the campaign: its own state, revision, messages and save. Token moves never change the campaign's revision or history, so they never make other commands fail with `stale`. |
+| Live updates    | Drags and pings are relayed to the other players without being saved. Only the final position on drop is saved.                                                                                        |
+| Privacy         | The server builds each player's view: hidden tokens, inactive scenes and (later) fogged tokens are never sent to players.                                                                              |
+| Image transport | A new HTTP route on the server, not the WebSocket (which caps messages at 512 KiB). Uploads and downloads are checked with the device credential.                                                      |
+| Image display   | The desktop app's Rust side downloads an image and returns its raw bytes over Tauri IPC (`tauri::ipc::Response`); the interface shows it from a `blob:` URL. The content security policy stays closed. |
+| Caching         | Image URLs carry no file extension and responses send `Cache-Control: private`, so Cloudflare does not cache them.                                                                                     |
+| Offline         | None: the tabletop is online only. The app keeps images in memory while the tabletop is open and saves nothing to disk.                                                                                |
+| Storage         | Files in `<data-dir>/assets/<sha256>`, not SQLite, so backups stay small. Behind a small storage interface (`put`, `get`, `exists`) so an S3 store could replace it later.                             |
+| Image prep      | The GM's app shrinks and converts images to WebP before upload (see below). The server stores the bytes it receives unchanged.                                                                         |
+| Drawing         | `react-konva`.                                                                                                                                                                                         |
+| Fog of war      | Required; built after phase 1.                                                                                                                                                                         |
+
+### Defaults (easy to change)
+
+- Players see only the active scene; the GM prepares other scenes privately.
+- Players can only move tokens they own, in the active scene, and not hidden
+  ones. They cannot add, change or remove tokens. The GM assigns tokens to
+  players; a token linked to a sheet defaults to that sheet's owner.
+- Only the GM uploads images. Everyone can ping.
+- Limits: 25 MB and 6144 px per side per uploaded image, 20 scenes, 200
+  tokens per scene, 500 MB of images per campaign.
+- Deleted images stay on disk in phase 1; a command to remove unused files
+  comes later.
+
+### Image preparation
+
+Map files are already compressed formats; the server never decodes them,
+and every player's app decodes an image when it shows it. What saves space
+is converting the image once, on the GM's machine, before upload:
+
+1. The GM picks an image (PNG, JPEG or WebP).
+2. The GM's app shrinks it so its longer side is at most 6144 px, keeping
+   its proportions. A larger image would cost every player a lot of memory
+   to display (an 8192×8192 map takes about 256 MB decoded).
+3. It converts the result to WebP at high quality (about 0.85–0.9), keeping
+   transparency for tokens, with the browser engine's own canvas encoder
+   (`OffscreenCanvas.convertToBlob`). No extra library and no server load.
+4. If the WebP is not smaller than the original, the original is uploaded
+   instead.
+5. **Upload original** skips steps 2–3, for maps with fine text that the
+   conversion would soften; the server's limits still apply.
+
+The server checks only the image's header (format and dimensions), stores
+the file under its hash and serves it unchanged. A 20 MB PNG map often
+becomes 1–3 MB.
+
+## Phase 1 steps
+
+| Step               | Contents                                                                                                                                                                                                        | Effort |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| 1. Model           | `crates/core/src/tabletop.rs`: tables, scenes, tokens, saved operations (`TableOp`) and live operations (`LiveOp`), permissions, per-player views, limits. Unit tests.                                          | 1.5 d  |
+| 2. Server channel  | `tabletops` table with a schema upgrade; table held per campaign and saved on every saved operation; `RoomTable` / `Table` / `TableLive` / `TableError` messages; live messages capped per player. Tests.       | 2 d    |
+| 3. Image route     | `POST /assets/<campaign>` (GM) and `GET /assets/<campaign>/<hash>` (members); header check, size and storage limits, file storage interface; nginx and Cloudflare notes in the server guide.                    | 1.5 d  |
+| 4. Desktop Rust    | `reqwest` in `crates/client`; Tauri commands `table_upload`, `table_image` (raw bytes) and `table_send`; table messages through the existing `room-message` event.                                              | 1 d    |
+| 5. Interface       | Tabletop page with map, grid and token layers; pan and zoom; live drag and save on drop; GM panel (scenes, map upload with image preparation, grid calibration, tokens, show/hide); pings; battle HP on tokens. | 3–4 d  |
+| 6. Docs and checks | User guide, manual test checklist, README.                                                                                                                                                                      | 0.5 d  |
+
+## Later
+
+- Fog of war: GM-revealed areas, fog drawn over the map, and tokens under
+  fog removed from players' views on the server. Fog covers the map only
+  visually: players download the whole map image.
+- Distance ruler, drawing and notes.
+- Removing unused image files.
