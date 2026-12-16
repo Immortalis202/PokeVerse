@@ -68,6 +68,33 @@ becomes 1–3 MB.
 | 5. Interface       | Tabletop page with map, grid and token layers; pan and zoom; live drag and save on drop; GM panel (scenes, map upload with image preparation, grid calibration, tokens, show/hide); pings; battle HP on tokens. Plain controls in existing styles, no custom design. | 2.5–3.5 d |
 | 6. Docs and checks | User guide, manual test checklist, README.                                                                                                                                                                                                                           | 0.5 d     |
 
+## Progress
+
+### Step 1: model (done)
+
+`crates/core/src/tabletop.rs`, pure Rust with no network, storage or
+interface code, exported to TypeScript in `apps/desktop/src/bindings/`.
+
+- `Tabletop` (own `revision`, `active_scene`, `scenes`), `Scene` (`settings`
+  plus `tokens` in drawing order), `SceneSettings` (name, optional
+  `MapImage` by hash and size, `Grid`), `Token` (`x`/`y` centre in map
+  pixels plus `settings`) and `TokenSettings` (label, size, `TokenImage`,
+  linked sheet, owner, hidden).
+- A token's place is kept apart from its settings: only `MoveToken` changes
+  it, so a GM editing a label never moves a token back after a player moved
+  it.
+- `apply` runs a saved operation and raises the table's revision by one.
+  The server supplies new ids; `Context` carries the campaign's GM and its
+  non-archived sheets with their owners.
+- `authorize_live` checks drags and pings; `live_visible` decides which
+  players receive one; `view_for` builds each player's view.
+- Error codes: `permission`, `validation`, `missing`, `limit`.
+- Image existence and the species id against the catalog are checked by
+  the server in later steps.
+
+Tests: 12 unit tests in the module (permissions, views, live filtering,
+limits, invalid input, JSON shape); all 166 core tests pass.
+
 ## Later
 
 - Fog of war: GM-revealed areas, fog drawn over the map, and tokens under
