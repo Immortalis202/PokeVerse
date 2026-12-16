@@ -212,6 +212,14 @@ impl Context {
                 .collect(),
         }
     }
+    /// Just the GM, without sheets: enough for [`view_for`],
+    /// [`authorize_live`] and [`live_visible`], which never look at sheets.
+    pub fn for_gm(gm_id: &str) -> Self {
+        Self {
+            gm_id: gm_id.into(),
+            sheet_owners: BTreeMap::new(),
+        }
+    }
     fn is_gm(&self, player: &str) -> bool {
         player == self.gm_id
     }

@@ -40,6 +40,9 @@ pub struct Host {
     pub shutdown: tokio::sync::watch::Sender<bool>,
     /// Headless servers also keep accounts and devices for their members.
     pub accounts: bool,
+    /// The campaign's tabletop, saved beside it ([`crate::table`]).
+    pub(crate) table: Mutex<pokeverse_core::tabletop::Tabletop>,
+    pub(crate) table_changes: broadcast::Sender<crate::table::TableChange>,
 }
 impl Host {
     pub fn members(&self) -> Result<Vec<String>> {
@@ -137,6 +140,16 @@ impl Host {
                         sheet_id: sheet_id.clone(),
                         entries,
                         more,
+                    })
+                }
+                ReadRequest::Table => {
+                    let gm: String = store.campaigns.query_row(
+                        "SELECT json_extract(data,'$.gm_id') FROM campaigns WHERE id=?1",
+                        [&self.campaign_id],
+                        |r| r.get(0),
+                    )?;
+                    Ok(ServerMessage::Table {
+                        view: self.table_view(player, &gm)?,
                     })
                 }
             }
@@ -521,8 +534,15 @@ pub fn open_host(
     notify: Notify,
     accounts: bool,
 ) -> Result<Arc<Host>> {
-    let token = room_token(&*lock(&store)?, &campaign_id)?;
+    let (token, table) = {
+        let store = lock(&store)?;
+        (
+            room_token(&store, &campaign_id)?,
+            crate::table::load(&store.campaigns, &campaign_id, accounts)?,
+        )
+    };
     let (changes, _) = broadcast::channel(64);
+    let (table_changes, _) = broadcast::channel(256);
     let (shutdown, _) = tokio::sync::watch::channel(false);
     let host = Arc::new(Host {
         #[cfg(test)]
@@ -536,6 +556,8 @@ pub fn open_host(
         connected: Mutex::new(HashSet::new()),
         shutdown,
         accounts,
+        table: Mutex::new(table),
+        table_changes,
     });
     host.snapshot()?;
     Ok(host)
@@ -561,6 +583,10 @@ pub struct Policy {
     pub max_members: usize,
     pub command_burst: u32,
     pub commands_per_second: u32,
+    /// Tabletop drags and pings, limited apart from commands; excess ones
+    /// are dropped.
+    pub live_burst: u32,
+    pub live_per_second: u32,
 }
 impl Default for Policy {
     fn default() -> Self {
@@ -575,6 +601,8 @@ impl Default for Policy {
             max_members: 32,
             command_burst: 20,
             commands_per_second: 5,
+            live_burst: 60,
+            live_per_second: 30,
         }
     }
 }
@@ -1026,10 +1054,13 @@ struct Bucket {
 }
 impl Bucket {
     fn new(policy: &Policy) -> Self {
+        Self::with(policy.command_burst, policy.commands_per_second)
+    }
+    fn with(burst: u32, per_second: u32) -> Self {
         Self {
-            tokens: policy.command_burst as f64,
-            burst: policy.command_burst as f64,
-            rate: policy.commands_per_second as f64,
+            tokens: burst as f64,
+            burst: burst as f64,
+            rate: per_second as f64,
             last: Instant::now(),
         }
     }
@@ -1361,8 +1392,14 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
     let mut changes = host.changes.subscribe();
     let mut shutdown = host.shutdown.subscribe();
     let mut kicks = rooms.kicks.subscribe();
+    let mut table_changes = host.table_changes.subscribe();
     let mut delivered = None;
+    // The GM decides what this player's tabletop view holds.
+    let mut gm_id = String::new();
+    // The table revision of the last view sent, so none is sent twice.
+    let mut table_delivered = 0u32;
     if let Ok(c) = host.recent() {
+        gm_id = c.gm_id.clone();
         let view = pokeverse_core::privacy::for_player(&c, &hello.player_id);
         delivered = Delivered::of(&view);
         if !send(
@@ -1382,6 +1419,7 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
         }
     }
     let mut bucket = Bucket::new(&rooms.policy);
+    let mut live_bucket = Bucket::with(rooms.policy.live_burst, rooms.policy.live_per_second);
     let mut heartbeat = tokio::time::interval(Duration::from_secs(20));
     let mut last_seen = std::time::Instant::now();
     // Closed gracefully after the player's slot is released, so a waiting
@@ -1416,6 +1454,34 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
                         if !send(&mut socket,reply).await {break;}
                         continue;
                     }
+                    // A tabletop change: its view goes first, then the answer.
+                    if let Ok(request)=serde_json::from_str::<RoomTable>(&text) {
+                        let request_id=request.request_id.clone();
+                        let reply=if !bucket.take() {
+                            ServerMessage::TableFailed{request_id,error:AppError::new("rate_limited","Too many requests; wait a moment, then retry")}
+                        } else {
+                            match host.apply_table(&hello.player_id,&request.table) {
+                                Ok(table)=>{
+                                    table_delivered=table.revision;
+                                    let view=pokeverse_core::tabletop::view_for(&table,&pokeverse_core::tabletop::Context::for_gm(&gm_id),&hello.player_id);
+                                    if !send(&mut socket,ServerMessage::Table{view}).await {break;}
+                                    ServerMessage::TableAccepted{request_id,revision:table.revision}
+                                },
+                                Err(error)=>ServerMessage::TableFailed{request_id,error},
+                            }
+                        };
+                        if !send(&mut socket,reply).await {break;}
+                        continue;
+                    }
+                    // Drags and pings: relayed or dropped, never answered.
+                    if let Ok(live)=serde_json::from_str::<RoomLive>(&text) {
+                        if live_bucket.take() {
+                            if let Err(e)=host.live(&hello.player_id,&gm_id,live.live) {
+                                tracing::debug!(player = %hello.player_id, code = %e.code, "live tabletop operation refused");
+                            }
+                        }
+                        continue;
+                    }
                     let msg=match serde_json::from_str::<RoomCommand>(&text) {
                         Ok(cmd) if !bucket.take()=>ServerMessage::Error{command_id:Some(cmd.command.id.clone()),error:AppError::new("rate_limited","Too many commands; wait a moment, then retry the same command ID")},
                         Ok(cmd)=>match host.apply_with_appearance(&hello.player_id,&cmd.command,cmd.dice_appearance.as_ref()) {
@@ -1444,6 +1510,33 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
                     if let Some(update)=Delivered::next(&mut delivered,&view) {
                         if !send(&mut socket,update).await {break;}
                     }
+                    // A new GM changes who sees hidden tokens and other scenes.
+                    if c.gm_id!=gm_id {
+                        gm_id=c.gm_id.clone();
+                        if let Ok(view)=host.table_view(&hello.player_id,&gm_id) {
+                            table_delivered=view.revision;
+                            if !send(&mut socket,ServerMessage::Table{view}).await {break;}
+                        }
+                    }
+                }
+            },
+            change=table_changes.recv()=>{
+                use crate::table::TableChange;
+                let message=match change {
+                    Ok(TableChange::Saved(table))=>(table.revision>table_delivered).then(|| {
+                        table_delivered=table.revision;
+                        ServerMessage::Table{view:pokeverse_core::tabletop::view_for(&table,&pokeverse_core::tabletop::Context::for_gm(&gm_id),&hello.player_id)}
+                    }),
+                    Ok(TableChange::Live{actor_id,op})=>(actor_id!=hello.player_id && host.live_visible(&hello.player_id,&gm_id,&op)).then_some(ServerMessage::TableLive{actor_id,op}),
+                    // Missed changes: send the current view instead.
+                    Err(broadcast::error::RecvError::Lagged(_))=>host.table_view(&hello.player_id,&gm_id).ok().map(|view| {
+                        table_delivered=view.revision;
+                        ServerMessage::Table{view}
+                    }),
+                    Err(_)=>break,
+                };
+                if let Some(message)=message {
+                    if !send(&mut socket,message).await {break;}
                 }
             },
             _=heartbeat.tick()=>{

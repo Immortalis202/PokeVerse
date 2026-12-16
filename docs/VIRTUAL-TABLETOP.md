@@ -95,6 +95,46 @@ interface code, exported to TypeScript in `apps/desktop/src/bindings/`.
 Tests: 12 unit tests in the module (permissions, views, live filtering,
 limits, invalid input, JSON shape); all 166 core tests pass.
 
+### Step 2: server channel (done)
+
+`apps/server/src/table.rs`, with the connection handling in `room.rs` and
+protocol 117.
+
+- **Storage.** `tabletops(campaign_id, data)` is part of the server's own
+  schema (with accounts and devices), now version 3, in `campaigns.db`, so
+  backups include it. Only the server's data directory is affected: the
+  desktop app's databases are unchanged. A server data directory from an
+  earlier build is refused; delete it and create the campaigns again
+  (`create-campaign`, `assign-gm`).
+- **Host.** Each campaign keeps its table in memory, loaded when the
+  campaign opens and saved after every saved change. `apply_table` checks
+  the change against the current GM and sheets, saves it and announces it;
+  it never touches the campaign's revision, history or receipts. Lock order
+  is always the store, then the table.
+- **Messages.** Players send `{ request_id, table: TableOp }` and
+  `{ live: LiveOp }`, and read their view with the `table` read. The server
+  answers a saved change with the sender's new `Table` view, then
+  `TableAccepted` or `TableFailed`; everyone else receives their own `Table`
+  view. Drags and pings travel as `TableLive` to the players who may see
+  them, never back to their sender; refused ones are dropped without an
+  answer.
+- **Initial view on request.** Instead of pushing the table after
+  `Welcome`, the app asks for it with the `table` read when the tabletop
+  opens (and after reconnecting). Players who never open the tabletop
+  receive no table data on joining.
+- **GM changes.** When the GM changes, every connection receives a fresh
+  view.
+- **Limits.** Saved changes share the command allowance (5 per second,
+  bursts of 20). Live operations have their own: `live_per_second` 30,
+  `live_burst` 60; excess ones are dropped.
+
+Tests: 4 in `table_tests.rs` (per-player views and move permissions with the
+campaign revision and history unchanged; hidden tokens, unshown scenes and
+refused drags never reaching players; the table surviving a restart; live
+limits apart from commands), and the administration test now also expects
+the fresh view after appointing a GM. Workspace: 983 passed; the only failures are the 10 known
+encounter-catalog ones. Frontend: 205 passed.
+
 ## Later
 
 - Fog of war: GM-revealed areas, fog drawn over the map, and tokens under

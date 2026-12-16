@@ -9,6 +9,9 @@ pub mod admin;
 pub mod local;
 pub mod room;
 pub mod service;
+pub mod table;
+#[cfg(test)]
+mod table_tests;
 #[cfg(test)]
 mod service_tests;
 #[cfg(test)]
