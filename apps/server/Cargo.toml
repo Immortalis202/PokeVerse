@@ -18,6 +18,7 @@ sha2.workspace = true
 uuid.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+imagesize.workspace = true
 
 [dev-dependencies]
 # The test suite's players connect through the real client, and some
@@ -28,3 +29,5 @@ futures-util.workspace = true
 pokeverse-core = { workspace = true, features = ["test-support"] }
 tempfile.workspace = true
 ts-rs.workspace = true
+# Tabletop image uploads and downloads over plain HTTP.
+reqwest.workspace = true

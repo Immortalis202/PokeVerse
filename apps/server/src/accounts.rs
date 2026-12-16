@@ -92,7 +92,16 @@ const SCHEMA: &str = "
         player_id TEXT NOT NULL UNIQUE REFERENCES accounts(player_id),
         created_at INTEGER NOT NULL,
         expires_at INTEGER NOT NULL);
-    CREATE TABLE tabletops(campaign_id TEXT PRIMARY KEY,data TEXT NOT NULL);";
+    CREATE TABLE tabletops(campaign_id TEXT PRIMARY KEY,data TEXT NOT NULL);
+    CREATE TABLE table_assets(
+        campaign_id TEXT NOT NULL,
+        hash TEXT NOT NULL,
+        format TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        width INTEGER NOT NULL,
+        height INTEGER NOT NULL,
+        uploaded_at INTEGER NOT NULL,
+        PRIMARY KEY(campaign_id,hash));";
 
 /// Creates the account tables in a server's `campaigns.db` the first time,
 /// and otherwise checks they are at [`SCHEMA_VERSION`]. Data written by an

@@ -7,7 +7,7 @@
 use crate::room::{lock, Host};
 use pokeverse_core::{
     model::*,
-    tabletop::{self, Context, LiveOp, TableOp, Tabletop},
+    tabletop::{self, Context, LiveOp, TableOp, Tabletop, TokenImage},
 };
 use rusqlite::{params, Connection, OptionalExtension};
 use std::sync::Arc;
@@ -54,8 +54,9 @@ impl Host {
     pub fn apply_table(&self, actor: &str, op: &TableOp) -> Result<Arc<Tabletop>> {
         let ctx = Context::new(&self.recent()?);
         let store = lock(&self.store)?;
+        let op = self.resolve(&store.campaigns, op)?;
         let mut table = lock(&self.table)?;
-        let next = tabletop::apply(&table, &ctx, actor, op, &id())?;
+        let next = tabletop::apply(&table, &ctx, actor, &op, &id())?;
         if self.accounts {
             save(&store.campaigns, &self.campaign_id, &next)?;
         }
@@ -65,6 +66,51 @@ impl Host {
         let _ = self.table_changes.send(TableChange::Saved(next.clone()));
         tracing::debug!(campaign = %self.campaign_id, revision = next.revision, actor, "table change saved");
         Ok(next)
+    }
+    /// Checks what only the server knows: images a change refers to were
+    /// uploaded to this campaign, and a map takes its size from its image
+    /// rather than from the client; species exist in the catalog.
+    fn resolve(&self, db: &Connection, op: &TableOp) -> Result<TableOp> {
+        let mut op = op.clone();
+        match &mut op {
+            TableOp::CreateScene { scene } | TableOp::UpdateScene { scene, .. } => {
+                if let Some(map) = scene.map.as_mut() {
+                    if let Some(image) = self.image(db, &map.hash)? {
+                        map.width = image.width;
+                        map.height = image.height;
+                    }
+                }
+            }
+            TableOp::AddToken { token, .. } | TableOp::UpdateToken { token, .. } => {
+                match &token.image {
+                    TokenImage::Upload { hash } => {
+                        self.image(db, hash)?;
+                    }
+                    TokenImage::Species { species_id } => {
+                        if self
+                            .catalog
+                            .lookup("species", "AppId", species_id)?
+                            .is_none()
+                        {
+                            return Err(AppError::new("missing", "Unknown species"));
+                        }
+                    }
+                    TokenImage::Sheet => {}
+                }
+            }
+            _ => {}
+        }
+        Ok(op)
+    }
+    /// An image of this campaign. Hosts without accounts (the test suite's)
+    /// have no images and skip the check.
+    fn image(&self, db: &Connection, hash: &str) -> Result<Option<crate::assets::ImageInfo>> {
+        if !self.accounts {
+            return Ok(None);
+        }
+        crate::assets::campaign_image(db, &self.campaign_id, hash)?
+            .map(Some)
+            .ok_or_else(|| AppError::new("missing", "Upload the image to this campaign first"))
     }
     /// Checks a live operation by `actor` and announces it.
     pub fn live(&self, actor: &str, gm_id: &str, op: LiveOp) -> Result<()> {

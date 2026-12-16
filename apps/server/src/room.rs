@@ -5,7 +5,7 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
     Router,
 };
 use pokeverse_core::{battle, catalog::Catalog, model::*, store::Store};
@@ -587,6 +587,10 @@ pub struct Policy {
     /// are dropped.
     pub live_burst: u32,
     pub live_per_second: u32,
+    /// Largest tabletop image upload, in bytes.
+    pub max_image_bytes: usize,
+    /// Tabletop images a campaign may store in all, in bytes.
+    pub campaign_image_bytes: u64,
 }
 impl Default for Policy {
     fn default() -> Self {
@@ -603,6 +607,8 @@ impl Default for Policy {
             commands_per_second: 5,
             live_burst: 60,
             live_per_second: 30,
+            max_image_bytes: 25 * 1024 * 1024,
+            campaign_image_bytes: 500 * 1024 * 1024,
         }
     }
 }
@@ -628,6 +634,8 @@ pub struct Rooms {
     server: Option<ServerSide>,
     /// Access just withdrawn; the affected connections close at once.
     kicks: broadcast::Sender<Kick>,
+    /// Tabletop images; servers only ([`crate::assets`]).
+    assets: Option<Arc<dyn crate::assets::AssetStore>>,
 }
 struct ServerSide {
     authority: crate::admin::Authority,
@@ -654,7 +662,16 @@ impl Rooms {
             gate: Mutex::new(Gate::default()),
             server: None,
             kicks: broadcast::channel(64).0,
+            assets: None,
         }
+    }
+    /// Serves tabletop images from `assets`.
+    pub fn with_assets(mut self, assets: Arc<dyn crate::assets::AssetStore>) -> Self {
+        self.assets = Some(assets);
+        self
+    }
+    pub(crate) fn assets(&self) -> Option<Arc<dyn crate::assets::AssetStore>> {
+        self.assets.clone()
     }
     /// Enables accounts, administration and campaign IDs as routes.
     /// `authority.store` must be the one every hosted campaign uses, with
@@ -944,17 +961,30 @@ impl Rooms {
             let _ = host.shutdown.send(true);
         }
     }
+    /// Whether `address` failed too often lately; forgets an expired record.
+    pub(crate) fn locked_out(&self, address: IpAddr) -> bool {
+        let Ok(mut gate) = self.gate.lock() else {
+            return true;
+        };
+        Self::lockout(&mut gate, &self.policy, address)
+    }
+    fn lockout(gate: &mut Gate, policy: &Policy, address: IpAddr) -> bool {
+        match gate.failures.get(&address).copied() {
+            Some((_, since)) if since.elapsed() >= policy.failure_window => {
+                gate.failures.remove(&address);
+                false
+            }
+            Some((count, _)) => count >= policy.max_failures,
+            None => false,
+        }
+    }
     fn admit(self: &Arc<Self>, address: IpAddr) -> Result<Ticket> {
         let mut gate = lock(&self.gate)?;
-        if let Some((count, since)) = gate.failures.get(&address).copied() {
-            if since.elapsed() >= self.policy.failure_window {
-                gate.failures.remove(&address);
-            } else if count >= self.policy.max_failures {
-                return Err(AppError::new(
-                    "rate_limited",
-                    "Too many failed attempts from this address; try again later",
-                ));
-            }
+        if Self::lockout(&mut gate, &self.policy, address) {
+            return Err(AppError::new(
+                "rate_limited",
+                "Too many failed attempts from this address; try again later",
+            ));
         }
         if gate.pending >= self.policy.max_pending_handshakes
             || gate.per_address.get(&address).copied().unwrap_or(0)
@@ -973,7 +1003,7 @@ impl Rooms {
             pending: true,
         })
     }
-    fn record_failure(&self, address: IpAddr) {
+    pub(crate) fn record_failure(&self, address: IpAddr) {
         let Ok(mut gate) = self.gate.lock() else {
             return;
         };
@@ -1086,7 +1116,15 @@ pub struct Served {
 /// Serves `/room` for every campaign in `rooms` until `stop` fires.
 pub fn serve(listener: tokio::net::TcpListener, rooms: Arc<Rooms>) -> Result<Served> {
     let address = listener.local_addr()?;
-    let router = Router::new().route("/room", get(upgrade)).with_state(rooms);
+    let image_limit = axum::extract::DefaultBodyLimit::max(rooms.policy.max_image_bytes);
+    let router = Router::new()
+        .route("/room", get(upgrade))
+        .route(
+            "/assets/{campaign_id}",
+            post(crate::assets::upload).layer(image_limit),
+        )
+        .route("/assets/{campaign_id}/{hash}", get(crate::assets::download))
+        .with_state(rooms);
     let (stop, stopped) = oneshot::channel();
     let task = tokio::spawn(async move {
         let _ = axum::serve(

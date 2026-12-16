@@ -135,6 +135,44 @@ limits apart from commands), and the administration test now also expects
 the fresh view after appointing a GM. Workspace: 983 passed; the only failures are the 10 known
 encounter-catalog ones. Frontend: 205 passed.
 
+### Step 3: image route (done)
+
+`apps/server/src/assets.rs`, routed in `room.rs`.
+
+- **Routes.** `POST /assets/<campaign_id>` (the GM; the body is the image)
+  and `GET /assets/<campaign_id>/<hash>` (members). Requests carry
+  `Authorization: Bearer <credential>` and `X-PokeVerse-Player: <player_id>`,
+  checked like the WebSocket's sign-in. Failed sign-ins count towards the
+  address lockout. Errors are JSON `AppError`s with 401, 403, 404, 413, 422
+  or 429.
+- **Upload.** At most 25 MB (`Policy::max_image_bytes`). The server reads
+  only the header with `imagesize`: PNG, JPEG or WebP, at most 6144 px per
+  side. It hashes the bytes itself and answers
+  `{ hash, format, size, width, height }`. Each campaign stores at most
+  500 MB (`Policy::campaign_image_bytes`); the same image uploaded twice is
+  stored and counted once.
+- **Storage.** The `AssetStore` interface (`put`, `get`, `exists`) with
+  `FileStore`: `<data-dir>/assets/<first two hash characters>/<hash>`,
+  written aside and renamed. `table_assets` records which campaign may use
+  which image; it is part of server schema 3, which has not left this
+  branch, so creating a fresh dev data directory once is enough.
+- **Download.** `Cache-Control: private, max-age=31536000, immutable`, the
+  stored `Content-Type` and `X-Content-Type-Options: nosniff`.
+- **Table checks.** A change referring to an image (a map, a token's upload)
+  needs one uploaded to this campaign, and a map's size comes from the
+  stored image, not from the app. A token's species must exist in the
+  catalog.
+- **Docs.** `docs/server.md`: the nginx `/assets/` block with
+  `client_max_body_size 26m` (nginx accepts 1 MB by default), the Cloudflare
+  note, and images in backups and moves: `assets/` is not in the database
+  backups and is copied alongside them.
+
+Tests: 5 more in `table_tests.rs` (upload, dedupe, download headers and
+bytes, map size from the image; sign-in, membership and GM-only upload;
+unreadable, oversized and over-limit uploads; table references to unknown
+images or species; images after a restart; address lockout). Workspace:
+988 passed; the only failures are the 10 known encounter-catalog ones.
+
 ## Later
 
 - Fog of war: GM-revealed areas, fog drawn over the map, and tokens under

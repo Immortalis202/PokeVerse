@@ -144,6 +144,7 @@ struct Table {
     service: Service,
     config: Config,
     token: String,
+    campaign_id: String,
     gm: Player,
     ash: Player,
     misty: Player,
@@ -156,7 +157,7 @@ fn settings(label: &str, owner: Option<&str>, hidden: bool) -> TokenSettings {
         label: label.into(),
         size: 1,
         image: TokenImage::Species {
-            species_id: "pikachu".into(),
+            species_id: "0025:pikachu".into(),
         },
         sheet_id: None,
         owner_id: owner.map(Into::into),
@@ -216,6 +217,7 @@ async fn table(policy: Policy) -> Table {
         service,
         config,
         token,
+        campaign_id: campaign.campaign.id.clone(),
         gm,
         ash,
         misty,
@@ -409,5 +411,233 @@ async fn live_bursts_are_dropped_beyond_their_own_limit() {
     // Saved changes have their own allowance: the move still goes through.
     let op = move_to(&t, &t.ash_token, 5.0);
     t.ash.ok(op).await;
+    t.service.shutdown().await;
+}
+
+// ---- Tabletop images over HTTP (step 3). ----
+
+use crate::assets::ImageInfo;
+
+/// A PNG header of `width`×`height` padded to `len` bytes with `fill`: the
+/// server reads only the header, so the rest need not be real pixels.
+fn png(width: u32, height: u32, fill: u8, len: usize) -> Vec<u8> {
+    let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR".to_vec();
+    bytes.extend(width.to_be_bytes());
+    bytes.extend(height.to_be_bytes());
+    bytes.extend([8, 6, 0, 0, 0, 0, 0, 0, 0]);
+    bytes.resize(len.max(bytes.len()), fill);
+    bytes
+}
+fn url(t: &Table, path: &str) -> String {
+    format!(
+        "http://{}/assets/{}{path}",
+        t.service.address(),
+        t.campaign_id
+    )
+}
+fn signed(request: reqwest::RequestBuilder, player: &Player) -> reqwest::RequestBuilder {
+    request
+        .header(
+            "authorization",
+            format!("Bearer {}", player.credential.as_deref().unwrap()),
+        )
+        .header("x-pokeverse-player", &player.id)
+}
+async fn upload(t: &Table, player: &Player, bytes: Vec<u8>) -> (u16, String) {
+    let response = signed(reqwest::Client::new().post(url(t, "")), player)
+        .body(bytes)
+        .send()
+        .await
+        .unwrap();
+    (response.status().as_u16(), response.text().await.unwrap())
+}
+async fn uploaded(t: &Table, bytes: Vec<u8>) -> ImageInfo {
+    let (status, body) = upload(t, &t.gm, bytes).await;
+    assert_eq!(status, 200, "{body}");
+    serde_json::from_str(&body).unwrap()
+}
+async fn download(t: &Table, player: &Player, hash: &str) -> reqwest::Response {
+    signed(
+        reqwest::Client::new().get(url(t, &format!("/{hash}"))),
+        player,
+    )
+    .send()
+    .await
+    .unwrap()
+}
+fn stored_files(t: &Table) -> usize {
+    fn count(dir: &Path) -> usize {
+        std::fs::read_dir(dir).map_or(0, |entries| {
+            entries
+                .flatten()
+                .map(|e| {
+                    if e.path().is_dir() {
+                        count(&e.path())
+                    } else {
+                        1
+                    }
+                })
+                .sum()
+        })
+    }
+    count(&crate::assets::directory(&t.config.data_dir))
+}
+
+#[tokio::test]
+async fn the_gm_uploads_images_that_members_download_unchanged() {
+    let mut t = table(Policy::default()).await;
+    let bytes = png(1600, 1200, 7, 5000);
+    let info = uploaded(&t, bytes.clone()).await;
+    assert_eq!((info.width, info.height), (1600, 1200));
+    assert_eq!(info.format, "image/png");
+    assert_eq!(info.size, 5000);
+    assert_eq!(info.hash, crate::assets::inspect(&bytes).unwrap().hash);
+    // The same image again is stored once.
+    assert_eq!(uploaded(&t, bytes.clone()).await, info);
+    assert_eq!(stored_files(&t), 1);
+
+    let response = download(&t, &t.ash, &info.hash).await;
+    assert_eq!(response.status().as_u16(), 200);
+    let header = |name: &str| response.headers()[name].to_str().unwrap().to_owned();
+    assert_eq!(header("content-type"), "image/png");
+    assert_eq!(
+        header("cache-control"),
+        "private, max-age=31536000, immutable"
+    );
+    assert_eq!(header("x-content-type-options"), "nosniff");
+    assert_eq!(response.bytes().await.unwrap().to_vec(), bytes);
+
+    // A map takes its size from the stored image, whatever the app sent.
+    let view =
+        t.gm.ok(TableOp::UpdateScene {
+            scene_id: t.scene.clone(),
+            scene: SceneSettings {
+                name: "Route 1".into(),
+                map: Some(MapImage {
+                    hash: info.hash.clone(),
+                    width: 1,
+                    height: 1,
+                }),
+                grid: Grid::default(),
+            },
+        })
+        .await;
+    let map = view.scenes[0].settings.map.as_ref().unwrap();
+    assert_eq!((map.width, map.height), (1600, 1200));
+    t.service.shutdown().await;
+}
+
+#[tokio::test]
+async fn only_signed_in_members_reach_images_and_only_the_gm_uploads() {
+    let t = table(Policy::default()).await;
+    let info = uploaded(&t, png(64, 64, 1, 200)).await;
+
+    let (status, body) = upload(&t, &t.ash, png(64, 64, 2, 200)).await;
+    assert_eq!(status, 403, "{body}");
+    let unsigned = reqwest::Client::new()
+        .get(url(&t, &format!("/{}", info.hash)))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(unsigned.status().as_u16(), 401);
+    let stranger = Player {
+        credential: t.ash.credential.clone(),
+        ..Player::new()
+    };
+    assert_eq!(
+        download(&t, &stranger, &info.hash).await.status().as_u16(),
+        401
+    );
+    let missing = "0".repeat(64);
+    assert_eq!(download(&t, &t.ash, &missing).await.status().as_u16(), 404);
+    t.service.shutdown().await;
+}
+
+#[tokio::test]
+async fn oversized_unreadable_and_over_limit_uploads_are_refused() {
+    let t = table(Policy {
+        max_image_bytes: 4096,
+        campaign_image_bytes: 5000,
+        ..Policy::default()
+    })
+    .await;
+    assert_eq!(upload(&t, &t.gm, b"not an image".to_vec()).await.0, 422);
+    assert_eq!(
+        upload(&t, &t.gm, png(MAX_IMAGE_SIDE + 1, 10, 0, 100))
+            .await
+            .0,
+        422
+    );
+    assert_eq!(upload(&t, &t.gm, png(10, 10, 0, 4097)).await.0, 413);
+    uploaded(&t, png(10, 10, 1, 3000)).await;
+    // Beyond the campaign's storage limit.
+    let (status, body) = upload(&t, &t.gm, png(10, 10, 2, 3000)).await;
+    assert_eq!(status, 413, "{body}");
+    assert_eq!(stored_files(&t), 1);
+    t.service.shutdown().await;
+}
+
+#[tokio::test]
+async fn the_table_uses_only_this_campaigns_images_and_known_species() {
+    let mut t = table(Policy::default()).await;
+    let add = |image: TokenImage| TableOp::AddToken {
+        scene_id: t.scene.clone(),
+        x: 0.0,
+        y: 0.0,
+        token: TokenSettings {
+            image,
+            ..settings("Token", None, false)
+        },
+    };
+    let unknown = TokenImage::Upload {
+        hash: "f".repeat(64),
+    };
+    assert_eq!(t.gm.refused(add(unknown)).await, "missing");
+    let nobody = TokenImage::Species {
+        species_id: "9999:nobody".into(),
+    };
+    assert_eq!(t.gm.refused(add(nobody)).await, "missing");
+
+    let info = uploaded(&t, png(128, 128, 3, 300)).await;
+    let op = add(TokenImage::Upload {
+        hash: info.hash.clone(),
+    });
+    t.gm.ok(op).await;
+
+    // Images outlive a restart.
+    t.service.shutdown().await;
+    let service = Service::start(&t.config).await.unwrap();
+    t.service = service;
+    assert_eq!(
+        download(&t, &t.ash, &info.hash).await.status().as_u16(),
+        200
+    );
+    t.service.shutdown().await;
+}
+
+#[tokio::test]
+async fn failed_image_sign_ins_lock_the_address_out() {
+    let t = table(Policy {
+        max_failures: 3,
+        ..Policy::default()
+    })
+    .await;
+    let info = uploaded(&t, png(32, 32, 4, 100)).await;
+    let wrong = Player {
+        id: t.ash.id.clone(),
+        credential: Some("wrong".into()),
+        socket: None,
+    };
+    for _ in 0..3 {
+        assert_eq!(
+            download(&t, &wrong, &info.hash).await.status().as_u16(),
+            401
+        );
+    }
+    // Locked out now, even with the right credential.
+    assert_eq!(
+        download(&t, &t.ash, &info.hash).await.status().as_u16(),
+        429
+    );
     t.service.shutdown().await;
 }
