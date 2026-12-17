@@ -641,3 +641,251 @@ async fn failed_image_sign_ins_lock_the_address_out() {
     );
     t.service.shutdown().await;
 }
+
+// ---- Through the desktop client (step 4). ----
+
+use pokeverse_core::store::Store;
+use std::sync::{Arc, Mutex};
+
+/// A desktop client with its own store, recording what it tells the
+/// interface.
+struct Desktop {
+    store: crate::room::SharedStore,
+    seen: Arc<Mutex<Vec<(String, serde_json::Value)>>>,
+    remote: Option<pokeverse_client::Remote>,
+    _dir: tempfile::TempDir,
+}
+impl Desktop {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        Self {
+            store: Arc::new(Mutex::new(Store::open(dir.path()).unwrap())),
+            seen: Arc::default(),
+            remote: None,
+            _dir: dir,
+        }
+    }
+    fn player_id(&self) -> String {
+        self.store.lock().unwrap().player_id.clone()
+    }
+    async fn join(&mut self, service: &Service, token: &str) {
+        if let Some(old) = self.remote.take() {
+            old.task.abort();
+        }
+        let sink = self.seen.clone();
+        let (remote, _) = pokeverse_client::join(
+            self.store.clone(),
+            Arc::new(Catalog::bundled().unwrap()),
+            pokeverse_protocol::JoinRequest {
+                address: format!("ws://{}/room", service.address()),
+                token: token.into(),
+            },
+            Arc::new(move |event, value| {
+                sink.lock().unwrap().push((event.into(), value));
+            }),
+        )
+        .await
+        .unwrap();
+        self.remote = Some(remote);
+    }
+    fn remote(&self) -> &pokeverse_client::Remote {
+        self.remote.as_ref().unwrap()
+    }
+    /// Waits up to three seconds for a room message of `kind` that `matches`.
+    async fn message(
+        &self,
+        kind: &str,
+        matches: impl Fn(&serde_json::Value) -> bool,
+    ) -> serde_json::Value {
+        for _ in 0..60 {
+            let found = self.seen.lock().unwrap().iter().find_map(|(event, value)| {
+                (event == "room-message" && value["type"] == kind && matches(value))
+                    .then(|| value.clone())
+            });
+            if let Some(value) = found {
+                return value;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("no {kind} message: {:?}", self.seen.lock().unwrap());
+    }
+    /// Sends a saved change and waits for its answer.
+    async fn change(&self, op: TableOp) -> serde_json::Value {
+        let request_id = self.remote().table.change(op).unwrap();
+        let answer = |v: &serde_json::Value| v["request_id"] == request_id.as_str();
+        for _ in 0..60 {
+            let found = self.seen.lock().unwrap().iter().find_map(|(event, value)| {
+                (event == "room-message"
+                    && ["table_accepted", "table_failed"]
+                        .contains(&value["type"].as_str().unwrap_or_default())
+                    && answer(value))
+                .then(|| value.clone())
+            });
+            if let Some(value) = found {
+                return value;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("no answer to {request_id}");
+    }
+}
+
+/// A served campaign with a GM and Ash connected through desktop clients.
+async fn desktops() -> (tempfile::TempDir, Config, Service, String, Desktop, Desktop) {
+    let data = tempfile::tempdir().unwrap();
+    let config = config(data.path(), Policy::default());
+    let campaign = DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .create_campaign("Official")
+        .unwrap();
+    let mut gm = Desktop::new();
+    let service = Service::start(&config).await.unwrap();
+    gm.join(&service, &campaign.token).await;
+    gm.remote.take().unwrap().task.abort();
+    service.shutdown().await;
+    DataDir::open(&config.data_dir, &config.catalog)
+        .unwrap()
+        .assign_gm(&campaign.campaign.id, &gm.player_id())
+        .unwrap();
+    let service = Service::start(&config).await.unwrap();
+    let mut ash = Desktop::new();
+    gm.join(&service, &campaign.token).await;
+    ash.join(&service, &campaign.token).await;
+    (data, config, service, campaign.campaign.id, gm, ash)
+}
+
+#[tokio::test]
+async fn table_messages_travel_through_the_desktop_client() {
+    let (_data, _config, service, _campaign, gm, ash) = desktops().await;
+    let answer = gm
+        .change(TableOp::CreateScene {
+            scene: SceneSettings {
+                name: "Route 1".into(),
+                map: None,
+                grid: Grid::default(),
+            },
+        })
+        .await;
+    assert_eq!(answer["type"], "table_accepted");
+    let view = gm
+        .message("table", |v| {
+            v["view"]["scenes"].as_array().is_some_and(|s| s.len() == 1)
+        })
+        .await;
+    let scene = view["view"]["scenes"][0]["id"].as_str().unwrap().to_owned();
+    gm.change(TableOp::ActivateScene {
+        scene_id: Some(scene.clone()),
+    })
+    .await;
+    gm.change(TableOp::AddToken {
+        scene_id: scene.clone(),
+        x: 10.0,
+        y: 10.0,
+        token: settings("Ash", Some(&ash.player_id()), false),
+    })
+    .await;
+
+    // Ash asks for the table and gets their view as an ordinary room message.
+    ash.seen.lock().unwrap().clear();
+    ash.remote().table.refresh().unwrap();
+    let view = ash
+        .message("table", |v| {
+            v["view"]["scenes"][0]["tokens"]
+                .as_array()
+                .is_some_and(|t| t.len() == 1)
+        })
+        .await;
+    let token = view["view"]["scenes"][0]["tokens"][0]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    ash.remote().table.live(LiveOp::Drag {
+        scene_id: scene.clone(),
+        token_id: token.clone(),
+        x: 50.0,
+        y: 60.0,
+    });
+    let live = gm.message("table_live", |_| true).await;
+    assert_eq!(live["actor_id"], ash.player_id().as_str());
+    assert_eq!(live["op"]["type"], "drag");
+
+    let refused = ash
+        .change(TableOp::RemoveToken {
+            scene_id: scene,
+            token_id: token,
+        })
+        .await;
+    assert_eq!(refused["type"], "table_failed");
+    assert_eq!(refused["error"]["code"], "permission");
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn images_travel_through_the_desktop_client() {
+    let (_data, _config, service, campaign, gm, ash) = desktops().await;
+    let address = format!("ws://{}/room", service.address());
+    let bytes = png(800, 600, 9, 1000);
+    let info = pokeverse_client::upload_image(&gm.store, &address, &campaign, bytes.clone())
+        .await
+        .unwrap();
+    assert_eq!((info.width, info.height), (800, 600));
+    let downloaded = pokeverse_client::download_image(&ash.store, &address, &campaign, &info.hash)
+        .await
+        .unwrap();
+    assert_eq!(downloaded, bytes);
+    let refused =
+        pokeverse_client::upload_image(&ash.store, &address, &campaign, png(8, 8, 1, 100))
+            .await
+            .unwrap_err();
+    assert_eq!(refused.code, "permission");
+    let missing =
+        pokeverse_client::download_image(&ash.store, &address, &campaign, &"0".repeat(64))
+            .await
+            .unwrap_err();
+    assert_eq!(missing.code, "missing");
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn table_changes_fail_at_once_while_disconnected() {
+    let (_data, mut config, service, _campaign, _gm, ash) = desktops().await;
+    // Back on the same port later, where the client keeps retrying.
+    config.listen = service.address();
+    service.shutdown().await;
+    for _ in 0..60 {
+        let reconnecting = ash
+            .seen
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(event, value)| event == "room-status" && value["state"] == "reconnecting");
+        if reconnecting {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let refused = ash
+        .remote()
+        .table
+        .change(TableOp::ActivateScene { scene_id: None })
+        .unwrap_err();
+    assert_eq!(refused.code, "disconnected");
+    assert_eq!(
+        ash.remote().table.refresh().unwrap_err().code,
+        "disconnected"
+    );
+
+    // Back online, the table works again.
+    let service = Service::start(&config).await.unwrap();
+    ash.remote().retry.now();
+    for _ in 0..100 {
+        ash.seen.lock().unwrap().clear();
+        if ash.remote().table.refresh().is_ok() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    ash.message("table", |_| true).await;
+    service.shutdown().await;
+}

@@ -173,6 +173,50 @@ unreadable, oversized and over-limit uploads; table references to unknown
 images or species; images after a restart; address lockout). Workspace:
 988 passed; the only failures are the 10 known encounter-catalog ones.
 
+### Step 4: desktop Rust (done)
+
+`crates/client` and the Tauri shell; the interface only gets wrappers in
+`api.ts`.
+
+- **Table channel.** `Remote::table` (`TableSender`) sends saved changes
+  (`change`, returning the request ID), drags and pings (`live`) and table
+  reads (`refresh`) on the existing connection. Nothing waits for an
+  answer: the server's `table`, `table_accepted`, `table_failed` and
+  `table_live` messages reach the interface as `room-message` events. The
+  server's `Table` reply carries no request ID, so a waiting read would
+  never have been answered; this way replies and broadcast views take the
+  same path. While disconnected, changes and reads fail at once with
+  `disconnected` and live operations are dropped; messages queued before
+  an outage are discarded on reconnecting. A failed table read reaches the
+  interface as `read_failed`.
+- **Images.** `upload_image` and `download_image` sign in with the device
+  credential the WebSocket uses (the saved server session). The image URL
+  follows the room address (`wss://host/room` → `https://host/assets`);
+  plain HTTP only for local addresses, as for `ws://`. Server refusals come
+  back as the server's `AppError`. Timeouts: 10 s to connect, 60 s per
+  upload, 30 s per download. One shared HTTP client reuses connections.
+- **TLS.** `reqwest` with `rustls-no-provider` uses the ring provider the
+  client already installs, so `aws-lc-rs` stays out of the build.
+  Certificates are checked against the operating system's store
+  (`rustls-platform-verifier`), where the WebSocket uses built-in Web PKI
+  roots; both accept public certificates such as Cloudflare's and Let's
+  Encrypt's.
+- `ImageInfo` moved to the protocol crate, shared by the server, the client
+  and TypeScript.
+- **Tauri commands.** `table_send`, `table_live`, `table_refresh`,
+  `table_upload` (the image as the raw request body) and `table_image`
+  (raw bytes through `tauri::ipc::Response`).
+- **`api.ts`.** `tableSend`, `tableLive`, `tableRefresh`, `tableUpload` and
+  `tableImage`, which returns a `blob:` URL to revoke when no longer shown.
+
+Tests: 3 more in `table_tests.rs` through the real desktop client (table
+messages and their answers as room messages, a drag reaching the GM, a
+refused change; upload, download and refusals; changes failing at once
+while disconnected and working again after reconnecting), stable over
+repeated runs; 2 unit tests for image URLs in the client. Workspace: 991
+passed, the only failures the 10 known encounter-catalog ones. Frontend:
+type check and 205 tests pass. The Tauri commands are checked by compiling.
+
 ## Later
 
 - Fog of war: GM-revealed areas, fog drawn over the map, and tokens under

@@ -85,6 +85,20 @@ pub struct RoomLive {
     pub live: LiveOp,
 }
 
+/// A tabletop image on the server: what an upload answers. Images are named
+/// by the SHA-256 of their bytes and never change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct ImageInfo {
+    pub hash: String,
+    /// MIME type: `image/png`, `image/jpeg` or `image/webp`.
+    pub format: String,
+    #[ts(type = "number")]
+    pub size: u64,
+    pub width: u32,
+    pub height: u32,
+}
+
 impl From<Command> for RoomCommand {
     fn from(command: Command) -> Self {
         Self {

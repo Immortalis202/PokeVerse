@@ -22,7 +22,6 @@ use axum::{
 };
 use pokeverse_core::{model::*, tabletop::MAX_IMAGE_SIDE};
 use rusqlite::{params, Connection, OptionalExtension};
-use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::{
     net::SocketAddr,
@@ -80,16 +79,7 @@ pub fn directory(data_dir: &FsPath) -> PathBuf {
     data_dir.join("assets")
 }
 
-/// What an upload returns, and what the table checks references against.
-#[derive(Debug, Clone, PartialEq, Serialize, serde::Deserialize)]
-pub struct ImageInfo {
-    pub hash: String,
-    /// MIME type: `image/png`, `image/jpeg` or `image/webp`.
-    pub format: String,
-    pub size: u64,
-    pub width: u32,
-    pub height: u32,
-}
+pub use pokeverse_protocol::ImageInfo;
 
 /// Reads an image's format and dimensions from its header, without
 /// decoding it, and hashes its bytes.
