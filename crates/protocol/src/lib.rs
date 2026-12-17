@@ -139,6 +139,8 @@ pub enum ServerMessage {
     WorkspaceResult {
         request_id: String,
         records: Vec<WorkspaceRecord>,
+        #[serde(default)]
+        recipient_ids: Vec<String>,
     },
     Portrait {
         request_id: String,
@@ -620,6 +622,14 @@ pub fn apply(
 mod tests {
     use super::*;
     use pokeverse_core::model::Event;
+
+    #[test]
+    fn old_workspace_response_defaults_recipient_ids() {
+        let message: ServerMessage = serde_json::from_str(
+            r#"{"type":"workspace_result","request_id":"old","records":[]}"#,
+        ).unwrap();
+        assert!(matches!(message, ServerMessage::WorkspaceResult { recipient_ids, .. } if recipient_ids.is_empty()));
+    }
 
     fn campaign() -> Campaign {
         Campaign::new("Delta".into(), "host".into(), "catalog".into())

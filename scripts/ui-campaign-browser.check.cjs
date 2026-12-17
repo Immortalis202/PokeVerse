@@ -87,6 +87,35 @@ const output = path.join(root, "target/gm-review");
               "A new adventure begins.",
             );
           await capture(`${name} detail`);
+          if (name === "Notes") {
+            await page
+              .getByRole("button", { name: "To a player", exact: true })
+              .click();
+            await page
+              .getByRole("button", { name: "New note", exact: true })
+              .click();
+            await page
+              .locator(".notebook-editor select")
+              .selectOption("player");
+            await page
+              .locator(".notebook-editor input")
+              .first()
+              .fill("A private message");
+            await page
+              .locator(".notebook-editor textarea")
+              .fill("Meet me at the harbor.");
+            await page
+              .getByRole("button", { name: "Save", exact: true })
+              .click();
+            await page
+              .getByText("Recipient cannot be changed after saving.")
+              .waitFor();
+            assert.equal(
+              await page.locator(".notebook-editor select").isDisabled(),
+              true,
+            );
+            await capture("Directed note saved");
+          }
         }
       }
       await page.getByRole("button", { name: "Open Journal" }).click();
@@ -103,6 +132,27 @@ const output = path.join(root, "target/gm-review");
         "A journey begins.",
       );
       await capture("Player Journal detail");
+      await page
+        .getByRole("button", { name: "Open player journal", exact: true })
+        .click();
+      await page
+        .getByRole("button", { name: "Player Journal", exact: true })
+        .click();
+      await page.getByRole("button", { name: "From GM", exact: true }).click();
+      await page
+        .getByRole("button", { name: "A private message", exact: true })
+        .click();
+      assert.equal(
+        await page.locator(".notebook-editor textarea").inputValue(),
+        "Meet me at the harbor.",
+      );
+      assert.equal(
+        await page
+          .locator(".notebook-editor textarea")
+          .getAttribute("readonly"),
+        "",
+      );
+      await capture("From GM detail");
       await page.close();
     }
     console.log("PASS: campaign sections and journal at three viewport sizes");

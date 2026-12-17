@@ -64,7 +64,14 @@ pub(crate) fn workspace(
             || request.body.len() > 262144
             || !matches!(
                 request.kind.as_str(),
-                "note" | "npc" | "enemy" | "encounter" | "handout" | "personal" | "shared"
+                "note"
+                    | "npc"
+                    | "enemy"
+                    | "encounter"
+                    | "handout"
+                    | "personal"
+                    | "shared"
+                    | "directed"
             )
         {
             return Err(AppError::new("validation", "Invalid workspace record"));
@@ -83,6 +90,9 @@ pub(crate) fn workspace(
             let records: Vec<WorkspaceRecord> = serde_json::from_str(&result)
                 .map_err(|_| AppError::new("storage", "Invalid workspace receipt"))?;
             for record in &records {
+                if record.kind == "directed" && actor != gm {
+                    return Err(AppError::new("permission", "GM access required"));
+                }
                 let current: Option<WorkspaceRecord> = tx.query_row("SELECT id,revision,kind,title,body,archived,author_id FROM workspace_records WHERE campaign_id=?1 AND id=?2", params![campaign,record.id], workspace_row).optional()?;
                 let allowed_moderation =
                     record.kind == "shared" && record.archived && actor == gm && request.archived;
@@ -117,10 +127,36 @@ pub(crate) fn workspace(
             }
             if matches!(
                 request.kind.as_str(),
-                "note" | "npc" | "enemy" | "encounter" | "handout"
+                "note" | "npc" | "enemy" | "encounter" | "handout" | "directed"
             ) && actor != gm
             {
                 return Err(AppError::new("permission", "GM access required"));
+            }
+        }
+        if request.kind == "directed" {
+            let directed = directed_body(&request.body)
+                .ok_or_else(|| AppError::new("validation", "Invalid directed note"))?;
+            let recipient_member: bool = directed.recipient_id == store.player_id
+                || tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM members WHERE campaign_id=?1 AND player_id=?2)",
+                    params![campaign, directed.recipient_id],
+                    |r| r.get(0),
+                )?;
+            if directed.recipient_id == gm || !recipient_member {
+                return Err(AppError::new(
+                    "validation",
+                    "Recipient must be a campaign player",
+                ));
+            }
+            if let Some(ref previous) = existing {
+                if directed_body(&previous.body).map(|body| body.recipient_id)
+                    != Some(directed.recipient_id)
+                {
+                    return Err(AppError::new(
+                        "validation",
+                        "Directed note recipient cannot change",
+                    ));
+                }
             }
         }
         let author = existing
@@ -178,9 +214,28 @@ fn workspace_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<WorkspaceRecord> {
         author_id: r.get(6)?,
     })
 }
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DirectedBody {
+    version: u8,
+    recipient_id: String,
+    text: String,
+}
+fn directed_body(body: &str) -> Option<DirectedBody> {
+    let value: DirectedBody = serde_json::from_str(body).ok()?;
+    if value.version != 1 || value.recipient_id.trim().is_empty() || value.text.trim().is_empty() {
+        return None;
+    }
+    Some(value)
+}
 fn workspace_can_read(r: &WorkspaceRecord, actor: &str, gm: &str) -> bool {
     match r.kind.as_str() {
         "note" | "npc" | "enemy" | "encounter" | "run" => actor == gm,
+        "directed" => {
+            actor == gm
+                || (!r.archived
+                    && directed_body(&r.body).is_some_and(|body| body.recipient_id == actor))
+        }
         "personal" => actor == r.author_id,
         "handout" => !r.archived || actor == gm,
         "shared" => !r.archived || actor == r.author_id,
@@ -189,7 +244,7 @@ fn workspace_can_read(r: &WorkspaceRecord, actor: &str, gm: &str) -> bool {
 }
 fn workspace_can_write(r: &WorkspaceRecord, actor: &str, gm: &str) -> bool {
     match r.kind.as_str() {
-        "note" | "npc" | "enemy" | "encounter" | "handout" => actor == gm,
+        "note" | "npc" | "enemy" | "encounter" | "handout" | "directed" => actor == gm,
         "personal" | "shared" => actor == r.author_id,
         _ => false,
     }
@@ -422,9 +477,30 @@ impl Host {
             match &read.read {
                 ReadRequest::Workspace { request } => {
                     let records = workspace(&store, &self.campaign_id, player, request)?;
+                    let gm: String = store.campaigns.query_row(
+                        "SELECT json_extract(data,'$.gm_id') FROM campaigns WHERE id=?1",
+                        [&self.campaign_id],
+                        |row| row.get(0),
+                    )?;
+                    let mut recipient_ids = Vec::new();
+                    if player == gm {
+                        recipient_ids.push(store.player_id.clone());
+                        let mut query = store.campaigns.prepare(
+                            "SELECT player_id FROM members WHERE campaign_id=?1 ORDER BY player_id",
+                        )?;
+                        for member in
+                            query.query_map([&self.campaign_id], |row| row.get::<_, String>(0))?
+                        {
+                            recipient_ids.push(member?);
+                        }
+                        recipient_ids.retain(|id| id != &gm);
+                        recipient_ids.sort();
+                        recipient_ids.dedup();
+                    }
                     Ok(ServerMessage::WorkspaceResult {
                         request_id: read.request_id.clone(),
                         records,
+                        recipient_ids,
                     })
                 }
                 ReadRequest::Portrait {
@@ -2035,6 +2111,122 @@ mod workspace_quality_tests {
             archived: false,
             operation_id: format!("op-{id}"),
         }
+    }
+    #[test]
+    fn directed_note_privacy_validation_and_receipts() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path()).unwrap();
+        let gm = store.player_id.clone();
+        let mut campaign = Campaign::new("Test".into(), gm.clone(), "catalog".into());
+        store.put_campaign(&campaign).unwrap();
+        for actor in ["alice", "bob"] {
+            store
+                .campaigns
+                .execute(
+                    "INSERT INTO members VALUES(?1,?2,?3)",
+                    params![campaign.id, actor, "credential"],
+                )
+                .unwrap();
+        }
+        let mut note = request(&campaign.id, "secret", "directed");
+        note.title = "Private title".into();
+        note.body = r#"{"version":1,"recipient_id":"alice","text":"secret"}"#.into();
+        assert_eq!(
+            workspace(&store, &campaign.id, "alice", &note)
+                .unwrap_err()
+                .code,
+            "permission"
+        );
+        let mut invalid = note.clone();
+        for body in [
+            r#"{}"#,
+            r#"{"version":1,"recipient_id":"bob","text":"  "}"#,
+            r#"{"version":1,"recipient_id":"stranger","text":"x"}"#,
+        ] {
+            invalid.body = body.into();
+            assert_eq!(
+                workspace(&store, &campaign.id, &gm, &invalid)
+                    .unwrap_err()
+                    .code,
+                "validation"
+            );
+        }
+        invalid.body = serde_json::json!({"version":1,"recipient_id":gm,"text":"x"}).to_string();
+        assert_eq!(
+            workspace(&store, &campaign.id, &gm, &invalid)
+                .unwrap_err()
+                .code,
+            "validation"
+        );
+        workspace(&store, &campaign.id, &gm, &note).unwrap();
+        assert!(workspace(&store, &campaign.id, &gm, &note).is_ok());
+        let mut list = request(&campaign.id, "", "");
+        list.operation = "list".into();
+        assert_eq!(
+            workspace(&store, &campaign.id, "alice", &list).unwrap()[0].body,
+            note.body
+        );
+        assert!(workspace(&store, &campaign.id, "bob", &list)
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            workspace(&store, &campaign.id, "bob", &note)
+                .unwrap_err()
+                .code,
+            "conflict"
+        );
+        let mut edit = note.clone();
+        edit.revision = 1;
+        edit.operation_id = "edit".into();
+        assert_eq!(
+            workspace(&store, &campaign.id, "alice", &edit)
+                .unwrap_err()
+                .code,
+            "permission"
+        );
+        edit.body = r#"{"version":1,"recipient_id":"bob","text":"secret"}"#.into();
+        assert_eq!(
+            workspace(&store, &campaign.id, &gm, &edit)
+                .unwrap_err()
+                .code,
+            "validation"
+        );
+        edit.body = note.body.clone();
+        edit.archived = true;
+        workspace(&store, &campaign.id, &gm, &edit).unwrap();
+        assert!(workspace(&store, &campaign.id, "alice", &list)
+            .unwrap()
+            .is_empty());
+        assert_eq!(
+            workspace(&store, &campaign.id, &gm, &list).unwrap().len(),
+            1
+        );
+        campaign.gm_id = "bob".into();
+        store.put_campaign(&campaign).unwrap();
+        let mut host_note = request(&campaign.id, "host-note", "directed");
+        host_note.body =
+            serde_json::json!({"version": 1, "recipient_id": gm, "text": "hello"}).to_string();
+        workspace(&store, &campaign.id, "bob", &host_note).unwrap();
+        assert!(workspace(&store, &campaign.id, &gm, &list)
+            .unwrap()
+            .iter()
+            .any(|r| r.id == "host-note"));
+        campaign.gm_id = gm.clone();
+        store.put_campaign(&campaign).unwrap();
+        assert_eq!(
+            workspace(&store, &campaign.id, "bob", &host_note)
+                .unwrap_err()
+                .code,
+            "permission"
+        );
+        campaign.gm_id = "bob".into();
+        store.put_campaign(&campaign).unwrap();
+        assert_eq!(
+            workspace(&store, &campaign.id, &gm, &note)
+                .unwrap_err()
+                .code,
+            "permission"
+        );
     }
     #[test]
     fn workspace_moderation_membership_pagination_and_receipts() {

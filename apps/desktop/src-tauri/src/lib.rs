@@ -394,6 +394,7 @@ async fn campaign_workspace(
             ServerMessage::WorkspaceResult {
                 request_id,
                 records,
+                recipient_ids,
             } => {
                 let more = records.len() == 32;
                 if let Some(last) = records.last() {
@@ -404,6 +405,7 @@ async fn campaign_workspace(
                     return Ok(ServerMessage::WorkspaceResult {
                         request_id,
                         records: all,
+                        recipient_ids,
                     });
                 }
             }

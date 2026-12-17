@@ -30,4 +30,26 @@ describe("campaign journal", () => {
     );
     expect(html).toContain("Draft handout");
   });
+  it("offers directed notes to the GM and a From GM journal filter", () => {
+    const gm = renderToStaticMarkup(
+      <CampaignNotebook
+        campaignId="c"
+        playerId="gm"
+        connected={false}
+        mode="notes"
+        isGm
+      />,
+    );
+    const player = renderToStaticMarkup(
+      <CampaignNotebook
+        campaignId="c"
+        playerId="p"
+        connected={false}
+        mode="journal"
+        isGm={false}
+      />,
+    );
+    expect(gm).toContain("To a player");
+    expect(player).toContain("Player Journal");
+  });
 });

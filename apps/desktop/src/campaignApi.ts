@@ -8,7 +8,8 @@ export type WorkspaceKind =
   | "encounter"
   | "handout"
   | "personal"
-  | "shared";
+  | "shared"
+  | "directed";
 export type WorkspaceRecord = {
   id: string;
   revision: number;
@@ -30,7 +31,11 @@ export type WorkspaceRequest = {
   operation_id: string;
 };
 export async function campaignWorkspace<
-  T = { type: "workspace_result"; records: WorkspaceRecord[] },
+  T = {
+    type: "workspace_result";
+    records: WorkspaceRecord[];
+    recipient_ids?: string[];
+  },
 >(request: WorkspaceRequest): Promise<T> {
   return call<T>("campaign_workspace", { request });
 }

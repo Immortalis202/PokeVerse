@@ -6,8 +6,15 @@ import "./themes.css";
 (window as any).isTauri = true;
 let records: any[] = [];
 (window as any).__TAURI_INTERNALS__ = {
-  invoke: async (command: string) => {
-    if (command === "campaign_workspace") return { records };
+  invoke: async (command: string, args: any) => {
+    if (command === "campaign_workspace") {
+      if (args.request.operation === "put") {
+        const saved = { ...args.request, author_id: "gm", revision: 1 };
+        records = [...records.filter((r) => r.id !== saved.id), saved];
+        return { records: [saved], recipient_ids: ["player"] };
+      }
+      return { records, recipient_ids: ["player"] };
+    }
     throw new Error(`Unexpected synthetic command: ${command}`);
   },
   transformCallback: () => 1,
@@ -111,20 +118,29 @@ async function main() {
   const catalog: any = { species: [] };
   function App() {
     const [journal, setJournal] = useState(false);
+    const [playerView, setPlayerView] = useState(false);
     return (
       <div className="app-shell">
         <aside className="sidebar" aria-label="Navigation" />
         <main>
+          <button
+            onClick={() => {
+              setPlayerView(true);
+              setJournal(true);
+            }}
+          >
+            Open player journal
+          </button>
           <button onClick={() => setJournal(!journal)}>
             {journal ? "Campaign workspace" : "Open Journal"}
           </button>
           {journal ? (
             <CampaignNotebook
               campaignId={campaign.id}
-              playerId="gm"
+              playerId={playerView ? "player" : "gm"}
               connected
               mode="journal"
-              isGm
+              isGm={!playerView}
               campaign={campaign}
             />
           ) : (

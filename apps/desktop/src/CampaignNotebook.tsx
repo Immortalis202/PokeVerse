@@ -7,6 +7,7 @@ import {
   readHandout,
   writeHandout,
 } from "./handoutImages";
+import { readDirectedNote, writeDirectedNote } from "./directedNote";
 import { readNote, writeNote } from "./campaignNotes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -67,6 +68,7 @@ export default function CampaignNotebook({
   const [filter, setFilter] = useState(
     mode === "journal" ? "handout" : mode === "notes" ? "note" : "handout",
   );
+  const [members, setMembers] = useState<string[] | null>(null);
   const [search, setSearch] = useState("");
   const [showArchived, setShowArchived] = useState(false);
   const [dirty, setDirty] = useState(false);
@@ -95,10 +97,11 @@ export default function CampaignNotebook({
     try {
       const result = await workspaceList(campaignId);
       setRecords(result.records);
+      setMembers(result.recipient_ids?.filter((id) => id !== playerId) ?? null);
     } catch (e) {
       setStatus(message(e));
     }
-  }, [campaignId, connected]);
+  }, [campaignId, connected, playerId]);
   useEffect(() => {
     void load();
     if (!connected) return;
@@ -153,6 +156,14 @@ export default function CampaignNotebook({
       return;
     }
     if (saving) return;
+    if (
+      item.kind === "directed" &&
+      (!readDirectedNote(item.body).recipient_id ||
+        !readDirectedNote(item.body).text.trim())
+    ) {
+      setStatus("Choose a recipient and enter text before saving.");
+      return;
+    }
     setSaving(true);
     setStatus("Saving…");
     try {
@@ -209,13 +220,13 @@ export default function CampaignNotebook({
     (r) =>
       r.kind === filter &&
       (showArchived ? r.archived : !r.archived) &&
-      `${r.title}\n${r.kind === "handout" ? readHandout(r.body).text : r.body}`
+      `${r.title}\n${r.kind === "handout" ? readHandout(r.body).text : r.kind === "directed" ? readDirectedNote(r.body).text : r.body}`
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
   const editable =
     draft &&
-    (draft.kind === "note"
+    (draft.kind === "note" || draft.kind === "directed"
       ? isGm
       : draft.kind === "handout"
         ? isGm
@@ -226,6 +237,8 @@ export default function CampaignNotebook({
     if (!latest || latest.revision !== draft.revision) setDraft(latest ?? null);
   }, [records, connected, draft, editable, saving]);
   const note = draft?.kind === "note" ? readNote(draft.body) : null;
+  const directed =
+    draft?.kind === "directed" ? readDirectedNote(draft.body) : null;
   const handout = draft?.kind === "handout" ? readHandout(draft.body) : null;
   const linkOptions = [
     ...records
@@ -300,14 +313,16 @@ export default function CampaignNotebook({
       </h2>
       <p className="notebook-audience">
         {mode === "notes"
-          ? "GM only · Private campaign notes"
+          ? "Private GM notes and notes addressed to a player"
           : mode === "handouts"
             ? "Party handouts · Manage what players can see"
             : journalTab === "handout"
               ? "Shared by the GM with the party"
-              : filter === "personal"
-                ? "Only you can see your notes"
-                : "Shared with the party"}
+              : filter === "directed"
+                ? "Private notes from the GM"
+                : filter === "personal"
+                  ? "Only you can see your notes"
+                  : "Shared with the party"}
       </p>
       {!connected && (
         <p role="status">
@@ -360,6 +375,18 @@ export default function CampaignNotebook({
                 My notes
               </button>
               <button
+                aria-pressed={filter === "directed"}
+                onClick={() =>
+                  guarded(() => {
+                    setDraft(null);
+                    setDirty(false);
+                    setFilter("directed");
+                  })
+                }
+              >
+                From GM
+              </button>
+              <button
                 aria-pressed={filter === "shared"}
                 onClick={() =>
                   guarded(() => {
@@ -374,6 +401,34 @@ export default function CampaignNotebook({
             </nav>
           )}
         </>
+      )}
+      {mode === "notes" && (
+        <nav aria-label="GM note filters">
+          <button
+            aria-pressed={filter === "note"}
+            onClick={() =>
+              guarded(() => {
+                setFilter("note");
+                setDraft(null);
+                setDirty(false);
+              })
+            }
+          >
+            GM only
+          </button>
+          <button
+            aria-pressed={filter === "directed"}
+            onClick={() =>
+              guarded(() => {
+                setFilter("directed");
+                setDraft(null);
+                setDirty(false);
+              })
+            }
+          >
+            To a player
+          </button>
+        </nav>
       )}
       <div className="notebook-layout">
         <div className="notebook-list">
@@ -393,7 +448,18 @@ export default function CampaignNotebook({
             (mode === "journal" && filter === "personal")) && (
             <button
               onClick={() =>
-                choose(newDraft(filter as WorkspaceKind, playerId))
+                choose(
+                  filter === "directed"
+                    ? {
+                        ...newDraft("directed", playerId),
+                        body: writeDirectedNote({
+                          version: 1,
+                          recipient_id: "",
+                          text: "",
+                        }),
+                      }
+                    : newDraft(filter as WorkspaceKind, playerId),
+                )
               }
             >
               <Plus size={16} aria-hidden="true" /> New note
@@ -449,20 +515,76 @@ export default function CampaignNotebook({
             <p className="notebook-audience notebook-privacy">
               {draft.kind === "note" ||
               draft.kind === "personal" ||
+              draft.kind === "directed" ||
               draft.archived ? (
                 <LockKeyhole size={14} aria-hidden="true" />
               ) : (
                 <Users size={14} aria-hidden="true" />
               )}{" "}
-              {draft.kind === "note"
-                ? "Private · GM only"
-                : draft.kind === "personal"
-                  ? "Private · Only you"
-                  : draft.archived
-                    ? "Withdrawn · Not visible to the party"
-                    : "Shared with the party"}
+              {draft.kind === "directed"
+                ? draft.archived
+                  ? "Archived · GM only"
+                  : isGm
+                    ? "Private · GM and selected player"
+                    : "Private · From GM"
+                : draft.kind === "note"
+                  ? "Private · GM only"
+                  : draft.kind === "personal"
+                    ? "Private · Only you"
+                    : draft.archived
+                      ? "Withdrawn · Not visible to the party"
+                      : "Shared with the party"}
               {!editable ? " · Read only" : ""}
             </p>
+            {directed && isGm && (
+              <label>
+                Recipient{" "}
+                <select
+                  value={directed.recipient_id}
+                  disabled={draft.revision > 0 || saving}
+                  onChange={(e) =>
+                    edit({
+                      body: writeDirectedNote({
+                        ...directed,
+                        recipient_id: e.target.value,
+                      }),
+                    })
+                  }
+                >
+                  <option value="">Choose a player</option>
+                  {directed.recipient_id &&
+                    !members?.includes(directed.recipient_id) && (
+                      <option value={directed.recipient_id}>
+                        {directed.recipient_id}
+                      </option>
+                    )}
+                  {(members ?? []).map((id) => (
+                    <option key={id} value={id}>
+                      {Object.values(campaign?.sheets ?? {})
+                        .filter(
+                          (s) =>
+                            s &&
+                            !s.archived &&
+                            s.kind === "trainer" &&
+                            s.owner_id === id,
+                        )
+                        .map((s) => s!.name)
+                        .join(", ") || id}
+                    </option>
+                  ))}
+                </select>
+                {!members?.length && draft.revision === 0 && (
+                  <small>
+                    {members === null
+                      ? "Player list unavailable. Connect to a server that supports directed notes."
+                      : "No other players have joined this campaign yet."}
+                  </small>
+                )}
+                {draft.revision > 0 && (
+                  <small>Recipient cannot be changed after saving.</small>
+                )}
+              </label>
+            )}
             <label>
               Title{" "}
               <input
@@ -476,15 +598,22 @@ export default function CampaignNotebook({
               <textarea
                 ref={bodyRef}
                 rows={14}
-                value={note?.text ?? handout?.text ?? draft.body}
+                value={
+                  note?.text ?? handout?.text ?? directed?.text ?? draft.body
+                }
                 readOnly={!editable || saving}
                 onChange={(e) =>
                   edit({
                     body: note
                       ? writeNote({ ...note, text: e.target.value })
-                      : handout
-                        ? writeHandout({ ...handout, text: e.target.value })
-                        : e.target.value,
+                      : directed
+                        ? writeDirectedNote({
+                            ...directed,
+                            text: e.target.value,
+                          })
+                        : handout
+                          ? writeHandout({ ...handout, text: e.target.value })
+                          : e.target.value,
                   })
                 }
               />
@@ -680,7 +809,14 @@ export default function CampaignNotebook({
             {editable && (
               <>
                 <button
-                  disabled={!dirty || !connected || saving || converting}
+                  disabled={
+                    !dirty ||
+                    !connected ||
+                    saving ||
+                    converting ||
+                    (!!directed &&
+                      (!directed.recipient_id || !directed.text.trim()))
+                  }
                   onClick={() => void save()}
                 >
                   Save
@@ -832,7 +968,9 @@ export default function CampaignNotebook({
           <pre>
             {conflict.kind === "note"
               ? readNote(conflict.body).text
-              : conflict.body}
+              : conflict.kind === "directed"
+                ? readDirectedNote(conflict.body).text
+                : conflict.body}
           </pre>
           <button
             onClick={() => {

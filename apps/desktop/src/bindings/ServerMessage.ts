@@ -11,6 +11,7 @@ export type ServerMessage =
       type: "workspace_result";
       request_id: string;
       records: Array<WorkspaceRecord>;
+      recipient_ids: Array<string>;
     }
   | { type: "portrait"; request_id: string; rgba: string }
   | {
