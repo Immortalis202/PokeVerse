@@ -889,3 +889,89 @@ async fn table_changes_fail_at_once_while_disconnected() {
     ash.message("table", |_| true).await;
     service.shutdown().await;
 }
+
+// ---- Fog of war (phase 2, step F1). ----
+
+fn rect(reveal: bool, x0: i32, y0: i32, x1: i32, y1: i32) -> FogShape {
+    FogShape {
+        reveal,
+        points: vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+    }
+}
+
+#[tokio::test]
+async fn fog_hides_the_gms_tokens_from_players_but_not_the_partys() {
+    let mut t = table(Policy::default()).await;
+    let scene = t.scene.clone();
+    let view =
+        t.gm.ok(TableOp::AddToken {
+            scene_id: scene.clone(),
+            x: 100.0,
+            y: 100.0,
+            token: settings("Wild", None, false),
+        })
+        .await;
+    let wild = view.scenes[0].tokens[2].id.clone();
+    t.gm.ok(TableOp::SetFog {
+        scene_id: scene.clone(),
+        enabled: true,
+    })
+    .await;
+    t.misty.drain().await;
+    t.ash.drain().await;
+    // All covered: the wild token is gone for players, Ash's stays for all.
+    let view = t.misty.read_table().await;
+    assert_eq!(token_ids(&view), [t.ash_token.as_str()]);
+    assert!(view.scenes[0].fog.enabled);
+    assert_eq!(token_ids(&t.ash.read_table().await), [t.ash_token.as_str()]);
+
+    // Its drags stay with the GM while it stands in fog.
+    let drag = |x: f64| LiveOp::Drag {
+        scene_id: scene.clone(),
+        token_id: wild.clone(),
+        x,
+        y: x,
+    };
+    t.gm.live(drag(110.0)).await;
+    assert!(t.misty.drain().await.is_empty());
+
+    t.gm.ok(TableOp::AddFog {
+        scene_id: scene.clone(),
+        shape: rect(true, 0, 0, 300, 300),
+    })
+    .await;
+    let seen = t.misty.drain().await;
+    let Some(ServerMessage::Table { view }) = seen.last() else {
+        panic!("{seen:?}")
+    };
+    assert_eq!(token_ids(view).len(), 2);
+    // Uncovered, it shows while dragged in the open, not into the fog.
+    t.gm.live(drag(120.0)).await;
+    assert_eq!(t.misty.drain().await.len(), 1);
+    t.gm.live(drag(900.0)).await;
+    assert!(t.misty.drain().await.is_empty());
+
+    // Fog outlives a restart.
+    let saved = t.gm.read_table().await;
+    t.service.shutdown().await;
+    let service = Service::start(&t.config).await.unwrap();
+    t.gm.connect(&service, &t.token).await;
+    assert_eq!(t.gm.read_table().await.scenes[0].fog, saved.scenes[0].fog);
+    service.shutdown().await;
+}
+
+#[tokio::test]
+async fn players_cannot_touch_the_fog() {
+    let mut t = table(Policy::default()).await;
+    let op = TableOp::SetFog {
+        scene_id: t.scene.clone(),
+        enabled: true,
+    };
+    assert_eq!(t.ash.refused(op).await, "permission");
+    let op = TableOp::AddFog {
+        scene_id: t.scene.clone(),
+        shape: rect(true, 0, 0, 10, 10),
+    };
+    assert_eq!(t.ash.refused(op).await, "permission");
+    t.service.shutdown().await;
+}

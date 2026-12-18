@@ -30,6 +30,11 @@ pub const MAX_COORD: f64 = 100_000.0;
 /// Identifiers chosen by the server, and ids referring to sheets, players
 /// and species.
 const MAX_ID: usize = 64;
+/// Fog points in one scene, all shapes together: keeps the table view, sent
+/// whole after every change, small.
+pub const MAX_FOG_POINTS: usize = 2000;
+/// Corners of one fog shape.
+pub const MAX_SHAPE_POINTS: usize = 64;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
@@ -48,6 +53,31 @@ pub struct Scene {
     pub settings: SceneSettings,
     /// Drawing order: later tokens are drawn above earlier ones.
     pub tokens: Vec<Token>,
+    /// Kept apart from `settings`, like token places: applying scene
+    /// settings never undoes fog the GM just drew.
+    #[serde(default)]
+    pub fog: Fog,
+}
+
+/// Fog of war over a scene. When enabled, everything starts covered and
+/// the shapes apply in order: each uncovers or covers the area inside it,
+/// and a later shape wins where shapes overlap. Fog hides the map from
+/// players only on screen (they download the whole image), but tokens
+/// under it are removed from their views ([`view_for`]).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct Fog {
+    pub enabled: bool,
+    pub shapes: Vec<FogShape>,
+}
+
+/// A simple polygon (a rectangle is four corners) in whole map pixels.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct FogShape {
+    /// Uncovers the area when true, covers it again when false.
+    pub reveal: bool,
+    pub points: Vec<[i32; 2]>,
 }
 
 /// Everything about a scene the GM sets in one go.
@@ -170,6 +200,26 @@ pub enum TableOp {
     RemoveToken {
         scene_id: String,
         token_id: String,
+    },
+    /// Turns a scene's fog on (everything covered but what shapes uncover)
+    /// or off; its shapes are kept either way.
+    SetFog {
+        scene_id: String,
+        enabled: bool,
+    },
+    AddFog {
+        scene_id: String,
+        shape: FogShape,
+    },
+    /// Removes the latest fog shape.
+    UndoFog {
+        scene_id: String,
+    },
+    /// Removes every fog shape, leaving the scene all covered, or all
+    /// uncovered when `reveal`.
+    ClearFog {
+        scene_id: String,
+        reveal: bool,
     },
 }
 
@@ -380,6 +430,7 @@ pub fn apply(
                 id: new_id.into(),
                 settings: scene.clone(),
                 tokens: vec![],
+                fog: Fog::default(),
             });
         }
         TableOp::UpdateScene { scene_id, scene } => {
@@ -473,6 +524,37 @@ pub fn apply(
             let index = token_index(scene, token_id)?;
             scene.tokens.remove(index);
         }
+        TableOp::SetFog { scene_id, enabled } => {
+            scene_mut(&mut next, scene_id)?.fog.enabled = *enabled;
+        }
+        TableOp::AddFog { scene_id, shape } => {
+            check_shape(shape)?;
+            let fog = &mut scene_mut(&mut next, scene_id)?.fog;
+            let used: usize = fog.shapes.iter().map(|s| s.points.len()).sum();
+            if used + shape.points.len() > MAX_FOG_POINTS {
+                return Err(AppError::new(
+                    "limit",
+                    "This scene's fog is too detailed; undo shapes or cover everything to start again",
+                ));
+            }
+            fog.shapes.push(shape.clone());
+        }
+        TableOp::UndoFog { scene_id } => {
+            if scene_mut(&mut next, scene_id)?.fog.shapes.pop().is_none() {
+                return Err(missing("There is no fog shape to undo"));
+            }
+        }
+        TableOp::ClearFog { scene_id, reveal } => {
+            let fog = &mut scene_mut(&mut next, scene_id)?.fog;
+            fog.shapes.clear();
+            if *reveal {
+                let far = MAX_COORD as i32;
+                fog.shapes.push(FogShape {
+                    reveal: true,
+                    points: vec![[-far, -far], [far, -far], [far, far], [-far, far]],
+                });
+            }
+        }
     }
     next.revision = table
         .revision
@@ -522,8 +604,123 @@ pub fn authorize_live(table: &Tabletop, ctx: &Context, actor: &str, op: &LiveOp)
     Ok(())
 }
 
+/// Whether a token at (`x`, `y`) is shown to players (never to the GM, who
+/// sees everything): never when hidden; always when it belongs to a player,
+/// theirs or another's (the party knows where its members are); otherwise
+/// only outside fog.
+fn seen_at(scene: &Scene, ctx: &Context, token: &Token, x: f64, y: f64) -> bool {
+    let settings = &token.settings;
+    if settings.hidden {
+        return false;
+    }
+    let party = settings
+        .owner_id
+        .as_deref()
+        .is_some_and(|owner| !ctx.is_gm(owner));
+    party || !covered(&scene.fog, x, y)
+}
+
+/// Whether the point (`x`, `y`) is under the fog: after its shapes apply in
+/// order, starting all covered. Never when the fog is off.
+pub fn covered(fog: &Fog, x: f64, y: f64) -> bool {
+    if !fog.enabled {
+        return false;
+    }
+    fog.shapes.iter().fold(true, |covered, shape| {
+        if inside(&shape.points, x, y) {
+            !shape.reveal
+        } else {
+            covered
+        }
+    })
+}
+/// Even-odd ray casting. Fog shapes are simple polygons, so this agrees with
+/// how the board fills them.
+fn inside(points: &[[i32; 2]], x: f64, y: f64) -> bool {
+    let mut inside = false;
+    let mut j = points.len() - 1;
+    for i in 0..points.len() {
+        let (xi, yi) = (points[i][0] as f64, points[i][1] as f64);
+        let (xj, yj) = (points[j][0] as f64, points[j][1] as f64);
+        if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
+/// A fog shape must be a simple polygon of 3–64 distinct corners within the
+/// table, with some area: then every engine fills it the same way.
+fn check_shape(shape: &FogShape) -> Result<()> {
+    let points = &shape.points;
+    if !(3..=MAX_SHAPE_POINTS).contains(&points.len()) {
+        return Err(invalid(&format!(
+            "A fog shape has 3–{MAX_SHAPE_POINTS} corners"
+        )));
+    }
+    let far = MAX_COORD as i32;
+    if points.iter().any(|p| p[0].abs() > far || p[1].abs() > far) {
+        return Err(invalid("Fog is outside the table"));
+    }
+    for (i, p) in points.iter().enumerate() {
+        if points[i + 1..].contains(p) {
+            return Err(invalid("A fog shape repeats a corner"));
+        }
+    }
+    let twice_area: i64 = (0..points.len())
+        .map(|i| {
+            let (a, b) = (points[i], points[(i + 1) % points.len()]);
+            a[0] as i64 * b[1] as i64 - b[0] as i64 * a[1] as i64
+        })
+        .sum();
+    if twice_area == 0 {
+        return Err(invalid("A fog shape needs some area"));
+    }
+    let n = points.len();
+    for i in 0..n {
+        for j in i + 1..n {
+            // Neighbouring edges share a corner; every other pair must not touch.
+            if j == i + 1 || (i == 0 && j == n - 1) {
+                continue;
+            }
+            let (a, b) = (points[i], points[(i + 1) % n]);
+            let (c, d) = (points[j], points[(j + 1) % n]);
+            if segments_touch(a, b, c, d) {
+                return Err(invalid("A fog shape must not cross itself"));
+            }
+        }
+    }
+    Ok(())
+}
+fn segments_touch(a: [i32; 2], b: [i32; 2], c: [i32; 2], d: [i32; 2]) -> bool {
+    fn orient(p: [i32; 2], q: [i32; 2], r: [i32; 2]) -> i64 {
+        let cross = (q[0] as i64 - p[0] as i64) * (r[1] as i64 - p[1] as i64)
+            - (q[1] as i64 - p[1] as i64) * (r[0] as i64 - p[0] as i64);
+        cross.signum()
+    }
+    fn on_segment(p: [i32; 2], q: [i32; 2], r: [i32; 2]) -> bool {
+        r[0] >= p[0].min(q[0])
+            && r[0] <= p[0].max(q[0])
+            && r[1] >= p[1].min(q[1])
+            && r[1] <= p[1].max(q[1])
+    }
+    let (o1, o2, o3, o4) = (
+        orient(a, b, c),
+        orient(a, b, d),
+        orient(c, d, a),
+        orient(c, d, b),
+    );
+    (o1 != o2 && o3 != o4)
+        || (o1 == 0 && on_segment(a, b, c))
+        || (o2 == 0 && on_segment(a, b, d))
+        || (o3 == 0 && on_segment(c, d, a))
+        || (o4 == 0 && on_segment(c, d, b))
+}
+
 /// Whether `viewer` should receive a live operation: the GM receives all;
-/// players only those in the shown scene, and no drags of hidden tokens.
+/// players only those in the shown scene, no drags of tokens they cannot
+/// see, and no drags through fog of tokens that hide in it.
 pub fn live_visible(table: &Tabletop, ctx: &Context, viewer: &str, op: &LiveOp) -> bool {
     if ctx.is_gm(viewer) {
         return true;
@@ -536,20 +733,26 @@ pub fn live_visible(table: &Tabletop, ctx: &Context, viewer: &str, op: &LiveOp) 
     }
     match op {
         LiveOp::Drag {
-            scene_id, token_id, ..
+            scene_id,
+            token_id,
+            x,
+            y,
         } => table
             .scenes
             .iter()
             .find(|s| &s.id == scene_id)
-            .and_then(|s| s.tokens.iter().find(|t| &t.id == token_id))
-            .is_some_and(|t| !t.settings.hidden),
+            .and_then(|s| Some((s, s.tokens.iter().find(|t| &t.id == token_id)?)))
+            .is_some_and(|(s, t)| {
+                // Seen where it is saved (so the player has it) and where it goes.
+                seen_at(s, ctx, t, t.x, t.y) && seen_at(s, ctx, t, *x, *y)
+            }),
         LiveOp::Ping { .. } => true,
     }
 }
 
 /// The table as `player` sees it: everything for the GM; for players only
-/// the shown scene, without hidden tokens. The table itself is never
-/// replaced by a view.
+/// the shown scene, without hidden tokens or the GM's and unowned tokens
+/// under fog. The table itself is never replaced by a view.
 pub fn view_for(table: &Tabletop, ctx: &Context, player: &str) -> Tabletop {
     if ctx.is_gm(player) {
         return table.clone();
@@ -567,9 +770,10 @@ pub fn view_for(table: &Tabletop, ctx: &Context, player: &str) -> Tabletop {
                 tokens: s
                     .tokens
                     .iter()
-                    .filter(|t| !t.settings.hidden)
+                    .filter(|t| seen_at(s, ctx, t, t.x, t.y))
                     .cloned()
                     .collect(),
+                fog: s.fog.clone(),
             })
             .collect(),
     }
@@ -1029,5 +1233,281 @@ mod tests {
         })
         .unwrap();
         assert_eq!(live["type"], "ping");
+    }
+
+    // ---- Fog of war. ----
+
+    fn rect(reveal: bool, x0: i32, y0: i32, x1: i32, y1: i32) -> FogShape {
+        FogShape {
+            reveal,
+            points: vec![[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+        }
+    }
+    fn fog(table: &Tabletop, op: impl Fn(String) -> TableOp) -> Tabletop {
+        gm(table, op("s1".into()), "")
+    }
+    /// The test table with fog on and the area (0,0)–(200,200) uncovered:
+    /// Ash's token at (100,100) and the foe at (300,300).
+    fn fogged() -> Tabletop {
+        let t = fog(&table(), |scene_id| TableOp::SetFog {
+            scene_id,
+            enabled: true,
+        });
+        fog(&t, |scene_id| TableOp::AddFog {
+            scene_id,
+            shape: rect(true, 0, 0, 200, 200),
+        })
+    }
+
+    #[test]
+    fn fog_shapes_apply_in_order_over_an_all_covered_scene() {
+        let mut f = Fog {
+            enabled: true,
+            shapes: vec![],
+        };
+        assert!(covered(&f, 50.0, 50.0));
+        f.shapes.push(rect(true, 0, 0, 100, 100));
+        assert!(!covered(&f, 50.0, 50.0));
+        assert!(covered(&f, 150.0, 50.0));
+        // A later cover wins inside the earlier reveal, and only there.
+        f.shapes.push(rect(false, 40, 40, 60, 60));
+        assert!(covered(&f, 50.0, 50.0));
+        assert!(!covered(&f, 20.0, 20.0));
+        // A polygon: a triangle uncovering its own inside only.
+        f.shapes.push(FogShape {
+            reveal: true,
+            points: vec![[200, 0], [300, 0], [200, 100]],
+        });
+        assert!(!covered(&f, 220.0, 20.0));
+        assert!(covered(&f, 290.0, 90.0));
+        f.enabled = false;
+        assert!(!covered(&f, 999.0, 999.0));
+    }
+
+    #[test]
+    fn players_lose_the_gms_tokens_under_fog_but_never_the_partys() {
+        let t = fogged();
+        // The foe (unowned) stands in fog: gone for players, kept for the GM.
+        let view = view_for(&t, &ctx(), "misty");
+        let ids: Vec<_> = view.scenes[0]
+            .tokens
+            .iter()
+            .map(|t| t.id.as_str())
+            .collect();
+        assert_eq!(ids, ["ash-t"]);
+        assert_eq!(view.scenes[0].fog, t.scenes[0].fog);
+        assert_eq!(view_for(&t, &ctx(), "gm").scenes[0].tokens.len(), 2);
+
+        // Ash walks into the fog: still seen by Ash and by the rest of the party.
+        let deep = apply(&t, &ctx(), "ash", &move_op("ash-t"), "").unwrap();
+        let deep = apply(
+            &deep,
+            &ctx(),
+            "ash",
+            &TableOp::MoveToken {
+                scene_id: "s1".into(),
+                token_id: "ash-t".into(),
+                x: 500.0,
+                y: 500.0,
+            },
+            "",
+        )
+        .unwrap();
+        for player in ["ash", "misty"] {
+            let ids: Vec<_> = view_for(&deep, &ctx(), player).scenes[0]
+                .tokens
+                .iter()
+                .map(|t| t.id.clone())
+                .collect();
+            assert_eq!(ids, ["ash-t"], "{player}");
+        }
+
+        // A token the GM keeps for themself hides in fog like an unowned one.
+        let mut gms = token("Rival");
+        gms.owner_id = Some("gm".into());
+        let t = gm(
+            &t,
+            TableOp::UpdateToken {
+                scene_id: "s1".into(),
+                token_id: "foe".into(),
+                token: gms,
+            },
+            "",
+        );
+        assert_eq!(view_for(&t, &ctx(), "ash").scenes[0].tokens.len(), 1);
+
+        // Uncovering the foe's spot shows it; turning fog off shows everything.
+        let lit = fog(&t, |scene_id| TableOp::AddFog {
+            scene_id,
+            shape: rect(true, 250, 250, 350, 350),
+        });
+        assert_eq!(view_for(&lit, &ctx(), "ash").scenes[0].tokens.len(), 2);
+        let off = fog(&t, |scene_id| TableOp::SetFog {
+            scene_id,
+            enabled: false,
+        });
+        assert_eq!(view_for(&off, &ctx(), "ash").scenes[0].tokens.len(), 2);
+    }
+
+    #[test]
+    fn drags_through_fog_reach_players_only_for_party_tokens() {
+        let t = fogged();
+        let drag = |token_id: &str, x: f64| LiveOp::Drag {
+            scene_id: "s1".into(),
+            token_id: token_id.into(),
+            x,
+            y: 100.0,
+        };
+        // The foe is in fog where it stands: none of its drags show.
+        assert!(!live_visible(&t, &ctx(), "misty", &drag("foe", 100.0)));
+        let lit = fog(&t, |scene_id| TableOp::AddFog {
+            scene_id,
+            shape: rect(true, 250, 0, 350, 350),
+        });
+        // Uncovered now, it shows while dragged in the open, not into fog.
+        assert!(live_visible(&lit, &ctx(), "misty", &drag("foe", 300.0)));
+        assert!(!live_visible(&lit, &ctx(), "misty", &drag("foe", 700.0)));
+        assert!(live_visible(&lit, &ctx(), "gm", &drag("foe", 700.0)));
+        // Ash's token shows anywhere.
+        assert!(live_visible(&t, &ctx(), "misty", &drag("ash-t", 700.0)));
+    }
+
+    #[test]
+    fn fog_is_the_gms_and_survives_scene_settings() {
+        let t = fogged();
+        for op in [
+            TableOp::SetFog {
+                scene_id: "s1".into(),
+                enabled: false,
+            },
+            TableOp::AddFog {
+                scene_id: "s1".into(),
+                shape: rect(true, 0, 0, 10, 10),
+            },
+            TableOp::UndoFog {
+                scene_id: "s1".into(),
+            },
+            TableOp::ClearFog {
+                scene_id: "s1".into(),
+                reveal: true,
+            },
+        ] {
+            assert_eq!(code(apply(&t, &ctx(), "ash", &op, "")), "permission");
+        }
+        let renamed = gm(
+            &t,
+            TableOp::UpdateScene {
+                scene_id: "s1".into(),
+                scene: scene("Renamed"),
+            },
+            "",
+        );
+        assert_eq!(renamed.scenes[0].fog, t.scenes[0].fog);
+    }
+
+    #[test]
+    fn fog_can_be_undone_and_cleared_either_way() {
+        let t = fogged();
+        let undone = fog(&t, |scene_id| TableOp::UndoFog { scene_id });
+        assert!(undone.scenes[0].fog.shapes.is_empty());
+        assert_eq!(
+            code(apply(
+                &undone,
+                &ctx(),
+                "gm",
+                &TableOp::UndoFog {
+                    scene_id: "s1".into()
+                },
+                ""
+            )),
+            "missing"
+        );
+        let dark = fog(&t, |scene_id| TableOp::ClearFog {
+            scene_id,
+            reveal: false,
+        });
+        assert!(dark.scenes[0].fog.shapes.is_empty());
+        assert!(covered(&dark.scenes[0].fog, 100.0, 100.0));
+        let bright = fog(&t, |scene_id| TableOp::ClearFog {
+            scene_id,
+            reveal: true,
+        });
+        let far = MAX_COORD - 1.0;
+        assert!(!covered(&bright.scenes[0].fog, -far, far));
+        assert!(bright.scenes[0].fog.enabled);
+    }
+
+    #[test]
+    fn fog_shapes_are_simple_polygons_within_limits() {
+        let t = fogged();
+        let add = |points: Vec<[i32; 2]>| {
+            apply(
+                &t,
+                &ctx(),
+                "gm",
+                &TableOp::AddFog {
+                    scene_id: "s1".into(),
+                    shape: FogShape {
+                        reveal: true,
+                        points,
+                    },
+                },
+                "",
+            )
+        };
+        assert_eq!(code(add(vec![[0, 0], [10, 0]])), "validation");
+        assert_eq!(code(add(vec![[0, 0]; 65])), "validation");
+        // A bow tie crosses itself.
+        assert_eq!(
+            code(add(vec![[0, 0], [10, 10], [10, 0], [0, 10]])),
+            "validation"
+        );
+        assert_eq!(
+            code(add(vec![[0, 0], [10, 0], [10, 0], [0, 10]])),
+            "validation"
+        );
+        assert_eq!(code(add(vec![[0, 0], [5, 5], [10, 10]])), "validation");
+        let far = MAX_COORD as i32 + 1;
+        assert_eq!(code(add(vec![[0, 0], [far, 0], [0, 10]])), "validation");
+        // A corner touching another edge counts as crossing.
+        assert_eq!(
+            code(add(vec![[0, 0], [10, 0], [10, 10], [5, 0], [0, 10]])),
+            "validation"
+        );
+        // Concave but simple is fine.
+        assert!(add(vec![[0, 0], [10, 0], [10, 10], [5, 3], [0, 10]]).is_ok());
+
+        // All shapes together stay within the scene's budget.
+        let mut t = fog(&table(), |scene_id| TableOp::SetFog {
+            scene_id,
+            enabled: true,
+        });
+        for i in 0..MAX_FOG_POINTS / 4 {
+            let x = i as i32 * 3;
+            t = fog(&t, |scene_id| TableOp::AddFog {
+                scene_id,
+                shape: rect(true, x, 0, x + 2, 2),
+            });
+        }
+        let over = apply(
+            &t,
+            &ctx(),
+            "gm",
+            &TableOp::AddFog {
+                scene_id: "s1".into(),
+                shape: rect(true, 0, 10, 2, 12),
+            },
+            "",
+        );
+        assert_eq!(code(over), "limit");
+    }
+
+    #[test]
+    fn tables_saved_before_fog_load_without_it() {
+        let t = table();
+        let mut json = serde_json::to_value(&t).unwrap();
+        json["scenes"][0].as_object_mut().unwrap().remove("fog");
+        let loaded: Tabletop = serde_json::from_value(json).unwrap();
+        assert_eq!(loaded.scenes[0].fog, Fog::default());
     }
 }

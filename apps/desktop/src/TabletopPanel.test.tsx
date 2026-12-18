@@ -6,6 +6,7 @@ import type { Tabletop } from "./bindings/Tabletop";
 import { newSheet } from "./sheets";
 
 const grid = { cell: 70, offset_x: 0, offset_y: 0, shown: true };
+const fog = { enabled: false, shapes: [] };
 const view: Tabletop = {
   revision: 3,
   active_scene: "s1",
@@ -32,11 +33,13 @@ const view: Tabletop = {
           },
         },
       ],
+      fog,
     },
     {
       id: "s2",
       settings: { name: "Secret lair", map: null, grid },
       tokens: [],
+      fog,
     },
   ],
 };

@@ -283,11 +283,63 @@ environment); it needs the manual checks of step 6.
 **Phase 1 is complete.** It awaits the manual checks in
 [Tabletop acceptance](tabletop-acceptance.md). Next: fog of war.
 
+## Phase 2: fog of war
+
+### Decisions
+
+| Topic             | Decision                                                                                                                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Model             | Shapes, not grid cells: rectangles (snapped to the grid when snapping is on) and polygons, each uncovering or covering. Everything starts covered; shapes apply in order and a later one wins. Fog survives a re-aligned grid. |
+| Party tokens      | A token owned by a player stays visible to every player under fog. Only the GM's own and unowned tokens hide in it.                                                                                                            |
+| What fog hides    | Tokens under it, on the server, like hidden tokens (by the token's centre), and drags through it. The map only on screen: players download the whole image. Pings are not hidden.                                              |
+| GM's view         | Everything, with the fog drawn semi-transparent.                                                                                                                                                                               |
+| Per scene         | **Use fog** turns it on; a scene starts with fog off.                                                                                                                                                                          |
+| Not in this phase | A brush tool, line of sight and lighting, and hiding map pixels for real (a separate player map).                                                                                                                              |
+
+### Steps
+
+| Step                 | Contents                                                                                                                                               | Effort  |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| F1. Model and server | Fog types and changes, the covered check, polygon checks and limits, fog in players' views and live drags, protocol 118. Core and server tests.        | 1–1.5 d |
+| F2. Interface        | Fog layer (opaque for players, see-through for the GM), the GM's fog tools and drawing rectangles and polygons on the board. Tests for the pure parts. | 1.5–2 d |
+| F3. Docs and checks  | Fog in the tabletop guide and in the acceptance checklist.                                                                                             | 0.5 d   |
+
+### Step F1: model and server (done)
+
+- **Model.** `Scene::fog` (`Fog { enabled, shapes }`, defaulting to off and
+  empty, so tables saved before fog load unchanged) holds `FogShape
+{ reveal, points }` polygons in whole map pixels. It is kept apart from
+  the scene settings, so **Apply scene settings** never undoes fog.
+- **Changes**, all the GM's: `SetFog { enabled }` (shapes are kept),
+  `AddFog { shape }`, `UndoFog` (the latest shape; `missing` when none) and
+  `ClearFog { reveal }` (no shapes: all covered; or one shape uncovering the
+  whole table).
+- **Covered.** `covered(fog, x, y)`: after the shapes apply in order,
+  starting covered; never when fog is off. Even-odd ray casting.
+- **Shape checks.** 3–64 distinct corners within the table, some area, and
+  no edge crossing or touching another except its neighbours, so every
+  engine fills a shape the same way. At most 2,000 points per scene in all
+  (`limit` beyond, suggesting undo or covering everything).
+- **Players' views and drags.** A token is shown to players unless it is
+  hidden, or it is under fog and does not belong to a player (unowned or
+  the GM's). A drag reaches a player only if the token is shown both where
+  it is saved and where it is dragged to, so the GM's tokens never show
+  moving through fog. The GM sees everything.
+- **Protocol 118.** The server schema is unchanged: fog is saved in the
+  table's existing JSON.
+- Until F2 the board does not draw fog yet, but players already stop
+  receiving tokens under it.
+
+Tests: 9 more core tests (shape order, party and GM tokens, drags through
+fog, permissions, fog kept by scene settings, undo and clearing, shape
+checks and the point budget, tables saved before fog) and 2 server tests
+(a GM's token disappearing for players under fog and reappearing when
+uncovered, drags into fog not relayed, fog after a restart; players refused
+fog changes). Workspace: 993 passed, the only failures the 10 known
+encounter-catalog ones. Frontend: 221 passed.
+
 ## Later
 
-- Fog of war: GM-revealed areas, fog drawn over the map, and tokens under
-  fog removed from players' views on the server. Fog covers the map only
-  visually: players download the whole map image.
 - Distance ruler, drawing and notes.
 - A designed look for the tabletop page.
 - Removing unused image files.

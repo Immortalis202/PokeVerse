@@ -19,6 +19,7 @@ import {
 } from "./tabletopState";
 
 const grid = { cell: 70, offset_x: 0, offset_y: 0, shown: true };
+const fog = { enabled: false, shapes: [] };
 function settings(changes: Partial<TokenSettings> = {}): TokenSettings {
   return {
     label: "Pikachu",
@@ -38,8 +39,13 @@ function table(revision: number, tokens: Token[] = [token("t1")]): Tabletop {
     revision,
     active_scene: "s1",
     scenes: [
-      { id: "s1", settings: { name: "Route 1", map: null, grid }, tokens },
-      { id: "s2", settings: { name: "Lair", map: null, grid }, tokens: [] },
+      { id: "s1", settings: { name: "Route 1", map: null, grid }, tokens, fog },
+      {
+        id: "s2",
+        settings: { name: "Lair", map: null, grid },
+        tokens: [],
+        fog,
+      },
     ],
   };
 }
