@@ -1,0 +1,641 @@
+// The tabletop's controls beside the board: everything for the GM (scenes,
+// map, grid, tokens), a hint for players. Plain controls in the workspace's
+// existing styles (docs/VIRTUAL-TABLETOP.md, step 5).
+import { useState } from "react";
+import type { Campaign } from "./bindings/Campaign";
+import type { ImageInfo } from "./bindings/ImageInfo";
+import type { Scene } from "./bindings/Scene";
+import type { SceneSettings } from "./bindings/SceneSettings";
+import type { TableOp } from "./bindings/TableOp";
+import type { Tabletop } from "./bindings/Tabletop";
+import type { Token } from "./bindings/Token";
+import type { TokenImage } from "./bindings/TokenImage";
+import type { TokenSettings } from "./bindings/TokenSettings";
+import type { SpeciesSummary } from "./catalog";
+import { sheetValues } from "./sheets";
+import { sceneArea, tokenOwners } from "./tabletopState";
+
+export type PanelProps = {
+  campaign: Campaign;
+  playerId: string;
+  species: readonly SpeciesSummary[];
+  view: Tabletop;
+  scene: Scene | null;
+  chooseScene: (sceneId: string) => void;
+  token: Token | null;
+  selectToken: (tokenId: string | null) => void;
+  send: (op: TableOp) => void;
+  uploadImage: (file: File, original: boolean) => Promise<ImageInfo>;
+  snap: boolean;
+  setSnap: (snap: boolean) => void;
+  disabled: boolean;
+};
+
+export default function TabletopPanel(props: PanelProps) {
+  const { campaign, playerId, scene, snap, setSnap } = props;
+  const snapToggle = (
+    <label className="tabletop-check">
+      <input
+        type="checkbox"
+        checked={snap}
+        onChange={(event) => setSnap(event.target.checked)}
+      />
+      Snap tokens to the grid
+    </label>
+  );
+  if (campaign.gm_id !== playerId)
+    return (
+      <div className="tabletop-controls">
+        <h2>Table</h2>
+        <p>Drag your own tokens. Alt+click the board to ping.</p>
+        {snapToggle}
+      </div>
+    );
+  return (
+    <div className="tabletop-controls">
+      <SceneList {...props} />
+      {scene && <SceneEditor key={scene.id} {...props} scene={scene} />}
+      {scene && <TokenAdder key={`add-${scene.id}`} {...props} scene={scene} />}
+      {scene && props.token && (
+        <TokenEditor
+          key={props.token.id}
+          {...props}
+          scene={scene}
+          token={props.token}
+        />
+      )}
+      <section>
+        <h3>Board</h3>
+        {snapToggle}
+        <p className="tabletop-hint">
+          Drag the board to move around, scroll to zoom, Alt+click to ping.
+          Click a token to edit it.
+        </p>
+      </section>
+    </div>
+  );
+}
+
+function SceneList({ view, scene, chooseScene, send, disabled }: PanelProps) {
+  const [name, setName] = useState("");
+  return (
+    <section>
+      <h2>Scenes</h2>
+      {view.scenes.length === 0 && <p>No scenes yet. Create one to start.</p>}
+      <ul className="tabletop-list">
+        {view.scenes.map((s) => (
+          <li key={s.id}>
+            <button
+              className={s.id === scene?.id ? "selected" : undefined}
+              aria-pressed={s.id === scene?.id}
+              onClick={() => chooseScene(s.id)}
+            >
+              {s.settings.name}
+            </button>
+            {s.id === view.active_scene && <span className="pill">Shown</span>}
+          </li>
+        ))}
+      </ul>
+      <form
+        className="tabletop-row"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!name.trim()) return;
+          send({
+            type: "create_scene",
+            scene: { name: name.trim(), map: null, grid: defaultGrid },
+          });
+          setName("");
+        }}
+      >
+        <input
+          aria-label="New scene name"
+          placeholder="New scene name"
+          maxLength={60}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <button
+          type="submit"
+          className="primary"
+          disabled={disabled || !name.trim()}
+        >
+          Create
+        </button>
+      </form>
+    </section>
+  );
+}
+const defaultGrid = { cell: 70, offset_x: 0, offset_y: 0, shown: true };
+
+function SceneEditor({
+  view,
+  scene,
+  send,
+  uploadImage,
+  disabled,
+}: PanelProps & { scene: Scene }) {
+  const settings = scene.settings;
+  const [name, setName] = useState(settings.name);
+  const [cell, setCell] = useState(String(settings.grid.cell));
+  const [offsetX, setOffsetX] = useState(String(settings.grid.offset_x));
+  const [offsetY, setOffsetY] = useState(String(settings.grid.offset_y));
+  const [shown, setShown] = useState(settings.grid.shown);
+  const [original, setOriginal] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [deleting, setDeleting] = useState(false);
+  const update = (changes: Partial<SceneSettings>) =>
+    send({
+      type: "update_scene",
+      scene_id: scene.id,
+      scene: { ...settings, ...changes },
+    });
+  const grid = {
+    cell: Number(cell),
+    offset_x: Number(offsetX),
+    offset_y: Number(offsetY),
+    shown,
+  };
+  const gridValid =
+    grid.cell >= 8 &&
+    grid.cell <= 1024 &&
+    Math.abs(grid.offset_x) <= grid.cell &&
+    Math.abs(grid.offset_y) <= grid.cell;
+  const shownToPlayers = view.active_scene === scene.id;
+  return (
+    <section>
+      <h3>{settings.name}</h3>
+      <button
+        className="primary"
+        disabled={disabled}
+        onClick={() =>
+          send({
+            type: "activate_scene",
+            scene_id: shownToPlayers ? null : scene.id,
+          })
+        }
+      >
+        {shownToPlayers ? "Stop showing to players" : "Show to players"}
+      </button>
+      <label>
+        Name
+        <input
+          maxLength={60}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </label>
+      <fieldset>
+        <legend>Grid</legend>
+        <label>
+          Cell size (map pixels)
+          <input
+            type="number"
+            min={8}
+            max={1024}
+            value={cell}
+            onChange={(event) => setCell(event.target.value)}
+          />
+        </label>
+        <label>
+          Offset X
+          <input
+            type="number"
+            value={offsetX}
+            onChange={(event) => setOffsetX(event.target.value)}
+          />
+        </label>
+        <label>
+          Offset Y
+          <input
+            type="number"
+            value={offsetY}
+            onChange={(event) => setOffsetY(event.target.value)}
+          />
+        </label>
+        <label className="tabletop-check">
+          <input
+            type="checkbox"
+            checked={shown}
+            onChange={(event) => setShown(event.target.checked)}
+          />
+          Show the grid
+        </label>
+        {!gridValid && (
+          <p className="tabletop-hint">
+            Cells are 8–1024 pixels; an offset is at most one cell.
+          </p>
+        )}
+      </fieldset>
+      <button
+        disabled={disabled || !gridValid || !name.trim()}
+        onClick={() => update({ name: name.trim(), grid })}
+      >
+        Apply scene settings
+      </button>
+      <fieldset>
+        <legend>Map</legend>
+        <p className="tabletop-hint">
+          {settings.map
+            ? `${settings.map.width} × ${settings.map.height} pixels.`
+            : "No map: a blank board."}
+        </p>
+        <label>
+          {settings.map ? "Replace the map" : "Upload a map"}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            disabled={disabled || uploading}
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) return;
+              setUploading(true);
+              setProblem("");
+              try {
+                const image = await uploadImage(file, original);
+                update({
+                  map: {
+                    hash: image.hash,
+                    width: image.width,
+                    height: image.height,
+                  },
+                });
+              } catch (e) {
+                setProblem(messageOf(e));
+              } finally {
+                setUploading(false);
+              }
+            }}
+          />
+        </label>
+        <label className="tabletop-check">
+          <input
+            type="checkbox"
+            checked={original}
+            onChange={(event) => setOriginal(event.target.checked)}
+          />
+          Upload original (no shrinking or conversion, for maps with fine text)
+        </label>
+        {uploading && <p role="status">Uploading…</p>}
+        {problem && <p className="tabletop-problem">{problem}</p>}
+        {settings.map && (
+          <button disabled={disabled} onClick={() => update({ map: null })}>
+            Remove the map
+          </button>
+        )}
+      </fieldset>
+      {deleting ? (
+        <div className="tabletop-row">
+          <button
+            disabled={disabled}
+            onClick={() => send({ type: "delete_scene", scene_id: scene.id })}
+          >
+            Delete “{settings.name}” and its tokens
+          </button>
+          <button onClick={() => setDeleting(false)}>Keep</button>
+        </div>
+      ) : (
+        <button onClick={() => setDeleting(true)}>Delete scene…</button>
+      )}
+    </section>
+  );
+}
+
+type Source = "character" | "species" | "image";
+
+function TokenAdder({
+  campaign,
+  species,
+  scene,
+  send,
+  uploadImage,
+  disabled,
+}: PanelProps & { scene: Scene }) {
+  const [source, setSource] = useState<Source>("character");
+  const [sheetId, setSheetId] = useState("");
+  const [query, setQuery] = useState("");
+  const [speciesId, setSpeciesId] = useState("");
+  const [upload, setUpload] = useState<ImageInfo | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [label, setLabel] = useState("");
+  const [size, setSize] = useState(1);
+  const [owner, setOwner] = useState("");
+  const [hidden, setHidden] = useState(false);
+  const characters = sheetValues(campaign.sheets)
+    .filter((s) => !s.archived)
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const sheet = characters.find((s) => s.id === sheetId);
+  const chosenSpecies = species.find((s) => s.AppId === speciesId);
+  const matches = query.trim()
+    ? species
+        .filter((s) =>
+          s.Name.toLowerCase().includes(query.trim().toLowerCase()),
+        )
+        .slice(0, 8)
+    : [];
+  const image: TokenImage | null =
+    source === "character"
+      ? sheet
+        ? { type: "sheet" }
+        : null
+      : source === "species"
+        ? chosenSpecies
+          ? { type: "species", species_id: chosenSpecies.AppId }
+          : null
+        : upload
+          ? { type: "upload", hash: upload.hash }
+          : null;
+  const fallbackLabel =
+    source === "character"
+      ? sheet?.name
+      : source === "species"
+        ? chosenSpecies?.Name
+        : "";
+  const add = () => {
+    if (!image) return;
+    const area = sceneArea(scene);
+    const token: TokenSettings = {
+      label: (label.trim() || fallbackLabel || "").slice(0, 40),
+      size,
+      image,
+      sheet_id: source === "character" ? sheetId : null,
+      // Empty for a character: the server gives it to the character's owner.
+      owner_id: owner || null,
+      hidden,
+    };
+    send({
+      type: "add_token",
+      scene_id: scene.id,
+      x: area.width / 2,
+      y: area.height / 2,
+      token,
+    });
+    setLabel("");
+  };
+  return (
+    <section>
+      <h3>Add a token</h3>
+      <label>
+        Picture
+        <select
+          value={source}
+          onChange={(event) => setSource(event.target.value as Source)}
+        >
+          <option value="character">A campaign character</option>
+          <option value="species">A Pokémon species</option>
+          <option value="image">An uploaded image</option>
+        </select>
+      </label>
+      {source === "character" && (
+        <label>
+          Character
+          <select
+            value={sheetId}
+            onChange={(event) => setSheetId(event.target.value)}
+          >
+            <option value="">Choose…</option>
+            {characters.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} ({s.kind === "trainer" ? "trainer" : "Pokémon"})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {source === "character" && sheet?.kind === "trainer" && (
+        <p className="tabletop-hint">
+          Trainer portraits stay on their owner&apos;s computer, so this token
+          shows initials. Upload an image for a picture everyone sees.
+        </p>
+      )}
+      {source === "species" && (
+        <>
+          <label>
+            Species
+            <input
+              type="search"
+              placeholder="Search by name"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
+          {chosenSpecies && (
+            <p className="tabletop-hint">Chosen: {chosenSpecies.Name}</p>
+          )}
+          <ul className="tabletop-list">
+            {matches.map((s) => (
+              <li key={s.AppId}>
+                <button
+                  className={s.AppId === speciesId ? "selected" : undefined}
+                  onClick={() => setSpeciesId(s.AppId)}
+                >
+                  {s.Name}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {source === "image" && (
+        <label>
+          Image
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            disabled={disabled || uploading}
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) return;
+              setUploading(true);
+              setProblem("");
+              try {
+                setUpload(await uploadImage(file, false));
+              } catch (e) {
+                setProblem(messageOf(e));
+              } finally {
+                setUploading(false);
+              }
+            }}
+          />
+        </label>
+      )}
+      {source === "image" && upload && (
+        <p className="tabletop-hint">
+          Uploaded: {upload.width} × {upload.height} pixels.
+        </p>
+      )}
+      {uploading && <p role="status">Uploading…</p>}
+      {problem && <p className="tabletop-problem">{problem}</p>}
+      <TokenFields
+        campaign={campaign}
+        label={label}
+        setLabel={setLabel}
+        labelPlaceholder={fallbackLabel || "Label"}
+        size={size}
+        setSize={setSize}
+        owner={owner}
+        setOwner={setOwner}
+        ownerDefault={
+          source === "character" ? "The character's owner" : "Nobody (GM only)"
+        }
+        hidden={hidden}
+        setHidden={setHidden}
+      />
+      <button className="primary" disabled={disabled || !image} onClick={add}>
+        Add to the scene
+      </button>
+    </section>
+  );
+}
+
+function TokenEditor({
+  campaign,
+  scene,
+  token,
+  send,
+  selectToken,
+  disabled,
+}: PanelProps & { scene: Scene; token: Token }) {
+  const settings = token.settings;
+  const [label, setLabel] = useState(settings.label);
+  const [size, setSize] = useState(settings.size);
+  const [owner, setOwner] = useState(settings.owner_id ?? "");
+  const [hidden, setHidden] = useState(settings.hidden);
+  return (
+    <section>
+      <h3>Token: {settings.label || "unnamed"}</h3>
+      <TokenFields
+        campaign={campaign}
+        label={label}
+        setLabel={setLabel}
+        labelPlaceholder="Label"
+        size={size}
+        setSize={setSize}
+        owner={owner}
+        setOwner={setOwner}
+        ownerDefault="Nobody (GM only)"
+        hidden={hidden}
+        setHidden={setHidden}
+      />
+      <div className="tabletop-row">
+        <button
+          disabled={disabled}
+          onClick={() =>
+            send({
+              type: "update_token",
+              scene_id: scene.id,
+              token_id: token.id,
+              token: {
+                ...settings,
+                label: label.trim().slice(0, 40),
+                size,
+                owner_id: owner || null,
+                hidden,
+              },
+            })
+          }
+        >
+          Save token
+        </button>
+        <button
+          disabled={disabled}
+          onClick={() => {
+            send({
+              type: "remove_token",
+              scene_id: scene.id,
+              token_id: token.id,
+            });
+            selectToken(null);
+          }}
+        >
+          Remove
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function TokenFields({
+  campaign,
+  label,
+  setLabel,
+  labelPlaceholder,
+  size,
+  setSize,
+  owner,
+  setOwner,
+  ownerDefault,
+  hidden,
+  setHidden,
+}: {
+  campaign: Campaign;
+  label: string;
+  setLabel: (value: string) => void;
+  labelPlaceholder: string;
+  size: number;
+  setSize: (value: number) => void;
+  owner: string;
+  setOwner: (value: string) => void;
+  ownerDefault: string;
+  hidden: boolean;
+  setHidden: (value: boolean) => void;
+}) {
+  return (
+    <>
+      <label>
+        Label
+        <input
+          maxLength={40}
+          placeholder={labelPlaceholder}
+          value={label}
+          onChange={(event) => setLabel(event.target.value)}
+        />
+      </label>
+      <label>
+        Size (grid cells)
+        <select
+          value={size}
+          onChange={(event) => setSize(Number(event.target.value))}
+        >
+          {[1, 2, 3, 4, 5, 6].map((n) => (
+            <option key={n} value={n}>
+              {n} × {n}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Moved by
+        <select
+          value={owner}
+          onChange={(event) => setOwner(event.target.value)}
+        >
+          <option value="">{ownerDefault}</option>
+          {tokenOwners(campaign).map((player) => (
+            <option key={player.id} value={player.id}>
+              {player.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="tabletop-check">
+        <input
+          type="checkbox"
+          checked={hidden}
+          onChange={(event) => setHidden(event.target.checked)}
+        />
+        Hidden from players
+      </label>
+    </>
+  );
+}
+
+function messageOf(e: unknown): string {
+  if (typeof e === "object" && e !== null && "message" in e)
+    return String((e as { message: unknown }).message);
+  return String(e);
+}

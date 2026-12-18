@@ -9,6 +9,7 @@ import {
   Shield,
   House,
   Dice5,
+  MapIcon,
 } from "lucide-react";
 import type { Campaign } from "./bindings/Campaign";
 import { connectionLabel, type Connection } from "./ConnectionBanner";
@@ -18,6 +19,7 @@ const pages = [
   { name: "Compendium", icon: BookOpen },
   { name: "Room", icon: Radio },
   { name: "Battle", icon: Swords },
+  { name: "Tabletop", icon: MapIcon },
   { name: "Training encounters", icon: Leaf },
   { name: "History", icon: History },
   { name: "Settings", icon: Settings },

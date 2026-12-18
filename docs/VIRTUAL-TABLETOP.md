@@ -217,6 +217,55 @@ repeated runs; 2 unit tests for image URLs in the client. Workspace: 991
 passed, the only failures the 10 known encounter-catalog ones. Frontend:
 type check and 205 tests pass. The Tauri commands are checked by compiling.
 
+### Step 5: interface (done)
+
+A **Tabletop** page in the navigation, plain on purpose. It loads only when
+opened (its own 360 KB bundle with `konva` and `react-konva`), so the rest
+of the app starts as before.
+
+- **`tabletopState.ts`** (pure, tested): the page's state on top of the
+  server's views. An older view never replaces a newer one; a token this
+  install dropped stays where it was dropped until the server answers (a
+  refusal puts it back with the reason) or a view already shows it there;
+  other players' drags show for 1.5 s without news and pings for 2 s. Also
+  grid snapping (odd sizes on cell centres, even sizes on intersections),
+  image fitting, what each token shows and whom tokens can be given to.
+- **`TabletopBoard.tsx`**: map, grid and token layers; drag the board to
+  pan, scroll to zoom around the cursor; a new scene or map starts fitted.
+  Tokens are round with their label below. Players drag only what the
+  server would let them move; drags send live positions 20 times a second
+  and the drop is saved, snapped unless snapping is off. Alt+click pings.
+  A token linked to a battle combatant shows an HP bar only to whoever may
+  see that HP (`canViewBattleHp`: its owner).
+- **`TabletopPanel.tsx`**: for the GM, scenes (create, choose, show to
+  players or stop, delete with a confirmation), scene name and grid (cell
+  size, offset, shown) applied with **Apply scene settings** rather than on
+  every keystroke, the map (upload with preparation, **Upload original**,
+  remove), adding tokens (a campaign character, a species from the catalog
+  or an uploaded image; label, size, who moves it, hidden) and editing or
+  removing the selected token. Players get a hint and the snapping switch.
+- **`tabletopImages.ts`**: server images downloaded once per visit as
+  `blob:` URLs and freed when the page closes; nothing goes to disk. Image
+  preparation shrinks to 6144 px and converts to WebP at quality 0.88 with
+  the engine's canvas encoder. An engine without a WebP encoder returns PNG;
+  that is used only when the image had to shrink, and otherwise the
+  original goes. The Linux app runs on WebKit, which may lack a WebP
+  encoder, so a Linux GM's uploads can stay PNG or JPEG.
+- **Trainer tokens** show the trainer's initials for everyone: portraits
+  stay on their owner's computer. The panel says so and suggests uploading
+  an image.
+- **Pages.** `App.tsx` shows the tabletop with a campaign open in the
+  desktop app, and a note otherwise. The page asks for the table on opening
+  and after every reconnect, shows a notice while offline and disables
+  changes.
+
+Tests: `tabletopState.test.ts` (views, pending drops, drags and pings,
+scene choice, move permissions, snapping, image fitting, token pictures,
+owners) and `TabletopPanel.test.tsx` (GM and player controls, showing a
+scene, editing a token, disabled while offline): 15 new, 220 in all. The
+canvas itself is not rendered in tests (no canvas in the test
+environment); it needs the manual checks of step 6.
+
 ## Later
 
 - Fog of war: GM-revealed areas, fog drawn over the map, and tokens under

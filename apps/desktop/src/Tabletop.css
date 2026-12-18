@@ -1,0 +1,81 @@
+/* The tabletop page: plain layout only (docs/VIRTUAL-TABLETOP.md). */
+.tabletop {
+  display: flex;
+  gap: 16px;
+  align-items: stretch;
+}
+.tabletop-board {
+  flex: 1;
+  min-width: 0;
+  min-height: 420px;
+  height: calc(100vh - 240px);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--stage);
+}
+.tabletop-empty {
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.tabletop-panel {
+  width: 320px;
+  flex-shrink: 0;
+  max-height: calc(100vh - 240px);
+  overflow-y: auto;
+}
+.tabletop-controls section + section {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.tabletop-controls label {
+  display: block;
+  margin: 8px 0;
+}
+.tabletop-controls label input:not([type="checkbox"]),
+.tabletop-controls label select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+.tabletop-controls fieldset {
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.tabletop-check {
+  display: flex !important;
+  gap: 8px;
+  align-items: center;
+}
+.tabletop-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.tabletop-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: grid;
+  gap: 4px;
+}
+.tabletop-list li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.tabletop-list button.selected {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.tabletop-hint {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+.tabletop-problem {
+  color: var(--danger);
+}
