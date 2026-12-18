@@ -1457,10 +1457,12 @@ mod tests {
         };
         assert_eq!(code(add(vec![[0, 0], [10, 0]])), "validation");
         assert_eq!(code(add(vec![[0, 0]; 65])), "validation");
-        // A bow tie crosses itself.
-        assert_eq!(
-            code(add(vec![[0, 0], [10, 10], [10, 0], [0, 10]])),
-            "validation"
+        // A lopsided bow tie has area, but its edges cross.
+        let crossing = add(vec![[0, 0], [10, 10], [10, 0], [0, 20]]).unwrap_err();
+        assert!(
+            crossing.message.contains("cross itself"),
+            "{}",
+            crossing.message
         );
         assert_eq!(
             code(add(vec![[0, 0], [10, 0], [10, 0], [0, 10]])),

@@ -338,6 +338,46 @@ uncovered, drags into fog not relayed, fog after a restart; players refused
 fog changes). Workspace: 993 passed, the only failures the 10 known
 encounter-catalog ones. Frontend: 221 passed.
 
+### Step F2: interface (done)
+
+- **Pure helpers** (`tabletopState.ts`, tested): `coveredAt`, the server's
+  covered check (checked against the server test's cases); `fogHides`, which
+  tokens players miss because of fog; `rectFromDrag`, a rectangle from a
+  drag in any direction, snapped outward to grid lines (at least one cell);
+  `snapCorner`, polygon corners on grid intersections when snapping; and
+  `polygonProblem`, the server's shape checks, so a shape the server would
+  refuse is reported before sending.
+- **Fog layer** between the grid and the tokens, on its own Konva layer so
+  uncovering cuts holes in the fog and not the map. Opaque for players,
+  half-transparent for the GM; it extends beyond the map's edges, which the
+  server also counts as covered. A player's own and the party's tokens are
+  drawn above it.
+- **GM's board.** Tokens players miss because of fog are drawn faded;
+  hidden tokens are faded with a dashed outline.
+- **Drawing.** While a fog tool is active, the board stops panning and
+  tokens stop dragging (the wheel still zooms; Alt+click still pings).
+  Rectangle: press, drag, release. Polygon: click corners, then double-click
+  or Enter to close; Backspace removes the last corner, Escape starts again.
+  Previews are dashed, green to uncover and red to cover. Shortcuts work
+  while a radio button or checkbox has focus, not while typing in a field.
+- **Panel: Fog.** **Use fog**; once on, the tool (**Move the board and
+  tokens** or **Draw fog** with **Uncover**/**Cover** and
+  **Rectangle**/**Polygon**, with a hint), the points used of 2,000,
+  **Undo last shape**, and **Cover everything…** / **Uncover everything…**
+  with a confirmation. The tool returns to Move when the scene on the board
+  does not use fog, and drawing is off while disconnected.
+- Found while reviewing and fixed before commit: the polygon's keyboard
+  closer could keep a stale scene after the GM switched scenes, and
+  shortcuts were ignored while the just-chosen radio button had focus. The
+  Rust test's bow tie (zero area, refused for that) became a lopsided one
+  that really exercises the crossing check, as the frontend test does.
+
+Tests: 6 more frontend tests (covered points, faded tokens, rectangles from
+drags, snapped corners, refused shapes, the fog panel for the GM and not for
+players): 227 in all. Workspace: 993 passed, the only failures the 10 known
+encounter-catalog ones. The tabletop bundle grew to 367 KB; the main bundle
+is unchanged. Drawing on the canvas needs the manual checks of F3.
+
 ## Later
 
 - Distance ruler, drawing and notes.

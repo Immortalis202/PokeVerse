@@ -69,6 +69,8 @@ function render(changes: Partial<PanelProps> = {}) {
     },
     snap: true,
     setSnap: () => undefined,
+    tool: { kind: "move" },
+    setTool: () => undefined,
     disabled: false,
     ...changes,
   };
@@ -107,12 +109,49 @@ describe("tabletop panel", () => {
     expect(html).toMatch(/<button class="primary" disabled="">Stop showing/);
   });
 
+  it("offers fog to the GM, its tools only once the scene uses it", () => {
+    const off = render();
+    expect(off).toContain("Use fog");
+    expect(off).not.toContain("Draw fog");
+    const fogged = {
+      ...view.scenes[0]!,
+      fog: {
+        enabled: true,
+        shapes: [
+          {
+            reveal: true,
+            points: [
+              [0, 0],
+              [10, 0],
+              [10, 10],
+              [0, 10],
+            ] as [number, number][],
+          },
+        ],
+      },
+    };
+    const moving = render({ scene: fogged });
+    expect(moving).toContain("Draw fog");
+    expect(moving).toContain("4 of 2000 fog points used.");
+    expect(moving).toContain("Undo last shape");
+    expect(moving).toContain("Cover everything…");
+    expect(moving).not.toContain("Polygon");
+    const drawing = render({
+      scene: fogged,
+      tool: { kind: "polygon", reveal: false },
+    });
+    expect(drawing).toContain("Uncover");
+    expect(drawing).toContain("Polygon");
+    expect(drawing).toContain("double-click or press Enter");
+  });
+
   it("gives players only the board's hint and snapping", () => {
     const html = render({ playerId: "ash" });
     expect(html).toContain("Drag your own tokens");
     expect(html).toContain("Snap tokens to the grid");
     expect(html).not.toContain("Scenes");
     expect(html).not.toContain("Add a token");
+    expect(html).not.toContain("Use fog");
     expect(html).not.toContain("Secret lair");
   });
 });

@@ -13,7 +13,13 @@ import type { TokenImage } from "./bindings/TokenImage";
 import type { TokenSettings } from "./bindings/TokenSettings";
 import type { SpeciesSummary } from "./catalog";
 import { sheetValues } from "./sheets";
-import { sceneArea, tokenOwners } from "./tabletopState";
+import {
+  fogPointsUsed,
+  MAX_FOG_POINTS,
+  sceneArea,
+  tokenOwners,
+  type FogTool,
+} from "./tabletopState";
 
 export type PanelProps = {
   campaign: Campaign;
@@ -28,6 +34,8 @@ export type PanelProps = {
   uploadImage: (file: File, original: boolean) => Promise<ImageInfo>;
   snap: boolean;
   setSnap: (snap: boolean) => void;
+  tool: FogTool;
+  setTool: (tool: FogTool) => void;
   disabled: boolean;
 };
 
@@ -55,6 +63,9 @@ export default function TabletopPanel(props: PanelProps) {
     <div className="tabletop-controls">
       <SceneList {...props} />
       {scene && <SceneEditor key={scene.id} {...props} scene={scene} />}
+      {scene && (
+        <FogControls key={`fog-${scene.id}`} {...props} scene={scene} />
+      )}
       {scene && <TokenAdder key={`add-${scene.id}`} {...props} scene={scene} />}
       {scene && props.token && (
         <TokenEditor
@@ -298,6 +309,158 @@ function SceneEditor({
         </div>
       ) : (
         <button onClick={() => setDeleting(true)}>Delete scene…</button>
+      )}
+    </section>
+  );
+}
+
+function FogControls({
+  scene,
+  send,
+  tool,
+  setTool,
+  disabled,
+}: PanelProps & { scene: Scene }) {
+  const [clearing, setClearing] = useState<"cover" | "reveal" | null>(null);
+  const fog = scene.fog;
+  const drawing = tool.kind !== "move";
+  const reveal = tool.kind === "move" || tool.reveal;
+  const shape = tool.kind === "polygon" ? "polygon" : "rect";
+  const choose = (next: { reveal?: boolean; shape?: "rect" | "polygon" }) =>
+    setTool({ kind: next.shape ?? shape, reveal: next.reveal ?? reveal });
+  return (
+    <section>
+      <h3>Fog</h3>
+      <label className="tabletop-check">
+        <input
+          type="checkbox"
+          checked={fog.enabled}
+          disabled={disabled}
+          onChange={(event) =>
+            send({
+              type: "set_fog",
+              scene_id: scene.id,
+              enabled: event.target.checked,
+            })
+          }
+        />
+        Use fog (players see only what you uncover)
+      </label>
+      {fog.enabled && (
+        <>
+          <fieldset>
+            <legend>Tool</legend>
+            <label className="tabletop-check">
+              <input
+                type="radio"
+                name="fog-tool"
+                checked={!drawing}
+                onChange={() => setTool({ kind: "move" })}
+              />
+              Move the board and tokens
+            </label>
+            <label className="tabletop-check">
+              <input
+                type="radio"
+                name="fog-tool"
+                checked={drawing}
+                disabled={disabled}
+                onChange={() => choose({})}
+              />
+              Draw fog
+            </label>
+          </fieldset>
+          {drawing && (
+            <fieldset>
+              <legend>Drawing</legend>
+              <div className="tabletop-row">
+                <label className="tabletop-check">
+                  <input
+                    type="radio"
+                    name="fog-mode"
+                    checked={reveal}
+                    onChange={() => choose({ reveal: true })}
+                  />
+                  Uncover
+                </label>
+                <label className="tabletop-check">
+                  <input
+                    type="radio"
+                    name="fog-mode"
+                    checked={!reveal}
+                    onChange={() => choose({ reveal: false })}
+                  />
+                  Cover
+                </label>
+              </div>
+              <div className="tabletop-row">
+                <label className="tabletop-check">
+                  <input
+                    type="radio"
+                    name="fog-shape"
+                    checked={shape === "rect"}
+                    onChange={() => choose({ shape: "rect" })}
+                  />
+                  Rectangle
+                </label>
+                <label className="tabletop-check">
+                  <input
+                    type="radio"
+                    name="fog-shape"
+                    checked={shape === "polygon"}
+                    onChange={() => choose({ shape: "polygon" })}
+                  />
+                  Polygon
+                </label>
+              </div>
+              <p className="tabletop-hint">
+                {shape === "rect"
+                  ? "Drag on the board to draw a rectangle; with snapping it follows the grid."
+                  : "Click each corner, then double-click or press Enter to close the shape. Backspace removes the last corner, Escape starts again."}
+              </p>
+            </fieldset>
+          )}
+          <p className="tabletop-hint">
+            {fogPointsUsed(fog)} of {MAX_FOG_POINTS} fog points used.
+          </p>
+          <div className="tabletop-row">
+            <button
+              disabled={disabled || !fog.shapes.length}
+              onClick={() => send({ type: "undo_fog", scene_id: scene.id })}
+            >
+              Undo last shape
+            </button>
+          </div>
+          {clearing ? (
+            <div className="tabletop-row">
+              <button
+                disabled={disabled}
+                onClick={() => {
+                  send({
+                    type: "clear_fog",
+                    scene_id: scene.id,
+                    reveal: clearing === "reveal",
+                  });
+                  setClearing(null);
+                }}
+              >
+                {clearing === "reveal"
+                  ? "Uncover the whole scene"
+                  : "Cover the whole scene"}
+              </button>
+              <button onClick={() => setClearing(null)}>Keep the fog</button>
+            </div>
+          ) : (
+            <div className="tabletop-row">
+              <button disabled={disabled} onClick={() => setClearing("cover")}>
+                Cover everything…
+              </button>
+              <button disabled={disabled} onClick={() => setClearing("reveal")}>
+                Uncover everything…
+              </button>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

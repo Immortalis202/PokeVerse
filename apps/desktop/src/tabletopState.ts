@@ -3,6 +3,7 @@
 // this adds what the interface shows in between: this install's moves until
 // the server answers, other players' drags in progress, and pings.
 import type { Campaign } from "./bindings/Campaign";
+import type { Fog } from "./bindings/Fog";
 import type { Grid } from "./bindings/Grid";
 import type { LiveOp } from "./bindings/LiveOp";
 import type { Scene } from "./bindings/Scene";
@@ -19,6 +20,10 @@ export const PING_LIFETIME = 2000;
 export const DRAG_RATE = 20;
 /** Longest side of a prepared image; matches the server's limit. */
 export const MAX_IMAGE_SIDE = 6144;
+/** Fog limits; match the server's (`crates/core/src/tabletop.rs`). */
+export const MAX_FOG_POINTS = 2000;
+export const MAX_SHAPE_POINTS = 64;
+const MAX_COORD = 100_000;
 
 /** The board without a map: a plain area this many pixels wide and high. */
 export const BLANK_AREA = { width: 2000, height: 1500 };
@@ -280,4 +285,145 @@ export function tokenOwners(
       name: trainers.length ? trainers.join(", ") : `Player ${id.slice(0, 8)}`,
     }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// ---- Fog of war (docs/VIRTUAL-TABLETOP.md, phase 2). ----
+
+/** What dragging on the board does: move things, or draw fog. */
+export type FogTool =
+  { kind: "move" } | { kind: "rect" | "polygon"; reveal: boolean };
+export type Corner = [number, number];
+
+/**
+ * Whether a point is under the fog, exactly as the server decides: all
+ * covered, then each shape in order uncovers or covers what it contains.
+ */
+export function coveredAt(fog: Fog, x: number, y: number): boolean {
+  if (!fog.enabled) return false;
+  return fog.shapes.reduce(
+    (covered, shape) => (inside(shape.points, x, y) ? !shape.reveal : covered),
+    true,
+  );
+}
+function inside(points: readonly Corner[], x: number, y: number): boolean {
+  let result = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const [xi, yi] = points[i]!;
+    const [xj, yj] = points[j]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi)
+      result = !result;
+  }
+  return result;
+}
+
+/**
+ * Whether players miss this token because of fog (the GM's board fades
+ * it): it stands in fog and belongs to no player.
+ */
+export function fogHides(scene: Scene, token: Token, gm: string): boolean {
+  const owner = token.settings.owner_id;
+  return (!owner || owner === gm) && coveredAt(scene.fog, token.x, token.y);
+}
+
+/** Fog corners a scene uses, of `MAX_FOG_POINTS`. */
+export function fogPointsUsed(fog: Fog): number {
+  return fog.shapes.reduce((sum, shape) => sum + shape.points.length, 0);
+}
+
+/** A corner in whole map pixels, on the nearest grid intersection when snapping. */
+export function snapCorner(point: Point, grid: Grid, snap: boolean): Corner {
+  if (!snap) return [Math.round(point.x), Math.round(point.y)];
+  const axis = (value: number, offset: number) =>
+    Math.round(offset + Math.round((value - offset) / grid.cell) * grid.cell);
+  return [axis(point.x, grid.offset_x), axis(point.y, grid.offset_y)];
+}
+
+/**
+ * The rectangle a drag from `a` to `b` draws, whichever way it went. With
+ * snapping it grows outward to grid lines, at least one cell.
+ */
+export function rectFromDrag(
+  a: Point,
+  b: Point,
+  grid: Grid,
+  snap: boolean,
+): Corner[] {
+  const span = (from: number, to: number, offset: number) => {
+    let low = Math.min(from, to);
+    let high = Math.max(from, to);
+    if (snap) {
+      low = offset + Math.floor((low - offset) / grid.cell) * grid.cell;
+      high = offset + Math.ceil((high - offset) / grid.cell) * grid.cell;
+      if (high === low) high += grid.cell;
+    }
+    return [Math.round(low), Math.round(high)] as const;
+  };
+  const [x0, x1] = span(a.x, b.x, grid.offset_x);
+  const [y0, y1] = span(a.y, b.y, grid.offset_y);
+  return [
+    [x0, y0],
+    [x1, y0],
+    [x1, y1],
+    [x0, y1],
+  ];
+}
+
+/**
+ * Why the server would refuse this fog shape, or null: the same checks
+ * (3–64 distinct corners within the table, some area, no edge touching a
+ * non-neighbouring edge).
+ */
+export function polygonProblem(points: readonly Corner[]): string | null {
+  const n = points.length;
+  if (n < 3 || n > MAX_SHAPE_POINTS)
+    return `A fog shape has 3–${MAX_SHAPE_POINTS} corners`;
+  if (
+    points.some(([x, y]) => Math.abs(x) > MAX_COORD || Math.abs(y) > MAX_COORD)
+  )
+    return "Fog is outside the table";
+  const seen = new Set(points.map(([x, y]) => `${x},${y}`));
+  if (seen.size !== n) return "A fog shape repeats a corner";
+  let twiceArea = 0;
+  for (let i = 0; i < n; i++) {
+    const [ax, ay] = points[i]!;
+    const [bx, by] = points[(i + 1) % n]!;
+    twiceArea += ax * by - bx * ay;
+  }
+  if (twiceArea === 0) return "A fog shape needs some area";
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++) {
+      if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+      if (
+        segmentsTouch(
+          points[i]!,
+          points[(i + 1) % n]!,
+          points[j]!,
+          points[(j + 1) % n]!,
+        )
+      )
+        return "A fog shape must not cross itself";
+    }
+  return null;
+}
+function segmentsTouch(a: Corner, b: Corner, c: Corner, d: Corner): boolean {
+  const orient = (p: Corner, q: Corner, r: Corner) =>
+    Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  const onSegment = (p: Corner, q: Corner, r: Corner) =>
+    r[0] >= Math.min(p[0], q[0]) &&
+    r[0] <= Math.max(p[0], q[0]) &&
+    r[1] >= Math.min(p[1], q[1]) &&
+    r[1] <= Math.max(p[1], q[1]);
+  const [o1, o2, o3, o4] = [
+    orient(a, b, c),
+    orient(a, b, d),
+    orient(c, d, a),
+    orient(c, d, b),
+  ];
+  return (
+    (o1 !== o2 && o3 !== o4) ||
+    (o1 === 0 && onSegment(a, b, c)) ||
+    (o2 === 0 && onSegment(a, b, d)) ||
+    (o3 === 0 && onSegment(c, d, a)) ||
+    (o4 === 0 && onSegment(c, d, b))
+  );
 }

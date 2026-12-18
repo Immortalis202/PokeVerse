@@ -1,6 +1,7 @@
-// The tabletop canvas: map, grid, tokens and pings, with pan, zoom and
-// token dragging (docs/VIRTUAL-TABLETOP.md, step 5). Plain on purpose; the
-// page around it sends what happens here to the server.
+// The tabletop canvas: map, grid, fog, tokens and pings, with pan, zoom,
+// token dragging and the GM's fog drawing (docs/VIRTUAL-TABLETOP.md).
+// Plain on purpose; the page around it sends what happens here to the
+// server.
 import { useEffect, useRef, useState } from "react";
 import type Konva from "konva";
 import {
@@ -8,12 +9,14 @@ import {
   Group,
   Image as KonvaImage,
   Layer,
+  Line,
   Rect,
   Shape,
   Stage,
   Text,
 } from "react-konva";
 import type { Campaign } from "./bindings/Campaign";
+import type { FogShape } from "./bindings/FogShape";
 import type { Scene } from "./bindings/Scene";
 import type { Tabletop } from "./bindings/Tabletop";
 import type { Token } from "./bindings/Token";
@@ -23,17 +26,25 @@ import { useImageElement, useTableImage } from "./tabletopImages";
 import {
   canMove,
   DRAG_RATE,
+  fogHides,
   PING_LIFETIME,
+  polygonProblem,
+  rectFromDrag,
   sceneArea,
+  snapCorner,
   snapToGrid,
   tokenPicture,
   tokenPosition,
+  type Corner,
+  type FogTool,
   type Point,
   type TableState,
 } from "./tabletopState";
 
 const MIN_SCALE = 0.05;
 const MAX_SCALE = 8;
+const FOG_COLOUR = "#07060b";
+const flat = (corners: readonly Corner[]) => corners.flat();
 
 export type BoardProps = {
   view: Tabletop;
@@ -52,6 +63,11 @@ export type BoardProps = {
   /** A token is being dragged; called at most `DRAG_RATE` times a second. */
   drag: (token: Token, point: Point) => void;
   ping: (point: Point) => void;
+  /** What dragging and clicking do: always `move` for players. */
+  tool: FogTool;
+  drawFog: (shape: FogShape) => void;
+  /** A fog shape the server would refuse, with the reason. */
+  problem: (message: string) => void;
 };
 
 export default function TabletopBoard(props: BoardProps) {
@@ -63,6 +79,61 @@ export default function TabletopBoard(props: BoardProps) {
   const area = sceneArea(scene);
   const mapUrl = useTableImage(map?.hash ?? null);
   const mapImage = useImageElement(mapUrl);
+  const gm = props.campaign.gm_id === props.playerId;
+  const tool = props.tool;
+  const drawing = tool.kind !== "move";
+  const reveal = tool.kind !== "move" && tool.reveal;
+  const grid = scene.settings.grid;
+  // The shape being drawn: a rectangle's first corner, or the polygon's
+  // corners so far (also in a ref: a double-click's last clicks land before
+  // React renders).
+  const [rectStart, setRectStart] = useState<Point | null>(null);
+  const [cursor, setCursor] = useState<Point | null>(null);
+  const [corners, setCornerState] = useState<Corner[]>([]);
+  const cornersRef = useRef<Corner[]>([]);
+  const setCorners = (next: Corner[]) => {
+    cornersRef.current = next;
+    setCornerState(next);
+  };
+  useEffect(() => {
+    setRectStart(null);
+    setCursor(null);
+    setCorners([]);
+  }, [tool.kind, reveal, scene.id]);
+  const finishPolygon = () => {
+    const points = cornersRef.current;
+    setCorners([]);
+    if (!points.length) return;
+    const problem = polygonProblem(points);
+    if (problem) props.problem(problem);
+    else props.drawFog({ reveal, points });
+  };
+  // The latest closer, so a key press always draws on the current scene.
+  const finishRef = useRef(finishPolygon);
+  finishRef.current = finishPolygon;
+  useEffect(() => {
+    if (tool.kind !== "polygon") return;
+    const key = (event: KeyboardEvent) => {
+      // Typing in a field keeps its keys; a focused radio button or
+      // checkbox (the tool just chosen) does not.
+      const target = event.target as HTMLElement | null;
+      const typing =
+        target?.closest("textarea, select, [contenteditable]") ||
+        (target instanceof HTMLInputElement &&
+          !["radio", "checkbox", "button"].includes(target.type));
+      if (typing) return;
+      if (event.key === "Enter") finishRef.current();
+      else if (event.key === "Escape") setCorners([]);
+      else if (event.key === "Backspace")
+        setCorners(cornersRef.current.slice(0, -1));
+      else return;
+      event.preventDefault();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [tool.kind]);
+  const pointer = (event: Konva.KonvaEventObject<MouseEvent>) =>
+    event.target.getStage()?.getRelativePointerPosition() ?? null;
 
   useEffect(() => {
     const element = box.current;
@@ -124,13 +195,28 @@ export default function TabletopBoard(props: BoardProps) {
       if (point) props.ping(point);
       return;
     }
+    if (tool.kind === "polygon") {
+      const point = stage.getRelativePointerPosition();
+      if (!point) return;
+      const corner = snapCorner(point, grid, props.snap);
+      const last = cornersRef.current[cornersRef.current.length - 1];
+      if (!last || last[0] !== corner[0] || last[1] !== corner[1])
+        setCorners([...cornersRef.current, corner]);
+      return;
+    }
+    if (drawing) return;
     // A click on the map or the empty board clears the selection.
     if (!event.target.findAncestor(".token", true)) props.select(null);
   };
   const now = Date.now();
+  const outline = reveal ? "#4caf50" : "#e53935";
 
   return (
-    <div className="tabletop-board" ref={box}>
+    <div
+      className="tabletop-board"
+      ref={box}
+      style={drawing ? { cursor: "crosshair" } : undefined}
+    >
       {ready && (
         <Stage
           width={size.width}
@@ -139,7 +225,28 @@ export default function TabletopBoard(props: BoardProps) {
           y={camera.y}
           scaleX={camera.scale}
           scaleY={camera.scale}
-          draggable
+          draggable={!drawing}
+          onMouseDown={(event) => {
+            if (tool.kind !== "rect" || event.evt.altKey || event.evt.button)
+              return;
+            const point = pointer(event);
+            setRectStart(point);
+            setCursor(point);
+          }}
+          onMouseMove={(event) => {
+            if (drawing) setCursor(pointer(event));
+          }}
+          onMouseUp={(event) => {
+            if (tool.kind !== "rect" || !rectStart) return;
+            const end = pointer(event) ?? cursor ?? rectStart;
+            setRectStart(null);
+            const points = rectFromDrag(rectStart, end, grid, props.snap);
+            // A click without a drag draws nothing.
+            if (!polygonProblem(points)) props.drawFog({ reveal, points });
+          }}
+          onDblClick={() => {
+            if (tool.kind === "polygon") finishPolygon();
+          }}
           onDragEnd={(event) => {
             const stage = event.target;
             if (stage === stage.getStage())
@@ -187,6 +294,38 @@ export default function TabletopBoard(props: BoardProps) {
               />
             )}
           </Layer>
+          {scene.fog.enabled && (
+            // Its own layer: uncovering cuts holes in the fog, not the map.
+            <Layer listening={false} opacity={gm ? 0.5 : 1}>
+              <Shape
+                sceneFunc={(context) => {
+                  const canvas = context._context;
+                  // Beyond the map stays covered too, as the server counts it.
+                  const pad = Math.max(area.width, area.height);
+                  canvas.save();
+                  canvas.fillStyle = FOG_COLOUR;
+                  canvas.fillRect(
+                    -pad,
+                    -pad,
+                    area.width + pad * 2,
+                    area.height + pad * 2,
+                  );
+                  for (const shape of scene.fog.shapes) {
+                    canvas.globalCompositeOperation = shape.reveal
+                      ? "destination-out"
+                      : "source-over";
+                    canvas.beginPath();
+                    shape.points.forEach(([x, y], i) =>
+                      i ? canvas.lineTo(x, y) : canvas.moveTo(x, y),
+                    );
+                    canvas.closePath();
+                    canvas.fill();
+                  }
+                  canvas.restore();
+                }}
+              />
+            </Layer>
+          )}
           <Layer>
             {scene.tokens.map((token) => (
               <TokenNode
@@ -216,6 +355,45 @@ export default function TabletopBoard(props: BoardProps) {
                 );
               })}
           </Layer>
+          {drawing && (
+            <Layer listening={false}>
+              {tool.kind === "rect" && rectStart && cursor && (
+                <Line
+                  points={flat(
+                    rectFromDrag(rectStart, cursor, grid, props.snap),
+                  )}
+                  closed
+                  stroke={outline}
+                  strokeWidth={2}
+                  strokeScaleEnabled={false}
+                  dash={[8, 6]}
+                />
+              )}
+              {tool.kind === "polygon" && corners.length > 0 && (
+                <>
+                  <Line
+                    points={[
+                      ...flat(corners),
+                      ...(cursor ? snapCorner(cursor, grid, props.snap) : []),
+                    ]}
+                    stroke={outline}
+                    strokeWidth={2}
+                    strokeScaleEnabled={false}
+                    dash={[8, 6]}
+                  />
+                  {corners.map(([x, y], i) => (
+                    <Circle
+                      key={i}
+                      x={x}
+                      y={y}
+                      radius={4 / camera.scale}
+                      fill={outline}
+                    />
+                  ))}
+                </>
+              )}
+            </Layer>
+          )}
         </Stage>
       )}
     </div>
@@ -234,6 +412,7 @@ function TokenNode({
   select,
   move,
   drag,
+  tool,
   token,
   position,
 }: BoardProps & { token: Token; position: Point }) {
@@ -247,7 +426,13 @@ function TokenNode({
     picture.kind === "sprite" ? picture.src : uploaded,
   );
   const draggable =
-    !disabled && canMove(view, scene, token, playerId, campaign.gm_id);
+    !disabled &&
+    tool.kind === "move" &&
+    canMove(view, scene, token, playerId, campaign.gm_id);
+  // On the GM's board, faded: hidden (dashed too), or lost in fog to players.
+  const faded =
+    settings.hidden ||
+    (campaign.gm_id === playerId && fogHides(scene, token, campaign.gm_id));
   const lastDrag = useRef(0);
   const combatant = settings.sheet_id
     ? campaign.battle?.combatants.find((c) => c.sheet_id === settings.sheet_id)
@@ -269,9 +454,10 @@ function TokenNode({
       x={position.x}
       y={position.y}
       draggable={draggable}
-      opacity={settings.hidden ? 0.5 : 1}
+      opacity={faded ? 0.5 : 1}
       onClick={(event) => {
-        if (event.evt.altKey) return;
+        // Alt+click pings, and fog tools take clicks on tokens too.
+        if (event.evt.altKey || tool.kind !== "move") return;
         event.cancelBubble = true;
         select(token.id);
       }}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Campaign } from "./bindings/Campaign";
+import type { FogShape } from "./bindings/FogShape";
 import type { Tabletop } from "./bindings/Tabletop";
 import type { Token } from "./bindings/Token";
 import type { TokenSettings } from "./bindings/TokenSettings";
@@ -7,6 +8,12 @@ import { newSheet } from "./sheets";
 import {
   boardScene,
   canMove,
+  coveredAt,
+  fogHides,
+  fogPointsUsed,
+  polygonProblem,
+  rectFromDrag,
+  snapCorner,
   DRAG_TIMEOUT,
   emptyTable,
   fitWithin,
@@ -257,5 +264,153 @@ describe("token pictures and owners", () => {
 
   it("offers the players who own characters, named after their trainers", () => {
     expect(tokenOwners(campaign)).toEqual([{ id: "ash", name: "Ash Ketchum" }]);
+  });
+});
+
+describe("fog", () => {
+  const rect = (
+    reveal: boolean,
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+  ) => ({
+    reveal,
+    points: [
+      [x0, y0],
+      [x1, y0],
+      [x1, y1],
+      [x0, y1],
+    ] as [number, number][],
+  });
+
+  it("covers points exactly as the server does", () => {
+    // The same cases as the server's fog_shapes_apply_in_order test.
+    const shapes: FogShape[] = [];
+    const fog = { enabled: true, shapes };
+    expect(coveredAt(fog, 50, 50)).toBe(true);
+    shapes.push(rect(true, 0, 0, 100, 100));
+    expect(coveredAt(fog, 50, 50)).toBe(false);
+    expect(coveredAt(fog, 150, 50)).toBe(true);
+    shapes.push(rect(false, 40, 40, 60, 60));
+    expect(coveredAt(fog, 50, 50)).toBe(true);
+    expect(coveredAt(fog, 20, 20)).toBe(false);
+    shapes.push({
+      reveal: true,
+      points: [
+        [200, 0],
+        [300, 0],
+        [200, 100],
+      ],
+    });
+    expect(coveredAt(fog, 220, 20)).toBe(false);
+    expect(coveredAt(fog, 290, 90)).toBe(true);
+    expect(coveredAt({ enabled: false, shapes }, 999, 999)).toBe(false);
+    expect(fogPointsUsed(fog)).toBe(11);
+  });
+
+  it("fades on the GM's board only tokens that fog hides from players", () => {
+    const scene = {
+      ...table(1).scenes[0]!,
+      fog: { enabled: true, shapes: [rect(true, 0, 0, 50, 50)] },
+    };
+    const wild = token("w", 100, 100, { owner_id: null });
+    expect(fogHides(scene, wild, "gm")).toBe(true);
+    expect(
+      fogHides(scene, token("g", 100, 100, { owner_id: "gm" }), "gm"),
+    ).toBe(true);
+    // Party tokens stay visible; so does anything uncovered.
+    expect(fogHides(scene, token("a", 100, 100), "gm")).toBe(false);
+    expect(fogHides(scene, token("w", 10, 10, { owner_id: null }), "gm")).toBe(
+      false,
+    );
+  });
+
+  it("turns a drag into a rectangle, snapped outward to the grid", () => {
+    // Dragged up and left, inside one cell: one whole cell.
+    expect(
+      rectFromDrag({ x: 100, y: 100 }, { x: 80, y: 75 }, grid, true),
+    ).toEqual([
+      [70, 70],
+      [140, 70],
+      [140, 140],
+      [70, 140],
+    ]);
+    expect(
+      rectFromDrag({ x: 10, y: 10 }, { x: 150, y: 20 }, grid, true),
+    ).toEqual([
+      [0, 0],
+      [210, 0],
+      [210, 70],
+      [0, 70],
+    ]);
+    expect(
+      rectFromDrag({ x: 10.4, y: 10.6 }, { x: 20.5, y: 30 }, grid, false),
+    ).toEqual([
+      [10, 11],
+      [21, 11],
+      [21, 30],
+      [10, 30],
+    ]);
+    const shifted = { ...grid, offset_x: 5 };
+    expect(
+      rectFromDrag({ x: 10, y: 10 }, { x: 20, y: 20 }, shifted, true)[0],
+    ).toEqual([5, 0]);
+  });
+
+  it("puts polygon corners on grid intersections when snapping", () => {
+    expect(snapCorner({ x: 100, y: 30 }, grid, true)).toEqual([70, 0]);
+    expect(snapCorner({ x: 100.6, y: 30.2 }, grid, false)).toEqual([101, 30]);
+  });
+
+  it("refuses the shapes the server refuses", () => {
+    expect(
+      polygonProblem([
+        [0, 0],
+        [10, 0],
+      ]),
+    ).toMatch(/3–64 corners/);
+    // A lopsided bow tie: it has area, but its edges cross.
+    expect(
+      polygonProblem([
+        [0, 0],
+        [10, 10],
+        [10, 0],
+        [0, 20],
+      ]),
+    ).toMatch(/cross itself/);
+    expect(
+      polygonProblem([
+        [0, 0],
+        [10, 0],
+        [10, 0],
+        [0, 10],
+      ]),
+    ).toMatch(/repeats a corner/);
+    expect(
+      polygonProblem([
+        [0, 0],
+        [5, 5],
+        [10, 10],
+      ]),
+    ).toMatch(/some area/);
+    expect(
+      polygonProblem([
+        [0, 0],
+        [10, 0],
+        [10, 10],
+        [5, 0],
+        [0, 10],
+      ]),
+    ).toMatch(/cross itself/);
+    expect(
+      polygonProblem([
+        [0, 0],
+        [10, 0],
+        [10, 10],
+        [5, 3],
+        [0, 10],
+      ]),
+    ).toBeNull();
   });
 });

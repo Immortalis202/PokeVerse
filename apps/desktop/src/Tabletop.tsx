@@ -12,7 +12,12 @@ import type { Catalog } from "./catalog";
 import TabletopBoard from "./TabletopBoard";
 import TabletopPanel from "./TabletopPanel";
 import { clearTableImages, prepareImage } from "./tabletopImages";
-import { boardScene, emptyTable, reduceTable } from "./tabletopState";
+import {
+  boardScene,
+  emptyTable,
+  reduceTable,
+  type FogTool,
+} from "./tabletopState";
 import "./Tabletop.css";
 
 let localIds = 0;
@@ -32,6 +37,7 @@ export default function Tabletop({
   const [chosenScene, setChosenScene] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [snap, setSnap] = useState(true);
+  const [tool, setTool] = useState<FogTool>({ kind: "move" });
   const gm = campaign.gm_id === playerId;
 
   useEffect(() => {
@@ -110,6 +116,11 @@ export default function Tabletop({
   const view = state.view;
   const scene = boardScene(view, chosenScene);
   const token = scene?.tokens.find((t) => t.id === selected) ?? null;
+  // Fog tools only while the scene on the board uses fog.
+  const fogOn = gm && !!scene?.fog.enabled;
+  useEffect(() => {
+    if (!fogOn) setTool({ kind: "move" });
+  }, [fogOn, scene?.id]);
 
   return (
     <>
@@ -175,6 +186,13 @@ export default function Tabletop({
               // The server relays pings to the others only.
               dispatch({ type: "live", op, at: Date.now() });
             }}
+            tool={fogOn && connected ? tool : { kind: "move" }}
+            drawFog={(shape) =>
+              send({ type: "add_fog", scene_id: scene.id, shape })
+            }
+            problem={(message) =>
+              dispatch({ type: "failed", requestId: "", message })
+            }
           />
         ) : (
           <div className="tabletop-board tabletop-empty">
@@ -209,6 +227,8 @@ export default function Tabletop({
               }
               snap={snap}
               setSnap={setSnap}
+              tool={tool}
+              setTool={setTool}
               disabled={!connected}
             />
           </aside>
