@@ -8,11 +8,20 @@ use pokeverse_core::{
     catalog::Catalog,
     model::*,
     store::{SavedScope, Store},
+    tabletop::{LiveOp, TableOp},
 };
 use pokeverse_protocol::*;
 use rusqlite::{params, OptionalExtension};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, net::IpAddr, sync::Arc, time::Duration};
+use std::{
+    collections::BTreeMap,
+    net::IpAddr,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, OnceLock,
+    },
+    time::Duration,
+};
 use tokio::sync::{mpsc, oneshot};
 use tokio_tungstenite::{connect_async, tungstenite::Message as ClientMessage};
 
@@ -54,9 +63,63 @@ impl ReadSender {
     }
 }
 
+/// Sends tabletop messages on the room connection. Nothing waits for an
+/// answer: the server's table views, answers (`TableAccepted`,
+/// `TableFailed`) and other players' drags reach the interface as
+/// `room-message` events, like every other server message. While the room
+/// is disconnected, changes fail at once and live operations are dropped:
+/// nothing is queued, and the interface asks for the table again once
+/// reconnected.
+#[derive(Clone)]
+pub struct TableSender {
+    queue: mpsc::Sender<String>,
+    connected: Arc<AtomicBool>,
+}
+impl TableSender {
+    fn queue(&self, text: String) -> Result<()> {
+        let disconnected = || AppError::new("disconnected", "Room disconnected; try again");
+        if !self.connected.load(Ordering::Relaxed) {
+            return Err(disconnected());
+        }
+        self.queue.try_send(text).map_err(|e| match e {
+            mpsc::error::TrySendError::Full(_) => {
+                AppError::new("rate_limited", "Too many tabletop messages; wait a moment")
+            }
+            mpsc::error::TrySendError::Closed(_) => disconnected(),
+        })
+    }
+    /// Sends a saved change. Returns the request ID that its
+    /// `TableAccepted` or `TableFailed` answer carries.
+    pub fn change(&self, table: TableOp) -> Result<String> {
+        let request_id = id();
+        self.queue(serde_json::to_string(&RoomTable {
+            request_id: request_id.clone(),
+            table,
+        })?)?;
+        Ok(request_id)
+    }
+    /// Sends a drag or a ping; one that cannot go is dropped.
+    pub fn live(&self, live: LiveOp) {
+        if let Ok(text) = serde_json::to_string(&RoomLive { live }) {
+            let _ = self.queue(text);
+        }
+    }
+    /// Asks for this player's table view, which arrives as `Table`.
+    pub fn refresh(&self) -> Result<()> {
+        self.queue(serde_json::to_string(&RoomRead {
+            request_id: id(),
+            read: ReadRequest::Table,
+        })?)
+    }
+}
+
 pub struct Remote {
     pub sender: CommandSender,
     pub reader: ReadSender,
+    pub table: TableSender,
+    /// The room address and campaign this client is connected to.
+    pub address: String,
+    pub campaign_id: String,
     pub task: tokio::task::JoinHandle<()>,
     pub retry: RetryNow,
 }
@@ -191,11 +254,7 @@ async fn connect_room(
     retry: Retry,
 ) -> Result<(Remote, Campaign)> {
     check_join_address(&request.address)?;
-    // Pin ring for wss:// joins. rustls 0.23.48 deprecates it only for lacking
-    // post-quantum key exchange; aws-lc-rs adds that but needs native build
-    // tools that the Windows packaging machine has not been checked for.
-    #[allow(deprecated)]
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    install_tls();
     let player_id = lock(&store)?.player_id.clone();
     let credentials: Vec<(String, String)> = {
         let s = lock(&store)?;
@@ -281,7 +340,14 @@ async fn connect_room(
         mpsc::channel::<(RoomCommand, oneshot::Sender<Result<Campaign>>)>(32);
     let (reader, mut reads) =
         mpsc::channel::<(ReadRequest, oneshot::Sender<Result<ServerMessage>>)>(8);
+    let (tables, mut table_queue) = mpsc::channel::<String>(64);
+    let connected = Arc::new(AtomicBool::new(true));
+    let table = TableSender {
+        queue: tables,
+        connected: connected.clone(),
+    };
     let mut current = campaign.clone();
+    let address = request.address.clone();
     let retry_now = RetryNow::default();
     let wake = retry_now.0.clone();
     report(&notify, ConnectionState::Connected, "Connected", vec![]);
@@ -304,6 +370,10 @@ async fn connect_room(
                             std::collections::btree_map::Entry::Vacant(entry)=>{entry.insert(response);socket.send(ClientMessage::Text(text.into())).await.is_err()}
                         }
                     },None=>break
+                },
+                outgoing=table_queue.recv()=>match outgoing {
+                    Some(text)=>socket.send(ClientMessage::Text(text.into())).await.is_err(),
+                    None=>break
                 },
                 read=reads.recv()=>match read {
                     Some((read,response))=>{
@@ -328,13 +398,15 @@ async fn connect_room(
                                     ServerMessage::History{request_id,..}|ServerMessage::CharacterHistory{request_id,..}|ServerMessage::ReadFailed{request_id,..}=>Some(request_id.clone()),
                                     _=>None
                                 };
-                                if let Some(request_id)=answered {
-                                    if let Some(reply)=pending_reads.remove(&request_id) {
-                                        let _=reply.send(match message {
-                                            ServerMessage::ReadFailed{error,..}=>Err(error),
-                                            other=>Ok(other)
-                                        });
-                                    }
+                                // A failed table read has no requester: it goes to the interface.
+                                if let Some(reply)=answered.and_then(|request_id| pending_reads.remove(&request_id)) {
+                                    let _=reply.send(match message {
+                                        ServerMessage::ReadFailed{error,..}=>Err(error),
+                                        other=>Ok(other)
+                                    });
+                                    false
+                                } else if matches!(message,ServerMessage::History{..}|ServerMessage::CharacterHistory{..}) {
+                                    // A late answer to a read that gave up.
                                     false
                                 } else {
                                     !receive(message,&mut current,&mut pending,&store,&notify,(&request.address,&hello.player_id))
@@ -351,6 +423,7 @@ async fn connect_room(
                 _=heartbeat.tick()=>last_seen.elapsed()>Duration::from_secs(65) || socket.send(ClientMessage::Ping(vec![].into())).await.is_err()
             };
             if disconnected {
+                connected.store(false, Ordering::Relaxed);
                 for (_, r) in std::mem::take(&mut pending_reads) {
                     let _ = r.send(Err(AppError::new(
                         "disconnected",
@@ -405,6 +478,9 @@ async fn connect_room(
                             current = campaign.clone();
                             socket = new_socket;
                             last_seen = std::time::Instant::now();
+                            // Tabletop messages from before the outage are stale.
+                            while table_queue.try_recv().is_ok() {}
+                            connected.store(true, Ordering::Relaxed);
                             notify(
                                 "room-message",
                                 serde_json::to_value(ServerMessage::Snapshot { campaign })
@@ -452,6 +528,9 @@ async fn connect_room(
         Remote {
             sender: CommandSender(sender),
             reader: ReadSender(reader),
+            table,
+            address,
+            campaign_id: campaign.id.clone(),
             task,
             retry: retry_now,
         },
@@ -843,4 +922,159 @@ pub async fn account(
         )?;
     }
     Ok(reply)
+}
+
+// ---- Tabletop images over HTTP (docs/VIRTUAL-TABLETOP.md, step 4). ----
+
+/// Pins ring for wss:// and https://. rustls 0.23.48 deprecates it only for
+/// lacking post-quantum key exchange; aws-lc-rs adds that but needs native
+/// build tools that the Windows packaging machine has not been checked for.
+fn install_tls() {
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+}
+
+/// The base URL of a server's tabletop images, from its room address:
+/// `wss://host/room` gives `https://host/assets`. Plain HTTP only where
+/// plain `ws://` is allowed, on local networks.
+pub fn assets_url(address: &str) -> Result<String> {
+    check_join_address(address)?;
+    let base = address.strip_suffix("/room").unwrap_or(address);
+    Ok(match base.strip_prefix("wss://") {
+        Some(rest) => format!("https://{rest}/assets"),
+        None => format!("http://{}/assets", base.trim_start_matches("ws://")),
+    })
+}
+
+/// One HTTP client for every image, so connections are reused.
+fn http() -> Result<&'static reqwest::Client> {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client);
+    }
+    install_tls();
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .build()
+        .map_err(|e| AppError::new("internal", format!("HTTP client unavailable: {e}")))?;
+    Ok(CLIENT.get_or_init(|| client))
+}
+
+/// Ids that go into an image URL: no separators or other surprises.
+fn url_part(value: &str, what: &str) -> Result<()> {
+    if value.is_empty()
+        || value.len() > 64
+        || !value
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    {
+        return Err(AppError::new("validation", format!("Invalid {what}")));
+    }
+    Ok(())
+}
+
+/// Sends an image request signed in as this install's account on the server
+/// at `address`. A refusal comes back as the server's error.
+async fn image_request(
+    store: &SharedStore,
+    address: &str,
+    request: reqwest::RequestBuilder,
+) -> Result<reqwest::Response> {
+    let session = server_session(&*lock(store)?, address)?
+        .ok_or_else(|| AppError::new("authentication", "Sign in to this server first"))?;
+    let response = request
+        .header(
+            reqwest::header::AUTHORIZATION,
+            format!("Bearer {}", session.credential),
+        )
+        .header("x-pokeverse-player", &session.player_id)
+        .send()
+        .await
+        .map_err(unreachable)?;
+    if response.status().is_success() {
+        return Ok(response);
+    }
+    let status = response.status();
+    let body = response.text().await.unwrap_or_default();
+    Err(serde_json::from_str::<AppError>(&body)
+        .unwrap_or_else(|_| AppError::new("http", format!("The server answered {status}"))))
+}
+fn unreachable(e: reqwest::Error) -> AppError {
+    if e.is_timeout() {
+        AppError::new("timeout", "The server did not answer; try again")
+    } else {
+        AppError::new("disconnected", "The server could not be reached; try again")
+    }
+}
+
+/// Uploads an image to a campaign's tabletop (the GM only). The server
+/// stores the bytes unchanged and answers with their hash and size.
+pub async fn upload_image(
+    store: &SharedStore,
+    address: &str,
+    campaign_id: &str,
+    bytes: Vec<u8>,
+) -> Result<ImageInfo> {
+    url_part(campaign_id, "campaign")?;
+    let url = format!("{}/{campaign_id}", assets_url(address)?);
+    let request = http()?
+        .post(url)
+        .timeout(Duration::from_secs(60))
+        .body(bytes);
+    let response = image_request(store, address, request).await?;
+    let text = response.text().await.map_err(unreachable)?;
+    Ok(serde_json::from_str(&text)?)
+}
+
+/// Downloads one of a campaign's tabletop images (members only).
+pub async fn download_image(
+    store: &SharedStore,
+    address: &str,
+    campaign_id: &str,
+    hash: &str,
+) -> Result<Vec<u8>> {
+    url_part(campaign_id, "campaign")?;
+    url_part(hash, "image")?;
+    let url = format!("{}/{campaign_id}/{hash}", assets_url(address)?);
+    let request = http()?.get(url).timeout(Duration::from_secs(30));
+    let response = image_request(store, address, request).await?;
+    Ok(response.bytes().await.map_err(unreachable)?.to_vec())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn image_urls_follow_the_room_address() {
+        assert_eq!(
+            assets_url("wss://pokeverse.example.com/room").unwrap(),
+            "https://pokeverse.example.com/assets"
+        );
+        assert_eq!(
+            assets_url("ws://192.168.1.20:39231/room").unwrap(),
+            "http://192.168.1.20:39231/assets"
+        );
+        assert_eq!(
+            assets_url("ws://[::1]:39231/room").unwrap(),
+            "http://[::1]:39231/assets"
+        );
+        // Plain HTTP never crosses the internet, as plain ws:// does not.
+        assert_eq!(
+            assets_url("ws://pokeverse.example.com/room")
+                .unwrap_err()
+                .code,
+            "address"
+        );
+        assert!(assets_url("https://pokeverse.example.com/room").is_err());
+    }
+
+    #[test]
+    fn image_url_parts_are_plain_ids() {
+        assert!(url_part("0d6c2a8e-5f1e-4c3b-9a2f-1b2c3d4e5f60", "campaign").is_ok());
+        assert!(url_part(&"ab".repeat(32), "image").is_ok());
+        for bad in ["", "../x", "a/b", "a?b", &"a".repeat(65)] {
+            assert!(url_part(bad, "image").is_err(), "{bad}");
+        }
+    }
 }

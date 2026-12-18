@@ -4,6 +4,8 @@ import type { AppError } from "./AppError";
 import type { Campaign } from "./Campaign";
 import type { CharacterHistoryEntry } from "./CharacterHistoryEntry";
 import type { Event } from "./Event";
+import type { LiveOp } from "./LiveOp";
+import type { Tabletop } from "./Tabletop";
 
 export type ServerMessage =
   | {
@@ -36,6 +38,10 @@ export type ServerMessage =
       more: boolean;
     }
   | { type: "read_failed"; request_id: string; error: AppError }
+  | { type: "table"; view: Tabletop }
+  | { type: "table_accepted"; request_id: string; revision: number }
+  | { type: "table_failed"; request_id: string; error: AppError }
+  | { type: "table_live"; actor_id: string; op: LiveOp }
   | { type: "account"; account: AccountView }
   | { type: "pairing_code"; code: string; expires_at: number }
   | {

@@ -7,4 +7,5 @@ export type ReadRequest =
       sheet_id: string;
       before: number | null;
       limit: number;
-    };
+    }
+  | { type: "table" };

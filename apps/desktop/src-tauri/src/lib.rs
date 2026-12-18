@@ -3,9 +3,10 @@
 //! campaigns and their characters live on a PokeVerse server, reached
 //! through `pokeverse_client`. The app hosts nothing.
 use pokeverse_client as client;
+use pokeverse_core::tabletop::{LiveOp, TableOp};
 use pokeverse_core::{catalog, combat, creation, diagnostics, encounter, model::*, privacy, store};
 use pokeverse_protocol::{
-    AccountRequest, JoinRequest, KnownServer, ReadRequest, RoomCommand, ServerMessage,
+    AccountRequest, ImageInfo, JoinRequest, KnownServer, ReadRequest, RoomCommand, ServerMessage,
 };
 use std::{collections::BTreeMap, sync::Arc};
 use tauri::{Emitter, Manager, State};
@@ -347,6 +348,61 @@ async fn room_command(state: State<'_, AppState>, command: RoomCommand) -> Resul
         Session::Idle => Err(AppError::new("session", "Open or join a campaign first")),
     }
 }
+/// The open campaign's tabletop sender, room address and campaign ID.
+async fn table_session(
+    state: &State<'_, AppState>,
+) -> Result<(client::TableSender, String, String)> {
+    match &*state.session.lock().await {
+        Session::Remote(remote) => Ok((
+            remote.table.clone(),
+            remote.address.clone(),
+            remote.campaign_id.clone(),
+        )),
+        Session::Idle => Err(AppError::new("session", "Open or join a campaign first")),
+    }
+}
+/// Sends a saved tabletop change. Returns the request ID that its
+/// `table_accepted` or `table_failed` room message carries; the new view
+/// arrives as a `table` room message.
+#[tauri::command]
+async fn table_send(state: State<'_, AppState>, op: TableOp) -> Result<String> {
+    table_session(&state).await?.0.change(op)
+}
+/// Sends a drag or a ping; dropped while disconnected.
+#[tauri::command]
+async fn table_live(state: State<'_, AppState>, op: LiveOp) -> Result<()> {
+    table_session(&state).await?.0.live(op);
+    Ok(())
+}
+/// Asks for this player's tabletop view, which arrives as a `table` room
+/// message. The interface calls it on opening the tabletop and after
+/// reconnecting.
+#[tauri::command]
+async fn table_refresh(state: State<'_, AppState>) -> Result<()> {
+    table_session(&state).await?.0.refresh()
+}
+/// Uploads an image the interface prepared; the GM only. The image comes
+/// as the raw request body, not as JSON.
+#[tauri::command]
+async fn table_upload(
+    state: State<'_, AppState>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<ImageInfo> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err(AppError::new("validation", "Send the image as raw bytes"));
+    };
+    let bytes = bytes.clone();
+    let (_, address, campaign_id) = table_session(&state).await?;
+    client::upload_image(&state.store, &address, &campaign_id, bytes).await
+}
+/// One of the open campaign's tabletop images, as raw bytes for a `blob:`
+/// URL. Nothing is saved on this computer.
+#[tauri::command]
+async fn table_image(state: State<'_, AppState>, hash: String) -> Result<tauri::ipc::Response> {
+    let (_, address, campaign_id) = table_session(&state).await?;
+    let bytes = client::download_image(&state.store, &address, &campaign_id, &hash).await?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
 /// Asks the open campaign's server for older history or a character's
 /// history. Needs a connection: the interface says so when offline.
 async fn room_read(state: &State<'_, AppState>, read: ReadRequest) -> Result<ServerMessage> {
@@ -501,6 +557,11 @@ pub fn run() {
             room_command,
             campaign_history,
             character_history,
+            table_send,
+            table_live,
+            table_refresh,
+            table_upload,
+            table_image,
             backup,
             list_backups,
             restore_backup

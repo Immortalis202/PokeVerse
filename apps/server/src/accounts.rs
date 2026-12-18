@@ -15,7 +15,7 @@ use rand::Rng;
 use rusqlite::{params, Connection, OptionalExtension};
 
 /// Current server schema, recorded in `server_meta`.
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 /// Seconds a pairing code stays valid.
 pub const PAIRING_TTL: i64 = 600;
 /// Seconds an administrator's recovery code stays valid.
@@ -50,7 +50,8 @@ pub fn schema_version(db: &Connection) -> Result<u32> {
         .unwrap_or(0))
 }
 
-/// The account tables, as one schema: there are no upgrade steps.
+/// The server's own tables (accounts, devices, administration and each
+/// campaign's tabletop), as one schema: there are no upgrade steps.
 const SCHEMA: &str = "
     CREATE TABLE server_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS retired_tokens(token TEXT PRIMARY KEY,campaign_id TEXT NOT NULL);
@@ -90,7 +91,17 @@ const SCHEMA: &str = "
         code_hash TEXT PRIMARY KEY,
         player_id TEXT NOT NULL UNIQUE REFERENCES accounts(player_id),
         created_at INTEGER NOT NULL,
-        expires_at INTEGER NOT NULL);";
+        expires_at INTEGER NOT NULL);
+    CREATE TABLE tabletops(campaign_id TEXT PRIMARY KEY,data TEXT NOT NULL);
+    CREATE TABLE table_assets(
+        campaign_id TEXT NOT NULL,
+        hash TEXT NOT NULL,
+        format TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        width INTEGER NOT NULL,
+        height INTEGER NOT NULL,
+        uploaded_at INTEGER NOT NULL,
+        PRIMARY KEY(campaign_id,hash));";
 
 /// Creates the account tables in a server's `campaigns.db` the first time,
 /// and otherwise checks they are at [`SCHEMA_VERSION`]. Data written by an

@@ -5,6 +5,7 @@
 use pokeverse_core::model::{
     Action, AppError, Campaign, CharacterHistoryEntry, DiceAppearance, Event,
 };
+use pokeverse_core::tabletop::{LiveOp, TableOp, Tabletop};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -12,7 +13,7 @@ use ts_rs::TS;
 /// handshake, server messages, commands/actions or the campaign snapshot.
 /// Rule changes bump the engine version instead. Peers must match exactly;
 /// the application build version is informational only.
-pub const PROTOCOL: u32 = 116;
+pub const PROTOCOL: u32 = 119;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
@@ -61,6 +62,41 @@ pub enum ReadRequest {
         before: Option<i64>,
         limit: u32,
     },
+    /// The tabletop as this player sees it, answered with `Table`.
+    Table,
+}
+
+/// A saved change to the campaign's tabletop, sent instead of a command.
+/// Kept apart from commands: it never changes the campaign's revision or
+/// history. Answered with `TableAccepted` or `TableFailed`; not retried
+/// automatically after a disconnect.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct RoomTable {
+    pub request_id: String,
+    pub table: TableOp,
+}
+
+/// A momentary tabletop action (a drag, a ping), relayed to the players who
+/// may see it and never saved or answered. Excess ones are dropped.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct RoomLive {
+    pub live: LiveOp,
+}
+
+/// A tabletop image on the server: what an upload answers. Images are named
+/// by the SHA-256 of their bytes and never change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct ImageInfo {
+    pub hash: String,
+    /// MIME type: `image/png`, `image/jpeg` or `image/webp`.
+    pub format: String,
+    #[ts(type = "number")]
+    pub size: u64,
+    pub width: u32,
+    pub height: u32,
 }
 
 impl From<Command> for RoomCommand {
@@ -150,6 +186,16 @@ pub enum ServerMessage {
     },
     /// A read that could not be answered.
     ReadFailed { request_id: String, error: AppError },
+    /// The tabletop as this player sees it: in reply to a `Table` read,
+    /// after every saved change and when the GM changes.
+    Table { view: Tabletop },
+    /// A `RoomTable` change was saved at table revision `revision`; the new
+    /// view was sent just before.
+    TableAccepted { request_id: String, revision: u32 },
+    /// A `RoomTable` change was refused.
+    TableFailed { request_id: String, error: AppError },
+    /// Another player's drag or ping.
+    TableLive { actor_id: String, op: LiveOp },
     /// Reply to `Session` and `RevokeDevice`.
     Account { account: AccountView },
     /// Reply to `CreatePairingCode`: give the code to the new device.
