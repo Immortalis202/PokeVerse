@@ -301,6 +301,48 @@ async fn players_see_their_own_view_and_move_only_their_own_tokens() {
 }
 
 #[tokio::test]
+async fn observers_receive_a_saved_drop_even_at_its_starting_point() {
+    let mut t = table(Policy::default()).await;
+    t.ash
+        .live(LiveOp::Drag {
+            scene_id: t.scene.clone(),
+            token_id: t.ash_token.clone(),
+            x: 190.0,
+            y: 190.0,
+        })
+        .await;
+    let seen = t.misty.drain().await;
+    assert!(seen
+        .iter()
+        .any(|m| matches!(m, ServerMessage::TableLive { .. })));
+    let saved = t
+        .ash
+        .ok(TableOp::MoveToken {
+            scene_id: t.scene.clone(),
+            token_id: t.ash_token.clone(),
+            x: 100.0,
+            y: 100.0,
+        })
+        .await;
+    let seen = t.misty.drain().await;
+    let Some(ServerMessage::Table { view }) = seen.last() else {
+        panic!("{seen:?}")
+    };
+    let token = &view.scenes[0].tokens[0];
+    assert_eq!((token.x, token.y), (100.0, 100.0));
+    assert_eq!(token.move_revision, saved.revision);
+    assert!(token.move_revision > 0);
+    assert_eq!(token_ids(view), [t.ash_token.as_str()]);
+    t.service.shutdown().await;
+    // The marker survives persistence and reconnect, not only live relays.
+    let service = Service::start(&t.config).await.unwrap();
+    t.misty.connect(&service, &t.token).await;
+    let restored = t.misty.read_table().await;
+    assert_eq!(restored, *view);
+    service.shutdown().await;
+}
+
+#[tokio::test]
 async fn hidden_and_unshown_things_never_reach_players() {
     let mut t = table(Policy::default()).await;
     let (scene, foe, ash_token) = (t.scene.clone(), t.foe.clone(), t.ash_token.clone());

@@ -39,7 +39,7 @@ function settings(changes: Partial<TokenSettings> = {}): TokenSettings {
   };
 }
 function token(id: string, x = 100, y = 100, changes = {}): Token {
-  return { id, x, y, settings: settings(changes) };
+  return { id, x, y, move_revision: 0, settings: settings(changes) };
 }
 function table(revision: number, tokens: Token[] = [token("t1")]): Tabletop {
   return {
@@ -200,6 +200,37 @@ describe("table state", () => {
     // A token gone from the view takes its drag with it.
     state = reduceTable(state, { type: "view", view: table(3, [token("t1")]) });
     expect(state.drags).toEqual({});
+  });
+
+  it("ends a drag dropped back at its starting point without ending unrelated drags", () => {
+    const view = table(1, [token("t1"), token("t2")]);
+    let state = reduceTable(emptyTable, { type: "view", view });
+    for (const id of ["t1", "t2"]) {
+      state = reduceTable(state, {
+        type: "live",
+        op: { type: "drag", scene_id: "s1", token_id: id, x: 190, y: 190 },
+        at: Date.now(),
+      });
+    }
+    // A rename or other unrelated saved change must not interrupt a drag.
+    state = reduceTable(state, {
+      type: "view",
+      view: table(2, [token("t1"), token("t2")]),
+    });
+    expect(Object.keys(state.drags)).toEqual(["t1", "t2"]);
+    const dropped = table(3, [
+      { ...token("t1"), move_revision: 3 },
+      token("t2"),
+    ]);
+    state = reduceTable(state, { type: "view", view: dropped });
+    expect(tokenPosition(state, dropped.scenes[0]!.tokens[0]!)).toMatchObject({
+      x: 100,
+      y: 100,
+    });
+    expect(state.drags.t1).toBeUndefined();
+    expect(state.drags.t2).toMatchObject({ x: 190, y: 190 });
+    // An old view cannot reintroduce a completed drag or reset its marker.
+    expect(reduceTable(state, { type: "view", view })).toBe(state);
   });
 
   it("shows other players' drags and pings until they expire", () => {

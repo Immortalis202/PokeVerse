@@ -418,6 +418,25 @@ is unchanged. Drawing on the canvas needs the manual checks of F3.
 Tests: two regression tests in `tabletopState.test.ts`, one per review
 comment, failing before the fix and passing after. Frontend: 229 passed.
 
+## Review follow-up: completed drags
+
+Each token now carries `move_revision`, the table revision of its last saved
+move. A drop advances it even when the token returns to its starting point,
+so receiving clients immediately remove the preceding live drag. Unrelated
+token drags continue through scene edits, renames and other saved changes.
+The marker is server-assigned and travels only with tokens already visible
+to the player. It survives saving and restarting; older saved tokens load
+with zero, without resetting the tabletop or changing server schema 3.
+
+This changes token snapshots: **protocol 119**, requiring matching client
+and server. Regression coverage includes same-position drops, unrelated
+drags, older saved data, and an observer over the real room connection and
+after a server restart. Native canvas acceptance remains manual.
+
+Validation: TypeScript, all 230 frontend tests, all 177 core library tests
+and all 15 tabletop server integration tests pass. The three local review
+reproductions also pass. No application binaries or installers were built.
+
 ## Later
 
 - Distance ruler, drawing and notes.

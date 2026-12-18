@@ -77,6 +77,10 @@ run", never "pass".
    it and shows the new label.
 6. Start a battle with B's Pokémon: its token shows an HP bar on B only,
    not on A or C. Damage it in the Battle screen: the bar shrinks on B.
+7. With snapping on, drag B's token away and back into its original square,
+   releasing a little off-centre so it snaps to the original centre. A and C
+   see the committed position immediately, without waiting for the drag to
+   fade. While C drags another token, B's drop does not interrupt C's drag.
 
 ## 4. Connection
 

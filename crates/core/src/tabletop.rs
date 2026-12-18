@@ -126,6 +126,10 @@ pub struct Token {
     /// The token's centre, in map pixels.
     pub x: f64,
     pub y: f64,
+    /// Table revision of the last saved move, even when its coordinates did
+    /// not change. Zero for new tokens and tables saved before this field.
+    #[serde(default)]
+    pub move_revision: u32,
     pub settings: TokenSettings,
 }
 
@@ -415,6 +419,10 @@ pub fn apply(
     if !gm && !matches!(op, TableOp::MoveToken { .. }) {
         return Err(denied("Only the GM can change the table"));
     }
+    let revision = table
+        .revision
+        .checked_add(1)
+        .ok_or_else(|| AppError::new("limit", "Table revision exhausted"))?;
     let mut next = table.clone();
     match op {
         TableOp::CreateScene { scene } => {
@@ -482,6 +490,7 @@ pub fn apply(
                 id: new_id.into(),
                 x: *x,
                 y: *y,
+                move_revision: 0,
                 settings,
             });
         }
@@ -508,6 +517,7 @@ pub fn apply(
             let index = token_index(scene, token_id)?;
             scene.tokens[index].x = *x;
             scene.tokens[index].y = *y;
+            scene.tokens[index].move_revision = revision;
         }
         TableOp::UpdateToken {
             scene_id,
@@ -556,10 +566,7 @@ pub fn apply(
             }
         }
     }
-    next.revision = table
-        .revision
-        .checked_add(1)
-        .ok_or_else(|| AppError::new("limit", "Table revision exhausted"))?;
+    next.revision = revision;
     Ok(next)
 }
 fn check_new_id(table: &Tabletop, id: &str) -> Result<()> {
@@ -876,6 +883,62 @@ mod tests {
         assert_eq!(t.revision, 4);
         let moved = apply(&t, &ctx(), "ash", &move_op("ash-t"), "").unwrap();
         assert_eq!(moved.revision, 5);
+    }
+
+    #[test]
+    fn a_drop_at_the_starting_point_still_records_a_saved_move() {
+        let t = table();
+        let original = &t.scenes[0].tokens[0];
+        let moved = apply(
+            &t,
+            &ctx(),
+            "ash",
+            &TableOp::MoveToken {
+                scene_id: "s1".into(),
+                token_id: original.id.clone(),
+                x: original.x,
+                y: original.y,
+            },
+            "",
+        )
+        .unwrap();
+        let token = &moved.scenes[0].tokens[0];
+        assert_eq!((token.x, token.y), (original.x, original.y));
+        assert_eq!(token.move_revision, moved.revision);
+        assert!(token.move_revision > original.move_revision);
+        assert_eq!(moved.scenes[0].tokens[1], t.scenes[0].tokens[1]);
+        // Editing settings must not announce another drop.
+        let mut settings = token.settings.clone();
+        settings.label = "Renamed".into();
+        let renamed = gm(
+            &moved,
+            TableOp::UpdateToken {
+                scene_id: "s1".into(),
+                token_id: token.id.clone(),
+                token: settings,
+            },
+            "",
+        );
+        assert_eq!(
+            renamed.scenes[0].tokens[0].move_revision,
+            token.move_revision
+        );
+        let loaded: Tabletop =
+            serde_json::from_str(&serde_json::to_string(&renamed).unwrap()).unwrap();
+        assert_eq!(loaded, renamed);
+    }
+
+    #[test]
+    fn tables_saved_without_move_revisions_remain_readable() {
+        let t = table();
+        let mut json = serde_json::to_value(&t).unwrap();
+        for scene in json["scenes"].as_array_mut().unwrap() {
+            for token in scene["tokens"].as_array_mut().unwrap() {
+                token.as_object_mut().unwrap().remove("move_revision");
+            }
+        }
+        let loaded: Tabletop = serde_json::from_value(json).unwrap();
+        assert_eq!(loaded, t);
     }
 
     #[test]

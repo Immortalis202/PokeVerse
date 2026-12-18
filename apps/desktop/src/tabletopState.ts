@@ -80,8 +80,8 @@ export function reduceTable(state: TableState, event: TableEvent): TableState {
           return token && (token.x !== m.x || token.y !== m.y);
         }),
       );
-      // A token saved somewhere new was dropped: the drag that led there is
-      // over. Drags of tokens that did not move go on.
+      // A saved move ends its preceding drag even if dropped back at the
+      // starting point. Unrelated changes leave active drags alone.
       const before = new Map(
         (state.view?.scenes ?? []).flatMap((s) =>
           s.tokens.map((t) => [t.id, t]),
@@ -91,7 +91,13 @@ export function reduceTable(state: TableState, event: TableEvent): TableState {
         Object.entries(state.drags).filter(([id]) => {
           const now = saved.get(id);
           const was = before.get(id);
-          return now && (!was || (now.x === was.x && now.y === was.y));
+          return (
+            now &&
+            (!was ||
+              (now.move_revision === was.move_revision &&
+                now.x === was.x &&
+                now.y === was.y))
+          );
         }),
       );
       return { ...state, view: event.view, moved, drags };

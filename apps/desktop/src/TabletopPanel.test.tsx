@@ -23,6 +23,7 @@ const view: Tabletop = {
           id: "t1",
           x: 100,
           y: 100,
+          move_revision: 0,
           settings: {
             label: "Sparky",
             size: 1,

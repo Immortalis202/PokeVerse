@@ -8,5 +8,10 @@ export type Token = {
    */
   x: number;
   y: number;
+  /**
+   * Table revision of the last saved move, even when its coordinates did
+   * not change. Zero for new tokens and tables saved before this field.
+   */
+  move_revision: number;
   settings: TokenSettings;
 };
