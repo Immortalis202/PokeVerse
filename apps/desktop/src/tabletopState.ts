@@ -47,6 +47,12 @@ export type TableEvent =
   | { type: "accepted"; requestId: string }
   | { type: "failed"; requestId: string; message: string }
   | { type: "expire"; now: number }
+  /**
+   * The connection dropped or came back: answers to earlier drops can no
+   * longer arrive (the client discards what was queued), and other
+   * players' drags are stale. The next view is the truth.
+   */
+  | { type: "connection" }
   | { type: "dismiss" };
 
 export const emptyTable: TableState = {
@@ -74,7 +80,21 @@ export function reduceTable(state: TableState, event: TableEvent): TableState {
           return token && (token.x !== m.x || token.y !== m.y);
         }),
       );
-      return { ...state, view: event.view, moved };
+      // A token saved somewhere new was dropped: the drag that led there is
+      // over. Drags of tokens that did not move go on.
+      const before = new Map(
+        (state.view?.scenes ?? []).flatMap((s) =>
+          s.tokens.map((t) => [t.id, t]),
+        ),
+      );
+      const drags = Object.fromEntries(
+        Object.entries(state.drags).filter(([id]) => {
+          const now = saved.get(id);
+          const was = before.get(id);
+          return now && (!was || (now.x === was.x && now.y === was.y));
+        }),
+      );
+      return { ...state, view: event.view, moved, drags };
     }
     case "live": {
       const op = event.op;
@@ -145,6 +165,8 @@ export function reduceTable(state: TableState, event: TableEvent): TableState {
         return state;
       return { ...state, drags, pings };
     }
+    case "connection":
+      return { ...state, moved: {}, drags: {} };
     case "dismiss":
       return { ...state, error: null };
   }

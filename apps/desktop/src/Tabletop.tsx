@@ -62,6 +62,9 @@ export default function Tabletop({
       stop.then((unlisten) => unlisten());
     };
   }, []);
+  // Losing or regaining the connection ends every pending drop and drag;
+  // the view asked for on reconnecting shows where tokens really are.
+  useEffect(() => dispatch({ type: "connection" }), [connected]);
   // The view on opening, and again after every reconnect.
   useEffect(() => {
     if (desktop && connected)

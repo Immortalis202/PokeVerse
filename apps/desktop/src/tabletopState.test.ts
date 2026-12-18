@@ -142,6 +142,66 @@ describe("table state", () => {
     expect(state.moved).toEqual({});
   });
 
+  it("forgets a drop lost with the connection after it was sent", () => {
+    // PR #7 review: the drop got its request ID, then the connection fell
+    // before the server answered; the client discarded what was queued.
+    const view = table(1);
+    let state = reduceTable(emptyTable, { type: "view", view });
+    state = reduceTable(state, {
+      type: "moved",
+      tokenId: "t1",
+      requestId: "local-1",
+      x: 300,
+      y: 300,
+    });
+    state = reduceTable(state, { type: "rekey", from: "local-1", to: "r1" });
+    state = reduceTable(state, {
+      type: "live",
+      op: { type: "drag", scene_id: "s1", token_id: "t2", x: 9, y: 9 },
+      at: Date.now(),
+    });
+    state = reduceTable(state, { type: "connection" });
+    // The view asked for after reconnecting still has the token where it was.
+    state = reduceTable(state, { type: "view", view: table(1) });
+    state = reduceTable(state, { type: "expire", now: Date.now() + 60_000 });
+    expect(tokenPosition(state, view.scenes[0]!.tokens[0]!)).toMatchObject({
+      x: 100,
+      y: 100,
+    });
+    expect(state.moved).toEqual({});
+    expect(state.drags).toEqual({});
+  });
+
+  it("lets a saved position supersede the drag that led to it", () => {
+    // PR #7 review: the saved drop must win over the last throttled drag,
+    // while drags of tokens that did not move go on.
+    let state = reduceTable(emptyTable, {
+      type: "view",
+      view: table(1, [token("t1"), token("t2", 0, 0)]),
+    });
+    const at = Date.now();
+    state = reduceTable(state, {
+      type: "live",
+      op: { type: "drag", scene_id: "s1", token_id: "t1", x: 190, y: 190 },
+      at,
+    });
+    state = reduceTable(state, {
+      type: "live",
+      op: { type: "drag", scene_id: "s1", token_id: "t2", x: 50, y: 50 },
+      at,
+    });
+    state = reduceTable(state, {
+      type: "view",
+      view: table(2, [token("t1", 210, 210), token("t2", 0, 0)]),
+    });
+    const [t1, t2] = state.view!.scenes[0]!.tokens;
+    expect(tokenPosition(state, t1!)).toEqual(t1);
+    expect(tokenPosition(state, t2!)).toMatchObject({ x: 50, y: 50 });
+    // A token gone from the view takes its drag with it.
+    state = reduceTable(state, { type: "view", view: table(3, [token("t1")]) });
+    expect(state.drags).toEqual({});
+  });
+
   it("shows other players' drags and pings until they expire", () => {
     let state = reduceTable(emptyTable, { type: "view", view: table(1) });
     state = reduceTable(state, {

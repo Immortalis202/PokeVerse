@@ -398,6 +398,26 @@ is unchanged. Drawing on the canvas needs the manual checks of F3.
 **Phase 2 is complete.** It awaits section 7 of
 [Tabletop acceptance](tabletop-acceptance.md).
 
+## Review fixes (PR #7)
+
+- **A drop lost with the connection stayed on screen.** A drop that had
+  its request ID when the connection fell never got an answer (the client
+  discards queued table messages on reconnecting), and the unchanged view
+  after reconnecting did not clear it, so the token kept showing at the
+  unsaved place and hid later moves. Now losing or regaining the connection
+  clears every pending drop and other players' drags; the view asked for
+  after reconnecting shows where tokens are.
+- **A drag outlived its saved drop.** Observers kept seeing the last
+  throttled, unsnapped drag position for up to 1.5 s after the drop was
+  saved. Now a view with a token saved somewhere new (or gone) ends that
+  token's drag; drags of tokens that did not move go on. A token dropped
+  exactly where it started keeps its last drag for at most 1.5 s, as its
+  saved place does not change; ending it there would need a drag-end
+  message in the protocol.
+
+Tests: two regression tests in `tabletopState.test.ts`, one per review
+comment, failing before the fix and passing after. Frontend: 229 passed.
+
 ## Later
 
 - Distance ruler, drawing and notes.
