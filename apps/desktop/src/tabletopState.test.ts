@@ -84,6 +84,29 @@ describe("table state", () => {
     expect(reduceTable(failed, { type: "dismiss" }).error).toBeNull();
   });
 
+  it("keys a drop by its local ID until the request has its own", () => {
+    let state = reduceTable(emptyTable, { type: "view", view: table(1) });
+    state = reduceTable(state, {
+      type: "moved",
+      tokenId: "t1",
+      requestId: "local-1",
+      x: 210,
+      y: 140,
+    });
+    // A drop that could not even be sent goes back at once.
+    const unsent = reduceTable(state, {
+      type: "failed",
+      requestId: "local-1",
+      message: "Room disconnected; try again",
+    });
+    expect(unsent.moved).toEqual({});
+    state = reduceTable(state, { type: "rekey", from: "local-1", to: "r9" });
+    expect(state.moved.t1?.requestId).toBe("r9");
+    expect(
+      reduceTable(state, { type: "accepted", requestId: "r9" }).moved,
+    ).toEqual({});
+  });
+
   it("drops the cover once a view shows the token at its new place", () => {
     let state = reduceTable(emptyTable, { type: "view", view: table(1) });
     state = reduceTable(state, {

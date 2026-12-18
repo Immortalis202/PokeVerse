@@ -43,6 +43,8 @@ export type BoardProps = {
   playerId: string;
   species: readonly SpeciesSummary[];
   snap: boolean;
+  /** Nothing can be dragged (while disconnected). */
+  disabled: boolean;
   selected: string | null;
   select: (tokenId: string | null) => void;
   /** A token was dropped at its new place (already snapped). */
@@ -227,6 +229,7 @@ function TokenNode({
   playerId,
   species,
   snap,
+  disabled,
   selected,
   select,
   move,
@@ -243,7 +246,8 @@ function TokenNode({
   const image = useImageElement(
     picture.kind === "sprite" ? picture.src : uploaded,
   );
-  const draggable = canMove(view, scene, token, playerId, campaign.gm_id);
+  const draggable =
+    !disabled && canMove(view, scene, token, playerId, campaign.gm_id);
   const lastDrag = useRef(0);
   const combatant = settings.sheet_id
     ? campaign.battle?.combatants.find((c) => c.sheet_id === settings.sheet_id)

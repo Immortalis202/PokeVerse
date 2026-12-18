@@ -37,6 +37,8 @@ export type TableEvent =
   | { type: "view"; view: Tabletop }
   | { type: "live"; op: LiveOp; at: number }
   | { type: "moved"; tokenId: string; requestId: string; x: number; y: number }
+  /** A drop recorded under a local ID got the server's request ID. */
+  | { type: "rekey"; from: string; to: string }
   | { type: "accepted"; requestId: string }
   | { type: "failed"; requestId: string; message: string }
   | { type: "expire"; now: number }
@@ -104,6 +106,16 @@ export function reduceTable(state: TableState, event: TableEvent): TableState {
             requestId: event.requestId,
           },
         },
+      };
+    case "rekey":
+      return {
+        ...state,
+        moved: Object.fromEntries(
+          Object.entries(state.moved).map(([id, m]) => [
+            id,
+            m.requestId === event.from ? { ...m, requestId: event.to } : m,
+          ]),
+        ),
       };
     case "accepted":
       // The new view arrived just before the answer.

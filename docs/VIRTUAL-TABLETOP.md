@@ -266,6 +266,23 @@ scene, editing a token, disabled while offline): 15 new, 220 in all. The
 canvas itself is not rendered in tests (no canvas in the test
 environment); it needs the manual checks of step 6.
 
+### Step 6: docs and checks (done)
+
+- [Tabletop guide](tabletop.md) for GMs and players, with troubleshooting
+  (the nginx `/assets/` block and its upload limit first) and the limits.
+- [Tabletop acceptance](tabletop-acceptance.md): manual checks for a GM
+  and two players on separate computers, covering what the automated tests
+  cannot (the canvas, real networks, proxies, a Linux GM).
+- A README section.
+- Found while writing the checklist and fixed: a drop that could not even
+  be sent (while disconnected) stayed where it was dropped. A drop now shows
+  at once under a local ID, swapped for the request's ID when it is sent,
+  and goes back if sending fails; tokens cannot be dragged while
+  disconnected.
+
+**Phase 1 is complete.** It awaits the manual checks in
+[Tabletop acceptance](tabletop-acceptance.md). Next: fog of war.
+
 ## Later
 
 - Fog of war: GM-revealed areas, fog drawn over the map, and tokens under

@@ -57,6 +57,10 @@ GM opponents are the GM's own characters in the campaign: create a trainer and i
 
 Open **Training encounters** after selecting a campaign in Room. The appointed GM privately generates and edits a habitat-based horde, reveals it, then confirms captures and manual Training Point awards. Victory is assumed; this does not start a battle. Captured Pokémon reuse the creation rules and join the campaign as their owners' characters. The GM's drafts are private notes on that computer and can be prepared offline; revealing, resolving and cancelling need the server. Existing campaigns require explicit catalog adoption. See [the workflow and persistence details](docs/training-encounters.md).
 
+## Tabletop
+
+Open **Tabletop** with a campaign open to share a map live with everyone connected. The GM prepares scenes privately (map, grid and tokens from campaign characters, catalog species or uploaded images) and shows one; players drag their own tokens and Alt+click to ping. Hidden tokens and unshown scenes never leave the server. The map is visual only: fights stay in Battle, where a linked token's HP comes from. The tabletop is online only and saves nothing on your computer. Servers behind nginx need its `/assets/` block. See [the tabletop guide](docs/tabletop.md) and [its acceptance checklist](docs/tabletop-acceptance.md).
+
 ## Implemented
 
 Headless battle verification: run `npm run test:3v3` for the complete gym encounter and real localhost host/client replay, without launching the desktop app. See [scenario coverage and test isolation](docs/headless-3v3.md).

@@ -15,6 +15,8 @@ import { clearTableImages, prepareImage } from "./tabletopImages";
 import { boardScene, emptyTable, reduceTable } from "./tabletopState";
 import "./Tabletop.css";
 
+let localIds = 0;
+
 export default function Tabletop({
   campaign,
   playerId,
@@ -77,26 +79,31 @@ export default function Tabletop({
     return () => clearInterval(timer);
   }, [animating]);
 
-  const send = (op: TableOp) =>
+  const send = (op: TableOp) => {
+    // A drop shows where it landed at once, under a local ID until the
+    // request has its own; if it cannot even be sent, it goes back.
+    const local = `local-${++localIds}`;
+    if (op.type === "move_token")
+      dispatch({
+        type: "moved",
+        tokenId: op.token_id,
+        requestId: local,
+        x: op.x,
+        y: op.y,
+      });
     api
       .tableSend(op)
-      .then((requestId) => {
-        if (op.type === "move_token")
-          dispatch({
-            type: "moved",
-            tokenId: op.token_id,
-            requestId,
-            x: op.x,
-            y: op.y,
-          });
-      })
+      .then((requestId) =>
+        dispatch({ type: "rekey", from: local, to: requestId }),
+      )
       .catch((e) =>
         dispatch({
           type: "failed",
-          requestId: "",
+          requestId: local,
           message: errorOf(e).message,
         }),
       );
+  };
   const live = (op: LiveOp) => {
     api.tableLive(op).catch(() => undefined);
   };
@@ -141,6 +148,7 @@ export default function Tabletop({
             playerId={playerId}
             species={catalog.species}
             snap={snap}
+            disabled={!connected}
             selected={gm ? selected : null}
             select={(id) => setSelected(gm ? id : null)}
             move={(t, point) =>
