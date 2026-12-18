@@ -15,7 +15,7 @@ Planning baseline `a703bb4`. Product decisions confirmed 14 December 2026. Each 
 
 ## Implementation and verification
 
-The client and server now use protocol 122. Upgrade both together. Older campaigns start with no recorded balances or synced appearance. Server database backups include wallets, images, regional settings and recorded rolls. Device-only preferences and local rolls are outside that backup.
+The trainer data changes used protocol 122. The combined trainer, campaign and tabletop integration uses protocol 123. Upgrade both client and server together. Older campaigns start with no recorded balances or synced appearance. Server database backups include wallets, portraits, regional settings and recorded rolls. Tabletop map and token images require a separate asset backup. Device-only preferences and local rolls are outside that backup.
 
 - Open the wallet on the trainer profile or Room roster. The owner and GM can set a whole balance from 0 to 999,999,999 with a reason. The wallet shows the previous changes. Battle rewards still require manual entry.
 - The owner’s first connection imports existing local appearance when missing. A removal marker prevents reimport after deletion. The server stores a resized portrait (at most 80,000 pixels) and sends it on demand, so a fresh image load requires a connection.

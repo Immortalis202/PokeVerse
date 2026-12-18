@@ -215,7 +215,10 @@ impl Service {
         let data = DataDir::open(&config.data_dir, &config.catalog)?;
         let rooms = Arc::new(
             Rooms::with_policy(data.catalog.clone(), config.policy.clone())
-                .with_server(data.authority().clone(), log_updates()),
+                .with_server(data.authority().clone(), log_updates())
+                .with_assets(Arc::new(crate::assets::FileStore::new(
+                    crate::assets::directory(&config.data_dir),
+                ))),
         );
         host_all(&data, &rooms, &log_updates());
         #[cfg(unix)]

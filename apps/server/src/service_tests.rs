@@ -1815,6 +1815,9 @@ async fn administration_takes_effect_on_the_running_server() {
         other => panic!("{other:?}"),
     };
     assert_eq!(revision, campaign.revision + 1);
+    // A new GM changes what the tabletop shows: a fresh view follows.
+    let (update, _) = next_message(&mut watcher).await.unwrap();
+    assert!(matches!(update, ServerMessage::Table { .. }), "{update:?}");
 
     // Removing a member disconnects them at once, and they cannot return.
     admin_overview(

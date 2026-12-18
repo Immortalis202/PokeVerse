@@ -5,7 +5,7 @@ use axum::{
     },
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
-    routing::get,
+    routing::{get, post},
     Router,
 };
 use base64::{engine::general_purpose::STANDARD, Engine as _};
@@ -445,6 +445,9 @@ pub struct Host {
     pub shutdown: tokio::sync::watch::Sender<bool>,
     /// Headless servers also keep accounts and devices for their members.
     pub accounts: bool,
+    /// The campaign's tabletop, saved beside it ([`crate::table`]).
+    pub(crate) table: Mutex<pokeverse_core::tabletop::Tabletop>,
+    pub(crate) table_changes: broadcast::Sender<crate::table::TableChange>,
 }
 impl Host {
     pub fn members(&self) -> Result<Vec<String>> {
@@ -587,6 +590,16 @@ impl Host {
                         sheet_id: sheet_id.clone(),
                         entries,
                         more,
+                    })
+                }
+                ReadRequest::Table => {
+                    let gm: String = store.campaigns.query_row(
+                        "SELECT json_extract(data,'$.gm_id') FROM campaigns WHERE id=?1",
+                        [&self.campaign_id],
+                        |r| r.get(0),
+                    )?;
+                    Ok(ServerMessage::Table {
+                        view: self.table_view(player, &gm)?,
                     })
                 }
             }
@@ -1008,8 +1021,15 @@ pub fn open_host(
     notify: Notify,
     accounts: bool,
 ) -> Result<Arc<Host>> {
-    let token = room_token(&*lock(&store)?, &campaign_id)?;
+    let (token, table) = {
+        let store = lock(&store)?;
+        (
+            room_token(&store, &campaign_id)?,
+            crate::table::load(&store.campaigns, &campaign_id, accounts)?,
+        )
+    };
     let (changes, _) = broadcast::channel(64);
+    let (table_changes, _) = broadcast::channel(256);
     let (shutdown, _) = tokio::sync::watch::channel(false);
     let host = Arc::new(Host {
         #[cfg(test)]
@@ -1023,6 +1043,8 @@ pub fn open_host(
         connected: Mutex::new(HashSet::new()),
         shutdown,
         accounts,
+        table: Mutex::new(table),
+        table_changes,
     });
     host.snapshot()?;
     Ok(host)
@@ -1048,6 +1070,14 @@ pub struct Policy {
     pub max_members: usize,
     pub command_burst: u32,
     pub commands_per_second: u32,
+    /// Tabletop drags and pings, limited apart from commands; excess ones
+    /// are dropped.
+    pub live_burst: u32,
+    pub live_per_second: u32,
+    /// Largest tabletop image upload, in bytes.
+    pub max_image_bytes: usize,
+    /// Tabletop images a campaign may store in all, in bytes.
+    pub campaign_image_bytes: u64,
 }
 impl Default for Policy {
     fn default() -> Self {
@@ -1062,6 +1092,10 @@ impl Default for Policy {
             max_members: 32,
             command_burst: 20,
             commands_per_second: 5,
+            live_burst: 60,
+            live_per_second: 30,
+            max_image_bytes: 25 * 1024 * 1024,
+            campaign_image_bytes: 500 * 1024 * 1024,
         }
     }
 }
@@ -1087,6 +1121,8 @@ pub struct Rooms {
     server: Option<ServerSide>,
     /// Access just withdrawn; the affected connections close at once.
     kicks: broadcast::Sender<Kick>,
+    /// Tabletop images; servers only ([`crate::assets`]).
+    assets: Option<Arc<dyn crate::assets::AssetStore>>,
 }
 struct ServerSide {
     authority: crate::admin::Authority,
@@ -1113,7 +1149,16 @@ impl Rooms {
             gate: Mutex::new(Gate::default()),
             server: None,
             kicks: broadcast::channel(64).0,
+            assets: None,
         }
+    }
+    /// Serves tabletop images from `assets`.
+    pub fn with_assets(mut self, assets: Arc<dyn crate::assets::AssetStore>) -> Self {
+        self.assets = Some(assets);
+        self
+    }
+    pub(crate) fn assets(&self) -> Option<Arc<dyn crate::assets::AssetStore>> {
+        self.assets.clone()
     }
     /// Enables accounts, administration and campaign IDs as routes.
     /// `authority.store` must be the one every hosted campaign uses, with
@@ -1403,17 +1448,30 @@ impl Rooms {
             let _ = host.shutdown.send(true);
         }
     }
+    /// Whether `address` failed too often lately; forgets an expired record.
+    pub(crate) fn locked_out(&self, address: IpAddr) -> bool {
+        let Ok(mut gate) = self.gate.lock() else {
+            return true;
+        };
+        Self::lockout(&mut gate, &self.policy, address)
+    }
+    fn lockout(gate: &mut Gate, policy: &Policy, address: IpAddr) -> bool {
+        match gate.failures.get(&address).copied() {
+            Some((_, since)) if since.elapsed() >= policy.failure_window => {
+                gate.failures.remove(&address);
+                false
+            }
+            Some((count, _)) => count >= policy.max_failures,
+            None => false,
+        }
+    }
     fn admit(self: &Arc<Self>, address: IpAddr) -> Result<Ticket> {
         let mut gate = lock(&self.gate)?;
-        if let Some((count, since)) = gate.failures.get(&address).copied() {
-            if since.elapsed() >= self.policy.failure_window {
-                gate.failures.remove(&address);
-            } else if count >= self.policy.max_failures {
-                return Err(AppError::new(
-                    "rate_limited",
-                    "Too many failed attempts from this address; try again later",
-                ));
-            }
+        if Self::lockout(&mut gate, &self.policy, address) {
+            return Err(AppError::new(
+                "rate_limited",
+                "Too many failed attempts from this address; try again later",
+            ));
         }
         if gate.pending >= self.policy.max_pending_handshakes
             || gate.per_address.get(&address).copied().unwrap_or(0)
@@ -1432,7 +1490,7 @@ impl Rooms {
             pending: true,
         })
     }
-    fn record_failure(&self, address: IpAddr) {
+    pub(crate) fn record_failure(&self, address: IpAddr) {
         let Ok(mut gate) = self.gate.lock() else {
             return;
         };
@@ -1513,10 +1571,13 @@ struct Bucket {
 }
 impl Bucket {
     fn new(policy: &Policy) -> Self {
+        Self::with(policy.command_burst, policy.commands_per_second)
+    }
+    fn with(burst: u32, per_second: u32) -> Self {
         Self {
-            tokens: policy.command_burst as f64,
-            burst: policy.command_burst as f64,
-            rate: policy.commands_per_second as f64,
+            tokens: burst as f64,
+            burst: burst as f64,
+            rate: per_second as f64,
             last: Instant::now(),
         }
     }
@@ -1542,7 +1603,15 @@ pub struct Served {
 /// Serves `/room` for every campaign in `rooms` until `stop` fires.
 pub fn serve(listener: tokio::net::TcpListener, rooms: Arc<Rooms>) -> Result<Served> {
     let address = listener.local_addr()?;
-    let router = Router::new().route("/room", get(upgrade)).with_state(rooms);
+    let image_limit = axum::extract::DefaultBodyLimit::max(rooms.policy.max_image_bytes);
+    let router = Router::new()
+        .route("/room", get(upgrade))
+        .route(
+            "/assets/{campaign_id}",
+            post(crate::assets::upload).layer(image_limit),
+        )
+        .route("/assets/{campaign_id}/{hash}", get(crate::assets::download))
+        .with_state(rooms);
     let (stop, stopped) = oneshot::channel();
     let task = tokio::spawn(async move {
         let _ = axum::serve(
@@ -1848,8 +1917,14 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
     let mut changes = host.changes.subscribe();
     let mut shutdown = host.shutdown.subscribe();
     let mut kicks = rooms.kicks.subscribe();
+    let mut table_changes = host.table_changes.subscribe();
     let mut delivered = None;
+    // The GM decides what this player's tabletop view holds.
+    let mut gm_id = String::new();
+    // The table revision of the last view sent, so none is sent twice.
+    let mut table_delivered = 0u32;
     if let Ok(c) = host.recent() {
+        gm_id = c.gm_id.clone();
         let view = pokeverse_core::privacy::for_player(&c, &hello.player_id);
         delivered = Delivered::of(&view);
         if !send(
@@ -1869,6 +1944,7 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
         }
     }
     let mut bucket = Bucket::new(&rooms.policy);
+    let mut live_bucket = Bucket::with(rooms.policy.live_burst, rooms.policy.live_per_second);
     let mut heartbeat = tokio::time::interval(Duration::from_secs(20));
     let mut last_seen = std::time::Instant::now();
     // Closed gracefully after the player's slot is released, so a waiting
@@ -1903,6 +1979,34 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
                         if !send(&mut socket,reply).await {break;}
                         continue;
                     }
+                    // A tabletop change: its view goes first, then the answer.
+                    if let Ok(request)=serde_json::from_str::<RoomTable>(&text) {
+                        let request_id=request.request_id.clone();
+                        let reply=if !bucket.take() {
+                            ServerMessage::TableFailed{request_id,error:AppError::new("rate_limited","Too many requests; wait a moment, then retry")}
+                        } else {
+                            match host.apply_table(&hello.player_id,&request.table) {
+                                Ok(table)=>{
+                                    table_delivered=table.revision;
+                                    let view=pokeverse_core::tabletop::view_for(&table,&pokeverse_core::tabletop::Context::for_gm(&gm_id),&hello.player_id);
+                                    if !send(&mut socket,ServerMessage::Table{view}).await {break;}
+                                    ServerMessage::TableAccepted{request_id,revision:table.revision}
+                                },
+                                Err(error)=>ServerMessage::TableFailed{request_id,error},
+                            }
+                        };
+                        if !send(&mut socket,reply).await {break;}
+                        continue;
+                    }
+                    // Drags and pings: relayed or dropped, never answered.
+                    if let Ok(live)=serde_json::from_str::<RoomLive>(&text) {
+                        if live_bucket.take() {
+                            if let Err(e)=host.live(&hello.player_id,&gm_id,live.live) {
+                                tracing::debug!(player = %hello.player_id, code = %e.code, "live tabletop operation refused");
+                            }
+                        }
+                        continue;
+                    }
                     let msg=match serde_json::from_str::<RoomCommand>(&text) {
                         Ok(cmd) if !bucket.take()=>ServerMessage::Error{command_id:Some(cmd.command.id.clone()),error:AppError::new("rate_limited","Too many commands; wait a moment, then retry the same command ID")},
                         Ok(cmd)=>match host.apply_with_appearance(&hello.player_id,&cmd.command,cmd.dice_appearance.as_ref()) {
@@ -1931,6 +2035,33 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
                     if let Some(update)=Delivered::next(&mut delivered,&view) {
                         if !send(&mut socket,update).await {break;}
                     }
+                    // A new GM changes who sees hidden tokens and other scenes.
+                    if c.gm_id!=gm_id {
+                        gm_id=c.gm_id.clone();
+                        if let Ok(view)=host.table_view(&hello.player_id,&gm_id) {
+                            table_delivered=view.revision;
+                            if !send(&mut socket,ServerMessage::Table{view}).await {break;}
+                        }
+                    }
+                }
+            },
+            change=table_changes.recv()=>{
+                use crate::table::TableChange;
+                let message=match change {
+                    Ok(TableChange::Saved(table))=>(table.revision>table_delivered).then(|| {
+                        table_delivered=table.revision;
+                        ServerMessage::Table{view:pokeverse_core::tabletop::view_for(&table,&pokeverse_core::tabletop::Context::for_gm(&gm_id),&hello.player_id)}
+                    }),
+                    Ok(TableChange::Live{actor_id,op})=>(actor_id!=hello.player_id && host.live_visible(&hello.player_id,&gm_id,&op)).then_some(ServerMessage::TableLive{actor_id,op}),
+                    // Missed changes: send the current view instead.
+                    Err(broadcast::error::RecvError::Lagged(_))=>host.table_view(&hello.player_id,&gm_id).ok().map(|view| {
+                        table_delivered=view.revision;
+                        ServerMessage::Table{view}
+                    }),
+                    Err(_)=>break,
+                };
+                if let Some(message)=message {
+                    if !send(&mut socket,message).await {break;}
                 }
             },
             _=heartbeat.tick()=>{

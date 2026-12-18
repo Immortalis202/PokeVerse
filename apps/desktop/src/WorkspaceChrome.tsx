@@ -11,6 +11,7 @@ import {
   Dice5,
   Map,
   NotebookPen,
+  MapIcon,
 } from "lucide-react";
 import type { Campaign } from "./bindings/Campaign";
 import { connectionLabel, type Connection } from "./ConnectionBanner";
@@ -22,6 +23,7 @@ const pages = [
   { name: "Campaign", icon: Map },
   { name: "Journal", icon: NotebookPen },
   { name: "Battle", icon: Swords },
+  { name: "Tabletop", icon: MapIcon },
   { name: "Training encounters", icon: Leaf },
   { name: "History", icon: History },
   { name: "Settings", icon: Settings },

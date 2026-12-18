@@ -15,4 +15,5 @@ pub mod privacy;
 pub mod rules;
 pub mod shared;
 pub mod store;
+pub mod tabletop;
 pub mod teams;

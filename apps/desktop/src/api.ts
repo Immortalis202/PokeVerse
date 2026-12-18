@@ -1,7 +1,10 @@
 import type { PointTransferRequest } from "./bindings/PointTransferRequest";
 import type { PointTransferResult } from "./bindings/PointTransferResult";
 import type { CompendiumDetail } from "./bindings/CompendiumDetail";
-import { invoke, isTauri } from "@tauri-apps/api/core";
+import { invoke, isTauri, type InvokeArgs } from "@tauri-apps/api/core";
+import type { TableOp } from "./bindings/TableOp";
+import type { LiveOp } from "./bindings/LiveOp";
+import type { ImageInfo } from "./bindings/ImageInfo";
 import type { SavedCampaign } from "./bindings/SavedCampaign";
 import type { Campaign } from "./bindings/Campaign";
 import type { Command } from "./bindings/Command";
@@ -20,10 +23,7 @@ import type { WorkflowPreview } from "./bindings/WorkflowPreview";
 import type { TrainingEncounter } from "./bindings/TrainingEncounter";
 import type { CapturePreview } from "./bindings/CapturePreview";
 export const desktop = isTauri();
-export async function call<T>(
-  name: string,
-  args: Record<string, unknown> = {},
-): Promise<T> {
+export async function call<T>(name: string, args: InvokeArgs = {}): Promise<T> {
   if (!desktop)
     throw {
       code: "desktop",
@@ -187,6 +187,26 @@ export const api = {
     });
     if (reply.type !== "character_history") throw new Error("Unexpected reply");
     return reply;
+  },
+  /**
+   * Sends a saved tabletop change. Resolves to the request ID that its
+   * `table_accepted` or `table_failed` room message carries; the new view
+   * arrives as a `table` room message.
+   */
+  tableSend: (op: TableOp) => call<string>("table_send", { op }),
+  /** A drag or a ping; dropped while disconnected. */
+  tableLive: (op: LiveOp) => call<void>("table_live", { op }),
+  /** Asks for this player's tabletop view (a `table` room message). */
+  tableRefresh: () => call<void>("table_refresh"),
+  /** Uploads a prepared image to the open campaign; the GM only. */
+  tableUpload: (bytes: Uint8Array) => call<ImageInfo>("table_upload", bytes),
+  /**
+   * One of the open campaign's tabletop images as a `blob:` URL. Revoke it
+   * with `URL.revokeObjectURL` once it is no longer shown.
+   */
+  tableImage: async (hash: string) => {
+    const bytes = await call<ArrayBuffer>("table_image", { hash });
+    return URL.createObjectURL(new Blob([bytes]));
   },
 };
 export function errorOf(value: unknown): AppError {

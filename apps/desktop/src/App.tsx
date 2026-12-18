@@ -14,7 +14,14 @@ import TrainerProfile from "./TrainerProfile";
 import TrainerRoster from "./TrainerRoster";
 import { swapSquad } from "./squadOrder";
 import { loadBrowserPreview } from "./browserPreview";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { listen } from "@tauri-apps/api/event";
 import {
   ArrowUpRight,
@@ -57,6 +64,9 @@ import SavedCampaigns from "./SavedCampaigns";
 import ServerAddressField from "./ServerAddressField";
 import { defaultServer } from "./server";
 import type { SavedCampaign } from "./bindings/SavedCampaign";
+
+// The tabletop and its canvas library load only when the page is opened.
+const Tabletop = lazy(() => import("./Tabletop"));
 
 export default function App() {
   const [page, setPage] = useState("Library");
@@ -1153,6 +1163,39 @@ export default function App() {
                   : undefined
               }
             />
+          )}
+          {page === "Tabletop" && campaign && desktop && (
+            <Suspense fallback={<p>Opening the tabletop…</p>}>
+              <Tabletop
+                key={campaign.id}
+                campaign={campaign}
+                playerId={me}
+                catalog={catalog}
+                connected={connected}
+              />
+            </Suspense>
+          )}
+          {page === "Tabletop" && (!campaign || !desktop) && (
+            <>
+              <div className="page-head">
+                <div>
+                  <span className="eyebrow">ONLINE ONLY</span>
+                  <h1>Tabletop</h1>
+                  <p>
+                    {desktop
+                      ? "Open a campaign to see its shared map."
+                      : "Open the desktop app to use the shared map."}
+                  </p>
+                </div>
+              </div>
+              {desktop && (
+                <div className="empty">
+                  <button onClick={() => setPage("Room")}>
+                    Open a campaign
+                  </button>
+                </div>
+              )}
+            </>
           )}
           {page === "History" && campaign && (
             <>

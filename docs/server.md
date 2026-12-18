@@ -106,6 +106,15 @@ player ──wss://pokeverse.example.com/room──▶ router :443 ──▶ ngi
            proxy_send_timeout 120s;
        }
 
+       # Tabletop images. nginx accepts 1 MB bodies by default; the server
+       # takes uploads up to 25 MB.
+       location /assets/ {
+           proxy_pass http://127.0.0.1:39231;
+           proxy_set_header Host $host;
+           proxy_set_header X-Forwarded-For $remote_addr;
+           client_max_body_size 26m;
+       }
+
        location / {
            return 404;
        }
@@ -113,7 +122,8 @@ player ──wss://pokeverse.example.com/room──▶ router :443 ──▶ ngi
    ```
 
    The server pings every 20 seconds, so a 120-second proxy timeout never
-   cuts off an idle player.
+   cuts off an idle player. Without the `/assets/` block the tabletop
+   cannot load or upload images.
 
 5. **Run the server** with `--trusted-proxy 127.0.0.1` so that limits and
    logs use the real client address from `X-Forwarded-For`. If nginx runs
@@ -204,6 +214,11 @@ player ──wss://pokeverse.immortalis.com/room──▶ Cloudflare ──tunne
 5. **WebSockets** are on by default in Cloudflare (Network settings). The
    app's 20-second heartbeat keeps connections well inside Cloudflare's
    idle timeout of about 100 seconds.
+6. **Tabletop images** (`/assets/…`) go through the same tunnel with no
+   change. Their URLs carry no file extension and responses are marked
+   `Cache-Control: private`, so Cloudflare does not cache them: every
+   download is checked against the player's sign-in. Uploads (at most
+   25 MB) are within Cloudflare's request size limit.
 
 The desktop app is built with this server as its own
 (`VITE_DEFAULT_SERVER` in `apps/desktop/.env`), so players only enter a
@@ -361,6 +376,12 @@ player who resends such a command applies it again.
 To restore a backup copied back from another machine, put its folder
 under `<data-dir>/backups/` first; its folder name is the ID.
 
+**Tabletop images** are not in backups: they live in `<data-dir>/assets/`,
+one file per image, named by its SHA-256. Files there never change and
+the server never deletes them, so a restored backup always finds the
+images it refers to. Copy `assets/` off the machine alongside the backups
+(`rsync` copies only new files).
+
 ## Operations
 
 **Updating the server.**
@@ -380,16 +401,16 @@ under `<data-dir>/backups/` first; its folder name is the ID.
 
 **When something goes wrong.**
 
-| Situation                               | What to do                                                                                                                                            |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A player lost every device              | `recovery-code <PLAYER>`, redeemed on the new device like a pairing code.                                                                             |
-| A device was lost or stolen             | `revoke-device <DEVICE>` (from `list-accounts`), or the player signs it out from another device. Its saved copies are deleted when it next connects.  |
-| A join token leaked                     | `rotate-token <CAMPAIGN>`: members keep reconnecting; share the new token with new players only.                                                      |
-| Someone must leave a campaign           | `remove-member <CAMPAIGN> <PLAYER>`, and `rotate-token` if they still know the token.                                                                 |
-| Accepted changes must be undone         | Battle steps: the GM's rollback in the app. Anything else: `restore-backup` to a backup from before (later changes are lost).                         |
-| A player cannot connect                 | Look for their address in `room handshake refused` or `connection refused` lines (below).                                                             |
-| The disk fills up                       | Lower `--keep-backups`, copy older backups off the machine, and check the log's size (journald rotates it).                                           |
-| The server must move to another machine | `backup`, copy the backup folder and set up the new machine; on it, put the folder under the new data directory's `backups/` and `restore-backup` it. |
+| Situation                               | What to do                                                                                                                                                                                  |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A player lost every device              | `recovery-code <PLAYER>`, redeemed on the new device like a pairing code.                                                                                                                   |
+| A device was lost or stolen             | `revoke-device <DEVICE>` (from `list-accounts`), or the player signs it out from another device. Its saved copies are deleted when it next connects.                                        |
+| A join token leaked                     | `rotate-token <CAMPAIGN>`: members keep reconnecting; share the new token with new players only.                                                                                            |
+| Someone must leave a campaign           | `remove-member <CAMPAIGN> <PLAYER>`, and `rotate-token` if they still know the token.                                                                                                       |
+| Accepted changes must be undone         | Battle steps: the GM's rollback in the app. Anything else: `restore-backup` to a backup from before (later changes are lost).                                                               |
+| A player cannot connect                 | Look for their address in `room handshake refused` or `connection refused` lines (below).                                                                                                   |
+| The disk fills up                       | Lower `--keep-backups`, copy older backups off the machine, and check the log's size (journald rotates it).                                                                                 |
+| The server must move to another machine | `backup`, copy the backup folder and `assets/` and set up the new machine; on it, put `assets/` in the new data directory, the backup folder under its `backups/`, and `restore-backup` it. |
 
 **Reading the log** (`journalctl -u pokeverse`):
 
