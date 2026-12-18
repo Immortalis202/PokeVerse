@@ -6,8 +6,10 @@ routes and the desktop client over loopback (`crates/core/src/tabletop.rs`,
 (`tabletopState.test.ts`, `TabletopPanel.test.tsx`): per-player views,
 hidden tokens and unshown scenes never reaching players, move permissions,
 the campaign revision untouched by the table, live drags and their limit,
-uploads, sign-in, size limits and the address lockout, and changes failing
-while disconnected. They do not draw the canvas (the test environment has
+uploads, sign-in, size limits and the address lockout, changes failing
+while disconnected, and fog: which tokens and drags it keeps from players,
+party tokens staying visible, shape checks and limits, and the same covered
+check in the app as on the server. They do not draw the canvas (the test environment has
 none), run the native desktop app, cross a real network or go through a
 proxy.
 
@@ -109,6 +111,40 @@ On a Linux desktop app as GM, upload the large PNG: the upload succeeds
 (as PNG if the engine cannot encode WebP) at most 6144 pixels on its
 longer side, and B on Windows sees it. Record whether the stored file is
 WebP.
+
+## 7. Fog of war (A, B and C)
+
+Use a shown scene with a map, B's Pokémon token, a token given to C, and two
+of the GM's tokens (Moved by: Nobody), one of them in a separate room.
+
+1. On A, tick **Use fog**: B and C see the whole scene covered, without the
+   GM's tokens; B's and C's tokens stay visible to both. On A the fog is
+   half-transparent and the GM's tokens are faded (not dashed).
+2. With snapping on, **Draw fog** → **Uncover** → **Rectangle**: drag over
+   a room. The dashed preview is green and follows the grid; on release the
+   room appears on B and C, with the GM's token inside it. A single click
+   uncovers just that square; with snapping off, a click draws nothing.
+3. **Polygon**: click the corners of an irregular area, then double-click:
+   it is uncovered. Draw another and close it with **Enter** right after
+   choosing **Polygon** (without clicking elsewhere first); try
+   **Backspace** and **Escape** while drawing.
+4. **Cover** → **Rectangle** over part of an uncovered room: that part is
+   covered again for B and C, and a GM token inside it disappears for them.
+5. On A, drag the GM's token from the uncovered room into the fog and back:
+   B and C see it move only while it is in the open, and it disappears when
+   dropped in fog. B drags their own token into the fog: C still sees it,
+   moving.
+6. Draw a polygon that crosses itself: the error says so and nothing is
+   sent. Draw many small rectangles until "too detailed" appears (or note
+   the points counter instead), then **Undo last shape**.
+7. **Cover everything…** asks to confirm, then covers the scene for B and
+   C; **Uncover everything…** shows it all. Untick **Use fog**: B and C see
+   everything; tick it again: the same fog returns.
+8. Change the grid's cell size and **Apply scene settings**: the fog does
+   not move. Restart the server: after reconnecting, the fog is unchanged.
+9. While drawing, the mouse wheel zooms and Alt+click pings; the board does
+   not pan and tokens do not move until **Move the board and tokens** is
+   chosen again.
 
 ## Results
 

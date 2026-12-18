@@ -241,7 +241,8 @@ export default function TabletopBoard(props: BoardProps) {
             const end = pointer(event) ?? cursor ?? rectStart;
             setRectStart(null);
             const points = rectFromDrag(rectStart, end, grid, props.snap);
-            // A click without a drag draws nothing.
+            // With snapping a click takes the clicked square; without, a
+            // click has no area and draws nothing.
             if (!polygonProblem(points)) props.drawFog({ reveal, points });
           }}
           onDblClick={() => {

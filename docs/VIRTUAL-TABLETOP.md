@@ -378,6 +378,26 @@ players): 227 in all. Workspace: 993 passed, the only failures the 10 known
 encounter-catalog ones. The tabletop bundle grew to 367 KB; the main bundle
 is unchanged. Drawing on the canvas needs the manual checks of F3.
 
+### Step F3: docs and checks (done)
+
+- [Tabletop guide](tabletop.md): a **Fog of war** section (what fog hides
+  and what it does not, drawing rectangles and polygons, order, undo and
+  clearing, turning fog off and on), four troubleshooting rows (too
+  detailed, crossing shapes, party tokens in fog, missing tools) and the fog
+  limits.
+- [Tabletop acceptance](tabletop-acceptance.md): section 7 for a GM and
+  two players, covering what the automated tests cannot (drawing, previews,
+  keyboard shortcuts, fog on screen, drags through fog seen from the
+  players' side).
+- The README's Tabletop section mentions fog.
+- Noticed while writing the checklist: with snapping on, a click without a
+  drag takes the clicked square (a snapped rectangle is at least one cell).
+  It is kept as a feature and documented; a code comment saying a click
+  draws nothing was corrected.
+
+**Phase 2 is complete.** It awaits section 7 of
+[Tabletop acceptance](tabletop-acceptance.md).
+
 ## Later
 
 - Distance ruler, drawing and notes.

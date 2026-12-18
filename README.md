@@ -59,7 +59,7 @@ Open **Training encounters** after selecting a campaign in Room. The appointed G
 
 ## Tabletop
 
-Open **Tabletop** with a campaign open to share a map live with everyone connected. The GM prepares scenes privately (map, grid and tokens from campaign characters, catalog species or uploaded images) and shows one; players drag their own tokens and Alt+click to ping. Hidden tokens and unshown scenes never leave the server. The map is visual only: fights stay in Battle, where a linked token's HP comes from. The tabletop is online only and saves nothing on your computer. Servers behind nginx need its `/assets/` block. See [the tabletop guide](docs/tabletop.md) and [its acceptance checklist](docs/tabletop-acceptance.md).
+Open **Tabletop** with a campaign open to share a map live with everyone connected. The GM prepares scenes privately (map, grid and tokens from campaign characters, catalog species or uploaded images) and shows one; players drag their own tokens and Alt+click to ping. Hidden tokens and unshown scenes never leave the server, and with fog of war the GM uncovers areas as players discover them: the GM's tokens under fog never reach players, while the party's stay visible. The map is visual only: fights stay in Battle, where a linked token's HP comes from. The tabletop is online only and saves nothing on your computer. Servers behind nginx need its `/assets/` block. See [the tabletop guide](docs/tabletop.md) and [its acceptance checklist](docs/tabletop-acceptance.md).
 
 ## Implemented
 
