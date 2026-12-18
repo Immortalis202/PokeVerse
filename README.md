@@ -35,7 +35,7 @@ npm.cmd run build:server  # the headless server, collected in release/server/
 
 The repository holds two applications: `apps/desktop` (the client: React UI in `src/`, Tauri shell in `src-tauri/`) and `apps/server` (the headless server). They share `crates/core` (rules engine), `crates/protocol` and `crates/client`, the `rules/` data and the generated catalog in `resources/`. Each build compiles only its own application.
 
-The Windows NSIS installer is emitted under `target/release/bundle/nsis/`. It is configured to include the offline WebView2 installer; the packaging machine must download that installer on its first build. The installer is unsigned unless you configure signing for distribution.
+The Windows NSIS installer is emitted under `target/release/bundle/nsis/`. It checks for WebView2 and downloads its bootstrapper only when the runtime is missing, requiring an internet connection in that case. The installer is unsigned unless you configure signing for distribution.
 
 Linux x86-64: [build, installation and Windows/Linux room connection](docs/linux-build.md).
 
