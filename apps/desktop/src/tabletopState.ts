@@ -19,7 +19,7 @@ export const PING_LIFETIME = 2000;
 /** Live drags sent per second at most. */
 export const DRAG_RATE = 20;
 export const LASER_TIMEOUT = 1200;
-export const LASER_TRAIL = 250;
+export const LASER_TRAIL = 800;
 /** Longest side of a prepared image; matches the server's limit. */
 export const MAX_IMAGE_SIDE = 6144;
 /** Fog limits; match the server's (`crates/core/src/tabletop.rs`). */
@@ -130,7 +130,7 @@ export function reduceTable(state: TableState, event: TableEvent): TableState {
             previous?.sceneId === op.scene_id
               ? previous.points
                   .filter((p) => event.at - p.at < LASER_TRAIL)
-                  .slice(-12)
+                  .slice(-32)
               : [];
           lasers[actor] = {
             sceneId: op.scene_id,
@@ -201,8 +201,7 @@ export function reduceTable(state: TableState, event: TableEvent): TableState {
       if (
         pings.length === state.pings.length &&
         Object.keys(drags).length === Object.keys(state.drags).length &&
-        Object.keys(lasers).length === Object.keys(state.lasers).length &&
-        !Object.values(lasers).some((laser) => laser.points.length > 1)
+        Object.keys(lasers).length === Object.keys(state.lasers).length
       )
         return state;
       return { ...state, drags, pings, lasers };

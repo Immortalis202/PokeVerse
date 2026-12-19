@@ -75,8 +75,9 @@ a note that none is shown yet.
 - Use **Hide controls** to give the board the full workspace width.
   **Show controls** brings back the panel.
 - Select **Pointer**, hold the primary mouse button and drag across the
-  map or a token. Everyone viewing the scene sees a laser with a short
-  trail. Hold still to keep pointing. Release to hide the laser, then
+  map or a token. Everyone viewing the scene sees a lilac dot with a
+  tapered trail. Hold still and the trail fades away, leaving the dot
+  where you're pointing. Release to hide the laser, then
   select **Pointer** again to return to moving tokens.
   Use **Alt+click** for a single ping that fades on its own.
 - Open **Dice**, choose 1 to 100 six-sided dice and press **Roll locally**.

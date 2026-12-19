@@ -250,7 +250,6 @@ export default function Tabletop({
                 active,
               };
               live(op);
-              dispatch({ type: "live", op, at: Date.now(), actorId: playerId });
             }}
             disabled={!connected}
             selected={gm ? selected : null}

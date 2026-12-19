@@ -79,8 +79,10 @@ run", never "pass".
 4. Alt+click on B: a ring appears at that spot on A, B and C and fades
    after about two seconds. Select **Pointer** on B. Press on a token
    and drag across the map. A and C see the laser follow the same route
-   even at different zoom levels. The token and map stay put. Hold still
-   for three seconds and verify the dot remains visible. Point from C
+   even at different zoom levels. Check the dot stays the same size
+   on screen and the trail narrows along the curve towards its tail.
+   The token and map stay put. Hold still for three seconds and verify
+   the trail fades while the dot remains visible. Point from C
    at the same time. Release B's mouse outside the map and verify only
    C's laser remains. Disconnect C while pointing and verify its laser
    disappears on A and B. Reconnect C, turn off **Pointer** on B and

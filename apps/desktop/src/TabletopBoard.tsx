@@ -15,6 +15,8 @@ import {
   Stage,
   Text,
 } from "react-konva";
+import LaserLayer from "./LaserLayer";
+import type { LaserSample } from "./laserTrail";
 import type { Campaign } from "./bindings/Campaign";
 import type { FogShape } from "./bindings/FogShape";
 import type { Scene } from "./bindings/Scene";
@@ -77,6 +79,8 @@ export default function TabletopBoard(props: BoardProps) {
   const { scene, state } = props;
   const box = useRef<HTMLDivElement>(null);
   const laserPoint = useRef<Point | null>(null);
+  const localLaser = useRef<LaserSample[]>([]);
+  const [localLaserActive, setLocalLaserActive] = useState(false);
   const laserSend = useRef(props.laser);
   const activeLaserSend = useRef(props.laser);
   laserSend.current = props.laser;
@@ -86,6 +90,8 @@ export default function TabletopBoard(props: BoardProps) {
     if (!laserPoint.current) return;
     activeLaserSend.current?.(laserPoint.current, false);
     laserPoint.current = null;
+    localLaser.current = [];
+    setLocalLaserActive(false);
   };
   useEffect(() => {
     const stop = () => stopLaser();
@@ -292,6 +298,8 @@ export default function TabletopBoard(props: BoardProps) {
               if (point) {
                 activeLaserSend.current = laserSend.current;
                 laserPoint.current = point;
+                localLaser.current = [{ ...point, at: Date.now() }];
+                setLocalLaserActive(true);
                 laserLast.current = Date.now();
                 activeLaserSend.current?.(point, true);
               }
@@ -317,6 +325,13 @@ export default function TabletopBoard(props: BoardProps) {
               const point = pointer(event);
               if (point) {
                 laserPoint.current = point;
+                const now = Date.now();
+                localLaser.current = [
+                  ...localLaser.current
+                    .filter((p) => now - p.at < LASER_TRAIL)
+                    .slice(-99),
+                  { ...point, at: now },
+                ];
                 laserDirty.current = true;
               }
               return;
@@ -426,46 +441,14 @@ export default function TabletopBoard(props: BoardProps) {
               />
             ))}
           </Layer>
+          <LaserLayer
+            lasers={state.lasers}
+            sceneId={scene.id}
+            scale={camera.scale}
+            local={localLaser}
+            localActive={localLaserActive}
+          />
           <Layer listening={false}>
-            {Object.entries(state.lasers)
-              .filter(([, laser]) => laser.sceneId === scene.id)
-              .map(([actor, laser]) => {
-                const points = laser.points.filter(
-                  (p, index) =>
-                    index === laser.points.length - 1 ||
-                    now - p.at < LASER_TRAIL,
-                );
-                const last = points[points.length - 1];
-                return (
-                  <Group key={actor}>
-                    {points.length > 1 && (
-                      <Line
-                        points={points.flatMap((p) => [p.x, p.y])}
-                        stroke="#ff3448"
-                        strokeWidth={8 / camera.scale}
-                        opacity={0.45}
-                        lineCap="round"
-                        lineJoin="round"
-                      />
-                    )}
-                    <Circle
-                      x={last.x}
-                      y={last.y}
-                      radius={12 / camera.scale}
-                      fill="#ff1c35"
-                      opacity={0.35}
-                    />
-                    <Circle
-                      x={last.x}
-                      y={last.y}
-                      radius={5 / camera.scale}
-                      fill="#fff"
-                      shadowColor="#ff1c35"
-                      shadowBlur={12}
-                    />
-                  </Group>
-                );
-              })}
             {state.pings
               .filter((p) => p.sceneId === scene.id)
               .map((p) => {
