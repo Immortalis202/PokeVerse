@@ -1,7 +1,7 @@
 // The tabletop's controls beside the board: everything for the GM (scenes,
 // map, grid, tokens), a hint for players. Plain controls in the workspace's
 // existing styles (docs/VIRTUAL-TABLETOP.md, step 5).
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Campaign } from "./bindings/Campaign";
 import type { ImageInfo } from "./bindings/ImageInfo";
 import type { Scene } from "./bindings/Scene";
@@ -14,6 +14,16 @@ import type { TokenSettings } from "./bindings/TokenSettings";
 import type { SpeciesSummary } from "./catalog";
 import { sheetValues } from "./sheets";
 import { encounterSprite } from "./encounterSprite";
+import {
+  cleanSceneFolders,
+  emptySceneFolders,
+  folderNameAvailable,
+  moveSceneToFolder,
+  readSceneFolders,
+  removeSceneFolder,
+  sceneFoldersKey,
+  type SceneFolder,
+} from "./sceneFolders";
 import {
   fogPointsUsed,
   MAX_FOG_POINTS,
@@ -86,7 +96,7 @@ export default function TabletopPanel(props: PanelProps) {
         )}
       </div>
       <div hidden={tab !== "controls"}>
-        <SceneList {...props} />
+        <SceneList key={JSON.stringify([campaign.id, playerId])} {...props} />
         {scene && <SceneEditor key={scene.id} {...props} scene={scene} />}
         {scene && (
           <FogControls key={`fog-${scene.id}`} {...props} scene={scene} />
@@ -112,26 +122,169 @@ export default function TabletopPanel(props: PanelProps) {
   );
 }
 
-function SceneList({ view, scene, chooseScene, send, disabled }: PanelProps) {
+function SceneList({
+  view,
+  scene,
+  chooseScene,
+  send,
+  disabled,
+  campaign,
+  playerId,
+}: PanelProps) {
   const [name, setName] = useState("");
-  return (
-    <section>
-      <h2>Scenes</h2>
-      {view.scenes.length === 0 && <p>No scenes yet. Create one to start.</p>}
-      <ul className="tabletop-list">
-        {view.scenes.map((s) => (
-          <li key={s.id}>
+  const [folderName, setFolderName] = useState("");
+  const key = sceneFoldersKey(campaign.id, playerId);
+  const [initial] = useState(() => {
+    try {
+      return {
+        folders:
+          typeof window === "undefined"
+            ? emptySceneFolders()
+            : readSceneFolders(window.localStorage, key),
+        unavailable: false,
+      };
+    } catch {
+      return { folders: emptySceneFolders(), unavailable: true };
+    }
+  });
+  const [folders, setFolders] = useState(initial.folders);
+  const [storageUnavailable, setStorageUnavailable] = useState(
+    initial.unavailable,
+  );
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, JSON.stringify(folders));
+    } catch {
+      setStorageUnavailable(true);
+    }
+  }, [key, folders]);
+  useEffect(() => {
+    setFolders((current) =>
+      cleanSceneFolders(current, new Set(view.scenes.map((item) => item.id))),
+    );
+  }, [view.scenes]);
+  const scenesIn = (folderId: string | null) =>
+    view.scenes.filter(
+      (item) => (folders.assignments[item.id] ?? null) === folderId,
+    );
+  const sceneItems = (items: Scene[]) => (
+    <ul className="tabletop-list tabletop-scene-list">
+      {items.map((s) => (
+        <li key={s.id}>
+          <div className="tabletop-row">
             <button
               className={s.id === scene?.id ? "selected" : undefined}
               aria-pressed={s.id === scene?.id}
+              title={s.settings.name}
               onClick={() => chooseScene(s.id)}
             >
               {s.settings.name}
             </button>
             {s.id === view.active_scene && <span className="pill">Shown</span>}
-          </li>
-        ))}
-      </ul>
+          </div>
+          <select
+            aria-label={`Folder for ${s.settings.name}`}
+            value={folders.assignments[s.id] ?? ""}
+            onChange={(event) =>
+              setFolders((current) =>
+                moveSceneToFolder(current, s.id, event.target.value),
+              )
+            }
+          >
+            <option value="">Unfiled</option>
+            {folders.folders.map((folder) => (
+              <option value={folder.id} key={folder.id}>
+                {folder.name}
+              </option>
+            ))}
+          </select>
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <section>
+      <h2>Scenes</h2>
+      {view.scenes.length === 0 && <p>No scenes yet. Create one to start.</p>}
+      <p className="tabletop-hint">
+        Folders are saved on this device for this campaign.
+      </p>
+      {storageUnavailable && (
+        <p role="status" className="tabletop-problem">
+          Folder changes are available only for this session.
+        </p>
+      )}
+      <form
+        className="tabletop-row tabletop-folder-create"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const trimmed = folderName.trim();
+          if (
+            !folderNameAvailable(trimmed, folders.folders) ||
+            folders.folders.length >= 100
+          )
+            return;
+          setFolders((current) => ({
+            ...current,
+            folders: [
+              ...current.folders,
+              { id: crypto.randomUUID(), name: trimmed, collapsed: false },
+            ],
+          }));
+          setFolderName("");
+        }}
+      >
+        <input
+          aria-label="New folder name"
+          placeholder="New folder name"
+          maxLength={60}
+          value={folderName}
+          onChange={(event) => setFolderName(event.target.value)}
+        />
+        <button
+          type="submit"
+          disabled={
+            !folderNameAvailable(folderName, folders.folders) ||
+            folders.folders.length >= 100
+          }
+        >
+          Create folder
+        </button>
+      </form>
+      {folderName.trim() &&
+        !folderNameAvailable(folderName, folders.folders) && (
+          <p className="tabletop-problem">
+            Choose a unique folder name. Unfiled is reserved.
+          </p>
+        )}
+      {folders.folders.map((folder) => (
+        <SceneFolderSection
+          key={folder.id}
+          folder={folder}
+          count={scenesIn(folder.id).length}
+          shown={scenesIn(folder.id).some(
+            (item) => item.id === view.active_scene,
+          )}
+          nameValid={(name) =>
+            folderNameAvailable(name, folders.folders, folder.id)
+          }
+          onChange={(next) =>
+            setFolders((current) => ({
+              ...current,
+              folders: current.folders.map((item) =>
+                item.id === next.id ? next : item,
+              ),
+            }))
+          }
+          onDelete={() =>
+            setFolders((current) => removeSceneFolder(current, folder.id))
+          }
+        >
+          {sceneItems(scenesIn(folder.id))}
+        </SceneFolderSection>
+      ))}
+      <h3>Unfiled</h3>
+      {sceneItems(scenesIn(null))}
       <form
         className="tabletop-row"
         onSubmit={(event) => {
@@ -160,6 +313,82 @@ function SceneList({ view, scene, chooseScene, send, disabled }: PanelProps) {
         </button>
       </form>
     </section>
+  );
+}
+
+function SceneFolderSection({
+  folder,
+  count,
+  shown,
+  nameValid,
+  onChange,
+  onDelete,
+  children,
+}: {
+  folder: SceneFolder;
+  count: number;
+  shown: boolean;
+  nameValid: (name: string) => boolean;
+  onChange: (folder: SceneFolder) => void;
+  onDelete: () => void;
+  children: React.ReactNode;
+}) {
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState(folder.name);
+  return (
+    <div className="tabletop-folder">
+      <div className="tabletop-row">
+        <button
+          aria-expanded={!folder.collapsed}
+          onClick={() => onChange({ ...folder, collapsed: !folder.collapsed })}
+        >
+          {folder.collapsed ? "▸" : "▾"} {folder.name} ({count})
+        </button>
+        {folder.collapsed && shown && <span className="pill">Shown</span>}
+        <button
+          aria-label={`Rename folder ${folder.name}`}
+          onClick={() => {
+            setDraft(folder.name);
+            setRenaming(!renaming);
+          }}
+        >
+          Rename
+        </button>
+        <button aria-label={`Delete folder ${folder.name}`} onClick={onDelete}>
+          Delete
+        </button>
+      </div>
+      {renaming && (
+        <form
+          className="tabletop-row"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!nameValid(draft)) return;
+            onChange({ ...folder, name: draft.trim() });
+            setRenaming(false);
+          }}
+        >
+          <input
+            aria-label={`New name for ${folder.name}`}
+            value={draft}
+            maxLength={60}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          <button type="submit" disabled={!nameValid(draft)}>
+            Save
+          </button>
+          <button type="button" onClick={() => setRenaming(false)}>
+            Cancel
+          </button>
+        </form>
+      )}
+      {renaming && draft.trim() && !nameValid(draft) && (
+        <p className="tabletop-problem">
+          Choose a unique folder name. Unfiled is reserved.
+        </p>
+      )}
+      {!folder.collapsed && children}
+    </div>
   );
 }
 const defaultGrid = { cell: 70, offset_x: 0, offset_y: 0, shown: true };

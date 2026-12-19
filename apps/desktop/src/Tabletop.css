@@ -71,6 +71,60 @@
 .tabletop-controls [hidden] {
   display: none;
 }
+.tabletop-folder {
+  min-width: 0;
+  margin-top: 8px;
+}
+.tabletop-folder .tabletop-row,
+.tabletop-folder-create {
+  min-width: 0;
+}
+.tabletop-folder button,
+.tabletop-scene-list button {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.tabletop-folder input,
+.tabletop-folder-create input {
+  min-width: 0;
+  max-width: 100%;
+}
+.tabletop-list.tabletop-scene-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 55fr) minmax(0, 45fr);
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+.tabletop-scene-list li > .tabletop-row {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 4px;
+  min-width: 0;
+}
+.tabletop-scene-list li > .tabletop-row button {
+  display: block;
+  padding-inline: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tabletop-scene-list .pill {
+  flex: none;
+}
+.tabletop-scene-list select {
+  max-width: 100%;
+  min-width: 0;
+  width: 100%;
+}
+.tabletop-controls .tabletop-scene-list button.selected {
+  color: var(--accent-ink);
+}
 .tabletop-board {
   flex: 1;
   min-width: 0;

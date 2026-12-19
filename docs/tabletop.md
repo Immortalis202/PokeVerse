@@ -64,6 +64,21 @@ maps switch without a blank frame. The first map still needs to download.
 Map preparation uses a limited memory cache, so older maps may need to
 download again.
 
+### Organize scenes by city
+
+Under **Scenes**, enter a folder name such as **Pewter City** and choose
+**Create folder**. New scenes start in **Unfiled**. Use the folder selector
+beside each scene to move the gym and museum into **Pewter City**. Collapse
+the folder to make room for other locations. Moving scenes and collapsing
+folders leave the scene shown to players unchanged.
+
+You can rename folders or delete them. Deleting a folder returns its
+scenes to **Unfiled** and keeps their maps and tokens. Folder organization
+is saved on this device for your GM account and campaign. It stays out
+of the server's campaign backup and does not sync to another computer.
+
+### Edit tokens
+
 Click a token to edit or remove it. Hidden tokens are drawn faded with a
 dashed outline on your board and do not exist on players' boards: the
 server never sends them. You can move any token, in any scene.
