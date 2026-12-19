@@ -1,7 +1,15 @@
 // The tabletop's controls beside the board: everything for the GM (scenes,
 // map, grid, tokens), a hint for players. Plain controls in the workspace's
 // existing styles (docs/VIRTUAL-TABLETOP.md, step 5).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  FolderOpen,
+  Map as MapIcon,
+  MoreHorizontal,
+} from "lucide-react";
 import type { Campaign } from "./bindings/Campaign";
 import type { ImageInfo } from "./bindings/ImageInfo";
 import type { Scene } from "./bindings/Scene";
@@ -132,6 +140,7 @@ function SceneList({
   playerId,
 }: PanelProps) {
   const [name, setName] = useState("");
+  const treeRef = useRef<HTMLElement>(null);
   const [folderName, setFolderName] = useState("");
   const key = sceneFoldersKey(campaign.id, playerId);
   const [initial] = useState(() => {
@@ -152,6 +161,64 @@ function SceneList({
     initial.unavailable,
   );
   useEffect(() => {
+    const root = treeRef.current;
+    if (!root) return;
+    const toggle = (event: Event) => {
+      const current = event.target as HTMLDetailsElement;
+      if (!current.matches("details.scene-tree-actions") || !current.open)
+        return;
+      root
+        .querySelectorAll<HTMLDetailsElement>(
+          "details.scene-tree-actions[open]",
+        )
+        .forEach((item) => {
+          if (item !== current) item.open = false;
+        });
+      current.classList.remove("opens-up");
+      const panel = current.closest(".tabletop-panel");
+      const menu = current.querySelector<HTMLElement>(".scene-tree-menu");
+      if (
+        panel &&
+        menu &&
+        menu.getBoundingClientRect().bottom >
+          panel.getBoundingClientRect().bottom
+      )
+        current.classList.add("opens-up");
+    };
+    const click = (event: MouseEvent) => {
+      if (
+        (event.target as Element | null)?.closest("details.scene-tree-actions")
+      )
+        return;
+      root
+        .querySelectorAll<HTMLDetailsElement>(
+          "details.scene-tree-actions[open]",
+        )
+        .forEach((item) => {
+          item.open = false;
+        });
+    };
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      root
+        .querySelectorAll<HTMLDetailsElement>(
+          "details.scene-tree-actions[open]",
+        )
+        .forEach((item) => {
+          item.open = false;
+          item.querySelector("summary")?.focus();
+        });
+    };
+    root.addEventListener("toggle", toggle, true);
+    document.addEventListener("click", click);
+    document.addEventListener("keydown", keydown);
+    return () => {
+      root.removeEventListener("toggle", toggle, true);
+      document.removeEventListener("click", click);
+      document.removeEventListener("keydown", keydown);
+    };
+  }, []);
+  useEffect(() => {
     try {
       localStorage.setItem(key, JSON.stringify(folders));
     } catch {
@@ -168,89 +235,114 @@ function SceneList({
       (item) => (folders.assignments[item.id] ?? null) === folderId,
     );
   const sceneItems = (items: Scene[]) => (
-    <ul className="tabletop-list tabletop-scene-list">
+    <ul className="scene-tree-children">
       {items.map((s) => (
-        <li key={s.id}>
-          <div className="tabletop-row">
-            <button
-              className={s.id === scene?.id ? "selected" : undefined}
-              aria-pressed={s.id === scene?.id}
-              title={s.settings.name}
-              onClick={() => chooseScene(s.id)}
-            >
-              {s.settings.name}
-            </button>
-            {s.id === view.active_scene && <span className="pill">Shown</span>}
-          </div>
-          <select
-            aria-label={`Folder for ${s.settings.name}`}
-            value={folders.assignments[s.id] ?? ""}
-            onChange={(event) =>
-              setFolders((current) =>
-                moveSceneToFolder(current, s.id, event.target.value),
-              )
-            }
+        <li
+          key={s.id}
+          className="scene-tree-row"
+          draggable
+          onDragStart={(event) => {
+            event.dataTransfer.effectAllowed = "move";
+            event.dataTransfer.setData("application/x-pokeverse-scene", s.id);
+          }}
+        >
+          <button
+            className={`scene-tree-select ${s.id === scene?.id ? "selected" : ""}`}
+            aria-pressed={s.id === scene?.id}
+            title={s.settings.name}
+            onClick={() => chooseScene(s.id)}
           >
-            <option value="">Unfiled</option>
-            {folders.folders.map((folder) => (
-              <option value={folder.id} key={folder.id}>
-                {folder.name}
-              </option>
-            ))}
-          </select>
+            <MapIcon size={15} aria-hidden="true" />
+            <span>{s.settings.name}</span>
+            {s.id === view.active_scene && <span className="pill">Shown</span>}
+          </button>
+          <details className="scene-tree-actions">
+            <summary
+              aria-label={`Actions for ${s.settings.name}`}
+              title="Scene actions"
+            >
+              <MoreHorizontal size={16} aria-hidden="true" />
+            </summary>
+            <div
+              className="scene-tree-menu"
+              role="group"
+              aria-label={`Move ${s.settings.name}`}
+            >
+              <span>Move to</span>
+              {[{ id: "", name: "Unfiled" }, ...folders.folders].map(
+                (folder) => (
+                  <button
+                    key={folder.id}
+                    disabled={(folders.assignments[s.id] ?? "") === folder.id}
+                    onClick={(event) => {
+                      setFolders((current) =>
+                        moveSceneToFolder(current, s.id, folder.id),
+                      );
+                      event.currentTarget
+                        .closest("details")
+                        ?.removeAttribute("open");
+                    }}
+                  >
+                    {folder.name}
+                  </button>
+                ),
+              )}
+            </div>
+          </details>
         </li>
       ))}
     </ul>
   );
   return (
-    <section>
+    <section ref={treeRef}>
       <h2>Scenes</h2>
       {view.scenes.length === 0 && <p>No scenes yet. Create one to start.</p>}
-      <p className="tabletop-hint">
-        Folders are saved on this device for this campaign.
-      </p>
+      <p className="tabletop-hint">Folders are local to this device.</p>
       {storageUnavailable && (
         <p role="status" className="tabletop-problem">
           Folder changes are available only for this session.
         </p>
       )}
-      <form
-        className="tabletop-row tabletop-folder-create"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const trimmed = folderName.trim();
-          if (
-            !folderNameAvailable(trimmed, folders.folders) ||
-            folders.folders.length >= 100
-          )
-            return;
-          setFolders((current) => ({
-            ...current,
-            folders: [
-              ...current.folders,
-              { id: crypto.randomUUID(), name: trimmed, collapsed: false },
-            ],
-          }));
-          setFolderName("");
-        }}
-      >
-        <input
-          aria-label="New folder name"
-          placeholder="New folder name"
-          maxLength={60}
-          value={folderName}
-          onChange={(event) => setFolderName(event.target.value)}
-        />
-        <button
-          type="submit"
-          disabled={
-            !folderNameAvailable(folderName, folders.folders) ||
-            folders.folders.length >= 100
-          }
+      <details className="scene-tree-create">
+        <summary>New folder</summary>
+        <form
+          className="tabletop-row tabletop-folder-create"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const trimmed = folderName.trim();
+            if (
+              !folderNameAvailable(trimmed, folders.folders) ||
+              folders.folders.length >= 100
+            )
+              return;
+            setFolders((current) => ({
+              ...current,
+              folders: [
+                ...current.folders,
+                { id: crypto.randomUUID(), name: trimmed, collapsed: false },
+              ],
+            }));
+            setFolderName("");
+          }}
         >
-          Create folder
-        </button>
-      </form>
+          <input
+            aria-label="New folder name"
+            placeholder="New folder name"
+            maxLength={60}
+            value={folderName}
+            onChange={(event) => setFolderName(event.target.value)}
+          />
+          <button
+            type="submit"
+            disabled={
+              !folderNameAvailable(folderName, folders.folders) ||
+              folders.folders.length >= 100
+            }
+          >
+            Create folder
+          </button>
+        </form>
+      </details>
       {folderName.trim() &&
         !folderNameAvailable(folderName, folders.folders) && (
           <p className="tabletop-problem">
@@ -261,6 +353,16 @@ function SceneList({
         <SceneFolderSection
           key={folder.id}
           folder={folder}
+          onDropScene={(event) => {
+            event.preventDefault();
+            const id = event.dataTransfer.getData(
+              "application/x-pokeverse-scene",
+            );
+            if (view.scenes.some((s) => s.id === id))
+              setFolders((current) =>
+                moveSceneToFolder(current, id, folder.id),
+              );
+          }}
           count={scenesIn(folder.id).length}
           shown={scenesIn(folder.id).some(
             (item) => item.id === view.active_scene,
@@ -283,8 +385,23 @@ function SceneList({
           {sceneItems(scenesIn(folder.id))}
         </SceneFolderSection>
       ))}
-      <h3>Unfiled</h3>
-      {sceneItems(scenesIn(null))}
+      <div
+        className="scene-tree-unfiled"
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={(event) => {
+          event.preventDefault();
+          const id = event.dataTransfer.getData(
+            "application/x-pokeverse-scene",
+          );
+          if (view.scenes.some((s) => s.id === id))
+            setFolders((current) => moveSceneToFolder(current, id, ""));
+        }}
+      >
+        <div className="scene-tree-group">
+          <FolderOpen size={16} aria-hidden="true" /> Unfiled
+        </div>
+        {sceneItems(scenesIn(null))}
+      </div>
       <form
         className="tabletop-row"
         onSubmit={(event) => {
@@ -318,6 +435,7 @@ function SceneList({
 
 function SceneFolderSection({
   folder,
+  onDropScene,
   count,
   shown,
   nameValid,
@@ -326,6 +444,7 @@ function SceneFolderSection({
   children,
 }: {
   folder: SceneFolder;
+  onDropScene: (event: React.DragEvent) => void;
   count: number;
   shown: boolean;
   nameValid: (name: string) => boolean;
@@ -336,27 +455,53 @@ function SceneFolderSection({
   const [renaming, setRenaming] = useState(false);
   const [draft, setDraft] = useState(folder.name);
   return (
-    <div className="tabletop-folder">
-      <div className="tabletop-row">
+    <div
+      className="tabletop-folder"
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={onDropScene}
+    >
+      <div className="scene-tree-folder-row">
         <button
+          className="scene-tree-folder-toggle"
           aria-expanded={!folder.collapsed}
           onClick={() => onChange({ ...folder, collapsed: !folder.collapsed })}
         >
-          {folder.collapsed ? "▸" : "▾"} {folder.name} ({count})
+          {folder.collapsed ? (
+            <ChevronRight size={15} />
+          ) : (
+            <ChevronDown size={15} />
+          )}
+          {folder.collapsed ? <Folder size={16} /> : <FolderOpen size={16} />}
+          <span title={folder.name}>{folder.name}</span>
+          <small>{count}</small>
+          {folder.collapsed && shown && <span className="pill">Shown</span>}
         </button>
-        {folder.collapsed && shown && <span className="pill">Shown</span>}
-        <button
-          aria-label={`Rename folder ${folder.name}`}
-          onClick={() => {
-            setDraft(folder.name);
-            setRenaming(!renaming);
-          }}
-        >
-          Rename
-        </button>
-        <button aria-label={`Delete folder ${folder.name}`} onClick={onDelete}>
-          Delete
-        </button>
+        <details className="scene-tree-actions">
+          <summary
+            aria-label={`Actions for folder ${folder.name}`}
+            title="Folder actions"
+          >
+            <MoreHorizontal size={16} />
+          </summary>
+          <div className="scene-tree-menu">
+            <button
+              aria-label={`Rename folder ${folder.name}`}
+              onClick={(event) => {
+                setDraft(folder.name);
+                setRenaming(true);
+                event.currentTarget.closest("details")?.removeAttribute("open");
+              }}
+            >
+              Rename
+            </button>
+            <button
+              aria-label={`Delete folder ${folder.name}`}
+              onClick={onDelete}
+            >
+              Delete folder
+            </button>
+          </div>
+        </details>
       </div>
       {renaming && (
         <form

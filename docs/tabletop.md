@@ -66,13 +66,14 @@ download again.
 
 ### Organize scenes by city
 
-Under **Scenes**, enter a folder name such as **Pewter City** and choose
-**Create folder**. New scenes start in **Unfiled**. Use the folder selector
-beside each scene to move the gym and museum into **Pewter City**. Collapse
-the folder to make room for other locations. Moving scenes and collapsing
-folders leave the scene shown to players unchanged.
+Under **Scenes**, expand **New folder**, enter a name such as **Pewter City** and choose
+**Create folder**. New scenes start in **Unfiled**. Drag the gym and museum
+onto **Pewter City**, or open the **…** menu on each scene and choose
+**Pewter City** under **Move to**. Expand the folder to see its scenes. Select a
+scene to preview it. Moving scenes and collapsing folders leave the scene
+shown to players unchanged.
 
-You can rename folders or delete them. Deleting a folder returns its
+Use the folder's **…** menu to rename or delete it. Deleting a folder returns its
 scenes to **Unfiled** and keeps their maps and tokens. Folder organization
 is saved on this device for your GM account and campaign. It stays out
 of the server's campaign backup and does not sync to another computer.
