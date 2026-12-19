@@ -435,6 +435,19 @@ after a server restart. Native canvas acceptance remains manual.
 When integrated with the local trainer and GM campaign changes (protocol
 122), the combined client and server use **protocol 123**.
 
+## Shared laser pointer
+
+**Protocol 124** adds the `laser` live operation. Update the server and
+all clients together. The sender supplies a scene ID, map coordinates
+and an `active` flag. The server attaches the authenticated actor ID
+and applies the same scene visibility and rate limits as for pings.
+Laser updates do not change the tabletop revision or enter saved data.
+
+Each viewer draws a separate dot and short trail per actor on the
+displayed scene. While the button is down, periodic updates keep a
+stationary dot visible. A release sends `active: false`. If that message
+is lost, viewers expire the dot after updates stop.
+
 Validation: TypeScript, all 230 frontend tests, all 177 core library tests
 and all 15 tabletop server integration tests pass. The three local review
 reproductions also pass. No application binaries or installers were built.

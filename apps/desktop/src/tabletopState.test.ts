@@ -15,6 +15,7 @@ import {
   rectFromDrag,
   snapCorner,
   DRAG_TIMEOUT,
+  LASER_TIMEOUT,
   emptyTable,
   fitWithin,
   PING_LIFETIME,
@@ -24,6 +25,49 @@ import {
   tokenPicture,
   tokenPosition,
 } from "./tabletopState";
+
+describe("shared laser", () => {
+  it("keeps actors independent, clears on stop and expires on disconnect", () => {
+    const op = {
+      type: "laser" as const,
+      scene_id: "s1",
+      x: 10,
+      y: 20,
+      active: true,
+    };
+    let state = reduceTable(emptyTable, {
+      type: "live",
+      actorId: "a",
+      op,
+      at: 100,
+    });
+    state = reduceTable(state, { type: "live", actorId: "b", op, at: 200 });
+    state = reduceTable(state, {
+      type: "live",
+      actorId: "a",
+      op: { ...op, scene_id: "s2" },
+      at: 300,
+    });
+    state = reduceTable(state, {
+      type: "live",
+      actorId: "a",
+      op: { ...op, active: false },
+      at: 301,
+    });
+    expect(state.lasers.a.sceneId).toBe("s2");
+    state = reduceTable(state, {
+      type: "live",
+      actorId: "a",
+      op: { ...op, scene_id: "s2", active: false },
+      at: 302,
+    });
+    expect(state.lasers.a).toBeUndefined();
+    expect(state.lasers.b).toBeDefined();
+    state = reduceTable(state, { type: "expire", now: 200 + LASER_TIMEOUT });
+    expect(state.lasers).toEqual({});
+    expect(state.pings).toEqual([]);
+  });
+});
 
 const grid = { cell: 70, offset_x: 0, offset_y: 0, shown: true };
 const fog = { enabled: false, shapes: [] };

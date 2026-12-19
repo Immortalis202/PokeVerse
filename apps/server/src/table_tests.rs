@@ -355,6 +355,18 @@ async fn hidden_and_unshown_things_never_reach_players() {
 
     t.gm.live(drag(&foe)).await;
     assert!(t.misty.drain().await.is_empty());
+    let stop = LiveOp::Laser {
+        scene_id: scene.clone(),
+        x: 7.0,
+        y: 8.0,
+        active: false,
+    };
+    t.misty.live(stop.clone()).await;
+    let relayed = t.ash.drain().await;
+    assert!(
+        matches!(&relayed[..], [ServerMessage::TableLive { actor_id, op }] if *actor_id == t.misty.id && *op == stop)
+    );
+    assert_eq!(t.gm.drain().await.len(), 1);
     t.gm.live(drag(&ash_token)).await;
     let seen = t.misty.drain().await;
     assert!(
@@ -364,6 +376,20 @@ async fn hidden_and_unshown_things_never_reach_players() {
     );
     // Ash saw the visible drag too, and not the hidden one.
     assert_eq!(t.ash.drain().await.len(), 1);
+
+    let laser = LiveOp::Laser {
+        scene_id: scene.clone(),
+        x: 7.0,
+        y: 8.0,
+        active: true,
+    };
+    t.misty.live(laser.clone()).await;
+    let relayed = t.ash.drain().await;
+    assert!(
+        matches!(&relayed[..], [ServerMessage::TableLive { actor_id, op }] if *actor_id == t.misty.id && *op == laser)
+    );
+    assert_eq!(t.gm.drain().await.len(), 1);
+    assert!(t.misty.drain().await.is_empty());
 
     // Ash's drag reaches the others, not Ash.
     t.ash.live(drag(&ash_token)).await;
@@ -402,12 +428,29 @@ async fn hidden_and_unshown_things_never_reach_players() {
     };
     assert!(view.scenes.iter().all(|s| s.id != lair));
     t.gm.live(LiveOp::Ping {
-        scene_id: lair,
+        scene_id: lair.clone(),
         x: 0.0,
         y: 0.0,
     })
     .await;
     assert!(t.ash.drain().await.is_empty());
+    t.gm.live(LiveOp::Laser {
+        scene_id: lair.clone(),
+        x: 7.0,
+        y: 8.0,
+        active: true,
+    })
+    .await;
+    assert!(t.ash.drain().await.is_empty());
+    t.ash
+        .live(LiveOp::Laser {
+            scene_id: lair,
+            x: 7.0,
+            y: 8.0,
+            active: true,
+        })
+        .await;
+    assert!(t.gm.drain().await.is_empty());
 
     t.gm.ok(TableOp::ActivateScene { scene_id: None }).await;
     t.misty.drain().await;

@@ -26,6 +26,7 @@ import { useImageElement, useTableImage } from "./tabletopImages";
 import {
   canMove,
   DRAG_RATE,
+  LASER_TRAIL,
   fogHides,
   PING_LIFETIME,
   polygonProblem,
@@ -64,6 +65,7 @@ export type BoardProps = {
   /** A token is being dragged; called at most `DRAG_RATE` times a second. */
   drag: (token: Token, point: Point) => void;
   ping: (point: Point) => void;
+  laser?: (point: Point, active: boolean) => void;
   /** What dragging and clicking do: always `move` for players. */
   tool: FogTool;
   drawFog: (shape: FogShape) => void;
@@ -74,6 +76,41 @@ export type BoardProps = {
 export default function TabletopBoard(props: BoardProps) {
   const { scene, state } = props;
   const box = useRef<HTMLDivElement>(null);
+  const laserPoint = useRef<Point | null>(null);
+  const laserSend = useRef(props.laser);
+  const activeLaserSend = useRef(props.laser);
+  laserSend.current = props.laser;
+  const laserLast = useRef(0);
+  const laserDirty = useRef(false);
+  const stopLaser = () => {
+    if (!laserPoint.current) return;
+    activeLaserSend.current?.(laserPoint.current, false);
+    laserPoint.current = null;
+  };
+  useEffect(() => {
+    const stop = () => stopLaser();
+    window.addEventListener("mouseup", stop);
+    window.addEventListener("blur", stop);
+    const heartbeat = setInterval(() => {
+      if (
+        laserPoint.current &&
+        (laserDirty.current || Date.now() - laserLast.current >= 500)
+      ) {
+        laserLast.current = Date.now();
+        laserDirty.current = false;
+        activeLaserSend.current?.(laserPoint.current, true);
+      }
+    }, 1000 / DRAG_RATE);
+    return () => {
+      stop();
+      window.removeEventListener("mouseup", stop);
+      window.removeEventListener("blur", stop);
+      clearInterval(heartbeat);
+    };
+  }, [scene.id]);
+  useEffect(() => {
+    if (!props.pointerMode || props.disabled) stopLaser();
+  }, [props.pointerMode, props.disabled]);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [camera, setCamera] = useState({ x: 0, y: 0, scale: 1 });
   const manualCamera = useRef(false);
@@ -207,11 +244,12 @@ export default function TabletopBoard(props: BoardProps) {
   const click = (event: Konva.KonvaEventObject<MouseEvent>) => {
     const stage = event.target.getStage();
     if (!stage) return;
-    if ((event.evt.altKey || props.pointerMode) && !props.disabled) {
+    if (event.evt.altKey && !props.disabled) {
       const point = stage.getRelativePointerPosition();
       if (point) props.ping(point);
       return;
     }
+    if (props.pointerMode) return;
     if (tool.kind === "polygon") {
       const point = stage.getRelativePointerPosition();
       if (!point) return;
@@ -245,6 +283,21 @@ export default function TabletopBoard(props: BoardProps) {
           draggable={!drawing && !props.pointerMode}
           onMouseDown={(event) => {
             if (
+              props.pointerMode &&
+              !props.disabled &&
+              !event.evt.altKey &&
+              !event.evt.button
+            ) {
+              const point = pointer(event);
+              if (point) {
+                activeLaserSend.current = laserSend.current;
+                laserPoint.current = point;
+                laserLast.current = Date.now();
+                activeLaserSend.current?.(point, true);
+              }
+              return;
+            }
+            if (
               tool.kind !== "rect" ||
               props.pointerMode ||
               event.evt.altKey ||
@@ -256,6 +309,18 @@ export default function TabletopBoard(props: BoardProps) {
             setCursor(point);
           }}
           onMouseMove={(event) => {
+            if (laserPoint.current) {
+              if (!(event.evt.buttons & 1)) {
+                stopLaser();
+                return;
+              }
+              const point = pointer(event);
+              if (point) {
+                laserPoint.current = point;
+                laserDirty.current = true;
+              }
+              return;
+            }
             if (drawing) setCursor(pointer(event));
           }}
           onMouseUp={(event) => {
@@ -362,6 +427,45 @@ export default function TabletopBoard(props: BoardProps) {
             ))}
           </Layer>
           <Layer listening={false}>
+            {Object.entries(state.lasers)
+              .filter(([, laser]) => laser.sceneId === scene.id)
+              .map(([actor, laser]) => {
+                const points = laser.points.filter(
+                  (p, index) =>
+                    index === laser.points.length - 1 ||
+                    now - p.at < LASER_TRAIL,
+                );
+                const last = points[points.length - 1];
+                return (
+                  <Group key={actor}>
+                    {points.length > 1 && (
+                      <Line
+                        points={points.flatMap((p) => [p.x, p.y])}
+                        stroke="#ff3448"
+                        strokeWidth={8 / camera.scale}
+                        opacity={0.45}
+                        lineCap="round"
+                        lineJoin="round"
+                      />
+                    )}
+                    <Circle
+                      x={last.x}
+                      y={last.y}
+                      radius={12 / camera.scale}
+                      fill="#ff1c35"
+                      opacity={0.35}
+                    />
+                    <Circle
+                      x={last.x}
+                      y={last.y}
+                      radius={5 / camera.scale}
+                      fill="#fff"
+                      shadowColor="#ff1c35"
+                      shadowBlur={12}
+                    />
+                  </Group>
+                );
+              })}
             {state.pings
               .filter((p) => p.sceneId === scene.id)
               .map((p) => {

@@ -244,6 +244,12 @@ pub enum LiveOp {
         x: f64,
         y: f64,
     },
+    Laser {
+        scene_id: String,
+        x: f64,
+        y: f64,
+        active: bool,
+    },
 }
 
 /// What the table needs to know about its campaign: who the GM is and which
@@ -598,7 +604,7 @@ pub fn authorize_live(table: &Tabletop, ctx: &Context, actor: &str, op: &LiveOp)
                 return Err(denied("You can move only your own tokens"));
             }
         }
-        LiveOp::Ping { scene_id, x, y } => {
+        LiveOp::Ping { scene_id, x, y } | LiveOp::Laser { scene_id, x, y, .. } => {
             check_point(*x, *y)?;
             if !table.scenes.iter().any(|s| &s.id == scene_id) {
                 return Err(missing("Scene not found"));
@@ -733,7 +739,9 @@ pub fn live_visible(table: &Tabletop, ctx: &Context, viewer: &str, op: &LiveOp) 
         return true;
     }
     let scene_id = match op {
-        LiveOp::Drag { scene_id, .. } | LiveOp::Ping { scene_id, .. } => scene_id,
+        LiveOp::Drag { scene_id, .. }
+        | LiveOp::Ping { scene_id, .. }
+        | LiveOp::Laser { scene_id, .. } => scene_id,
     };
     if table.active_scene.as_ref() != Some(scene_id) {
         return false;
@@ -753,7 +761,7 @@ pub fn live_visible(table: &Tabletop, ctx: &Context, viewer: &str, op: &LiveOp) 
                 // Seen where it is saved (so the player has it) and where it goes.
                 seen_at(s, ctx, t, t.x, t.y) && seen_at(s, ctx, t, *x, *y)
             }),
-        LiveOp::Ping { .. } => true,
+        LiveOp::Ping { .. } | LiveOp::Laser { .. } => true,
     }
 }
 

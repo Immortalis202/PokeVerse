@@ -58,7 +58,12 @@ export default function Tabletop({
     const stop = listen<ServerMessage>("room-message", ({ payload: m }) => {
       if (m.type === "table") dispatch({ type: "view", view: m.view });
       else if (m.type === "table_live")
-        dispatch({ type: "live", op: m.op, at: Date.now() });
+        dispatch({
+          type: "live",
+          op: m.op,
+          at: Date.now(),
+          actorId: m.actor_id,
+        });
       else if (m.type === "table_accepted")
         dispatch({ type: "accepted", requestId: m.request_id });
       else if (m.type === "table_failed")
@@ -91,7 +96,9 @@ export default function Tabletop({
   }, [connected]);
   useEffect(() => clearTableImages, []);
   const animating =
-    state.pings.length > 0 || Object.keys(state.drags).length > 0;
+    state.pings.length > 0 ||
+    Object.keys(state.drags).length > 0 ||
+    Object.keys(state.lasers).length > 0;
   useEffect(() => {
     if (!animating) return;
     const timer = setInterval(
@@ -235,6 +242,16 @@ export default function Tabletop({
             species={catalog.species}
             snap={snap}
             pointerMode={pointerMode}
+            laser={(point, active) => {
+              const op: LiveOp = {
+                type: "laser",
+                scene_id: scene.id,
+                ...point,
+                active,
+              };
+              live(op);
+              dispatch({ type: "live", op, at: Date.now(), actorId: playerId });
+            }}
             disabled={!connected}
             selected={gm ? selected : null}
             select={(id) => setSelected(gm ? id : null)}

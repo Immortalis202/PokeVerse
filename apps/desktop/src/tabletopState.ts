@@ -18,6 +18,8 @@ export const DRAG_TIMEOUT = 1500;
 export const PING_LIFETIME = 2000;
 /** Live drags sent per second at most. */
 export const DRAG_RATE = 20;
+export const LASER_TIMEOUT = 1200;
+export const LASER_TRAIL = 250;
 /** Longest side of a prepared image; matches the server's limit. */
 export const MAX_IMAGE_SIDE = 6144;
 /** Fog limits; match the server's (`crates/core/src/tabletop.rs`). */
@@ -36,11 +38,15 @@ export type TableState = {
   /** Other players' drags in progress, by token. */
   drags: Record<string, Point & { at: number }>;
   pings: (Point & { id: number; sceneId: string; at: number })[];
+  lasers: Record<
+    string,
+    { sceneId: string; points: (Point & { at: number })[] }
+  >;
   error: string | null;
 };
 export type TableEvent =
   | { type: "view"; view: Tabletop }
-  | { type: "live"; op: LiveOp; at: number }
+  | { type: "live"; op: LiveOp; at: number; actorId?: string }
   | { type: "moved"; tokenId: string; requestId: string; x: number; y: number }
   /** A drop recorded under a local ID got the server's request ID. */
   | { type: "rekey"; from: string; to: string }
@@ -60,6 +66,7 @@ export const emptyTable: TableState = {
   moved: {},
   drags: {},
   pings: [],
+  lasers: {},
   error: null,
 };
 let pingIds = 0;
@@ -112,6 +119,26 @@ export function reduceTable(state: TableState, event: TableEvent): TableState {
             [op.token_id]: { x: op.x, y: op.y, at: event.at },
           },
         };
+      if (op.type === "laser") {
+        const actor = event.actorId ?? "local";
+        const lasers = { ...state.lasers };
+        if (!op.active) {
+          if (lasers[actor]?.sceneId === op.scene_id) delete lasers[actor];
+        } else {
+          const previous = lasers[actor];
+          const points =
+            previous?.sceneId === op.scene_id
+              ? previous.points
+                  .filter((p) => event.at - p.at < LASER_TRAIL)
+                  .slice(-12)
+              : [];
+          lasers[actor] = {
+            sceneId: op.scene_id,
+            points: [...points, { x: op.x, y: op.y, at: event.at }],
+          };
+        }
+        return { ...state, lasers };
+      }
       return {
         ...state,
         pings: [
@@ -164,15 +191,24 @@ export function reduceTable(state: TableState, event: TableEvent): TableState {
         ),
       );
       const pings = state.pings.filter((p) => event.now - p.at < PING_LIFETIME);
+      const lasers = Object.fromEntries(
+        Object.entries(state.lasers).filter(
+          ([, laser]) =>
+            event.now - laser.points[laser.points.length - 1].at <
+            LASER_TIMEOUT,
+        ),
+      );
       if (
         pings.length === state.pings.length &&
-        Object.keys(drags).length === Object.keys(state.drags).length
+        Object.keys(drags).length === Object.keys(state.drags).length &&
+        Object.keys(lasers).length === Object.keys(state.lasers).length &&
+        !Object.values(lasers).some((laser) => laser.points.length > 1)
       )
         return state;
-      return { ...state, drags, pings };
+      return { ...state, drags, pings, lasers };
     }
     case "connection":
-      return { ...state, moved: {}, drags: {} };
+      return { ...state, moved: {}, drags: {}, lasers: {} };
     case "dismiss":
       return { ...state, error: null };
   }

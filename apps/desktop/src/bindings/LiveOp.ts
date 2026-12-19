@@ -5,4 +5,5 @@
  */
 export type LiveOp =
   | { type: "drag"; scene_id: string; token_id: string; x: number; y: number }
-  | { type: "ping"; scene_id: string; x: number; y: number };
+  | { type: "ping"; scene_id: string; x: number; y: number }
+  | { type: "laser"; scene_id: string; x: number; y: number; active: boolean };

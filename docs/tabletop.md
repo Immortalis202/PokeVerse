@@ -74,9 +74,11 @@ a note that none is shown yet.
 
 - Use **Hide controls** to give the board the full workspace width.
   **Show controls** brings back the panel.
-- Select **Pointer** and click the map or a token to ping that spot for
-  everyone viewing the scene. Select it again to return to moving tokens.
-  **Alt+click** also works for a single ping.
+- Select **Pointer**, hold the primary mouse button and drag across the
+  map or a token. Everyone viewing the scene sees a laser with a short
+  trail. Hold still to keep pointing. Release to hide the laser, then
+  select **Pointer** again to return to moving tokens.
+  Use **Alt+click** for a single ping that fades on its own.
 - Open **Dice**, choose 1 to 100 six-sided dice and press **Roll locally**.
   Only you see the result. The roll does not spend a battle action or
   appear in the campaign log.
@@ -163,7 +165,7 @@ the grid or apply other scene settings.
 | Images per campaign  | 500 MB                      |
 | Token size           | 1 to 6 grid cells           |
 | Grid cell            | 8 to 1024 map pixels        |
-| Live drags and pings | 30 per second per player    |
+| Drags, pings, lasers | 30 per second per player    |
 | Fog corners          | 2,000 per scene in all      |
 | Fog shape            | 3 to 64 corners             |
 

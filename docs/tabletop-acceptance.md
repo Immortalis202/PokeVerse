@@ -77,9 +77,14 @@ run", never "pass".
 3. A drags the hidden token: B and C see nothing move. A unhides it: it
    appears on B and C where A left it.
 4. Alt+click on B: a ring appears at that spot on A, B and C and fades
-   after about two seconds. Repeat using **Pointer** on B, clicking a
-   token and then the map. Neither the token nor the map should move.
-   Turn off **Pointer** and verify dragging works again.
+   after about two seconds. Select **Pointer** on B. Press on a token
+   and drag across the map. A and C see the laser follow the same route
+   even at different zoom levels. The token and map stay put. Hold still
+   for three seconds and verify the dot remains visible. Point from C
+   at the same time. Release B's mouse outside the map and verify only
+   C's laser remains. Disconnect C while pointing and verify its laser
+   disappears on A and B. Reconnect C, turn off **Pointer** on B and
+   verify dragging works again.
 5. A renames B's token while B drags it: B's token stays where B dropped
    it and shows the new label.
 6. Start a battle with B's Pokémon: its token shows an HP bar on B only,
