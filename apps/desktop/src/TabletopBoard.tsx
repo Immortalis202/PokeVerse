@@ -52,6 +52,7 @@ const flat = (corners: readonly Corner[]) => corners.flat();
 export type BoardProps = {
   view: Tabletop;
   scene: Scene;
+  mapImage: HTMLImageElement | null;
   state: TableState;
   campaign: Campaign;
   playerId: string;
@@ -121,10 +122,8 @@ export default function TabletopBoard(props: BoardProps) {
   const [camera, setCamera] = useState({ x: 0, y: 0, scale: 1 });
   const manualCamera = useRef(false);
   const previousSize = useRef({ width: 0, height: 0 });
-  const map = scene.settings.map;
   const area = sceneArea(scene);
-  const mapUrl = useTableImage(map?.hash ?? null);
-  const mapImage = useImageElement(mapUrl);
+  const mapImage = props.mapImage;
   const gm = props.campaign.gm_id === props.playerId;
   const tool = props.tool;
   const drawing = tool.kind !== "move";

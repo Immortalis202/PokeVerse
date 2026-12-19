@@ -68,6 +68,20 @@ run", never "pass".
 
 ## 3. Live play (A, B and C)
 
+Before switching from the first scene to the second, press **Preload map
+for players** on A. Verify B and C still see the first scene while the
+next map downloads. Show the second scene after allowing the transfer to
+finish and check that no blank map appears. Repeat without preparation
+on a slow connection and check that the old scene remains visible,
+with interaction paused, until the new map is ready.
+
+Try switching twice while the first download is still pending. The final
+scene chosen by the GM must win. Stop showing to players during a pending
+download and check that the previous scene disappears immediately.
+Simulate a failed image transfer and verify that retry recovers.
+Reconnect B and request preparation again. Check that private scene names,
+tokens and fog never arrive as part of the preparation request.
+
 1. Show the first scene again. B drags their Pokémon's token: A and C see
    it move during the drag, and it stays where B dropped it, snapped to
    the grid. With **Snap tokens to the grid** unticked on B, it stays at

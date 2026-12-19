@@ -32,3 +32,4 @@ tempfile.workspace = true
 ts-rs.workspace = true
 # Tabletop image uploads and downloads over plain HTTP.
 reqwest.workspace = true
+rustls.workspace = true

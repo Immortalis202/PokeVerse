@@ -541,6 +541,62 @@ async fn uploaded(t: &Table, bytes: Vec<u8>) -> ImageInfo {
     assert_eq!(status, 200, "{body}");
     serde_json::from_str(&body).unwrap()
 }
+
+#[tokio::test]
+async fn preload_is_gm_only_and_relays_only_a_map_hash() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let mut t = table(Policy::default()).await;
+    let map = uploaded(&t, png(200, 200, 1, 200)).await;
+    let token_image = uploaded(&t, png(80, 80, 2, 200)).await;
+    let view =
+        t.gm.ok(TableOp::CreateScene {
+            scene: SceneSettings {
+                name: "Private".into(),
+                map: Some(MapImage {
+                    hash: map.hash.clone(),
+                    width: 200,
+                    height: 200,
+                }),
+                grid: Grid::default(),
+            },
+        })
+        .await;
+    let private = view.scenes[1].id.clone();
+    let mut settings = view.scenes[0].tokens[0].settings.clone();
+    settings.image = TokenImage::Upload {
+        hash: token_image.hash.clone(),
+    };
+    t.gm.ok(TableOp::AddToken {
+        scene_id: private,
+        token: settings,
+        x: 1.0,
+        y: 1.0,
+    })
+    .await;
+    t.ash.drain().await;
+    t.misty.drain().await;
+    let preload = LiveOp::PreloadMap {
+        hash: map.hash.clone(),
+    };
+    t.ash.live(preload.clone()).await;
+    assert!(t.gm.drain().await.is_empty());
+    t.gm.live(LiveOp::PreloadMap {
+        hash: token_image.hash,
+    })
+    .await;
+    t.gm.live(LiveOp::PreloadMap {
+        hash: "0".repeat(64),
+    })
+    .await;
+    assert!(t.ash.drain().await.is_empty());
+    t.gm.live(preload.clone()).await;
+    let messages = t.ash.drain().await;
+    assert!(
+        matches!(&messages[..], [ServerMessage::TableLive { actor_id, op }] if *actor_id == t.gm.id && *op == preload)
+    );
+    assert_eq!(t.misty.drain().await.len(), 1);
+    t.service.shutdown().await;
+}
 async fn download(t: &Table, player: &Player, hash: &str) -> reqwest::Response {
     signed(
         reqwest::Client::new().get(url(t, &format!("/{hash}"))),

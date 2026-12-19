@@ -4,6 +4,7 @@
  * A momentary action relayed to the other players and never saved.
  */
 export type LiveOp =
+  | { type: "preload_map"; hash: string }
   | { type: "drag"; scene_id: string; token_id: string; x: number; y: number }
   | { type: "ping"; scene_id: string; x: number; y: number }
   | { type: "laser"; scene_id: string; x: number; y: number; active: boolean };

@@ -448,6 +448,20 @@ displayed scene. While the button is down, periodic updates keep a
 stationary dot visible. A release sends `active: false`. If that message
 is lost, viewers expire the dot after updates stop.
 
+## Map preparation
+
+**Protocol 125** adds the GM-only `preload_map` live operation. It carries
+only the hash of an image currently used as a scene map. The server
+relays it to campaign members without sending the private scene snapshot.
+Selecting this action makes the map image available to players before
+activation. It does not expose private tokens, fog or scene names.
+
+Clients download and decode the image into a limited memory cache.
+Preparation requests are transient, with no readiness acknowledgement.
+The GM should allow the download time and repeat the request after a
+player reconnects. Scene activation keeps the last complete scene
+visible and disables interaction until the replacement map is ready.
+
 Validation: TypeScript, all 230 frontend tests, all 177 core library tests
 and all 15 tabletop server integration tests pass. The three local review
 reproductions also pass. No application binaries or installers were built.

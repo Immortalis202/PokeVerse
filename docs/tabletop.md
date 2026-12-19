@@ -45,10 +45,24 @@ Open a campaign, then **Tabletop** in the navigation rail.
    appear in the middle of the map; drag them into place. At most 200
    tokens per scene.
 
-5. **Show the scene.** **Show to players** puts the scene on every
+5. **Prepare the next map.** Select the next scene and press **Preload map
+   for players**. This sends its map image to connected players in the
+   background. The image is available on their computers before the
+   scene is shown, so use this only for maps you are ready to share.
+   Scene names, tokens and fog stay private. Allow time for the download.
+   The request does not confirm that every player has finished.
+   Repeat it for players who reconnect or open the tabletop later.
+
+6. **Show the scene.** **Show to players** puts the scene on every
    player's board; **Stop showing to players** takes it away. Only one
    scene is shown at a time. You can keep editing other scenes while one
    is shown: choose them in the list.
+
+When switching, players keep seeing the previous scene until the new map
+has downloaded and decoded. Interaction pauses during that wait. Prepared
+maps switch without a blank frame. The first map still needs to download.
+Map preparation uses a limited memory cache, so older maps may need to
+download again.
 
 Click a token to edit or remove it. Hidden tokens are drawn faded with a
 dashed outline on your board and do not exist on players' boards: the

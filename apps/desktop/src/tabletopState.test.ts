@@ -27,6 +27,15 @@ import {
 } from "./tabletopState";
 
 describe("shared laser", () => {
+  it("does not render a map preload event as a ping", () => {
+    expect(
+      reduceTable(emptyTable, {
+        type: "live",
+        op: { type: "preload_map", hash: "map" },
+        at: 0,
+      }),
+    ).toBe(emptyTable);
+  });
   it("keeps actors independent, clears on stop and expires on disconnect", () => {
     const op = {
       type: "laser" as const,

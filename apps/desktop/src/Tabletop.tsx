@@ -19,6 +19,8 @@ import {
   PanelRightOpen,
 } from "lucide-react";
 import { clearTableImages, prepareImage } from "./tabletopImages";
+import { clearTableMaps, preloadTableMap } from "./tabletopMaps";
+import { useTableScene } from "./useTableScene";
 import {
   boardScene,
   emptyTable,
@@ -57,7 +59,9 @@ export default function Tabletop({
     if (!desktop) return;
     const stop = listen<ServerMessage>("room-message", ({ payload: m }) => {
       if (m.type === "table") dispatch({ type: "view", view: m.view });
-      else if (m.type === "table_live")
+      else if (m.type === "table_live" && m.op.type === "preload_map") {
+        preloadTableMap(m.op.hash).catch(() => undefined);
+      } else if (m.type === "table_live")
         dispatch({
           type: "live",
           op: m.op,
@@ -94,7 +98,13 @@ export default function Tabletop({
         }),
       );
   }, [connected]);
-  useEffect(() => clearTableImages, []);
+  useEffect(
+    () => () => {
+      clearTableImages();
+      clearTableMaps();
+    },
+    [],
+  );
   const animating =
     state.pings.length > 0 ||
     Object.keys(state.drags).length > 0 ||
@@ -138,6 +148,8 @@ export default function Tabletop({
   };
   const view = state.view;
   const scene = boardScene(view, chosenScene);
+  const transition = useTableScene(view, scene, connected);
+  const displayedScene = transition.displayed?.scene ?? null;
   const token = scene?.tokens.find((t) => t.id === selected) ?? null;
   // Fog tools only while the scene on the board uses fog.
   const fogOn = gm && !!scene?.fog.enabled;
@@ -152,7 +164,7 @@ export default function Tabletop({
           <strong>{scene?.settings.name || "Tabletop"}</strong>
           <button
             aria-pressed={pointerMode}
-            disabled={!connected || !scene}
+            disabled={!connected || !scene || transition.waiting}
             onClick={() => {
               setPointerMode(!pointerMode);
               setTool({ kind: "move" });
@@ -231,12 +243,22 @@ export default function Tabletop({
           <button onClick={() => dispatch({ type: "dismiss" })}>Dismiss</button>
         </div>
       )}
+      {transition.error && (
+        <div className="error" role="alert">
+          Map failed to load. <button onClick={transition.retry}>Retry</button>
+        </div>
+      )}
       <div className="tabletop">
-        {view && scene ? (
+        {transition.displayed && displayedScene ? (
           <TabletopBoard
-            view={view}
-            scene={scene}
-            state={state}
+            view={transition.displayed.view}
+            scene={displayedScene}
+            mapImage={transition.displayed.image}
+            state={
+              transition.waiting
+                ? { ...state, drags: {}, lasers: {}, pings: [], moved: {} }
+                : state
+            }
             campaign={campaign}
             playerId={playerId}
             species={catalog.species}
@@ -245,19 +267,21 @@ export default function Tabletop({
             laser={(point, active) => {
               const op: LiveOp = {
                 type: "laser",
-                scene_id: scene.id,
+                scene_id: displayedScene.id,
                 ...point,
                 active,
               };
               live(op);
             }}
-            disabled={!connected}
+            disabled={!connected || transition.waiting}
             selected={gm ? selected : null}
-            select={(id) => setSelected(gm ? id : null)}
+            select={(id) => {
+              if (!transition.waiting) setSelected(gm ? id : null);
+            }}
             move={(t, point) =>
               send({
                 type: "move_token",
-                scene_id: scene.id,
+                scene_id: displayedScene.id,
                 token_id: t.id,
                 x: point.x,
                 y: point.y,
@@ -266,21 +290,29 @@ export default function Tabletop({
             drag={(t, point) =>
               live({
                 type: "drag",
-                scene_id: scene.id,
+                scene_id: displayedScene.id,
                 token_id: t.id,
                 x: point.x,
                 y: point.y,
               })
             }
             ping={(point) => {
-              const op: LiveOp = { type: "ping", scene_id: scene.id, ...point };
+              const op: LiveOp = {
+                type: "ping",
+                scene_id: displayedScene.id,
+                ...point,
+              };
               live(op);
               // The server relays pings to the others only.
               dispatch({ type: "live", op, at: Date.now() });
             }}
-            tool={fogOn && connected ? tool : { kind: "move" }}
+            tool={
+              fogOn && connected && !transition.waiting
+                ? tool
+                : { kind: "move" }
+            }
             drawFog={(shape) =>
-              send({ type: "add_fog", scene_id: scene.id, shape })
+              send({ type: "add_fog", scene_id: displayedScene.id, shape })
             }
             problem={(message) =>
               dispatch({ type: "failed", requestId: "", message })
@@ -318,6 +350,7 @@ export default function Tabletop({
               token={gm ? token : null}
               selectToken={setSelected}
               send={send}
+              preloadMap={(hash) => live({ type: "preload_map", hash })}
               uploadImage={async (file, original) =>
                 api.tableUpload(await prepareImage(file, original))
               }

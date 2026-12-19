@@ -111,6 +111,7 @@ export function reduceTable(state: TableState, event: TableEvent): TableState {
     }
     case "live": {
       const op = event.op;
+      if (op.type === "preload_map") return state;
       if (op.type === "drag")
         return {
           ...state,

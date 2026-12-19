@@ -32,6 +32,7 @@ export type PanelProps = {
   token: Token | null;
   selectToken: (tokenId: string | null) => void;
   send: (op: TableOp) => void;
+  preloadMap?: (hash: string) => void;
   uploadImage: (file: File, original: boolean) => Promise<ImageInfo>;
   snap: boolean;
   setSnap: (snap: boolean) => void;
@@ -167,6 +168,7 @@ function SceneEditor({
   view,
   scene,
   send,
+  preloadMap,
   uploadImage,
   disabled,
 }: PanelProps & { scene: Scene }) {
@@ -180,6 +182,7 @@ function SceneEditor({
   const [uploading, setUploading] = useState(false);
   const [problem, setProblem] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [preloadRequested, setPreloadRequested] = useState<string | null>(null);
   const update = (changes: Partial<SceneSettings>) =>
     send({
       type: "update_scene",
@@ -201,6 +204,23 @@ function SceneEditor({
   return (
     <section>
       <h3>{settings.name}</h3>
+      <button
+        disabled={disabled || !settings.map || !preloadMap}
+        onClick={() => {
+          if (settings.map && preloadMap) {
+            preloadMap(settings.map.hash);
+            setPreloadRequested(settings.map.hash);
+          }
+        }}
+      >
+        Preload map for players
+      </button>
+      {preloadRequested && preloadRequested === settings.map?.hash && (
+        <p role="status">
+          Preload requested for connected players. Repeat after reconnecting;
+          readiness is not confirmed.
+        </p>
+      )}
       <button
         className="primary"
         disabled={disabled}

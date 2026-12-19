@@ -232,6 +232,9 @@ pub enum TableOp {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub enum LiveOp {
+    PreloadMap {
+        hash: String,
+    },
     /// A token being dragged; the drop is a [`TableOp::MoveToken`].
     Drag {
         scene_id: String,
@@ -587,6 +590,20 @@ fn check_new_id(table: &Tabletop, id: &str) -> Result<()> {
 /// a move; players ping only the scene shown to everyone.
 pub fn authorize_live(table: &Tabletop, ctx: &Context, actor: &str, op: &LiveOp) -> Result<()> {
     match op {
+        LiveOp::PreloadMap { hash } => {
+            if !ctx.is_gm(actor) {
+                return Err(denied("Only the GM may preload a map"));
+            }
+            if !table.scenes.iter().any(|scene| {
+                scene
+                    .settings
+                    .map
+                    .as_ref()
+                    .is_some_and(|map| &map.hash == hash)
+            }) {
+                return Err(missing("Map not found"));
+            }
+        }
         LiveOp::Drag {
             scene_id,
             token_id,
@@ -735,6 +752,9 @@ fn segments_touch(a: [i32; 2], b: [i32; 2], c: [i32; 2], d: [i32; 2]) -> bool {
 /// players only those in the shown scene, no drags of tokens they cannot
 /// see, and no drags through fog of tokens that hide in it.
 pub fn live_visible(table: &Tabletop, ctx: &Context, viewer: &str, op: &LiveOp) -> bool {
+    if matches!(op, LiveOp::PreloadMap { .. }) {
+        return true;
+    }
     if ctx.is_gm(viewer) {
         return true;
     }
@@ -742,6 +762,7 @@ pub fn live_visible(table: &Tabletop, ctx: &Context, viewer: &str, op: &LiveOp) 
         LiveOp::Drag { scene_id, .. }
         | LiveOp::Ping { scene_id, .. }
         | LiveOp::Laser { scene_id, .. } => scene_id,
+        LiveOp::PreloadMap { .. } => unreachable!(),
     };
     if table.active_scene.as_ref() != Some(scene_id) {
         return false;
@@ -762,6 +783,7 @@ pub fn live_visible(table: &Tabletop, ctx: &Context, viewer: &str, op: &LiveOp) 
                 seen_at(s, ctx, t, t.x, t.y) && seen_at(s, ctx, t, *x, *y)
             }),
         LiveOp::Ping { .. } | LiveOp::Laser { .. } => true,
+        LiveOp::PreloadMap { .. } => true,
     }
 }
 
