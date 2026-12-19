@@ -54,6 +54,7 @@ export type BoardProps = {
   playerId: string;
   species: readonly SpeciesSummary[];
   snap: boolean;
+  pointerMode?: boolean;
   /** Nothing can be dragged (while disconnected). */
   disabled: boolean;
   selected: string | null;
@@ -75,6 +76,8 @@ export default function TabletopBoard(props: BoardProps) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [camera, setCamera] = useState({ x: 0, y: 0, scale: 1 });
+  const manualCamera = useRef(false);
+  const previousSize = useRef({ width: 0, height: 0 });
   const map = scene.settings.map;
   const area = sceneArea(scene);
   const mapUrl = useTableImage(map?.hash ?? null);
@@ -148,10 +151,23 @@ export default function TabletopBoard(props: BoardProps) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  // A new scene or map starts fitted to the board.
+  useEffect(() => {
+    manualCamera.current = false;
+    previousSize.current = { width: 0, height: 0 };
+  }, [scene.id, area.width, area.height]);
   const ready = size.width > 0 && size.height > 0;
   useEffect(() => {
     if (!ready) return;
+    const previous = previousSize.current;
+    previousSize.current = size;
+    if (manualCamera.current && previous.width && previous.height) {
+      setCamera((c) => ({
+        ...c,
+        x: c.x + (size.width - previous.width) / 2,
+        y: c.y + (size.height - previous.height) / 2,
+      }));
+      return;
+    }
     const scale = Math.min(
       MAX_SCALE,
       Math.max(
@@ -165,9 +181,10 @@ export default function TabletopBoard(props: BoardProps) {
       y: (size.height - area.height * scale) / 2,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scene.id, area.width, area.height, ready]);
+  }, [scene.id, area.width, area.height, ready, size.width, size.height]);
 
   const zoom = (event: Konva.KonvaEventObject<WheelEvent>) => {
+    manualCamera.current = true;
     event.evt.preventDefault();
     const stage = event.target.getStage();
     const pointer = stage?.getPointerPosition();
@@ -190,7 +207,7 @@ export default function TabletopBoard(props: BoardProps) {
   const click = (event: Konva.KonvaEventObject<MouseEvent>) => {
     const stage = event.target.getStage();
     if (!stage) return;
-    if (event.evt.altKey) {
+    if ((event.evt.altKey || props.pointerMode) && !props.disabled) {
       const point = stage.getRelativePointerPosition();
       if (point) props.ping(point);
       return;
@@ -215,7 +232,7 @@ export default function TabletopBoard(props: BoardProps) {
     <div
       className="tabletop-board"
       ref={box}
-      style={drawing ? { cursor: "crosshair" } : undefined}
+      style={drawing || props.pointerMode ? { cursor: "crosshair" } : undefined}
     >
       {ready && (
         <Stage
@@ -225,9 +242,14 @@ export default function TabletopBoard(props: BoardProps) {
           y={camera.y}
           scaleX={camera.scale}
           scaleY={camera.scale}
-          draggable={!drawing}
+          draggable={!drawing && !props.pointerMode}
           onMouseDown={(event) => {
-            if (tool.kind !== "rect" || event.evt.altKey || event.evt.button)
+            if (
+              tool.kind !== "rect" ||
+              props.pointerMode ||
+              event.evt.altKey ||
+              event.evt.button
+            )
               return;
             const point = pointer(event);
             setRectStart(point);
@@ -250,8 +272,10 @@ export default function TabletopBoard(props: BoardProps) {
           }}
           onDragEnd={(event) => {
             const stage = event.target;
-            if (stage === stage.getStage())
+            if (stage === stage.getStage()) {
+              manualCamera.current = true;
               setCamera((c) => ({ ...c, x: stage.x(), y: stage.y() }));
+            }
           }}
           onWheel={zoom}
           onClick={click}
@@ -408,6 +432,7 @@ function TokenNode({
   playerId,
   species,
   snap,
+  pointerMode,
   disabled,
   selected,
   select,
@@ -428,6 +453,7 @@ function TokenNode({
   );
   const draggable =
     !disabled &&
+    !pointerMode &&
     tool.kind === "move" &&
     canMove(view, scene, token, playerId, campaign.gm_id);
   // On the GM's board, faded: hidden (dashed too), or lost in fog to players.
@@ -458,7 +484,7 @@ function TokenNode({
       opacity={faded ? 0.5 : 1}
       onClick={(event) => {
         // Alt+click pings, and fog tools take clicks on tokens too.
-        if (event.evt.altKey || tool.kind !== "move") return;
+        if (event.evt.altKey || pointerMode || tool.kind !== "move") return;
         event.cancelBubble = true;
         select(token.id);
       }}

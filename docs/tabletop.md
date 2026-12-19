@@ -28,7 +28,11 @@ Open a campaign, then **Tabletop** in the navigation rail.
    map's own grid, in the map's pixels, and **Offset X / Y** to move the
    grid until its lines sit on the map's. Untick **Show the grid** to hide
    it. Press **Apply scene settings**.
-4. **Add tokens.** Under **Add a token**, choose the picture:
+4. **Add tokens.** Open **Token library** in the side panel. Search for
+   a campaign character and use **Add** beside the result to place it
+   immediately. This creates a visible one-cell token controlled by the
+   character's owner. To start hidden or change those defaults, use the
+   form below the search results and choose the picture:
    - **A campaign character**: a Pokémon shows its species sprite; a
      trainer shows initials; the tabletop does not load trainer portraits.
      The token belongs to the character's owner unless
@@ -68,6 +72,14 @@ a note that none is shown yet.
 
 ## Everyone
 
+- Use **Hide controls** to give the board the full workspace width.
+  **Show controls** brings back the panel.
+- Select **Pointer** and click the map or a token to ping that spot for
+  everyone viewing the scene. Select it again to return to moving tokens.
+  **Alt+click** also works for a single ping.
+- Open **Dice**, choose 1 to 100 six-sided dice and press **Roll locally**.
+  Only you see the result. The roll does not spend a battle action or
+  appear in the campaign log.
 - Drag the empty board to move around and scroll to zoom. A newly shown
   scene starts fitted to the window.
 - If a change is refused (for example a token that is not yours), the

@@ -4,11 +4,78 @@
   gap: 16px;
   align-items: stretch;
 }
+.tabletop-toolbar-wrap {
+  position: relative;
+}
+.tabletop-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.tabletop-toolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.tabletop-toolbar strong {
+  margin-right: auto;
+}
+.tabletop-toolbar button[aria-pressed="true"],
+.tabletop-controls button[aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+.tabletop-dice {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  top: 100%;
+  width: min(360px, 90vw);
+  max-height: 60vh;
+  overflow-y: auto;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.tabletop-dice input {
+  width: 65px;
+}
+.tabletop-library {
+  max-height: 240px;
+  overflow-y: auto;
+}
+.tabletop-library li > span:nth-child(2) {
+  flex: 1;
+}
+.tabletop-library small {
+  display: block;
+  color: var(--muted);
+}
+.tabletop-library-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+.tabletop-library-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.tabletop-panel[hidden],
+.tabletop-controls [hidden] {
+  display: none;
+}
 .tabletop-board {
   flex: 1;
   min-width: 0;
   min-height: 420px;
-  height: calc(100vh - 240px);
+  height: calc(100vh - 160px);
   border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
@@ -22,7 +89,7 @@
 .tabletop-panel {
   width: 320px;
   flex-shrink: 0;
-  max-height: calc(100vh - 240px);
+  max-height: calc(100vh - 160px);
   overflow-y: auto;
 }
 .tabletop-controls section + section {

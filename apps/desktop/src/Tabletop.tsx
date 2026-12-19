@@ -11,6 +11,13 @@ import type { TableOp } from "./bindings/TableOp";
 import type { Catalog } from "./catalog";
 import TabletopBoard from "./TabletopBoard";
 import TabletopPanel from "./TabletopPanel";
+import DiceResults from "./DiceResults";
+import {
+  Crosshair,
+  Dices,
+  PanelRightClose,
+  PanelRightOpen,
+} from "lucide-react";
 import { clearTableImages, prepareImage } from "./tabletopImages";
 import {
   boardScene,
@@ -19,6 +26,7 @@ import {
   type FogTool,
 } from "./tabletopState";
 import "./Tabletop.css";
+import { rollLocalDice } from "./tabletopDice";
 
 let localIds = 0;
 
@@ -37,6 +45,11 @@ export default function Tabletop({
   const [chosenScene, setChosenScene] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [snap, setSnap] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(true);
+  const [pointerMode, setPointerMode] = useState(false);
+  const [diceOpen, setDiceOpen] = useState(false);
+  const [diceCount, setDiceCount] = useState(1);
+  const [dice, setDice] = useState<number[]>([]);
   const [tool, setTool] = useState<FogTool>({ kind: "move" });
   const gm = campaign.gm_id === playerId;
 
@@ -127,16 +140,75 @@ export default function Tabletop({
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <span className="eyebrow">{campaign.name.toUpperCase()}</span>
-          <h1>Tabletop</h1>
-          <p>
-            {gm
-              ? "Prepare scenes and tokens, then show a scene to your players."
-              : "The scene your GM shows, live for everyone connected."}
-          </p>
+      <div className="tabletop-toolbar-wrap">
+        <div className="tabletop-toolbar">
+          <strong>{scene?.settings.name || "Tabletop"}</strong>
+          <button
+            aria-pressed={pointerMode}
+            disabled={!connected || !scene}
+            onClick={() => {
+              setPointerMode(!pointerMode);
+              setTool({ kind: "move" });
+            }}
+          >
+            <Crosshair size={16} /> Pointer
+          </button>
+          <button
+            aria-expanded={diceOpen}
+            onClick={() => setDiceOpen(!diceOpen)}
+          >
+            <Dices size={16} /> Dice
+          </button>
+          <button
+            aria-expanded={panelOpen}
+            aria-controls="tabletop-controls"
+            onClick={() => setPanelOpen(!panelOpen)}
+          >
+            {panelOpen ? (
+              <PanelRightClose size={16} />
+            ) : (
+              <PanelRightOpen size={16} />
+            )}
+            {panelOpen ? "Hide controls" : "Show controls"}
+          </button>
         </div>
+        {diceOpen && (
+          <div
+            className="tabletop-dice panel"
+            role="region"
+            aria-label="Local dice roller"
+          >
+            <label>
+              Local D6 dice{" "}
+              <input
+                type="number"
+                min="1"
+                max="100"
+                value={diceCount}
+                onChange={(e) => setDiceCount(Number(e.target.value))}
+              />
+            </label>
+            <button
+              disabled={
+                !Number.isInteger(diceCount) || diceCount < 1 || diceCount > 100
+              }
+              onClick={() => {
+                setDice(rollLocalDice(diceCount));
+              }}
+            >
+              Roll locally
+            </button>
+            <span>Only visible to you.</span>
+            {dice.length > 0 && (
+              <>
+                <DiceResults dice={dice} />
+                <strong>
+                  Successes (4+): {dice.filter((die) => die >= 4).length}
+                </strong>
+              </>
+            )}
+          </div>
+        )}
       </div>
       {!connected && (
         <div className="notice">
@@ -162,6 +234,7 @@ export default function Tabletop({
             playerId={playerId}
             species={catalog.species}
             snap={snap}
+            pointerMode={pointerMode}
             disabled={!connected}
             selected={gm ? selected : null}
             select={(id) => setSelected(gm ? id : null)}
@@ -211,7 +284,11 @@ export default function Tabletop({
           </div>
         )}
         {view && (
-          <aside className="panel tabletop-panel">
+          <aside
+            id="tabletop-controls"
+            hidden={!panelOpen}
+            className="panel tabletop-panel"
+          >
             <TabletopPanel
               campaign={campaign}
               playerId={playerId}
@@ -231,7 +308,10 @@ export default function Tabletop({
               snap={snap}
               setSnap={setSnap}
               tool={tool}
-              setTool={setTool}
+              setTool={(next) => {
+                setTool(next);
+                setPointerMode(false);
+              }}
               disabled={!connected}
             />
           </aside>

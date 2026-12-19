@@ -46,10 +46,15 @@ run", never "pass".
    and apply: the lines disappear.
 6. Pan by dragging the board and zoom with the wheel: the zoom follows the
    cursor, and the map stays sharp at high zoom.
+7. Hide and show the controls. Check that the board fills the available
+   width, keeps a manually chosen zoom and preserves unsaved scene fields.
+8. Open **Dice** and roll six dice. Check the faces, sum and number of
+   results of 4 or higher. Check that B receives no roll and that the
+   map stays in place. Try 0, 1.5 and 101 dice. Each should prevent a roll.
 
 ## 2. Tokens and showing (A and B)
 
-1. Add a token for B's Pokémon (picture: a campaign character): it shows
+1. In **Token library**, search for B's Pokémon and add it directly. It shows
    the species sprite and **Moved by** defaults to B. Add a token for B's
    trainer: it shows initials, and the panel explains why.
 2. Add a species token (for example a wild Pokémon) and an uploaded
@@ -72,7 +77,9 @@ run", never "pass".
 3. A drags the hidden token: B and C see nothing move. A unhides it: it
    appears on B and C where A left it.
 4. Alt+click on B: a ring appears at that spot on A, B and C and fades
-   after about two seconds.
+   after about two seconds. Repeat using **Pointer** on B, clicking a
+   token and then the map. Neither the token nor the map should move.
+   Turn off **Pointer** and verify dragging works again.
 5. A renames B's token while B drags it: B's token stays where B dropped
    it and shows the new label.
 6. Start a battle with B's Pokémon: its token shows an HP bar on B only,

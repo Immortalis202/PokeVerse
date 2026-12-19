@@ -155,4 +155,32 @@ describe("tabletop panel", () => {
     expect(html).not.toContain("Use fog");
     expect(html).not.toContain("Secret lair");
   });
+
+  it("lists active campaign sheets for the GM and disables adding them offline", () => {
+    const archived = {
+      ...newSheet("ash", "pokemon"),
+      id: "old",
+      name: "Retired",
+      archived: true,
+    };
+    const pokemon = {
+      ...newSheet("ash", "pokemon"),
+      id: "pika",
+      name: "Sparky",
+    };
+    const withSheets = {
+      ...campaign,
+      sheets: { ...campaign.sheets, old: archived, pika: pokemon },
+    };
+    const html = render({ campaign: withSheets });
+    expect(html).toContain('aria-label="Add Ash to the scene"');
+    expect(html).toContain('aria-label="Add Sparky to the scene"');
+    expect(html).not.toContain('aria-label="Add Retired to the scene"');
+    expect(render({ campaign: withSheets, playerId: "ash" })).not.toContain(
+      'aria-label="Add Sparky to the scene"',
+    );
+    expect(render({ campaign: withSheets, disabled: true })).toMatch(
+      /<button disabled="" aria-label="Add Sparky to the scene"/,
+    );
+  });
 });

@@ -13,6 +13,7 @@ import type { TokenImage } from "./bindings/TokenImage";
 import type { TokenSettings } from "./bindings/TokenSettings";
 import type { SpeciesSummary } from "./catalog";
 import { sheetValues } from "./sheets";
+import { encounterSprite } from "./encounterSprite";
 import {
   fogPointsUsed,
   MAX_FOG_POINTS,
@@ -41,6 +42,7 @@ export type PanelProps = {
 
 export default function TabletopPanel(props: PanelProps) {
   const { campaign, playerId, scene, snap, setSnap } = props;
+  const [tab, setTab] = useState<"controls" | "library">("controls");
   const snapToggle = (
     <label className="tabletop-check">
       <input
@@ -61,28 +63,50 @@ export default function TabletopPanel(props: PanelProps) {
     );
   return (
     <div className="tabletop-controls">
-      <SceneList {...props} />
-      {scene && <SceneEditor key={scene.id} {...props} scene={scene} />}
-      {scene && (
-        <FogControls key={`fog-${scene.id}`} {...props} scene={scene} />
-      )}
-      {scene && <TokenAdder key={`add-${scene.id}`} {...props} scene={scene} />}
-      {scene && props.token && (
-        <TokenEditor
-          key={props.token.id}
-          {...props}
-          scene={scene}
-          token={props.token}
-        />
-      )}
-      <section>
-        <h3>Board</h3>
-        {snapToggle}
-        <p className="tabletop-hint">
-          Drag the board to move around, scroll to zoom, Alt+click to ping.
-          Click a token to edit it.
-        </p>
-      </section>
+      <div className="tabletop-row" aria-label="Tabletop panel">
+        <button
+          aria-pressed={tab === "controls"}
+          onClick={() => setTab("controls")}
+        >
+          Controls
+        </button>
+        <button
+          aria-pressed={tab === "library"}
+          onClick={() => setTab("library")}
+        >
+          Token library
+        </button>
+      </div>
+      <div hidden={tab !== "library"}>
+        {scene ? (
+          <TokenAdder key={`add-${scene.id}`} {...props} scene={scene} />
+        ) : (
+          <p>Create a scene first.</p>
+        )}
+      </div>
+      <div hidden={tab !== "controls"}>
+        <SceneList {...props} />
+        {scene && <SceneEditor key={scene.id} {...props} scene={scene} />}
+        {scene && (
+          <FogControls key={`fog-${scene.id}`} {...props} scene={scene} />
+        )}
+        {scene && props.token && (
+          <TokenEditor
+            key={props.token.id}
+            {...props}
+            scene={scene}
+            token={props.token}
+          />
+        )}
+        <section>
+          <h3>Board</h3>
+          {snapToggle}
+          <p className="tabletop-hint">
+            Drag the board to move around, scroll to zoom, Alt+click to ping.
+            Click a token to edit it.
+          </p>
+        </section>
+      </div>
     </div>
   );
 }
@@ -479,6 +503,7 @@ function TokenAdder({
   const [source, setSource] = useState<Source>("character");
   const [sheetId, setSheetId] = useState("");
   const [query, setQuery] = useState("");
+  const [libraryQuery, setLibraryQuery] = useState("");
   const [speciesId, setSpeciesId] = useState("");
   const [upload, setUpload] = useState<ImageInfo | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -517,17 +542,33 @@ function TokenAdder({
       : source === "species"
         ? chosenSpecies?.Name
         : "";
-  const add = () => {
-    if (!image) return;
+  const add = (
+    directSpecies?: (typeof species)[number],
+    directSheet?: (typeof characters)[number],
+  ) => {
+    const addedImage: TokenImage | null = directSheet
+      ? { type: "sheet" }
+      : directSpecies
+        ? { type: "species", species_id: directSpecies.AppId }
+        : image;
+    if (!addedImage) return;
     const area = sceneArea(scene);
     const token: TokenSettings = {
-      label: (label.trim() || fallbackLabel || "").slice(0, 40),
-      size,
-      image,
-      sheet_id: source === "character" ? sheetId : null,
+      label: (
+        directSheet?.name ||
+        directSpecies?.Name ||
+        label.trim() ||
+        fallbackLabel ||
+        ""
+      ).slice(0, 40),
+      size: directSheet ? 1 : size,
+      image: addedImage,
+      sheet_id:
+        directSheet?.id ??
+        (!directSpecies && source === "character" ? sheetId : null),
       // Empty for a character: the server gives it to the character's owner.
-      owner_id: owner || null,
-      hidden,
+      owner_id: directSheet ? null : owner || null,
+      hidden: directSheet ? false : hidden,
     };
     send({
       type: "add_token",
@@ -541,6 +582,51 @@ function TokenAdder({
   return (
     <section>
       <h3>Add a token</h3>
+      <label>
+        Campaign library
+        <input
+          type="search"
+          value={libraryQuery}
+          placeholder="Search characters"
+          onChange={(e) => setLibraryQuery(e.target.value)}
+        />
+      </label>
+      <ul className="tabletop-list tabletop-library">
+        {characters
+          .filter((s) =>
+            s.name.toLowerCase().includes(libraryQuery.trim().toLowerCase()),
+          )
+          .map((s) => {
+            const sprite =
+              s.kind === "pokemon"
+                ? encounterSprite(
+                    species.find((item) => item.AppId === s.species_id)?.Image,
+                  )
+                : null;
+            return (
+              <li key={s.id}>
+                <span className="tabletop-library-icon">
+                  {sprite ? (
+                    <img src={sprite} alt="" />
+                  ) : (
+                    s.name.slice(0, 2).toUpperCase()
+                  )}
+                </span>
+                <span>
+                  {s.name}{" "}
+                  <small>{s.kind === "trainer" ? "Trainer" : "Pokémon"}</small>
+                </span>
+                <button
+                  disabled={disabled}
+                  onClick={() => add(undefined, s)}
+                  aria-label={`Add ${s.name} to the scene`}
+                >
+                  Add
+                </button>
+              </li>
+            );
+          })}
+      </ul>
       <label>
         Picture
         <select
@@ -597,6 +683,13 @@ function TokenAdder({
                 >
                   {s.Name}
                 </button>
+                <button
+                  disabled={disabled}
+                  onClick={() => add(s)}
+                  aria-label={`Add ${s.Name} to the scene`}
+                >
+                  Add
+                </button>
               </li>
             ))}
           </ul>
@@ -648,7 +741,11 @@ function TokenAdder({
         hidden={hidden}
         setHidden={setHidden}
       />
-      <button className="primary" disabled={disabled || !image} onClick={add}>
+      <button
+        className="primary"
+        disabled={disabled || !image}
+        onClick={() => add()}
+      >
         Add to the scene
       </button>
     </section>
