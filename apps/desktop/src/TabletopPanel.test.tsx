@@ -107,7 +107,9 @@ describe("tabletop panel", () => {
 
   it("disables changes while disconnected", () => {
     const html = render({ disabled: true });
-    expect(html).toMatch(/<button class="primary" disabled="">Stop showing/);
+    expect(html).toMatch(
+      /<button[^>]*aria-label="Stop showing to players"[^>]*disabled=""/,
+    );
   });
 
   it("offers fog to the GM, its tools only once the scene uses it", () => {

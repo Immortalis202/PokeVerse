@@ -64,12 +64,12 @@ run", never "pass".
    grid and the visible tokens, fitted to B's window, and **not** the
    hidden token. B never sees the second scene's name or contents.
 4. While the first scene is shown, edit the second scene on A: nothing
-   changes on B. **Stop showing to players**: B's board empties.
+   changes on B. Press **Stop showing** and check B's board empties.
 
 ## 3. Live play (A, B and C)
 
-Before switching from the first scene to the second, press **Preload map
-for players** on A. Verify B and C still see the first scene while the
+Before switching from the first scene to the second, press **Preload**
+on A. Verify B and C still see the first scene while the
 next map downloads. Show the second scene after allowing the transfer to
 finish and check that no blank map appears. Repeat without preparation
 on a slow connection and check that the old scene remains visible,

@@ -1,7 +1,7 @@
 // The tabletop page: the shared map of the open campaign, live for everyone
 // connected (docs/VIRTUAL-TABLETOP.md). Online only: nothing of it is saved
 // on this computer.
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, desktop, errorOf } from "./api";
 import type { Campaign } from "./bindings/Campaign";
@@ -46,8 +46,13 @@ export default function Tabletop({
   const [state, dispatch] = useReducer(reduceTable, emptyTable);
   const [chosenScene, setChosenScene] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [editorFocus, setEditorFocus] = useState(0);
+  const panelRef = useRef<HTMLElement>(null);
+  const scrollPanelTop = () => {
+    if (panelRef.current) panelRef.current.scrollTop = 0;
+  };
   const [snap, setSnap] = useState(true);
-  const [panelOpen, setPanelOpen] = useState(true);
+  const [panelOpen, setPanelOpen] = useState(campaign.gm_id === playerId);
   const [pointerMode, setPointerMode] = useState(false);
   const [diceOpen, setDiceOpen] = useState(false);
   const [diceCount, setDiceCount] = useState(1);
@@ -276,7 +281,13 @@ export default function Tabletop({
             disabled={!connected || transition.waiting}
             selected={gm ? selected : null}
             select={(id) => {
-              if (!transition.waiting) setSelected(gm ? id : null);
+              if (!transition.waiting) {
+                setSelected(gm ? id : null);
+                if (gm && id) {
+                  setEditorFocus((n) => n + 1);
+                  scrollPanelTop();
+                }
+              }
             }}
             move={(t, point) =>
               send({
@@ -333,6 +344,7 @@ export default function Tabletop({
         )}
         {view && (
           <aside
+            ref={panelRef}
             id="tabletop-controls"
             hidden={!panelOpen}
             className="panel tabletop-panel"
@@ -346,7 +358,10 @@ export default function Tabletop({
               chooseScene={(id) => {
                 setChosenScene(id);
                 setSelected(null);
+                scrollPanelTop();
               }}
+              editorFocus={editorFocus}
+              scrollToTop={scrollPanelTop}
               token={gm ? token : null}
               selectToken={setSelected}
               send={send}

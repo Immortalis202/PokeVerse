@@ -18,7 +18,8 @@ Open a campaign, then **Tabletop** in the navigation rail.
 1. **Create a scene.** Type a name under **Scenes** and press **Create**.
    Scenes are private until you show one: prepare as many as you like (at
    most 20 per campaign).
-2. **Upload a map.** Under **Map**, choose a PNG, JPEG or WebP image. The
+2. **Upload a map.** Expand **Scene settings** and choose a PNG, JPEG
+   or WebP image under **Map**. The
    app shrinks it to at most 6144 pixels on its longer side and converts it
    to WebP before uploading, which usually turns a large PNG into a few
    megabytes. Tick **Upload original** first for maps whose fine text the
@@ -32,7 +33,8 @@ Open a campaign, then **Tabletop** in the navigation rail.
    a campaign character and use **Add** beside the result to place it
    immediately. This creates a visible one-cell token controlled by the
    character's owner. To start hidden or change those defaults, use the
-   form below the search results and choose the picture:
+   **Species, image and token options** section below the search results
+   and choose the picture:
    - **A campaign character**: a Pokémon shows its species sprite; a
      trainer shows initials; the tabletop does not load trainer portraits.
      The token belongs to the character's owner unless
@@ -45,8 +47,8 @@ Open a campaign, then **Tabletop** in the navigation rail.
    appear in the middle of the map; drag them into place. At most 200
    tokens per scene.
 
-5. **Prepare the next map.** Select the next scene and press **Preload map
-   for players**. This sends its map image to connected players in the
+5. **Prepare the next map.** Select the next scene and press **Preload**.
+   This sends its map image to connected players in the
    background. The image is available on their computers before the
    scene is shown, so use this only for maps you are ready to share.
    Scene names, tokens and fog stay private. Allow time for the download.
@@ -54,7 +56,7 @@ Open a campaign, then **Tabletop** in the navigation rail.
    Repeat it for players who reconnect or open the tabletop later.
 
 6. **Show the scene.** **Show to players** puts the scene on every
-   player's board; **Stop showing to players** takes it away. Only one
+   player's board. **Stop showing** takes it away. Only one
    scene is shown at a time. You can keep editing other scenes while one
    is shown: choose them in the list.
 
@@ -80,7 +82,7 @@ of the server's campaign backup and does not sync to another computer.
 
 ### Edit tokens
 
-Click a token to edit or remove it. Hidden tokens are drawn faded with a
+Click a token to open its editor at the top of **Controls**. Hidden tokens are drawn faded with a
 dashed outline on your board and do not exist on players' boards: the
 server never sends them. You can move any token, in any scene.
 
@@ -94,7 +96,7 @@ a note that none is shown yet.
 
 - Drag your own tokens: the ones the GM gave you, and those of your
   characters. Other players see the token move as you drag it.
-- Tokens snap to the grid when dropped; untick **Snap tokens to the grid**
+- Open **Show controls** and untick **Snap tokens to the grid**
   to place them freely.
 - **Alt+click** the board to ping a spot for everyone.
 - Your Pokémon's tokens show an HP bar during a battle; other players'
@@ -124,7 +126,7 @@ a note that none is shown yet.
 ## Fog of war
 
 Fog covers the parts of a scene players have not discovered yet. Turn it
-on per scene with **Use fog** under **Fog** in the GM's panel: the whole
+on per scene with **Use fog** under **Fog controls** in the GM's panel. The whole
 scene is then covered for players, and you uncover what they find.
 
 What fog hides:

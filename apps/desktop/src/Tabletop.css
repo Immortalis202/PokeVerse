@@ -1,17 +1,18 @@
 /* The tabletop page: plain layout only (docs/VIRTUAL-TABLETOP.md). */
 .tabletop {
   display: flex;
-  gap: 16px;
+  gap: 12px;
   align-items: stretch;
 }
 .tabletop-toolbar-wrap {
   position: relative;
+  z-index: 25;
 }
 .tabletop-toolbar {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   margin-bottom: 8px;
 }
 .tabletop-toolbar button {
@@ -21,6 +22,55 @@
 }
 .tabletop-toolbar strong {
   margin-right: auto;
+  min-width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tabletop-toolbar button {
+  min-height: 34px;
+  padding: 6px 10px;
+}
+.tabletop-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.tabletop-controls .tabletop-tabs {
+  display: grid;
+  position: sticky;
+  top: -14px;
+  z-index: 20;
+  padding: 8px 0;
+  margin-top: -8px;
+  background: var(--surface);
+}
+.tabletop-tabs button {
+  justify-content: center;
+  min-width: 0;
+  padding: 7px 5px;
+}
+.tabletop-disclosure {
+  margin: 10px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 0 10px;
+}
+.tabletop-disclosure > summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 9px 0;
+}
+.tabletop-disclosure[open] {
+  padding-bottom: 10px;
+}
+.tabletop-disclosure > section > h3 {
+  display: none;
+}
+.tabletop-token-advanced {
+  margin-top: 12px;
 }
 .tabletop-toolbar button[aria-pressed="true"],
 .tabletop-controls button[aria-pressed="true"] {
@@ -36,13 +86,28 @@
   width: min(360px, 90vw);
   max-height: 60vh;
   overflow-y: auto;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 10px;
-  align-items: center;
+  align-items: end;
   flex-wrap: wrap;
 }
+.tabletop-dice > span,
+.tabletop-dice > .dice-recap,
+.tabletop-dice > strong {
+  grid-column: 1 / -1;
+}
+.tabletop-dice > button {
+  align-self: end;
+}
+.tabletop-dice .dice-total {
+  gap: 12px;
+}
 .tabletop-dice input {
-  width: 65px;
+  width: 100%;
+}
+.tabletop-dice > label {
+  margin: 0;
 }
 .tabletop-library {
   max-height: 240px;
@@ -50,6 +115,18 @@
 }
 .tabletop-library li > span:nth-child(2) {
   flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tabletop-library li {
+  padding: 3px 4px;
+  border-radius: 6px;
+}
+.tabletop-library li:hover {
+  background: var(--stage);
+}
+.tabletop-library li button {
+  padding: 5px 9px;
 }
 .tabletop-library small {
   display: block;
@@ -227,8 +304,49 @@
 .tabletop-panel {
   width: 320px;
   flex-shrink: 0;
+  height: calc(100vh - 160px);
+  min-height: 420px;
+  isolation: isolate;
   max-height: calc(100vh - 160px);
   overflow-y: auto;
+  padding: 14px;
+}
+.tabletop-scene-actions {
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 6px;
+}
+.tabletop-scene-actions button {
+  min-width: 0;
+  padding: 7px 5px;
+  justify-content: center;
+}
+.tabletop-grid-offsets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+}
+.tabletop-controls .tabletop-create-scene {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+.tabletop-create-scene input {
+  min-width: 0;
+  width: 100%;
+}
+.tabletop-controls > div > section {
+  margin-top: 12px;
+}
+.tabletop-controls h2,
+.tabletop-controls h3 {
+  margin: 0 0 8px;
+}
+.tabletop-controls p {
+  margin: 6px 0 10px;
+}
+.tabletop-controls > div > section > button {
+  margin: 0 5px 7px 0;
 }
 .tabletop-controls section + section {
   margin-top: 16px;
@@ -239,7 +357,7 @@
   display: block;
   margin: 8px 0;
 }
-.tabletop-controls label input:not([type="checkbox"]),
+.tabletop-controls label input:not([type="checkbox"]):not([type="radio"]),
 .tabletop-controls label select {
   display: block;
   width: 100%;
@@ -252,8 +370,18 @@
 }
 .tabletop-check {
   display: flex !important;
+  flex-direction: row !important;
+  justify-content: flex-start;
   gap: 8px;
   align-items: center;
+}
+.tabletop-check input {
+  flex: none;
+  margin: 0;
+  width: auto;
+}
+.tabletop-disclosure > section .tabletop-row + .tabletop-row {
+  margin-top: 8px;
 }
 .tabletop-row {
   display: flex;

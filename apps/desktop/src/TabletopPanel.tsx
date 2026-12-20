@@ -57,11 +57,16 @@ export type PanelProps = {
   tool: FogTool;
   setTool: (tool: FogTool) => void;
   disabled: boolean;
+  editorFocus?: number;
+  scrollToTop?: () => void;
 };
 
 export default function TabletopPanel(props: PanelProps) {
   const { campaign, playerId, scene, snap, setSnap } = props;
   const [tab, setTab] = useState<"controls" | "library">("controls");
+  useEffect(() => {
+    if (props.token) setTab("controls");
+  }, [props.token?.id, props.editorFocus]);
   const snapToggle = (
     <label className="tabletop-check">
       <input
@@ -82,16 +87,22 @@ export default function TabletopPanel(props: PanelProps) {
     );
   return (
     <div className="tabletop-controls">
-      <div className="tabletop-row" aria-label="Tabletop panel">
+      <div className="tabletop-row tabletop-tabs" aria-label="Tabletop panel">
         <button
           aria-pressed={tab === "controls"}
-          onClick={() => setTab("controls")}
+          onClick={() => {
+            setTab("controls");
+            props.scrollToTop?.();
+          }}
         >
           Controls
         </button>
         <button
           aria-pressed={tab === "library"}
-          onClick={() => setTab("library")}
+          onClick={() => {
+            setTab("library");
+            props.scrollToTop?.();
+          }}
         >
           Token library
         </button>
@@ -104,11 +115,6 @@ export default function TabletopPanel(props: PanelProps) {
         )}
       </div>
       <div hidden={tab !== "controls"}>
-        <SceneList key={JSON.stringify([campaign.id, playerId])} {...props} />
-        {scene && <SceneEditor key={scene.id} {...props} scene={scene} />}
-        {scene && (
-          <FogControls key={`fog-${scene.id}`} {...props} scene={scene} />
-        )}
         {scene && props.token && (
           <TokenEditor
             key={props.token.id}
@@ -117,14 +123,24 @@ export default function TabletopPanel(props: PanelProps) {
             token={props.token}
           />
         )}
-        <section>
-          <h3>Board</h3>
-          {snapToggle}
-          <p className="tabletop-hint">
-            Drag the board to move around, scroll to zoom, Alt+click to ping.
-            Click a token to edit it.
-          </p>
-        </section>
+        {scene && <SceneEditor key={scene.id} {...props} scene={scene} />}
+        {scene && (
+          <details className="tabletop-disclosure">
+            <summary>Fog controls</summary>
+            <FogControls key={`fog-${scene.id}`} {...props} scene={scene} />
+          </details>
+        )}
+        <SceneList key={JSON.stringify([campaign.id, playerId])} {...props} />
+        <details className="tabletop-disclosure">
+          <summary>Board controls</summary>
+          <section>
+            {snapToggle}
+            <p className="tabletop-hint">
+              Drag the board to move around, scroll to zoom, Alt+click to ping.
+              Click a token to edit it.
+            </p>
+          </section>
+        </details>
       </div>
     </div>
   );
@@ -403,7 +419,7 @@ function SceneList({
         {sceneItems(scenesIn(null))}
       </div>
       <form
-        className="tabletop-row"
+        className="tabletop-row tabletop-create-scene"
         onSubmit={(event) => {
           event.preventDefault();
           if (!name.trim()) return;
@@ -578,156 +594,170 @@ function SceneEditor({
   return (
     <section>
       <h3>{settings.name}</h3>
-      <button
-        disabled={disabled || !settings.map || !preloadMap}
-        onClick={() => {
-          if (settings.map && preloadMap) {
-            preloadMap(settings.map.hash);
-            setPreloadRequested(settings.map.hash);
+      <div className="tabletop-scene-actions">
+        <button
+          aria-label="Preload map for players"
+          title="Preload map for players"
+          disabled={disabled || !settings.map || !preloadMap}
+          onClick={() => {
+            if (settings.map && preloadMap) {
+              preloadMap(settings.map.hash);
+              setPreloadRequested(settings.map.hash);
+            }
+          }}
+        >
+          Preload
+        </button>
+        <button
+          className="primary"
+          aria-label={
+            shownToPlayers ? "Stop showing to players" : "Show to players"
           }
-        }}
-      >
-        Preload map for players
-      </button>
+          title={shownToPlayers ? "Stop showing to players" : "Show to players"}
+          disabled={disabled}
+          onClick={() =>
+            send({
+              type: "activate_scene",
+              scene_id: shownToPlayers ? null : scene.id,
+            })
+          }
+        >
+          {shownToPlayers ? "Stop showing" : "Show to players"}
+        </button>
+      </div>
       {preloadRequested && preloadRequested === settings.map?.hash && (
         <p role="status">
           Preload requested for connected players. Repeat after reconnecting;
           readiness is not confirmed.
         </p>
       )}
-      <button
-        className="primary"
-        disabled={disabled}
-        onClick={() =>
-          send({
-            type: "activate_scene",
-            scene_id: shownToPlayers ? null : scene.id,
-          })
-        }
-      >
-        {shownToPlayers ? "Stop showing to players" : "Show to players"}
-      </button>
-      <label>
-        Name
-        <input
-          maxLength={60}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
-      </label>
-      <fieldset>
-        <legend>Grid</legend>
+      <details className="tabletop-disclosure">
+        <summary>Scene settings</summary>
         <label>
-          Cell size (map pixels)
+          Name
           <input
-            type="number"
-            min={8}
-            max={1024}
-            value={cell}
-            onChange={(event) => setCell(event.target.value)}
+            maxLength={60}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
           />
         </label>
-        <label>
-          Offset X
-          <input
-            type="number"
-            value={offsetX}
-            onChange={(event) => setOffsetX(event.target.value)}
-          />
-        </label>
-        <label>
-          Offset Y
-          <input
-            type="number"
-            value={offsetY}
-            onChange={(event) => setOffsetY(event.target.value)}
-          />
-        </label>
-        <label className="tabletop-check">
-          <input
-            type="checkbox"
-            checked={shown}
-            onChange={(event) => setShown(event.target.checked)}
-          />
-          Show the grid
-        </label>
-        {!gridValid && (
+        <fieldset>
+          <legend>Grid</legend>
+          <label>
+            Cell size (map pixels)
+            <input
+              type="number"
+              min={8}
+              max={1024}
+              value={cell}
+              onChange={(event) => setCell(event.target.value)}
+            />
+          </label>
+          <div className="tabletop-grid-offsets">
+            <label>
+              Offset X
+              <input
+                type="number"
+                value={offsetX}
+                onChange={(event) => setOffsetX(event.target.value)}
+              />
+            </label>
+            <label>
+              Offset Y
+              <input
+                type="number"
+                value={offsetY}
+                onChange={(event) => setOffsetY(event.target.value)}
+              />
+            </label>
+          </div>
+          <label className="tabletop-check">
+            <input
+              type="checkbox"
+              checked={shown}
+              onChange={(event) => setShown(event.target.checked)}
+            />
+            Show the grid
+          </label>
+          {!gridValid && (
+            <p className="tabletop-hint">
+              Cells are 8–1024 pixels; an offset is at most one cell.
+            </p>
+          )}
+        </fieldset>
+        <button
+          disabled={disabled || !gridValid || !name.trim()}
+          onClick={() => update({ name: name.trim(), grid })}
+        >
+          Apply scene settings
+        </button>
+        <fieldset>
+          <legend>Map</legend>
           <p className="tabletop-hint">
-            Cells are 8–1024 pixels; an offset is at most one cell.
+            {settings.map
+              ? `${settings.map.width} × ${settings.map.height} pixels.`
+              : "No map: a blank board."}
           </p>
+          <label>
+            {settings.map ? "Replace the map" : "Upload a map"}
+            <input
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              disabled={disabled || uploading}
+              onChange={async (event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (!file) return;
+                setUploading(true);
+                setProblem("");
+                try {
+                  const image = await uploadImage(file, original);
+                  update({
+                    map: {
+                      hash: image.hash,
+                      width: image.width,
+                      height: image.height,
+                    },
+                  });
+                } catch (e) {
+                  setProblem(messageOf(e));
+                } finally {
+                  setUploading(false);
+                }
+              }}
+            />
+          </label>
+          <label className="tabletop-check">
+            <input
+              type="checkbox"
+              checked={original}
+              onChange={(event) => setOriginal(event.target.checked)}
+            />
+            Upload original (no shrinking or conversion, for maps with fine
+            text)
+          </label>
+          {uploading && <p role="status">Uploading…</p>}
+          {problem && <p className="tabletop-problem">{problem}</p>}
+          {settings.map && (
+            <button disabled={disabled} onClick={() => update({ map: null })}>
+              Remove the map
+            </button>
+          )}
+        </fieldset>
+        {deleting ? (
+          <div className="tabletop-row">
+            <button
+              disabled={disabled}
+              onClick={() => send({ type: "delete_scene", scene_id: scene.id })}
+            >
+              Delete “{settings.name}” and its tokens
+            </button>
+            <button onClick={() => setDeleting(false)}>Keep</button>
+          </div>
+        ) : (
+          <button onClick={() => setDeleting(true)}>Delete scene…</button>
         )}
-      </fieldset>
-      <button
-        disabled={disabled || !gridValid || !name.trim()}
-        onClick={() => update({ name: name.trim(), grid })}
-      >
-        Apply scene settings
-      </button>
-      <fieldset>
-        <legend>Map</legend>
-        <p className="tabletop-hint">
-          {settings.map
-            ? `${settings.map.width} × ${settings.map.height} pixels.`
-            : "No map: a blank board."}
-        </p>
-        <label>
-          {settings.map ? "Replace the map" : "Upload a map"}
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            disabled={disabled || uploading}
-            onChange={async (event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (!file) return;
-              setUploading(true);
-              setProblem("");
-              try {
-                const image = await uploadImage(file, original);
-                update({
-                  map: {
-                    hash: image.hash,
-                    width: image.width,
-                    height: image.height,
-                  },
-                });
-              } catch (e) {
-                setProblem(messageOf(e));
-              } finally {
-                setUploading(false);
-              }
-            }}
-          />
-        </label>
-        <label className="tabletop-check">
-          <input
-            type="checkbox"
-            checked={original}
-            onChange={(event) => setOriginal(event.target.checked)}
-          />
-          Upload original (no shrinking or conversion, for maps with fine text)
-        </label>
-        {uploading && <p role="status">Uploading…</p>}
-        {problem && <p className="tabletop-problem">{problem}</p>}
-        {settings.map && (
-          <button disabled={disabled} onClick={() => update({ map: null })}>
-            Remove the map
-          </button>
-        )}
-      </fieldset>
-      {deleting ? (
-        <div className="tabletop-row">
-          <button
-            disabled={disabled}
-            onClick={() => send({ type: "delete_scene", scene_id: scene.id })}
-          >
-            Delete “{settings.name}” and its tokens
-          </button>
-          <button onClick={() => setDeleting(false)}>Keep</button>
-        </div>
-      ) : (
-        <button onClick={() => setDeleting(true)}>Delete scene…</button>
-      )}
+      </details>
     </section>
   );
 }
@@ -1021,127 +1051,132 @@ function TokenAdder({
             );
           })}
       </ul>
-      <label>
-        Picture
-        <select
-          value={source}
-          onChange={(event) => setSource(event.target.value as Source)}
-        >
-          <option value="character">A campaign character</option>
-          <option value="species">A Pokémon species</option>
-          <option value="image">An uploaded image</option>
-        </select>
-      </label>
-      {source === "character" && (
+      <details className="tabletop-disclosure tabletop-token-advanced">
+        <summary>Species, image and token options</summary>
         <label>
-          Character
+          Picture
           <select
-            value={sheetId}
-            onChange={(event) => setSheetId(event.target.value)}
+            value={source}
+            onChange={(event) => setSource(event.target.value as Source)}
           >
-            <option value="">Choose…</option>
-            {characters.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name} ({s.kind === "trainer" ? "trainer" : "Pokémon"})
-              </option>
-            ))}
+            <option value="character">A campaign character</option>
+            <option value="species">A Pokémon species</option>
+            <option value="image">An uploaded image</option>
           </select>
         </label>
-      )}
-      {source === "character" && sheet?.kind === "trainer" && (
-        <p className="tabletop-hint">
-          Trainer tokens show initials. Upload an image to use a picture on the
-          tabletop.
-        </p>
-      )}
-      {source === "species" && (
-        <>
+        {source === "character" && (
           <label>
-            Species
+            Character
+            <select
+              value={sheetId}
+              onChange={(event) => setSheetId(event.target.value)}
+            >
+              <option value="">Choose…</option>
+              {characters.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name} ({s.kind === "trainer" ? "trainer" : "Pokémon"})
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {source === "character" && sheet?.kind === "trainer" && (
+          <p className="tabletop-hint">
+            Trainer tokens show initials. Upload an image to use a picture on
+            the tabletop.
+          </p>
+        )}
+        {source === "species" && (
+          <>
+            <label>
+              Species
+              <input
+                type="search"
+                placeholder="Search by name"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </label>
+            {chosenSpecies && (
+              <p className="tabletop-hint">Chosen: {chosenSpecies.Name}</p>
+            )}
+            <ul className="tabletop-list">
+              {matches.map((s) => (
+                <li key={s.AppId}>
+                  <button
+                    className={s.AppId === speciesId ? "selected" : undefined}
+                    onClick={() => setSpeciesId(s.AppId)}
+                  >
+                    {s.Name}
+                  </button>
+                  <button
+                    disabled={disabled}
+                    onClick={() => add(s)}
+                    aria-label={`Add ${s.Name} to the scene`}
+                  >
+                    Add
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {source === "image" && (
+          <label>
+            Image
             <input
-              type="search"
-              placeholder="Search by name"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              disabled={disabled || uploading}
+              onChange={async (event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (!file) return;
+                setUploading(true);
+                setProblem("");
+                try {
+                  setUpload(await uploadImage(file, false));
+                } catch (e) {
+                  setProblem(messageOf(e));
+                } finally {
+                  setUploading(false);
+                }
+              }}
             />
           </label>
-          {chosenSpecies && (
-            <p className="tabletop-hint">Chosen: {chosenSpecies.Name}</p>
-          )}
-          <ul className="tabletop-list">
-            {matches.map((s) => (
-              <li key={s.AppId}>
-                <button
-                  className={s.AppId === speciesId ? "selected" : undefined}
-                  onClick={() => setSpeciesId(s.AppId)}
-                >
-                  {s.Name}
-                </button>
-                <button
-                  disabled={disabled}
-                  onClick={() => add(s)}
-                  aria-label={`Add ${s.Name} to the scene`}
-                >
-                  Add
-                </button>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {source === "image" && (
-        <label>
-          Image
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            disabled={disabled || uploading}
-            onChange={async (event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (!file) return;
-              setUploading(true);
-              setProblem("");
-              try {
-                setUpload(await uploadImage(file, false));
-              } catch (e) {
-                setProblem(messageOf(e));
-              } finally {
-                setUploading(false);
-              }
-            }}
-          />
-        </label>
-      )}
-      {source === "image" && upload && (
-        <p className="tabletop-hint">
-          Uploaded: {upload.width} × {upload.height} pixels.
-        </p>
-      )}
-      {uploading && <p role="status">Uploading…</p>}
-      {problem && <p className="tabletop-problem">{problem}</p>}
-      <TokenFields
-        campaign={campaign}
-        label={label}
-        setLabel={setLabel}
-        labelPlaceholder={fallbackLabel || "Label"}
-        size={size}
-        setSize={setSize}
-        owner={owner}
-        setOwner={setOwner}
-        ownerDefault={
-          source === "character" ? "The character's owner" : "Nobody (GM only)"
-        }
-        hidden={hidden}
-        setHidden={setHidden}
-      />
-      <button
-        className="primary"
-        disabled={disabled || !image}
-        onClick={() => add()}
-      >
-        Add to the scene
-      </button>
+        )}
+        {source === "image" && upload && (
+          <p className="tabletop-hint">
+            Uploaded: {upload.width} × {upload.height} pixels.
+          </p>
+        )}
+        {uploading && <p role="status">Uploading…</p>}
+        {problem && <p className="tabletop-problem">{problem}</p>}
+        <TokenFields
+          campaign={campaign}
+          label={label}
+          setLabel={setLabel}
+          labelPlaceholder={fallbackLabel || "Label"}
+          size={size}
+          setSize={setSize}
+          owner={owner}
+          setOwner={setOwner}
+          ownerDefault={
+            source === "character"
+              ? "The character's owner"
+              : "Nobody (GM only)"
+          }
+          hidden={hidden}
+          setHidden={setHidden}
+        />
+        <button
+          className="primary"
+          disabled={disabled || !image}
+          onClick={() => add()}
+        >
+          Add to the scene
+        </button>
+      </details>
     </section>
   );
 }
