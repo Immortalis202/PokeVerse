@@ -203,6 +203,7 @@ export const api = {
   /** Uploads a prepared image to the open campaign; the GM only. */
   tableUpload: (bytes: Uint8Array) => call<ImageInfo>("table_upload", bytes),
   tableImageUsage: () => call<ImageUsage>("table_image_usage"),
+  tablePresence: (campaignId: string) => call<string[]>("table_presence", { campaignId }),
   tableCleanupImages: (campaignId: string, hashes: string[]) =>
     call<ImageCleanup>("table_cleanup_images", { campaignId, hashes }),
   /**

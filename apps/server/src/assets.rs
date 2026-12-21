@@ -375,6 +375,35 @@ fn unused_images(
     Ok((used, unused))
 }
 
+pub(crate) async fn presence(
+    State(rooms): State<Arc<Rooms>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(campaign_id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let address = client_address(rooms.policy(), peer, &headers);
+    let work = move || -> Result<Vec<String>> {
+        let host = rooms
+            .hosts()
+            .into_iter()
+            .find(|h| h.campaign_id == campaign_id && h.accounts)
+            .ok_or_else(|| AppError::new("missing", "Campaign not found"))?;
+        sign_in(&rooms, &host, address, &headers)?;
+        let mut players: Vec<_> = lock(&host.connected)?.iter().cloned().collect();
+        players.sort();
+        Ok(players)
+    };
+    let mut response = match tokio::task::spawn_blocking(work).await {
+        Ok(Ok(value)) => axum::Json(value).into_response(),
+        Ok(Err(e)) => refusal(e),
+        Err(_) => refusal(AppError::new("internal", "Presence lookup failed")),
+    };
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
 pub(crate) async fn usage(
     State(rooms): State<Arc<Rooms>>,
     ConnectInfo(peer): ConnectInfo<SocketAddr>,

@@ -1610,6 +1610,10 @@ pub fn serve(listener: tokio::net::TcpListener, rooms: Arc<Rooms>) -> Result<Ser
             "/assets/{campaign_id}",
             post(crate::assets::upload).layer(image_limit),
         )
+        .route(
+            "/assets/{campaign_id}/presence",
+            get(crate::assets::presence),
+        )
         .route("/assets/{campaign_id}/usage", get(crate::assets::usage))
         .route(
             "/assets/{campaign_id}/cleanup",

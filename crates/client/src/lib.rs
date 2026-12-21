@@ -1026,6 +1026,20 @@ pub async fn upload_image(
     Ok(serde_json::from_str(&text)?)
 }
 
+pub async fn table_presence(
+    store: &SharedStore,
+    address: &str,
+    campaign_id: &str,
+) -> Result<Vec<String>> {
+    url_part(campaign_id, "campaign")?;
+    let url = format!("{}/{campaign_id}/presence", assets_url(address)?);
+    let request = http()?.get(url).timeout(Duration::from_secs(30));
+    let response = image_request(store, address, request).await?;
+    Ok(serde_json::from_slice(
+        &response.bytes().await.map_err(unreachable)?,
+    )?)
+}
+
 pub async fn image_usage(
     store: &SharedStore,
     address: &str,

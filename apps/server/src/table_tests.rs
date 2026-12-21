@@ -566,6 +566,27 @@ async fn uploaded(t: &Table, bytes: Vec<u8>) -> ImageInfo {
 }
 
 #[tokio::test]
+async fn presence_requires_membership_and_returns_sorted_connected_ids() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let t = table(Policy::default()).await;
+    let client = reqwest::Client::new();
+    let denied = client.get(url(&t, "/presence")).send().await.unwrap();
+    assert!(!denied.status().is_success());
+    assert_eq!(denied.headers()["cache-control"], "no-store");
+    let response = signed(client.get(url(&t, "/presence")), &t.ash)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.headers()["cache-control"], "no-store");
+    let actual: Vec<String> = serde_json::from_slice(&response.bytes().await.unwrap()).unwrap();
+    let mut expected = vec![t.gm.id.clone(), t.ash.id.clone(), t.misty.id.clone()];
+    expected.sort();
+    assert_eq!(actual, expected);
+    t.service.shutdown().await;
+}
+
+#[tokio::test]
 async fn preload_is_gm_only_and_relays_only_a_map_hash() {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let mut t = table(Policy::default()).await;

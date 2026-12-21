@@ -408,6 +408,15 @@ async fn table_upload(
     client::upload_image(&state.store, &address, &campaign_id, bytes).await
 }
 #[tauri::command]
+async fn table_presence(state: State<'_, AppState>, campaign_id: String) -> Result<Vec<String>> {
+    let (_, address, current) = table_session(&state).await?;
+    if current != campaign_id {
+        return Err(AppError::new("session", "The campaign has changed"));
+    }
+    client::table_presence(&state.store, &address, &current).await
+}
+
+#[tauri::command]
 async fn table_image_usage(state: State<'_, AppState>) -> Result<pokeverse_protocol::ImageUsage> {
     let (_, address, campaign_id) = table_session(&state).await?;
     client::image_usage(&state.store, &address, &campaign_id).await
@@ -659,6 +668,7 @@ pub fn run() {
             table_upload,
             table_image,
             table_image_usage,
+            table_presence,
             table_cleanup_images,
             backup,
             list_backups,
