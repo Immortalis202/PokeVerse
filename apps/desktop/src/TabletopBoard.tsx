@@ -44,6 +44,8 @@ import {
   type TableState,
 } from "./tabletopState";
 
+const MAX_STROKES = 200;
+const MAX_STROKE_VALUES = 4000;
 const MIN_SCALE = 0.001;
 const MAX_SCALE = 8;
 const FOG_COLOUR = "#07060b";
@@ -137,6 +139,28 @@ export default function TabletopBoard(props: BoardProps) {
   const activeStroke = useRef<number[] | null>(null);
   const activeMeasure = useRef<Point | null>(null);
   const mode = props.boardMode ?? "select";
+  const finishGesture = () => {
+    const points = activeStroke.current;
+    activeStroke.current = null;
+    activeMeasure.current = null;
+    setStroke(null);
+    if (points && points.length >= 4)
+      setAnnotations((a) => ({
+        ...a,
+        [scene.id]: [...(a[scene.id] ?? []), points].slice(-MAX_STROKES),
+      }));
+  };
+  const finishGestureRef = useRef(finishGesture);
+  finishGestureRef.current = finishGesture;
+  useEffect(() => {
+    const finish = () => finishGestureRef.current();
+    window.addEventListener("mouseup", finish);
+    window.addEventListener("blur", finish);
+    return () => {
+      window.removeEventListener("mouseup", finish);
+      window.removeEventListener("blur", finish);
+    };
+  }, []);
   useEffect(() => {
     props.onZoomChange?.(Math.round(camera.scale * 100));
   }, [camera.scale, props.onZoomChange]);
@@ -343,7 +367,14 @@ export default function TabletopBoard(props: BoardProps) {
     <div
       className="tabletop-board"
       ref={box}
-      style={drawing || props.pointerMode ? { cursor: "crosshair" } : undefined}
+      style={{
+        cursor:
+          drawing || props.pointerMode || mode === "pen" || mode === "ruler"
+            ? "crosshair"
+            : mode === "pan"
+              ? "grab"
+              : "default",
+      }}
     >
       {ready && (
         <Stage
@@ -353,7 +384,11 @@ export default function TabletopBoard(props: BoardProps) {
           y={camera.y}
           scaleX={camera.scale}
           scaleY={camera.scale}
-          draggable={!drawing && !props.pointerMode && mode === "pan"}
+          draggable={
+            !drawing &&
+            !props.pointerMode &&
+            (mode === "pan" || mode === "select")
+          }
           onMouseDown={(event) => {
             if (
               !drawing &&
@@ -403,7 +438,15 @@ export default function TabletopBoard(props: BoardProps) {
           }}
           onMouseMove={(event) => {
             const point = pointer(event);
+            if (
+              (activeStroke.current || activeMeasure.current) &&
+              !(event.evt.buttons & 1)
+            ) {
+              finishGesture();
+              return;
+            }
             if (activeStroke.current && point) {
+              if (activeStroke.current.length >= MAX_STROKE_VALUES) return;
               activeStroke.current = [
                 ...activeStroke.current,
                 point.x,
@@ -438,19 +481,8 @@ export default function TabletopBoard(props: BoardProps) {
             if (drawing) setCursor(pointer(event));
           }}
           onMouseUp={(event) => {
-            if (activeStroke.current) {
-              const points = activeStroke.current;
-              activeStroke.current = null;
-              setStroke(null);
-              if (points.length >= 4)
-                setAnnotations((a) => ({
-                  ...a,
-                  [scene.id]: [...(a[scene.id] ?? []), points],
-                }));
-              return;
-            }
-            if (activeMeasure.current) {
-              activeMeasure.current = null;
+            if (activeStroke.current || activeMeasure.current) {
+              finishGesture();
               return;
             }
             if (tool.kind !== "rect" || !rectStart) return;
@@ -589,6 +621,9 @@ export default function TabletopBoard(props: BoardProps) {
                   text={`${(Math.hypot(measure.end.x - measure.start.x, measure.end.y - measure.start.y) / grid.cell).toFixed(1)} cells`}
                   fontSize={16 / camera.scale}
                   fill="#ffd34d"
+                  stroke="#111111"
+                  strokeWidth={4 / camera.scale}
+                  fillAfterStrokeEnabled
                 />
               </>
             )}
