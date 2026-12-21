@@ -44,7 +44,7 @@ import {
   type TableState,
 } from "./tabletopState";
 
-const MIN_SCALE = 0.05;
+const MIN_SCALE = 0.001;
 const MAX_SCALE = 8;
 const FOG_COLOUR = "#07060b";
 const flat = (corners: readonly Corner[]) => corners.flat();
@@ -58,6 +58,7 @@ export type BoardProps = {
   playerId: string;
   species: readonly SpeciesSummary[];
   snap: boolean;
+  fitRequest?: number;
   pointerMode?: boolean;
   /** Nothing can be dragged (while disconnected). */
   disabled: boolean;
@@ -196,7 +197,7 @@ export default function TabletopBoard(props: BoardProps) {
   useEffect(() => {
     manualCamera.current = false;
     previousSize.current = { width: 0, height: 0 };
-  }, [scene.id, area.width, area.height]);
+  }, [scene.id, area.width, area.height, props.fitRequest]);
   const ready = size.width > 0 && size.height > 0;
   useEffect(() => {
     if (!ready) return;
@@ -223,7 +224,15 @@ export default function TabletopBoard(props: BoardProps) {
       y: (size.height - area.height * scale) / 2,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scene.id, area.width, area.height, ready, size.width, size.height]);
+  }, [
+    scene.id,
+    area.width,
+    area.height,
+    ready,
+    size.width,
+    size.height,
+    props.fitRequest,
+  ]);
 
   const zoom = (event: Konva.KonvaEventObject<WheelEvent>) => {
     manualCamera.current = true;

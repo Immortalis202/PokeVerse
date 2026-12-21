@@ -15,6 +15,7 @@ import DiceResults from "./DiceResults";
 import {
   Crosshair,
   Dices,
+  Maximize,
   PanelRightClose,
   PanelRightOpen,
 } from "lucide-react";
@@ -52,6 +53,7 @@ export default function Tabletop({
     if (panelRef.current) panelRef.current.scrollTop = 0;
   };
   const [snap, setSnap] = useState(true);
+  const [fitRequest, setFitRequest] = useState(0);
   const [panelOpen, setPanelOpen] = useState(campaign.gm_id === playerId);
   const [pointerMode, setPointerMode] = useState(false);
   const [diceOpen, setDiceOpen] = useState(false);
@@ -168,6 +170,12 @@ export default function Tabletop({
         <div className="tabletop-toolbar">
           <strong>{scene?.settings.name || "Tabletop"}</strong>
           <button
+            disabled={!displayedScene || transition.waiting}
+            onClick={() => setFitRequest((n) => n + 1)}
+          >
+            <Maximize size={16} /> Fit map
+          </button>
+          <button
             aria-pressed={pointerMode}
             disabled={!connected || !scene || transition.waiting}
             onClick={() => {
@@ -268,6 +276,7 @@ export default function Tabletop({
             playerId={playerId}
             species={catalog.species}
             snap={snap}
+            fitRequest={fitRequest}
             pointerMode={pointerMode}
             laser={(point, active) => {
               const op: LiveOp = {
