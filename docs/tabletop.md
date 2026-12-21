@@ -11,6 +11,12 @@ saved on your computer, and it does not appear in a saved campaign viewed
 offline. Design and implementation notes: [virtual tabletop
 plan](VIRTUAL-TABLETOP.md).
 
+Use **Fit map** to restore the map to a centered view after panning or zooming.
+
+In **Scene settings**, **Duplicate scene** creates a private copy with its map, fog and tokens. **Copy party from** copies visible tokens linked to player-owned active characters into the selected scene, leaving the source unchanged. Characters already present are skipped. The formation moves together to fit the destination, and the request is refused if it cannot fit.
+
+Client and server must both use protocol 126 for these operations.
+
 ## For the GM
 
 Open a campaign, then **Tabletop** in the navigation rail.

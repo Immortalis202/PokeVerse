@@ -170,6 +170,14 @@ pub enum TokenImage {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub enum TableOp {
+    DuplicateScene {
+        scene_id: String,
+        name: String,
+    },
+    CopyParty {
+        source_id: String,
+        destination_id: String,
+    },
     CreateScene {
         scene: SceneSettings,
     },
@@ -434,6 +442,106 @@ pub fn apply(
         .ok_or_else(|| AppError::new("limit", "Table revision exhausted"))?;
     let mut next = table.clone();
     match op {
+        TableOp::DuplicateScene { scene_id, name } => {
+            if next.scenes.len() >= MAX_SCENES {
+                return Err(AppError::new("limit", "Too many scenes"));
+            }
+            check_new_id(&next, new_id)?;
+            let mut scene = next
+                .scenes
+                .iter()
+                .find(|s| &s.id == scene_id)
+                .ok_or_else(|| missing("Scene not found"))?
+                .clone();
+            scene.id = new_id.into();
+            scene.settings.name = name.clone();
+            check_scene(&scene.settings)?;
+            for (index, token) in scene.tokens.iter_mut().enumerate() {
+                let id = format!("{new_id}-{index}");
+                check_new_id(&next, &id)?;
+                token.id = id;
+                token.move_revision = 0;
+            }
+            next.scenes.push(scene);
+        }
+        TableOp::CopyParty {
+            source_id,
+            destination_id,
+        } => {
+            if source_id == destination_id {
+                return Err(invalid("Choose a different destination"));
+            }
+            check_new_id(&next, new_id)?;
+            let source = next
+                .scenes
+                .iter()
+                .find(|s| &s.id == source_id)
+                .ok_or_else(|| missing("Scene not found"))?;
+            let destination = next
+                .scenes
+                .iter()
+                .find(|s| &s.id == destination_id)
+                .ok_or_else(|| missing("Scene not found"))?;
+            let mut sheets: std::collections::BTreeSet<String> = destination
+                .tokens
+                .iter()
+                .filter_map(|t| t.settings.sheet_id.clone())
+                .collect();
+            let mut copies = Vec::new();
+            for token in &source.tokens {
+                let Some(sheet) = &token.settings.sheet_id else {
+                    continue;
+                };
+                let Some(owner) = ctx.sheet_owners.get(sheet) else {
+                    continue;
+                };
+                if owner == &ctx.gm_id || token.settings.hidden || !sheets.insert(sheet.clone()) {
+                    continue;
+                }
+                let mut copy = token.clone();
+                copy.id = format!("{new_id}-{}", copies.len());
+                check_new_id(&next, &copy.id)?;
+                copy.move_revision = 0;
+                copies.push(copy);
+            }
+            if copies.is_empty() {
+                return Err(invalid(
+                    "No eligible party tokens to copy; they may already be present",
+                ));
+            }
+            if destination.tokens.len() + copies.len() > MAX_TOKENS {
+                return Err(AppError::new("limit", "Too many tokens in destination"));
+            }
+            let (width, height) = destination
+                .settings
+                .map
+                .as_ref()
+                .map(|m| (m.width as f64, m.height as f64))
+                .unwrap_or((2000.0, 1500.0));
+            let mut min_dx = f64::NEG_INFINITY;
+            let mut max_dx = f64::INFINITY;
+            let mut min_dy = f64::NEG_INFINITY;
+            let mut max_dy = f64::INFINITY;
+            for token in &copies {
+                let r = token.settings.size as f64 * destination.settings.grid.cell / 2.0;
+                min_dx = min_dx.max(r - token.x);
+                max_dx = max_dx.min(width - r - token.x);
+                min_dy = min_dy.max(r - token.y);
+                max_dy = max_dy.min(height - r - token.y);
+            }
+            if min_dx > max_dx || min_dy > max_dy {
+                return Err(invalid(
+                    "Party formation does not fit on the destination map",
+                ));
+            }
+            let dx = 0.0_f64.clamp(min_dx, max_dx);
+            let dy = 0.0_f64.clamp(min_dy, max_dy);
+            for token in &mut copies {
+                token.x += dx;
+                token.y += dy;
+            }
+            scene_mut(&mut next, destination_id)?.tokens.extend(copies);
+        }
         TableOp::CreateScene { scene } => {
             check_scene(scene)?;
             if next.scenes.len() >= MAX_SCENES {
@@ -905,6 +1013,119 @@ mod tests {
     }
     fn code(r: Result<Tabletop>) -> String {
         r.unwrap_err().code
+    }
+
+    #[test]
+    fn duplicate_scene_and_copy_party_are_private_atomic_and_deduplicated() {
+        let t = table();
+        let duplicate = TableOp::DuplicateScene {
+            scene_id: "s1".into(),
+            name: "Copy".into(),
+        };
+        assert_eq!(
+            code(apply(&t, &ctx(), "ash", &duplicate, "new")),
+            "permission"
+        );
+        let d = gm(&t, duplicate, "new");
+        assert_eq!(d.active_scene.as_deref(), Some("s1"));
+        assert_eq!(d.scenes[1].settings.name, "Copy");
+        assert_eq!(d.scenes[1].fog, t.scenes[0].fog);
+        assert_eq!(d.scenes[1].settings.map, t.scenes[0].settings.map);
+        assert_ne!(d.scenes[1].tokens[0].id, t.scenes[0].tokens[0].id);
+        assert_eq!(view_for(&d, &ctx(), "ash").scenes.len(), 1);
+        let t = gm(
+            &t,
+            TableOp::CreateScene {
+                scene: scene("Destination"),
+            },
+            "s2",
+        );
+        let op = TableOp::CopyParty {
+            source_id: "s1".into(),
+            destination_id: "s2".into(),
+        };
+        assert_eq!(code(apply(&t, &ctx(), "ash", &op, "copy")), "permission");
+        let copied = gm(&t, op.clone(), "copy");
+        assert_eq!(copied.scenes[0].tokens.len(), 2);
+        assert_eq!(copied.scenes[1].tokens.len(), 1);
+        assert_eq!(
+            copied.scenes[1].tokens[0].settings.sheet_id.as_deref(),
+            Some("ash-sheet")
+        );
+        assert_eq!(
+            code(apply(&copied, &ctx(), "gm", &op, "again")),
+            "validation"
+        );
+    }
+
+    #[test]
+    fn copy_party_checks_visibility_capacity_and_map_fit() {
+        let mut t = table();
+        t = gm(
+            &t,
+            TableOp::CreateScene {
+                scene: scene("Destination"),
+            },
+            "s2",
+        );
+        let op = TableOp::CopyParty {
+            source_id: "s1".into(),
+            destination_id: "s2".into(),
+        };
+        t.scenes[0].tokens[0].settings.hidden = true;
+        assert_eq!(code(apply(&t, &ctx(), "gm", &op, "copy")), "validation");
+        t.scenes[0].tokens[0].settings.hidden = false;
+        t.scenes[1].settings.map.as_mut().unwrap().width = 10;
+        assert_eq!(code(apply(&t, &ctx(), "gm", &op, "copy")), "validation");
+        t.scenes[1].settings.map.as_mut().unwrap().width = 2000;
+        t.scenes[1].tokens = (0..MAX_TOKENS)
+            .map(|i| Token {
+                id: format!("filler-{i}"),
+                x: 0.0,
+                y: 0.0,
+                move_revision: 0,
+                settings: token("Foe"),
+            })
+            .collect();
+        assert_eq!(code(apply(&t, &ctx(), "gm", &op, "copy")), "limit");
+    }
+
+    #[test]
+    fn copying_party_translates_the_formation_without_collapsing_tokens() {
+        let mut t = table();
+        let mut context = ctx();
+        context
+            .sheet_owners
+            .insert("other-sheet".into(), "misty".into());
+        let mut other = t.scenes[0].tokens[0].clone();
+        other.id = "other".into();
+        other.settings.sheet_id = Some("other-sheet".into());
+        other.x = 900.0;
+        t.scenes[0].tokens[0].x = 800.0;
+        t.scenes[0].tokens.push(other);
+        t = gm(
+            &t,
+            TableOp::CreateScene {
+                scene: scene("Small"),
+            },
+            "s2",
+        );
+        t.scenes[1].settings.map.as_mut().unwrap().width = 300;
+        let result = apply(
+            &t,
+            &context,
+            "gm",
+            &TableOp::CopyParty {
+                source_id: "s1".into(),
+                destination_id: "s2".into(),
+            },
+            "copy",
+        )
+        .unwrap();
+        let tokens = &result.scenes[1].tokens;
+        assert_eq!(tokens.len(), 2);
+        assert_eq!(tokens[1].x - tokens[0].x, 100.0);
+        assert!(tokens[1].x <= 265.0);
     }
 
     #[test]

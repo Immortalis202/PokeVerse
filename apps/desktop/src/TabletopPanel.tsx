@@ -572,6 +572,11 @@ function SceneEditor({
   const [uploading, setUploading] = useState(false);
   const [problem, setProblem] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [duplicate, setDuplicate] = useState(false);
+  const [duplicateName, setDuplicateName] = useState(
+    () => `${settings.name.slice(0, 53)} copy`,
+  );
+  const [partySource, setPartySource] = useState("");
   const [preloadRequested, setPreloadRequested] = useState<string | null>(null);
   const update = (changes: Partial<SceneSettings>) =>
     send({
@@ -633,6 +638,82 @@ function SceneEditor({
       )}
       <details className="tabletop-disclosure">
         <summary>Scene settings</summary>
+        <div className="tabletop-scene-operations">
+          <button
+            disabled={disabled || view.scenes.length >= 20}
+            onClick={() => setDuplicate(!duplicate)}
+          >
+            Duplicate scene
+          </button>
+          {duplicate && (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!duplicateName.trim()) return;
+                send({
+                  type: "duplicate_scene",
+                  scene_id: scene.id,
+                  name: duplicateName.trim(),
+                });
+                setDuplicate(false);
+              }}
+            >
+              <label>
+                Copy name
+                <input
+                  maxLength={60}
+                  value={duplicateName}
+                  onChange={(event) => setDuplicateName(event.target.value)}
+                />
+              </label>
+              <button
+                disabled={disabled || !duplicateName.trim()}
+                type="submit"
+              >
+                Create copy
+              </button>
+              <button type="button" onClick={() => setDuplicate(false)}>
+                Cancel
+              </button>
+            </form>
+          )}
+          <label>
+            Copy party from
+            <select
+              value={partySource}
+              onChange={(event) => setPartySource(event.target.value)}
+            >
+              <option value="">Choose a scene…</option>
+              {view.scenes
+                .filter((s) => s.id !== scene.id)
+                .map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.settings.name}
+                  </option>
+                ))}
+            </select>
+          </label>
+          <button
+            disabled={
+              disabled ||
+              !partySource ||
+              !view.scenes.some((s) => s.id === partySource)
+            }
+            onClick={() =>
+              send({
+                type: "copy_party",
+                source_id: partySource,
+                destination_id: scene.id,
+              })
+            }
+          >
+            Copy party tokens
+          </button>
+          <p className="tabletop-hint">
+            Copies visible tokens linked to player-owned characters. Existing
+            characters stay in place.
+          </p>
+        </div>
         <label>
           Name
           <input

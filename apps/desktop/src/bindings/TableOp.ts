@@ -7,6 +7,8 @@ import type { TokenSettings } from "./TokenSettings";
  * A change to the table, saved by the server.
  */
 export type TableOp =
+  | { type: "duplicate_scene"; scene_id: string; name: string }
+  | { type: "copy_party"; source_id: string; destination_id: string }
   | { type: "create_scene"; scene: SceneSettings }
   | { type: "update_scene"; scene_id: string; scene: SceneSettings }
   | { type: "delete_scene"; scene_id: string }

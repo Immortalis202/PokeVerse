@@ -316,6 +316,29 @@
   grid-template-columns: 1fr 1.25fr;
   gap: 6px;
 }
+.tabletop-scene-operations {
+  display: grid;
+  gap: 8px;
+  padding: 0 0 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.tabletop-scene-operations > button {
+  width: 100%;
+  justify-content: center;
+}
+.tabletop-scene-operations form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.tabletop-scene-operations form label {
+  grid-column: 1 / -1;
+}
+.tabletop-scene-operations form button {
+  justify-content: center;
+  min-width: 0;
+}
 .tabletop-scene-actions button {
   min-width: 0;
   padding: 7px 5px;
