@@ -558,3 +558,31 @@ describe("fog", () => {
     ).toBeNull();
   });
 });
+
+describe("shared dice", () => {
+  it("keeps a bounded history and ignores duplicate results", () => {
+    let state = emptyTable;
+    for (let i = 0; i < 25; i++) {
+      state = reduceTable(state, {
+        type: "live",
+        actorId: "player",
+        at: i,
+        op: { type: "dice_result", id: String(i), dice: [1, 6] },
+      });
+    }
+    expect(state.rolls).toHaveLength(20);
+    expect(state.rolls[0]).toEqual({
+      id: "24",
+      actorId: "player",
+      dice: [1, 6],
+    });
+    expect(
+      reduceTable(state, {
+        type: "live",
+        actorId: "player",
+        at: 26,
+        op: { type: "dice_result", id: "24", dice: [1, 6] },
+      }),
+    ).toBe(state);
+  });
+});

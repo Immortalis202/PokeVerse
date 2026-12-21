@@ -42,6 +42,7 @@ export type TableState = {
     string,
     { sceneId: string; points: (Point & { at: number })[] }
   >;
+  rolls: { id: string; actorId: string; dice: number[] }[];
   error: string | null;
 };
 export type TableEvent =
@@ -67,6 +68,7 @@ export const emptyTable: TableState = {
   drags: {},
   pings: [],
   lasers: {},
+  rolls: [],
   error: null,
 };
 let pingIds = 0;
@@ -111,7 +113,18 @@ export function reduceTable(state: TableState, event: TableEvent): TableState {
     }
     case "live": {
       const op = event.op;
-      if (op.type === "preload_map") return state;
+      if (op.type === "preload_map" || op.type === "roll_dice") return state;
+      if (op.type === "dice_result") {
+        if (!event.actorId || state.rolls.some((roll) => roll.id === op.id))
+          return state;
+        return {
+          ...state,
+          rolls: [
+            { id: op.id, actorId: event.actorId, dice: op.dice },
+            ...state.rolls,
+          ].slice(0, 20),
+        };
+      }
       if (op.type === "drag")
         return {
           ...state,
