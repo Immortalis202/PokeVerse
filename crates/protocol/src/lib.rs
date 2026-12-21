@@ -13,7 +13,7 @@ use ts_rs::TS;
 /// handshake, server messages, commands/actions or the campaign snapshot.
 /// Rule changes bump the engine version instead. Peers must match exactly;
 /// the application build version is informational only.
-pub const PROTOCOL: u32 = 126;
+pub const PROTOCOL: u32 = 127;
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
@@ -105,6 +105,26 @@ pub struct ImageInfo {
     pub size: u64,
     pub width: u32,
     pub height: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct ImageUsage {
+    #[ts(type = "number")]
+    pub used_bytes: u64,
+    #[ts(type = "number")]
+    pub limit_bytes: u64,
+    #[ts(type = "number")]
+    pub reclaimable_bytes: u64,
+    pub unused: Vec<ImageInfo>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
+pub struct ImageCleanup {
+    pub removed: Vec<String>,
+    #[ts(type = "number")]
+    pub reclaimed_bytes: u64,
 }
 
 /// A workspace operation travels separately from gameplay revisions.

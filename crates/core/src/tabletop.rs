@@ -44,6 +44,31 @@ pub struct Tabletop {
     /// The scene players see; none until the GM shows one.
     pub active_scene: Option<String>,
     pub scenes: Vec<Scene>,
+    /// Ephemeral GM undo records. Never serialized or exposed to clients.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub undo_history: BTreeMap<String, Vec<UndoEntry>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum UndoEntry {
+    Move { before: Token, after: Token },
+    Delete { token: Token, index: usize },
+}
+impl Tabletop {
+    pub fn undo_image_hashes(&self) -> std::collections::BTreeSet<String> {
+        self.undo_history
+            .values()
+            .flatten()
+            .filter_map(|entry| match entry {
+                UndoEntry::Delete { token, .. } => match &token.settings.image {
+                    TokenImage::Upload { hash } => Some(hash.clone()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, TS)]
@@ -170,6 +195,9 @@ pub enum TokenImage {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub enum TableOp {
+    UndoToken {
+        scene_id: String,
+    },
     DuplicateScene {
         scene_id: String,
         name: String,
@@ -240,6 +268,13 @@ pub enum TableOp {
 #[serde(tag = "type", rename_all = "snake_case")]
 #[ts(export, export_to = "../../../apps/desktop/src/bindings/")]
 pub enum LiveOp {
+    RollDice {
+        count: u8,
+    },
+    DiceResult {
+        id: String,
+        dice: Vec<u8>,
+    },
     PreloadMap {
         hash: String,
     },
@@ -442,6 +477,59 @@ pub fn apply(
         .ok_or_else(|| AppError::new("limit", "Table revision exhausted"))?;
     let mut next = table.clone();
     match op {
+        TableOp::UndoToken { scene_id } => {
+            let entry = next
+                .undo_history
+                .get(scene_id)
+                .and_then(|entries| entries.last())
+                .cloned()
+                .ok_or_else(|| invalid("Nothing to undo in this scene"))?;
+            let original;
+            let restored;
+            match entry {
+                UndoEntry::Move { before, after } => {
+                    let scene = scene_mut(&mut next, scene_id)?;
+                    let i = token_index(scene, &after.id)?;
+                    if scene.tokens[i] != after {
+                        return Err(invalid(
+                            "The token changed since this action; undo was not applied",
+                        ));
+                    }
+                    scene.tokens[i].x = before.x;
+                    scene.tokens[i].y = before.y;
+                    scene.tokens[i].move_revision = revision;
+                    original = before;
+                    restored = scene.tokens[i].clone();
+                }
+                UndoEntry::Delete { token, index } => {
+                    check_new_id(&next, &token.id)?;
+                    check_token(&token.settings, ctx)?;
+                    let scene = scene_mut(&mut next, scene_id)?;
+                    if scene.tokens.len() >= MAX_TOKENS {
+                        return Err(AppError::new("limit", "Too many tokens in this scene"));
+                    }
+                    original = token.clone();
+                    let mut replacement = token;
+                    replacement.move_revision = revision;
+                    scene
+                        .tokens
+                        .insert(index.min(scene.tokens.len()), replacement.clone());
+                    restored = replacement;
+                }
+            }
+            let history = next.undo_history.get_mut(scene_id).unwrap();
+            history.pop();
+            if let Some(entry) = history.iter_mut().rev().find(|entry| match entry {
+                UndoEntry::Move { after, .. } => after.id == original.id,
+                UndoEntry::Delete { token, .. } => token.id == original.id,
+            }) {
+                if let UndoEntry::Move { after, .. } = entry {
+                    if *after == original {
+                        *after = restored;
+                    }
+                }
+            }
+        }
         TableOp::DuplicateScene { scene_id, name } => {
             if next.scenes.len() >= MAX_SCENES {
                 return Err(AppError::new("limit", "Too many scenes"));
@@ -683,6 +771,79 @@ pub fn apply(
             }
         }
     }
+    let invalidate = match op {
+        TableOp::MoveToken {
+            scene_id, token_id, ..
+        } if !gm => Some((scene_id, token_id)),
+        TableOp::UpdateToken {
+            scene_id, token_id, ..
+        } => Some((scene_id, token_id)),
+        _ => None,
+    };
+    if let Some((scene_id, token_id)) = invalidate {
+        if let Some(history) = next.undo_history.get_mut(scene_id) {
+            history.retain(|entry| match entry {
+                UndoEntry::Move { before, .. } => &before.id != token_id,
+                UndoEntry::Delete { token, .. } => &token.id != token_id,
+            });
+        }
+    }
+    if gm {
+        let record = match op {
+            TableOp::MoveToken {
+                scene_id, token_id, ..
+            } => {
+                let before = table
+                    .scenes
+                    .iter()
+                    .find(|s| &s.id == scene_id)
+                    .and_then(|s| s.tokens.iter().find(|t| &t.id == token_id));
+                let after = next
+                    .scenes
+                    .iter()
+                    .find(|s| &s.id == scene_id)
+                    .and_then(|s| s.tokens.iter().find(|t| &t.id == token_id));
+                before.zip(after).map(|(before, after)| {
+                    (
+                        scene_id.clone(),
+                        UndoEntry::Move {
+                            before: before.clone(),
+                            after: after.clone(),
+                        },
+                    )
+                })
+            }
+            TableOp::RemoveToken { scene_id, token_id } => table
+                .scenes
+                .iter()
+                .find(|s| &s.id == scene_id)
+                .and_then(|s| {
+                    s.tokens
+                        .iter()
+                        .position(|t| &t.id == token_id)
+                        .map(|index| {
+                            (
+                                scene_id.clone(),
+                                UndoEntry::Delete {
+                                    token: s.tokens[index].clone(),
+                                    index,
+                                },
+                            )
+                        })
+                }),
+            _ => None,
+        };
+        if let Some((scene_id, record)) = record {
+            let history = next.undo_history.entry(scene_id).or_default();
+            history.push(record);
+            if history.len() > 20 {
+                history.remove(0);
+            }
+        }
+    }
+    if let TableOp::DeleteScene { scene_id } = op {
+        next.undo_history.remove(scene_id);
+    }
     next.revision = revision;
     Ok(next)
 }
@@ -698,6 +859,11 @@ fn check_new_id(table: &Tabletop, id: &str) -> Result<()> {
 /// a move; players ping only the scene shown to everyone.
 pub fn authorize_live(table: &Tabletop, ctx: &Context, actor: &str, op: &LiveOp) -> Result<()> {
     match op {
+        LiveOp::RollDice { count } if (1..=100).contains(count) => {}
+        LiveOp::RollDice { .. } => return Err(denied("Roll between 1 and 100 dice")),
+        LiveOp::DiceResult { .. } => {
+            return Err(denied("Only the server may produce dice results"))
+        }
         LiveOp::PreloadMap { hash } => {
             if !ctx.is_gm(actor) {
                 return Err(denied("Only the GM may preload a map"));
@@ -860,7 +1026,10 @@ fn segments_touch(a: [i32; 2], b: [i32; 2], c: [i32; 2], d: [i32; 2]) -> bool {
 /// players only those in the shown scene, no drags of tokens they cannot
 /// see, and no drags through fog of tokens that hide in it.
 pub fn live_visible(table: &Tabletop, ctx: &Context, viewer: &str, op: &LiveOp) -> bool {
-    if matches!(op, LiveOp::PreloadMap { .. }) {
+    if matches!(
+        op,
+        LiveOp::PreloadMap { .. } | LiveOp::RollDice { .. } | LiveOp::DiceResult { .. }
+    ) {
         return true;
     }
     if ctx.is_gm(viewer) {
@@ -870,7 +1039,9 @@ pub fn live_visible(table: &Tabletop, ctx: &Context, viewer: &str, op: &LiveOp) 
         LiveOp::Drag { scene_id, .. }
         | LiveOp::Ping { scene_id, .. }
         | LiveOp::Laser { scene_id, .. } => scene_id,
-        LiveOp::PreloadMap { .. } => unreachable!(),
+        LiveOp::PreloadMap { .. } | LiveOp::RollDice { .. } | LiveOp::DiceResult { .. } => {
+            unreachable!()
+        }
     };
     if table.active_scene.as_ref() != Some(scene_id) {
         return false;
@@ -891,7 +1062,7 @@ pub fn live_visible(table: &Tabletop, ctx: &Context, viewer: &str, op: &LiveOp) 
                 seen_at(s, ctx, t, t.x, t.y) && seen_at(s, ctx, t, *x, *y)
             }),
         LiveOp::Ping { .. } | LiveOp::Laser { .. } => true,
-        LiveOp::PreloadMap { .. } => true,
+        LiveOp::PreloadMap { .. } | LiveOp::RollDice { .. } | LiveOp::DiceResult { .. } => true,
     }
 }
 
@@ -921,6 +1092,7 @@ pub fn view_for(table: &Tabletop, ctx: &Context, player: &str) -> Tabletop {
                 fog: s.fog.clone(),
             })
             .collect(),
+        undo_history: BTreeMap::new(),
     }
 }
 
@@ -1134,6 +1306,109 @@ mod tests {
         assert_eq!(t.revision, 4);
         let moved = apply(&t, &ctx(), "ash", &move_op("ash-t"), "").unwrap();
         assert_eq!(moved.revision, 5);
+    }
+
+    #[test]
+    fn gm_undo_restores_moves_deletions_and_refuses_newer_changes() {
+        let t = table();
+        let moved = gm(&t, move_op("ash-t"), "");
+        let undo = TableOp::UndoToken {
+            scene_id: "s1".into(),
+        };
+        assert_eq!(code(apply(&moved, &ctx(), "ash", &undo, "")), "permission");
+        let restored = gm(&moved, undo.clone(), "");
+        assert_eq!(
+            (
+                restored.scenes[0].tokens[0].x,
+                restored.scenes[0].tokens[0].y
+            ),
+            (100.0, 100.0)
+        );
+        let newer = apply(
+            &moved,
+            &ctx(),
+            "ash",
+            &TableOp::MoveToken {
+                scene_id: "s1".into(),
+                token_id: "ash-t".into(),
+                x: 200.0,
+                y: 200.0,
+            },
+            "",
+        )
+        .unwrap();
+        assert_eq!(code(apply(&newer, &ctx(), "gm", &undo, "")), "validation");
+        let deleted = gm(
+            &moved,
+            TableOp::RemoveToken {
+                scene_id: "s1".into(),
+                token_id: "ash-t".into(),
+            },
+            "",
+        );
+        let restored = gm(&deleted, undo.clone(), "");
+        assert_eq!(restored.scenes[0].tokens[0].id, "ash-t");
+        let restored = gm(&restored, undo, "");
+        assert_eq!(restored.scenes[0].tokens[0].x, 100.0);
+        assert!(!serde_json::to_string(&restored)
+            .unwrap()
+            .contains("undo_history"));
+    }
+
+    #[test]
+    fn undo_interleaved_tokens_keeps_earlier_moves_undoable() {
+        let t = table();
+        let t = gm(&t, move_op("ash-t"), "");
+        let t = gm(&t, move_op("foe"), "");
+        let t = gm(
+            &t,
+            TableOp::MoveToken {
+                scene_id: "s1".into(),
+                token_id: "ash-t".into(),
+                x: 180.0,
+                y: 180.0,
+            },
+            "",
+        );
+        let undo = TableOp::UndoToken {
+            scene_id: "s1".into(),
+        };
+        let t = gm(&t, undo.clone(), "");
+        let t = gm(&t, undo.clone(), "");
+        let t = gm(&t, undo, "");
+        assert_eq!(
+            (t.scenes[0].tokens[0].x, t.scenes[0].tokens[0].y),
+            (100.0, 100.0)
+        );
+        assert_eq!(
+            (t.scenes[0].tokens[1].x, t.scenes[0].tokens[1].y),
+            (300.0, 300.0)
+        );
+    }
+
+    #[test]
+    fn undo_history_is_per_scene_bounded_and_not_persisted() {
+        let mut t = table();
+        for i in 0..25 {
+            t = gm(
+                &t,
+                TableOp::MoveToken {
+                    scene_id: "s1".into(),
+                    token_id: "ash-t".into(),
+                    x: i as f64,
+                    y: 1.0,
+                },
+                "",
+            );
+        }
+        assert_eq!(t.undo_history["s1"].len(), 20);
+        let encoded = serde_json::to_string(&t).unwrap();
+        let loaded: Tabletop = serde_json::from_str(&encoded).unwrap();
+        assert!(loaded.undo_history.is_empty());
+        let undo = TableOp::UndoToken {
+            scene_id: "other".into(),
+        };
+        assert_eq!(code(apply(&t, &ctx(), "gm", &undo, "")), "validation");
     }
 
     #[test]

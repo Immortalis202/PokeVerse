@@ -1026,6 +1026,41 @@ pub async fn upload_image(
     Ok(serde_json::from_str(&text)?)
 }
 
+pub async fn image_usage(
+    store: &SharedStore,
+    address: &str,
+    campaign_id: &str,
+) -> Result<ImageUsage> {
+    url_part(campaign_id, "campaign")?;
+    let url = format!("{}/{campaign_id}/usage", assets_url(address)?);
+    let request = http()?.get(url).timeout(Duration::from_secs(30));
+    let response = image_request(store, address, request).await?;
+    Ok(serde_json::from_slice(
+        &response.bytes().await.map_err(unreachable)?,
+    )?)
+}
+
+pub async fn cleanup_images(
+    store: &SharedStore,
+    address: &str,
+    campaign_id: &str,
+    hashes: Vec<String>,
+) -> Result<ImageCleanup> {
+    url_part(campaign_id, "campaign")?;
+    let url = format!("{}/{campaign_id}/cleanup", assets_url(address)?);
+    let request = http()?
+        .post(url)
+        .header(reqwest::header::CONTENT_TYPE, "application/json")
+        .timeout(Duration::from_secs(60))
+        .body(serde_json::to_vec(
+            &serde_json::json!({ "hashes": hashes }),
+        )?);
+    let response = image_request(store, address, request).await?;
+    Ok(serde_json::from_slice(
+        &response.bytes().await.map_err(unreachable)?,
+    )?)
+}
+
 /// Downloads one of a campaign's tabletop images (members only).
 pub async fn download_image(
     store: &SharedStore,

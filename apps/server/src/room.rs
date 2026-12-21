@@ -1610,6 +1610,11 @@ pub fn serve(listener: tokio::net::TcpListener, rooms: Arc<Rooms>) -> Result<Ser
             "/assets/{campaign_id}",
             post(crate::assets::upload).layer(image_limit),
         )
+        .route("/assets/{campaign_id}/usage", get(crate::assets::usage))
+        .route(
+            "/assets/{campaign_id}/cleanup",
+            post(crate::assets::cleanup),
+        )
         .route("/assets/{campaign_id}/{hash}", get(crate::assets::download))
         .with_state(rooms);
     let (stop, stopped) = oneshot::channel();
@@ -2052,7 +2057,7 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
                         table_delivered=table.revision;
                         ServerMessage::Table{view:pokeverse_core::tabletop::view_for(&table,&pokeverse_core::tabletop::Context::for_gm(&gm_id),&hello.player_id)}
                     }),
-                    Ok(TableChange::Live{actor_id,op})=>(actor_id!=hello.player_id && host.live_visible(&hello.player_id,&gm_id,&op)).then_some(ServerMessage::TableLive{actor_id,op}),
+                    Ok(TableChange::Live{actor_id,op})=>((actor_id!=hello.player_id || matches!(op, pokeverse_core::tabletop::LiveOp::DiceResult { .. })) && host.live_visible(&hello.player_id,&gm_id,&op)).then_some(ServerMessage::TableLive{actor_id,op}),
                     // Missed changes: send the current view instead.
                     Err(broadcast::error::RecvError::Lagged(_))=>host.table_view(&hello.player_id,&gm_id).ok().map(|view| {
                         table_delivered=view.revision;

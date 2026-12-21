@@ -88,6 +88,8 @@ describe("tabletop panel", () => {
     expect(html).toContain("Cell size (map pixels)");
     expect(html).toContain("1600 × 1200 pixels.");
     expect(html).toContain("Upload original");
+    expect(html).toContain("Image storage");
+    expect(html).toContain("Undo token action");
     expect(html).toContain("Add a token");
     // Players to give tokens to are named after their trainers.
     expect(html).toContain(">Ash</option>");
@@ -153,6 +155,8 @@ describe("tabletop panel", () => {
     expect(html).toContain("Drag your own tokens");
     expect(html).toContain("Snap tokens to the grid");
     expect(html).not.toContain("Scenes");
+    expect(html).not.toContain("Image storage");
+    expect(html).not.toContain("Undo token action");
     expect(html).not.toContain("Add a token");
     expect(html).not.toContain("Use fog");
     expect(html).not.toContain("Secret lair");

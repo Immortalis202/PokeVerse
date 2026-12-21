@@ -407,6 +407,28 @@ async fn table_upload(
     let (_, address, campaign_id) = table_session(&state).await?;
     client::upload_image(&state.store, &address, &campaign_id, bytes).await
 }
+#[tauri::command]
+async fn table_image_usage(state: State<'_, AppState>) -> Result<pokeverse_protocol::ImageUsage> {
+    let (_, address, campaign_id) = table_session(&state).await?;
+    client::image_usage(&state.store, &address, &campaign_id).await
+}
+
+#[tauri::command]
+async fn table_cleanup_images(
+    state: State<'_, AppState>,
+    campaign_id: String,
+    hashes: Vec<String>,
+) -> Result<pokeverse_protocol::ImageCleanup> {
+    let (_, address, current) = table_session(&state).await?;
+    if current != campaign_id {
+        return Err(AppError::new(
+            "session",
+            "Reopen image storage in the current campaign",
+        ));
+    }
+    client::cleanup_images(&state.store, &address, &current, hashes).await
+}
+
 /// One of the open campaign's tabletop images, as raw bytes for a `blob:`
 /// URL. Nothing is saved on this computer.
 #[tauri::command]
@@ -636,6 +658,8 @@ pub fn run() {
             table_refresh,
             table_upload,
             table_image,
+            table_image_usage,
+            table_cleanup_images,
             backup,
             list_backups,
             restore_backup

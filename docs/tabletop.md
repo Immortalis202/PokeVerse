@@ -15,7 +15,7 @@ Use **Fit map** to restore the map to a centered view after panning or zooming.
 
 In **Scene settings**, **Duplicate scene** creates a private copy with its map, fog and tokens. **Copy party from** copies visible tokens linked to player-owned active characters into the selected scene, leaving the source unchanged. Characters already present are skipped. The formation moves together to fit the destination, and the request is refused if it cannot fit.
 
-Client and server must both use protocol 126 for these operations.
+Client and server must both use protocol 127.
 
 ## For the GM
 
@@ -92,8 +92,23 @@ Click a token to open its editor at the top of **Controls**. Hidden tokens are d
 dashed outline on your board and do not exist on players' boards: the
 server never sends them. You can move any token, in any scene.
 
-Each campaign stores at most 500 MB of images. Uploading the same image
-twice stores it once.
+Choose **Undo token action** to reverse the latest eligible GM move or
+deletion in the selected scene. Each scene keeps up to 20 actions in
+server memory. Restarting the server clears this history. A player moving
+their token or a GM editing it clears older undo entries for that token.
+
+### Free campaign image space
+
+Open **Controls → Image storage** to check the campaign allowance (500 MiB
+by default). Preview unused images, tick individual files or **Select all
+unused**, then choose **Remove selected** and confirm. Removal is permanent.
+Only the GM can do this. The same image counts once per campaign.
+
+Maps and tokens in any scene, including private scenes and hidden tokens,
+and images needed to undo a deletion are protected. New uploads have a
+60-second grace period. Use **Refresh storage** to check again. The server
+rechecks the selection before removal. A file used by another campaign
+stays on disk even when this campaign gets its space back.
 
 ## For players
 
@@ -118,9 +133,12 @@ a note that none is shown yet.
   where you're pointing. Release to hide the laser, then
   select **Pointer** again to return to moving tokens.
   Use **Alt+click** for a single ping that fades on its own.
-- Open **Dice**, choose 1 to 100 six-sided dice and press **Roll locally**.
-  Only you see the result. The roll does not spend a battle action or
-  appear in the campaign log.
+- Open **Dice**, choose 1 to 100 six-sided dice and press **Roll locally**
+  for a private roll or **Roll for everyone** for a server roll. Connected
+  users with the tabletop open see the same faces and count of successes
+  (4 or higher). The Dice button flags unread results. Each open tabletop
+  keeps the latest 20 shared rolls. Neither option spends a battle action
+  or adds an entry to the campaign log.
 - Drag the empty board to move around and scroll to zoom. A newly shown
   scene starts fitted to the window.
 - If a change is refused (for example a token that is not yours), the
@@ -186,7 +204,7 @@ the grid or apply other scene settings.
 | Uploads fail behind nginx, even small ones    | nginx accepts 1 MB request bodies by default: the `/assets/` block needs `client_max_body_size 26m`.                                                                                                                          |
 | "Upload a PNG, JPEG or WebP image"            | The file is another format, or damaged. Save it as PNG, JPEG or WebP.                                                                                                                                                         |
 | "An image is at most 6144 pixels per side"    | Only with **Upload original**: untick it to let the app shrink the image.                                                                                                                                                     |
-| "This campaign's images would exceed 500 MB"  | The campaign's image allowance is used up. Unused images are not deleted yet; ask the server's administrator.                                                                                                                 |
+| "This campaign's images would exceed 500 MB"  | Open **Controls → Image storage** to review and remove unused uploads.                                                                                                                 |
 | A Linux GM's maps stay large                  | The Linux app's web engine may not encode WebP. The app then uploads the original, or a shrunk PNG when the image had to shrink. Use a Windows machine to upload, or convert maps to WebP or JPEG beforehand.                 |
 | A player cannot move a token                  | Only the GM and the token's owner move it, only in the shown scene, and never while it is hidden. Check **Moved by** on the token.                                                                                            |
 | "This scene's fog is too detailed"            | A scene holds at most 2,000 fog corners in all (the panel shows how many are used). **Undo last shape**, or **Cover everything…** and draw fewer, larger shapes.                                                              |
@@ -209,4 +227,4 @@ the grid or apply other scene settings.
 | Fog shape            | 3 to 64 corners             |
 
 Not yet: a fog brush, line of sight and lighting, a distance ruler, drawing
-and notes, deleting unused images, and displaying trainer portraits on tokens.
+and notes, and displaying trainer portraits on tokens.

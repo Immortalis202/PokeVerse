@@ -32,8 +32,7 @@ branch `feat/virtual-tabletop`; each step records its outcome here.
 - Only the GM uploads images. Everyone can ping.
 - Limits: 25 MB and 6144 px per side per uploaded image, 20 scenes, 200
   tokens per scene, 500 MB of images per campaign.
-- Deleted images stay on disk in phase 1; a command to remove unused files
-  comes later.
+- Images stay registered until the GM confirms removal in Image storage.
 
 ### Image preparation
 
@@ -466,8 +465,20 @@ Validation: TypeScript, all 230 frontend tests, all 177 core library tests
 and all 15 tabletop server integration tests pass. The three local review
 reproductions also pass. No application binaries or installers were built.
 
+## Protocol 127
+
+The GM can inspect campaign image usage with `GET /assets/{campaign_id}/usage`
+and submit selected hashes to `POST /assets/{campaign_id}/cleanup`. The server
+rechecks eligibility under the same lock used for uploads and saved changes.
+An in-memory undo stack protects uploaded token images after deletion.
+Each scene keeps the latest 20 GM moves and deletions. The stack is excluded
+from saved data and client views.
+
+The server validates `roll_dice` requests and broadcasts `dice_result`
+to all connected campaign members, including the sender. The client keeps
+20 recent shared rolls while the tabletop is open.
+
 ## Later
 
 - Distance ruler, drawing and notes.
 - A designed look for the tabletop page.
-- Removing unused image files.

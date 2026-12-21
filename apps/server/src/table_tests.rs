@@ -343,6 +343,29 @@ async fn observers_receive_a_saved_drop_even_at_its_starting_point() {
 }
 
 #[tokio::test]
+async fn shared_dice_are_server_generated_and_seen_by_everyone() {
+    let mut t = table(Policy::default()).await;
+    t.ash.live(LiveOp::RollDice { count: 4 }).await;
+    let roller = t.ash.drain().await;
+    let gm = t.gm.drain().await;
+    let other = t.misty.drain().await;
+    assert!(
+        matches!(&roller[..], [ServerMessage::TableLive { actor_id, op: LiveOp::DiceResult { id, dice } }] if *actor_id == t.ash.id && !id.is_empty() && dice.len() == 4 && dice.iter().all(|d| (1..=6).contains(d)))
+    );
+    assert_eq!(format!("{roller:?}"), format!("{gm:?}"));
+    assert_eq!(format!("{roller:?}"), format!("{other:?}"));
+    t.ash
+        .live(LiveOp::DiceResult {
+            id: "forged".into(),
+            dice: vec![6],
+        })
+        .await;
+    t.ash.live(LiveOp::RollDice { count: 0 }).await;
+    assert!(t.gm.drain().await.is_empty());
+    assert!(t.ash.drain().await.is_empty());
+}
+
+#[tokio::test]
 async fn hidden_and_unshown_things_never_reach_players() {
     let mut t = table(Policy::default()).await;
     let (scene, foe, ash_token) = (t.scene.clone(), t.foe.clone(), t.ash_token.clone());
@@ -964,7 +987,7 @@ async fn table_messages_travel_through_the_desktop_client() {
 
 #[tokio::test]
 async fn images_travel_through_the_desktop_client() {
-    let (_data, _config, service, campaign, gm, ash) = desktops().await;
+    let (_data, config, service, campaign, gm, ash) = desktops().await;
     let address = format!("ws://{}/room", service.address());
     let bytes = png(800, 600, 9, 1000);
     let info = pokeverse_client::upload_image(&gm.store, &address, &campaign, bytes.clone())
@@ -985,6 +1008,33 @@ async fn images_travel_through_the_desktop_client() {
             .await
             .unwrap_err();
     assert_eq!(missing.code, "missing");
+    let usage = pokeverse_client::image_usage(&gm.store, &address, &campaign)
+        .await
+        .unwrap();
+    assert_eq!(usage.used_bytes, info.size);
+    assert!(usage.unused.is_empty());
+    let db = rusqlite::Connection::open(config.data_dir.join("campaigns.db")).unwrap();
+    db.execute(
+        "UPDATE table_assets SET uploaded_at=0 WHERE campaign_id=?1",
+        [&campaign],
+    )
+    .unwrap();
+    let path = crate::assets::directory(&config.data_dir)
+        .join(&info.hash[..2])
+        .join(&info.hash);
+    assert!(path.is_file());
+    let result = pokeverse_client::cleanup_images(&gm.store, &address, &campaign, vec![info.hash])
+        .await
+        .unwrap();
+    assert_eq!(result.reclaimed_bytes, info.size);
+    assert!(!path.exists());
+    assert_eq!(
+        pokeverse_client::image_usage(&gm.store, &address, &campaign)
+            .await
+            .unwrap()
+            .used_bytes,
+        0
+    );
     service.shutdown().await;
 }
 
@@ -1114,5 +1164,94 @@ async fn players_cannot_touch_the_fog() {
         shape: rect(true, 0, 0, 10, 10),
     };
     assert_eq!(t.ash.refused(op).await, "permission");
+    t.service.shutdown().await;
+}
+
+#[tokio::test]
+async fn image_cleanup_rechecks_references_permissions_and_shared_files() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let mut t = table(Policy::default()).await;
+    let image = uploaded(&t, png(64, 64, 19, 200)).await;
+    let db = rusqlite::Connection::open(t.config.data_dir.join("campaigns.db")).unwrap();
+    db.execute(
+        "UPDATE table_assets SET uploaded_at=0 WHERE campaign_id=?1",
+        [&t.campaign_id],
+    )
+    .unwrap();
+    db.execute("INSERT INTO table_assets SELECT 'other',hash,format,size,width,height,uploaded_at FROM table_assets WHERE campaign_id=?1 AND hash=?2", rusqlite::params![t.campaign_id, image.hash]).unwrap();
+    let client = reqwest::Client::new();
+    let forbidden = signed(client.get(url(&t, "/usage")), &t.ash)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(forbidden.status().as_u16(), 403);
+    let forbidden = signed(client.post(url(&t, "/cleanup")), &t.ash)
+        .header("content-type", "application/json")
+        .body(serde_json::json!({"hashes":[image.hash]}).to_string())
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(forbidden.status().as_u16(), 403);
+    let usage: pokeverse_protocol::ImageUsage = serde_json::from_str(
+        &signed(client.get(url(&t, "/usage")), &t.gm)
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(usage.reclaimable_bytes, image.size);
+    t.gm.ok(TableOp::UpdateScene {
+        scene_id: t.scene.clone(),
+        scene: SceneSettings {
+            name: "Route".into(),
+            map: Some(MapImage {
+                hash: image.hash.clone(),
+                width: 64,
+                height: 64,
+            }),
+            grid: Grid::default(),
+        },
+    })
+    .await;
+    let result: pokeverse_protocol::ImageCleanup = serde_json::from_str(
+        &signed(client.post(url(&t, "/cleanup")), &t.gm)
+            .header("content-type", "application/json")
+            .body(serde_json::json!({"hashes":[image.hash]}).to_string())
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(result.removed.is_empty());
+    t.gm.ok(TableOp::UpdateScene {
+        scene_id: t.scene.clone(),
+        scene: SceneSettings {
+            name: "Route".into(),
+            map: None,
+            grid: Grid::default(),
+        },
+    })
+    .await;
+    let result: pokeverse_protocol::ImageCleanup = serde_json::from_str(
+        &signed(client.post(url(&t, "/cleanup")), &t.gm)
+            .header("content-type", "application/json")
+            .body(serde_json::json!({"hashes":[image.hash]}).to_string())
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(result.removed, vec![image.hash]);
+    assert_eq!(result.reclaimed_bytes, image.size);
+    assert_eq!(stored_files(&t), 1);
     t.service.shutdown().await;
 }

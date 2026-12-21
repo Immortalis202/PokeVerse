@@ -9,6 +9,7 @@ use pokeverse_core::{
     model::*,
     tabletop::{self, Context, LiveOp, TableOp, Tabletop, TokenImage},
 };
+use rand::Rng;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::sync::Arc;
 
@@ -115,6 +116,15 @@ impl Host {
     /// Checks a live operation by `actor` and announces it.
     pub fn live(&self, actor: &str, gm_id: &str, op: LiveOp) -> Result<()> {
         tabletop::authorize_live(&*lock(&self.table)?, &Context::for_gm(gm_id), actor, &op)?;
+        let op = match op {
+            LiveOp::RollDice { count } => LiveOp::DiceResult {
+                id: uuid::Uuid::new_v4().to_string(),
+                dice: (0..count)
+                    .map(|_| rand::rng().random_range(1..=6))
+                    .collect(),
+            },
+            other => other,
+        };
         let _ = self.table_changes.send(TableChange::Live {
             actor_id: actor.into(),
             op,

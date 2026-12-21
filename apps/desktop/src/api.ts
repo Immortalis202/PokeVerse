@@ -5,6 +5,8 @@ import { invoke, isTauri, type InvokeArgs } from "@tauri-apps/api/core";
 import type { TableOp } from "./bindings/TableOp";
 import type { LiveOp } from "./bindings/LiveOp";
 import type { ImageInfo } from "./bindings/ImageInfo";
+import type { ImageUsage } from "./bindings/ImageUsage";
+import type { ImageCleanup } from "./bindings/ImageCleanup";
 import type { SavedCampaign } from "./bindings/SavedCampaign";
 import type { Campaign } from "./bindings/Campaign";
 import type { Command } from "./bindings/Command";
@@ -200,6 +202,9 @@ export const api = {
   tableRefresh: () => call<void>("table_refresh"),
   /** Uploads a prepared image to the open campaign; the GM only. */
   tableUpload: (bytes: Uint8Array) => call<ImageInfo>("table_upload", bytes),
+  tableImageUsage: () => call<ImageUsage>("table_image_usage"),
+  tableCleanupImages: (campaignId: string, hashes: string[]) =>
+    call<ImageCleanup>("table_cleanup_images", { campaignId, hashes }),
   /**
    * One of the open campaign's tabletop images as a `blob:` URL. Revoke it
    * with `URL.revokeObjectURL` once it is no longer shown.

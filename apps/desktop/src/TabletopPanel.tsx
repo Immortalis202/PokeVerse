@@ -2,6 +2,7 @@
 // map, grid, tokens), a hint for players. Plain controls in the workspace's
 // existing styles (docs/VIRTUAL-TABLETOP.md, step 5).
 import { useEffect, useRef, useState } from "react";
+import TableImageStorage from "./TableImageStorage";
 import {
   ChevronDown,
   ChevronRight,
@@ -131,6 +132,7 @@ export default function TabletopPanel(props: PanelProps) {
           </details>
         )}
         <SceneList key={JSON.stringify([campaign.id, playerId])} {...props} />
+        <TableImageStorage campaignId={campaign.id} disabled={props.disabled} />
         <details className="tabletop-disclosure">
           <summary>Board controls</summary>
           <section>
@@ -630,6 +632,13 @@ function SceneEditor({
           {shownToPlayers ? "Stop showing" : "Show to players"}
         </button>
       </div>
+      <button
+        disabled={disabled}
+        title="Undo recent GM token moves or deletions in this scene. History lasts until the server restarts."
+        onClick={() => send({ type: "undo_token", scene_id: scene.id })}
+      >
+        Undo token action
+      </button>
       {preloadRequested && preloadRequested === settings.map?.hash && (
         <p role="status">
           Preload requested for connected players. Repeat after reconnecting;

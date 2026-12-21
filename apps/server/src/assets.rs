@@ -36,6 +36,7 @@ pub trait AssetStore: Send + Sync {
     fn put(&self, hash: &str, bytes: &[u8]) -> Result<()>;
     fn get(&self, hash: &str) -> Result<Option<Vec<u8>>>;
     fn exists(&self, hash: &str) -> bool;
+    fn remove(&self, hash: &str) -> Result<()>;
 }
 
 /// Images as files in `<root>/<first two hash characters>/<hash>`.
@@ -72,6 +73,13 @@ impl AssetStore for FileStore {
     }
     fn exists(&self, hash: &str) -> bool {
         self.path(hash).is_file()
+    }
+    fn remove(&self, hash: &str) -> Result<()> {
+        match std::fs::remove_file(self.path(hash)) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e.into()),
+        }
     }
 }
 /// The directory a server keeps its images in.
@@ -237,6 +245,10 @@ pub(crate) async fn upload(
         let info = inspect(&body)?;
         let store = lock(&host.store)?;
         if let Some(existing) = campaign_image(&store.campaigns, &campaign_id, &info.hash)? {
+            store.campaigns.execute(
+                "UPDATE table_assets SET uploaded_at=?1 WHERE campaign_id=?2 AND hash=?3",
+                params![now(), campaign_id, info.hash],
+            )?;
             return Ok(existing);
         }
         let used: i64 = store.campaigns.query_row(
@@ -315,5 +327,173 @@ pub(crate) async fn download(
         }
         Ok(Err(e)) => refusal(e),
         Err(_) => refusal(AppError::new("internal", "Download failed")),
+    }
+}
+
+// Keep a freshly uploaded image available while its client attaches it to the table.
+const UPLOAD_GRACE_SECONDS: i64 = 60;
+
+fn unused_images(
+    db: &Connection,
+    campaign_id: &str,
+    table: &pokeverse_core::tabletop::Tabletop,
+) -> Result<(u64, Vec<ImageInfo>)> {
+    use pokeverse_core::tabletop::TokenImage;
+    let mut referenced: std::collections::HashSet<String> =
+        table.undo_image_hashes().into_iter().collect();
+    for scene in &table.scenes {
+        if let Some(map) = &scene.settings.map {
+            referenced.insert(map.hash.clone());
+        }
+        for token in &scene.tokens {
+            if let TokenImage::Upload { hash } = &token.settings.image {
+                referenced.insert(hash.clone());
+            }
+        }
+    }
+    let mut query = db.prepare("SELECT hash,format,size,width,height,uploaded_at FROM table_assets WHERE campaign_id=?1 ORDER BY hash")?;
+    let mut used = 0u64;
+    let mut unused = Vec::new();
+    for row in query.query_map([campaign_id], |r| {
+        Ok((
+            ImageInfo {
+                hash: r.get(0)?,
+                format: r.get(1)?,
+                size: r.get::<_, i64>(2)? as u64,
+                width: r.get(3)?,
+                height: r.get(4)?,
+            },
+            r.get::<_, i64>(5)?,
+        ))
+    })? {
+        let (info, uploaded_at) = row?;
+        used += info.size;
+        if !referenced.contains(&info.hash) && uploaded_at <= now() - UPLOAD_GRACE_SECONDS {
+            unused.push(info);
+        }
+    }
+    Ok((used, unused))
+}
+
+pub(crate) async fn usage(
+    State(rooms): State<Arc<Rooms>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(campaign_id): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    let address = client_address(rooms.policy(), peer, &headers);
+    let work = move || -> Result<pokeverse_protocol::ImageUsage> {
+        let (_, host) = target(&rooms, &campaign_id)?;
+        if !sign_in(&rooms, &host, address, &headers)? {
+            return Err(AppError::new(
+                "permission",
+                "Only the GM manages tabletop images",
+            ));
+        }
+        let store = lock(&host.store)?;
+        let table = lock(&host.table)?;
+        let (used_bytes, unused) = unused_images(&store.campaigns, &campaign_id, &table)?;
+        Ok(pokeverse_protocol::ImageUsage {
+            used_bytes,
+            limit_bytes: rooms.policy().campaign_image_bytes,
+            reclaimable_bytes: unused.iter().map(|i| i.size).sum(),
+            unused,
+        })
+    };
+    match tokio::task::spawn_blocking(work).await {
+        Ok(Ok(value)) => axum::Json(value).into_response(),
+        Ok(Err(e)) => refusal(e),
+        Err(_) => refusal(AppError::new("internal", "Image usage failed")),
+    }
+}
+
+#[derive(serde::Deserialize)]
+pub(crate) struct CleanupRequest {
+    hashes: Vec<String>,
+}
+
+pub(crate) async fn cleanup(
+    State(rooms): State<Arc<Rooms>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    Path(campaign_id): Path<String>,
+    headers: HeaderMap,
+    axum::Json(request): axum::Json<CleanupRequest>,
+) -> Response {
+    let address = client_address(rooms.policy(), peer, &headers);
+    let work = move || -> Result<pokeverse_protocol::ImageCleanup> {
+        let (assets, host) = target(&rooms, &campaign_id)?;
+        if !sign_in(&rooms, &host, address, &headers)? {
+            return Err(AppError::new(
+                "permission",
+                "Only the GM manages tabletop images",
+            ));
+        }
+        // Every account-backed host uses the same store. Holding this lock covers
+        // uploads and table mutations, including the reference check and removal.
+        let store = lock(&host.store)?;
+        let table = lock(&host.table)?;
+        let (_, unused) = unused_images(&store.campaigns, &campaign_id, &table)?;
+        let requested: std::collections::HashSet<_> = request.hashes.into_iter().collect();
+        let mut removed = Vec::new();
+        let mut reclaimed_bytes = 0;
+        for info in unused.into_iter().filter(|i| requested.contains(&i.hash)) {
+            // Delete bytes only if no other campaign has registered the hash.
+            let others: bool = store.campaigns.query_row(
+                "SELECT EXISTS(SELECT 1 FROM table_assets WHERE hash=?1 AND campaign_id<>?2)",
+                params![info.hash, campaign_id],
+                |r| r.get(0),
+            )?;
+            store.campaigns.execute(
+                "DELETE FROM table_assets WHERE campaign_id=?1 AND hash=?2",
+                params![campaign_id, info.hash],
+            )?;
+            if !others {
+                assets.remove(&info.hash)?;
+            }
+            reclaimed_bytes += info.size;
+            removed.push(info.hash);
+        }
+        Ok(pokeverse_protocol::ImageCleanup {
+            removed,
+            reclaimed_bytes,
+        })
+    };
+    match tokio::task::spawn_blocking(work).await {
+        Ok(Ok(value)) => axum::Json(value).into_response(),
+        Ok(Err(e)) => refusal(e),
+        Err(_) => refusal(AppError::new("internal", "Image cleanup failed")),
+    }
+}
+
+#[cfg(test)]
+mod cleanup_tests {
+    use super::*;
+
+    #[test]
+    fn rechecks_all_scene_and_token_references_and_recent_uploads() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE table_assets(campaign_id TEXT, hash TEXT, format TEXT, size INTEGER, width INTEGER, height INTEGER, uploaded_at INTEGER)").unwrap();
+        for (hash, time) in [("map", 0), ("token", 0), ("unused", 0), ("recent", now())] {
+            db.execute(
+                "INSERT INTO table_assets VALUES ('c',?1,'image/png',10,1,1,?2)",
+                params![hash, time],
+            )
+            .unwrap();
+        }
+        let mut table: pokeverse_core::tabletop::Tabletop = serde_json::from_value(serde_json::json!({
+            "revision": 0, "active_scene": null, "scenes": [{"id":"private", "settings":{"name":"Private", "map":{"hash":"map","width":1,"height":1}, "grid":{"cell":70.0,"offset_x":0.0,"offset_y":0.0,"shown":true}}, "tokens":[{"id":"t","x":0.0,"y":0.0,"settings":{"label":"hidden","size":1,"image":{"type":"upload","hash":"token"},"sheet_id":null,"owner_id":null,"hidden":true}}]}]
+        })).unwrap();
+        let (used, unused) = unused_images(&db, "c", &table).unwrap();
+        assert_eq!(used, 40);
+        assert_eq!(
+            unused.iter().map(|i| i.hash.as_str()).collect::<Vec<_>>(),
+            vec!["unused"]
+        );
+        table.scenes[0].settings.map = None;
+        let (_, unused) = unused_images(&db, "c", &table).unwrap();
+        assert_eq!(
+            unused.iter().map(|i| i.hash.as_str()).collect::<Vec<_>>(),
+            vec!["map", "unused"]
+        );
     }
 }

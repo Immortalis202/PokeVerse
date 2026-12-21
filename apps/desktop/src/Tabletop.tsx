@@ -1,7 +1,7 @@
 // The tabletop page: the shared map of the open campaign, live for everyone
 // connected (docs/VIRTUAL-TABLETOP.md). Online only: nothing of it is saved
 // on this computer.
-import { useEffect, useReducer, useRef, useState } from "react";
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { api, desktop, errorOf } from "./api";
 import type { Campaign } from "./bindings/Campaign";
@@ -26,6 +26,7 @@ import {
   boardScene,
   emptyTable,
   reduceTable,
+  tokenOwners,
   type FogTool,
 } from "./tabletopState";
 import "./Tabletop.css";
@@ -63,6 +64,20 @@ export default function Tabletop({
   const [dice, setDice] = useState<number[]>([]);
   const [tool, setTool] = useState<FogTool>({ kind: "move" });
   const gm = campaign.gm_id === playerId;
+  const rollNames = useMemo(() => {
+    const names = new Map(
+      tokenOwners(campaign).map(({ id, name }) => {
+        const short = id.slice(0, 8);
+        return [
+          id,
+          name === `Player ${short}` ? name : `${name} · ${short}`,
+        ] as const;
+      }),
+    );
+    names.set(campaign.gm_id, "GM");
+    names.set(playerId, "You");
+    return names;
+  }, [campaign.sheets, campaign.gm_id, playerId]);
 
   useEffect(() => {
     if (!desktop) return;
@@ -245,6 +260,7 @@ export default function Tabletop({
               Roll locally
             </button>
             <button
+              className="tabletop-share-roll"
               disabled={
                 !connected ||
                 !Number.isInteger(diceCount) ||
@@ -277,30 +293,22 @@ export default function Tabletop({
                 <strong>Recent shared rolls</strong>
                 {state.rolls.map((roll) => (
                   <div key={roll.id}>
-                    <strong>
-                      {roll.actorId === playerId
-                        ? "You"
-                        : (() => {
-                            const sheet = Object.values(campaign.sheets).find(
-                              (s) =>
-                                s &&
-                                !s.archived &&
-                                s.kind === "trainer" &&
-                                s.owner_id === roll.actorId,
-                            );
-                            return sheet
-                              ? `${sheet.name} (${roll.actorId})`
-                              : roll.actorId;
-                          })()}
+                    <strong title={roll.actorId}>
+                      {rollNames.get(roll.actorId) ??
+                        `Player ${roll.actorId.slice(0, 8)}`}
                     </strong>
-                    : {roll.dice.join(", ")} - successes (4+):{" "}
-                    {roll.dice.filter((die) => die >= 4).length}
+                    <span>
+                      {roll.dice.filter((die) => die >= 4).length} /{" "}
+                      {roll.dice.length} successes (4+)
+                    </span>
+                    <div>{roll.dice.join(", ")}</div>
                   </div>
                 ))}
               </div>
             )}
             {dice.length > 0 && (
               <>
+                <strong>Last local roll</strong>
                 <DiceResults dice={dice} />
                 <strong>
                   Successes (4+): {dice.filter((die) => die >= 4).length}
