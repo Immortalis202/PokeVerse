@@ -59,6 +59,11 @@ export type BoardProps = {
   species: readonly SpeciesSummary[];
   snap: boolean;
   fitRequest?: number;
+  boardMode?: "select" | "pan" | "ruler" | "pen";
+  zoomRequest?: { id: number; direction: 1 | -1 };
+  onZoomChange?: (percent: number) => void;
+  undoAnnotationRequest?: number;
+  clearAnnotationsRequest?: number;
   pointerMode?: boolean;
   /** Nothing can be dragged (while disconnected). */
   disabled: boolean;
@@ -122,6 +127,60 @@ export default function TabletopBoard(props: BoardProps) {
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [camera, setCamera] = useState({ x: 0, y: 0, scale: 1 });
   const manualCamera = useRef(false);
+  const [annotations, setAnnotations] = useState<Record<string, number[][]>>(
+    {},
+  );
+  const [stroke, setStroke] = useState<number[] | null>(null);
+  const [measure, setMeasure] = useState<{ start: Point; end: Point } | null>(
+    null,
+  );
+  const activeStroke = useRef<number[] | null>(null);
+  const activeMeasure = useRef<Point | null>(null);
+  const mode = props.boardMode ?? "select";
+  useEffect(() => {
+    props.onZoomChange?.(Math.round(camera.scale * 100));
+  }, [camera.scale, props.onZoomChange]);
+  const lastZoom = useRef(props.zoomRequest?.id);
+  useEffect(() => {
+    if (!props.zoomRequest || props.zoomRequest.id === lastZoom.current) return;
+    lastZoom.current = props.zoomRequest.id;
+    manualCamera.current = true;
+    setCamera((c) => {
+      const scale = Math.min(
+        MAX_SCALE,
+        Math.max(
+          MIN_SCALE,
+          c.scale * (props.zoomRequest!.direction === 1 ? 1.1 : 1 / 1.1),
+        ),
+      );
+      return {
+        scale,
+        x: size.width / 2 - ((size.width / 2 - c.x) * scale) / c.scale,
+        y: size.height / 2 - ((size.height / 2 - c.y) * scale) / c.scale,
+      };
+    });
+  }, [props.zoomRequest, size.width, size.height]);
+  const lastUndo = useRef(props.undoAnnotationRequest);
+  useEffect(() => {
+    if (props.undoAnnotationRequest === lastUndo.current) return;
+    lastUndo.current = props.undoAnnotationRequest;
+    setAnnotations((a) => ({
+      ...a,
+      [scene.id]: (a[scene.id] ?? []).slice(0, -1),
+    }));
+  }, [props.undoAnnotationRequest, scene.id]);
+  const lastClear = useRef(props.clearAnnotationsRequest);
+  useEffect(() => {
+    if (props.clearAnnotationsRequest === lastClear.current) return;
+    lastClear.current = props.clearAnnotationsRequest;
+    setAnnotations((a) => ({ ...a, [scene.id]: [] }));
+  }, [props.clearAnnotationsRequest, scene.id]);
+  useEffect(() => {
+    activeStroke.current = null;
+    activeMeasure.current = null;
+    setStroke(null);
+    setMeasure(null);
+  }, [scene.id, mode]);
   const previousSize = useRef({ width: 0, height: 0 });
   const area = sceneArea(scene);
   const mapImage = props.mapImage;
@@ -263,7 +322,7 @@ export default function TabletopBoard(props: BoardProps) {
       if (point) props.ping(point);
       return;
     }
-    if (props.pointerMode) return;
+    if (props.pointerMode || mode !== "select") return;
     if (tool.kind === "polygon") {
       const point = stage.getRelativePointerPosition();
       if (!point) return;
@@ -294,8 +353,26 @@ export default function TabletopBoard(props: BoardProps) {
           y={camera.y}
           scaleX={camera.scale}
           scaleY={camera.scale}
-          draggable={!drawing && !props.pointerMode}
+          draggable={!drawing && !props.pointerMode && mode === "pan"}
           onMouseDown={(event) => {
+            if (
+              !drawing &&
+              !props.pointerMode &&
+              !event.evt.altKey &&
+              !event.evt.button &&
+              (mode === "pen" || mode === "ruler")
+            ) {
+              const point = pointer(event);
+              if (point && mode === "pen") {
+                activeStroke.current = [point.x, point.y];
+                setStroke(activeStroke.current);
+              }
+              if (point && mode === "ruler") {
+                activeMeasure.current = point;
+                setMeasure({ start: point, end: point });
+              }
+              return;
+            }
             if (
               props.pointerMode &&
               !props.disabled &&
@@ -325,6 +402,20 @@ export default function TabletopBoard(props: BoardProps) {
             setCursor(point);
           }}
           onMouseMove={(event) => {
+            const point = pointer(event);
+            if (activeStroke.current && point) {
+              activeStroke.current = [
+                ...activeStroke.current,
+                point.x,
+                point.y,
+              ];
+              setStroke(activeStroke.current);
+              return;
+            }
+            if (activeMeasure.current && point) {
+              setMeasure({ start: activeMeasure.current, end: point });
+              return;
+            }
             if (laserPoint.current) {
               if (!(event.evt.buttons & 1)) {
                 stopLaser();
@@ -347,6 +438,21 @@ export default function TabletopBoard(props: BoardProps) {
             if (drawing) setCursor(pointer(event));
           }}
           onMouseUp={(event) => {
+            if (activeStroke.current) {
+              const points = activeStroke.current;
+              activeStroke.current = null;
+              setStroke(null);
+              if (points.length >= 4)
+                setAnnotations((a) => ({
+                  ...a,
+                  [scene.id]: [...(a[scene.id] ?? []), points],
+                }));
+              return;
+            }
+            if (activeMeasure.current) {
+              activeMeasure.current = null;
+              return;
+            }
             if (tool.kind !== "rect" || !rectStart) return;
             const end = pointer(event) ?? cursor ?? rectStart;
             setRectStart(null);
@@ -449,6 +555,44 @@ export default function TabletopBoard(props: BoardProps) {
               />
             ))}
           </Layer>
+          <Layer listening={false}>
+            {[
+              ...(annotations[scene.id] ?? []),
+              ...(stroke ? [stroke] : []),
+            ].map((points, i) => (
+              <Line
+                key={i}
+                points={points}
+                stroke="#ffd34d"
+                strokeWidth={3}
+                strokeScaleEnabled={false}
+                lineCap="round"
+                lineJoin="round"
+              />
+            ))}
+            {measure && (
+              <>
+                <Line
+                  points={[
+                    measure.start.x,
+                    measure.start.y,
+                    measure.end.x,
+                    measure.end.y,
+                  ]}
+                  stroke="#ffd34d"
+                  strokeWidth={2}
+                  strokeScaleEnabled={false}
+                />
+                <Text
+                  x={measure.end.x}
+                  y={measure.end.y}
+                  text={`${(Math.hypot(measure.end.x - measure.start.x, measure.end.y - measure.start.y) / grid.cell).toFixed(1)} cells`}
+                  fontSize={16 / camera.scale}
+                  fill="#ffd34d"
+                />
+              </>
+            )}
+          </Layer>
           <LaserLayer
             lasers={state.lasers}
             sceneId={scene.id}
@@ -528,6 +672,7 @@ function TokenNode({
   species,
   snap,
   pointerMode,
+  boardMode,
   disabled,
   selected,
   select,
@@ -549,6 +694,7 @@ function TokenNode({
   const draggable =
     !disabled &&
     !pointerMode &&
+    (boardMode ?? "select") === "select" &&
     tool.kind === "move" &&
     canMove(view, scene, token, playerId, campaign.gm_id);
   // On the GM's board, faded: hidden (dashed too), or lost in fog to players.
@@ -579,7 +725,13 @@ function TokenNode({
       opacity={faded ? 0.5 : 1}
       onClick={(event) => {
         // Alt+click pings, and fog tools take clicks on tokens too.
-        if (event.evt.altKey || pointerMode || tool.kind !== "move") return;
+        if (
+          event.evt.altKey ||
+          pointerMode ||
+          (boardMode ?? "select") !== "select" ||
+          tool.kind !== "move"
+        )
+          return;
         event.cancelBubble = true;
         select(token.id);
       }}
