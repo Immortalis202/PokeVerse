@@ -51,6 +51,66 @@ const MAX_SCALE = 8;
 const FOG_COLOUR = "#07060b";
 const flat = (corners: readonly Corner[]) => corners.flat();
 
+// Built-in sprites often contain large transparent margins. Cache their visible
+// bounds by URL; unreadable or cross-origin images retain their original framing.
+const spriteBounds = new Map<
+  string,
+  { x: number; y: number; width: number; height: number } | null
+>();
+function visibleSpriteBounds(image: HTMLImageElement) {
+  const key = image.currentSrc || image.src;
+  if (spriteBounds.has(key)) return spriteBounds.get(key) ?? null;
+  let bounds: { x: number; y: number; width: number; height: number } | null =
+    null;
+  try {
+    if (new URL(key, window.location.href).origin !== window.location.origin)
+      return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext("2d");
+    if (context && canvas.width && canvas.height) {
+      context.drawImage(image, 0, 0);
+      const pixels = context.getImageData(
+        0,
+        0,
+        canvas.width,
+        canvas.height,
+      ).data;
+      let left = canvas.width,
+        top = canvas.height,
+        right = -1,
+        bottom = -1;
+      for (let y = 0; y < canvas.height; y++)
+        for (let x = 0; x < canvas.width; x++) {
+          if (pixels[(y * canvas.width + x) * 4 + 3] > 8) {
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
+          }
+        }
+      if (right >= left) {
+        const pad = Math.ceil(
+          Math.max(right - left + 1, bottom - top + 1) * 0.06,
+        );
+        const x = Math.max(0, left - pad),
+          y = Math.max(0, top - pad);
+        bounds = {
+          x,
+          y,
+          width: Math.min(canvas.width, right + 1 + pad) - x,
+          height: Math.min(canvas.height, bottom + 1 + pad) - y,
+        };
+      }
+    }
+  } catch {
+    /* Keep original framing if pixels cannot be read. */
+  }
+  spriteBounds.set(key, bounds);
+  return bounds;
+}
+
 export type BoardProps = {
   view: Tabletop;
   scene: Scene;
@@ -746,9 +806,11 @@ function TokenNode({
     canViewBattleHp(campaign, playerId, combatant)
       ? Math.max(0, Math.min(1, combatant.hp / combatant.max_hp))
       : null;
-  const fit = image
-    ? Math.min((radius * 2) / image.width, (radius * 2) / image.height)
-    : 1;
+  const crop =
+    image && picture.kind === "sprite" ? visibleSpriteBounds(image) : null;
+  const imageWidth = crop?.width ?? image?.width ?? 1;
+  const imageHeight = crop?.height ?? image?.height ?? 1;
+  const fit = Math.min((radius * 2) / imageWidth, (radius * 2) / imageHeight);
   const font = Math.max(10, scene.settings.grid.cell * 0.22);
   const isSelected = selected === token.id;
   return (
@@ -792,10 +854,11 @@ function TokenNode({
         >
           <KonvaImage
             image={image}
-            width={image.width * fit}
-            height={image.height * fit}
-            x={(-image.width * fit) / 2}
-            y={(-image.height * fit) / 2}
+            crop={crop ?? undefined}
+            width={imageWidth * fit}
+            height={imageHeight * fit}
+            x={(-imageWidth * fit) / 2}
+            y={(-imageHeight * fit) / 2}
           />
         </Group>
       ) : (
@@ -842,7 +905,8 @@ function TokenNode({
           fontSize={font}
           fill="#ffffff"
           stroke="#000000"
-          strokeWidth={0.5}
+          strokeWidth={3}
+          fillAfterStrokeEnabled
           width={radius * 6}
           x={-radius * 3}
           y={radius + 2}
