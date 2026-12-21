@@ -6,12 +6,15 @@ The map is visual only: fights still run in the Battle screen, and a
 token linked to a Pokémon in the current battle shows its HP to whoever
 may see it there.
 
-The tabletop is **online only**. It needs the server; nothing of it is
-saved on your computer, and it does not appear in a saved campaign viewed
-offline. Design and implementation notes: [virtual tabletop
+The tabletop is **online only**. The server stores scenes and images.
+Folder organization is local. Design and implementation notes: [virtual tabletop
 plan](VIRTUAL-TABLETOP.md).
 
-Use **Fit map** to restore the map to a centered view after panning or zooming.
+The map fills the window. Click **P** to return to the previous workspace page.
+The top left shows the scene name. **Preview** means the GM is looking at a
+different scene from the one shown to players. The circles at the top right
+show connected room members, refreshed every 15 seconds. Hover for names.
+Use **Fit map** at the bottom right to restore the view after panning or zooming.
 
 In **Scene settings**, **Duplicate scene** creates a private copy with its map, fog and tokens. **Copy party from** copies visible tokens linked to player-owned active characters into the selected scene, leaving the source unchanged. Characters already present are skipped. The formation moves together to fit the destination, and the request is refused if it cannot fit.
 
@@ -35,7 +38,7 @@ Open a campaign, then **Tabletop** in the navigation rail.
    map's own grid, in the map's pixels, and **Offset X / Y** to move the
    grid until its lines sit on the map's. Untick **Show the grid** to hide
    it. Press **Apply scene settings**.
-4. **Add tokens.** Open **Token library** in the side panel. Search for
+4. **Add tokens.** Open **Tokens** in the bottom dock. Search for
    a campaign character and use **Add** beside the result to place it
    immediately. This creates a visible one-cell token controlled by the
    character's owner. To start hidden or change those defaults, use the
@@ -88,18 +91,18 @@ of the server's campaign backup and does not sync to another computer.
 
 ### Edit tokens
 
-Click a token to open its editor at the top of **Controls**. Hidden tokens are drawn faded with a
+Use **Select** and click a token to open its floating editor. Hidden tokens are drawn faded with a
 dashed outline on your board and do not exist on players' boards: the
 server never sends them. You can move any token, in any scene.
 
-Choose **Undo token action** to reverse the latest eligible GM move or
+Outside drawing mode, choose **Undo token action** on the right to reverse the latest eligible GM move or
 deletion in the selected scene. Each scene keeps up to 20 actions in
 server memory. Restarting the server clears this history. A player moving
 their token or a GM editing it clears older undo entries for that token.
 
 ### Free campaign image space
 
-Open **Controls → Image storage** to check the campaign allowance (500 MiB
+Open **Settings → Image storage** to check the campaign allowance (500 MiB
 by default). Preview unused images, tick individual files or **Select all
 unused**, then choose **Remove selected** and confirm. Removal is permanent.
 Only the GM can do this. The same image counts once per campaign.
@@ -117,7 +120,7 @@ a note that none is shown yet.
 
 - Drag your own tokens: the ones the GM gave you, and those of your
   characters. Other players see the token move as you drag it.
-- Open **Show controls** and untick **Snap tokens to the grid**
+- Open **Settings** and untick **Snap tokens to the grid**
   to place them freely.
 - **Alt+click** the board to ping a spot for everyone.
 - Your Pokémon's tokens show an HP bar during a battle; other players'
@@ -125,8 +128,14 @@ a note that none is shown yet.
 
 ## Everyone
 
-- Use **Hide controls** to give the board the full workspace width.
-  **Show controls** brings back the panel.
+- Click the board, then press **Tab** to hide the floating controls.
+  Press **Esc** to restore them. Inside forms, Tab still moves between fields.
+- **Pan** drags the map even over tokens. **Select** moves tokens and
+  still lets you pan by dragging the background.
+- With **Measure**, drag between two points to see the distance in grid
+  cells. **Draw** adds local freehand strokes to the current scene. Use
+  **Undo drawing** or **Clear drawings** while Draw is selected. Measurements
+  and drawings stay on your device and disappear when you leave the board.
 - Select **Pointer**, hold the primary mouse button and drag across the
   map or a token. Everyone viewing the scene sees a lilac dot with a
   tapered trail. Hold still and the trail fades away, leaving the dot
@@ -150,7 +159,7 @@ a note that none is shown yet.
 ## Fog of war
 
 Fog covers the parts of a scene players have not discovered yet. Turn it
-on per scene with **Use fog** under **Fog controls** in the GM's panel. The whole
+on per scene with **Use fog** under **Fog controls** on the right. The whole
 scene is then covered for players, and you uncover what they find.
 
 What fog hides:
@@ -226,5 +235,5 @@ the grid or apply other scene settings.
 | Fog corners          | 2,000 per scene in all      |
 | Fog shape            | 3 to 64 corners             |
 
-Not yet: a fog brush, line of sight and lighting, a distance ruler, drawing
-and notes, and displaying trainer portraits on tokens.
+Future tools include a fog brush, line of sight and lighting, shared
+annotations and trainer portraits on tokens.

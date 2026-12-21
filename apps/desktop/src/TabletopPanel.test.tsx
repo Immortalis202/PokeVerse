@@ -58,6 +58,7 @@ function render(changes: Partial<PanelProps> = {}) {
   const props: PanelProps = {
     campaign,
     playerId: "gm",
+    section: "scenes",
     species: [],
     view,
     scene: view.scenes[0]!,
@@ -89,11 +90,21 @@ describe("tabletop panel", () => {
     expect(html).toContain("1600 × 1200 pixels.");
     expect(html).toContain("Upload original");
     expect(html).toContain("Image storage");
-    expect(html).toContain("Undo token action");
     expect(html).toContain("Add a token");
     // Players to give tokens to are named after their trainers.
     expect(html).toContain(">Ash</option>");
     expect(html).not.toContain("Save token");
+  });
+
+  it("keeps the other tools mounted and hidden while browsing scenes", () => {
+    const html = render();
+    expect(html).toMatch(/<div hidden=""><section><h3>Add a token/);
+    expect(render({ section: "tokens" })).toMatch(
+      /<div><section><h3>Add a token/,
+    );
+    expect(render({ section: "settings", playerId: "ash" })).not.toContain(
+      "hidden=",
+    );
   });
 
   it("offers to show a scene that players do not see yet", () => {
@@ -156,7 +167,6 @@ describe("tabletop panel", () => {
     expect(html).toContain("Snap tokens to the grid");
     expect(html).not.toContain("Scenes");
     expect(html).not.toContain("Image storage");
-    expect(html).not.toContain("Undo token action");
     expect(html).not.toContain("Add a token");
     expect(html).not.toContain("Use fog");
     expect(html).not.toContain("Secret lair");

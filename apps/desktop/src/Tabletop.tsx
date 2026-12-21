@@ -10,14 +10,25 @@ import type { ServerMessage } from "./bindings/ServerMessage";
 import type { TableOp } from "./bindings/TableOp";
 import type { Catalog } from "./catalog";
 import TabletopBoard from "./TabletopBoard";
-import TabletopPanel from "./TabletopPanel";
+import TabletopPanel, { type PanelProps } from "./TabletopPanel";
 import DiceResults from "./DiceResults";
 import {
   Crosshair,
+  ChevronDown,
   Dices,
   Maximize,
-  PanelRightClose,
-  PanelRightOpen,
+  Hand,
+  MousePointer2,
+  Ruler,
+  Pencil,
+  Undo2,
+  Minus,
+  Plus,
+  Images,
+  Users,
+  Settings,
+  X,
+  Cloud,
 } from "lucide-react";
 import { clearTableImages, prepareImage } from "./tabletopImages";
 import { clearTableMaps, preloadTableMap } from "./tabletopMaps";
@@ -30,8 +41,11 @@ import {
   type FogTool,
 } from "./tabletopState";
 import "./Tabletop.css";
+import "./TabletopChrome.css";
+import { useTablePresence } from "./useTablePresence";
 import { rollLocalDice } from "./tabletopDice";
 
+type PanelSection = NonNullable<PanelProps["section"]>;
 let localIds = 0;
 
 export default function Tabletop({
@@ -39,23 +53,70 @@ export default function Tabletop({
   playerId,
   catalog,
   connected,
+  onExit,
 }: {
   campaign: Campaign;
   playerId: string;
   catalog: Catalog;
   connected: boolean;
+  onExit?: () => void;
 }) {
   const [state, dispatch] = useReducer(reduceTable, emptyTable);
   const [chosenScene, setChosenScene] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
-  const [editorFocus, setEditorFocus] = useState(0);
   const panelRef = useRef<HTMLElement>(null);
   const scrollPanelTop = () => {
     if (panelRef.current) panelRef.current.scrollTop = 0;
   };
   const [snap, setSnap] = useState(true);
   const [fitRequest, setFitRequest] = useState(0);
-  const [panelOpen, setPanelOpen] = useState(campaign.gm_id === playerId);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [section, setSection] = useState<PanelSection>("scenes");
+  const [boardMode, setBoardMode] = useState<
+    "select" | "pan" | "ruler" | "pen"
+  >("select");
+  const [zoomRequest, setZoomRequest] = useState<{
+    id: number;
+    direction: 1 | -1;
+  }>({ id: 0, direction: 1 });
+  const [zoom, setZoom] = useState(100);
+  const [undoAnnotations, setUndoAnnotations] = useState(0);
+  const [clearAnnotations, setClearAnnotations] = useState(0);
+  const [immersive, setImmersive] = useState(false);
+  const home = useRef<HTMLButtonElement>(null);
+  const online = useTablePresence(campaign.id, connected);
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement;
+      if (
+        event.key === "Tab" &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.metaKey &&
+        !event.shiftKey &&
+        (target === document.body ||
+          target.classList.contains("tabletop-board"))
+      ) {
+        event.preventDefault();
+        if (!event.repeat) setImmersive((v) => !v);
+      }
+      if (event.key === "Escape" && !event.defaultPrevented) {
+        if (immersive) setImmersive(false);
+        else if (!target.closest("details.scene-tree-actions[open]")) {
+          setPanelOpen(false);
+          diceOpenRef.current = false;
+          setDiceOpen(false);
+        }
+      }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [immersive]);
+  useEffect(() => {
+    // Restore a keyboard entry point after leaving immersive view.
+    if (!immersive && document.activeElement === document.body)
+      home.current?.focus({ preventScroll: true });
+  }, [immersive]);
   const [pointerMode, setPointerMode] = useState(false);
   const [diceOpen, setDiceOpen] = useState(false);
   const diceOpenRef = useRef(false);
@@ -64,7 +125,7 @@ export default function Tabletop({
   const [dice, setDice] = useState<number[]>([]);
   const [tool, setTool] = useState<FogTool>({ kind: "move" });
   const gm = campaign.gm_id === playerId;
-  const rollNames = useMemo(() => {
+  const playerNames = useMemo(() => {
     const names = new Map(
       tokenOwners(campaign).map(({ id, name }) => {
         const short = id.slice(0, 8);
@@ -75,9 +136,8 @@ export default function Tabletop({
       }),
     );
     names.set(campaign.gm_id, "GM");
-    names.set(playerId, "You");
     return names;
-  }, [campaign.sheets, campaign.gm_id, playerId]);
+  }, [campaign.sheets, campaign.gm_id]);
 
   useEffect(() => {
     if (!desktop) return;
@@ -183,54 +243,89 @@ export default function Tabletop({
     if (!fogOn) setTool({ kind: "move" });
   }, [fogOn, scene?.id]);
 
+  const closeDice = () => {
+    diceOpenRef.current = false;
+    setDiceOpen(false);
+  };
+  const openPanel = (next: PanelSection) => {
+    setPanelOpen(!panelOpen || section !== next);
+    setSection(next);
+    scrollPanelTop();
+    closeDice();
+  };
+  const toggleDice = () => {
+    const next = !diceOpen;
+    diceOpenRef.current = next;
+    setDiceOpen(next);
+    setPanelOpen(false);
+    if (next) setUnreadRolls(0);
+  };
+
+  const noBoard = !displayedScene || transition.waiting;
+  const preview = gm && scene && scene.id !== view?.active_scene;
+  const drawing = boardMode === "pen";
+  const undoLabel = drawing ? "Undo drawing" : "Undo token action";
   return (
-    <>
+    <div className={`tabletop-workspace ${immersive ? "is-immersive" : ""}`}>
       <div className="tabletop-toolbar-wrap">
-        <div className="tabletop-toolbar">
-          <strong>{scene?.settings.name || "Tabletop"}</strong>
+        <div className="tabletop-top-left">
           <button
-            disabled={!displayedScene || transition.waiting}
-            onClick={() => setFitRequest((n) => n + 1)}
+            ref={home}
+            className="tabletop-home"
+            aria-label="Back to workspace"
+            title="Back to workspace"
+            onClick={onExit}
           >
-            <Maximize size={16} /> Fit map
+            P
           </button>
-          <button
-            aria-pressed={pointerMode}
-            disabled={!connected || !scene || transition.waiting}
-            onClick={() => {
-              setPointerMode(!pointerMode);
-              setTool({ kind: "move" });
-            }}
+          {gm ? (
+            <button
+              disabled={!view}
+              aria-expanded={panelOpen && section === "scenes"}
+              onClick={() => openPanel("scenes")}
+            >
+              <Images size={17} />
+              <span>{scene?.settings.name || "Tabletop"}</span>
+              <ChevronDown size={14} />
+            </button>
+          ) : (
+            <span className="tabletop-scene-name">
+              {scene?.settings.name || "Tabletop"}
+            </span>
+          )}
+          <span
+            className="tabletop-live"
+            data-connected={connected && !preview}
           >
-            <Crosshair size={16} /> Pointer
-          </button>
-          <button
-            aria-expanded={diceOpen}
-            onClick={() => {
-              const open = !diceOpen;
-              diceOpenRef.current = open;
-              setDiceOpen(open);
-              if (open) setUnreadRolls(0);
-            }}
-          >
-            <Dices size={16} /> Dice{" "}
-            {unreadRolls > 0 && (
-              <span aria-label={`${unreadRolls} new shared rolls`}>
-                ({unreadRolls})
+            {!connected ? "Offline" : preview ? "Preview" : "● Live"}
+          </span>
+        </div>
+        <div className="tabletop-top-right" aria-label="Connected players">
+          {online.map((id) => {
+            const name =
+              (playerNames.get(id) ?? `Player ${id.slice(0, 8)}`) +
+              (id === playerId ? " (you)" : "");
+            const initials = name.startsWith("Player ")
+              ? id.slice(0, 2)
+              : name.slice(0, 2);
+            return (
+              <span
+                className="tabletop-avatar"
+                title={name}
+                aria-label={name}
+                key={id}
+              >
+                {initials.toUpperCase()}
               </span>
-            )}
-          </button>
+            );
+          })}
+          <span className="tabletop-role">{gm ? "GM" : "Player"}</span>
           <button
-            aria-expanded={panelOpen}
-            aria-controls="tabletop-controls"
-            onClick={() => setPanelOpen(!panelOpen)}
+            aria-label="Table settings"
+            disabled={!view}
+            onClick={() => openPanel("settings")}
           >
-            {panelOpen ? (
-              <PanelRightClose size={16} />
-            ) : (
-              <PanelRightOpen size={16} />
-            )}
-            {panelOpen ? "Hide controls" : "Show controls"}
+            <Settings size={19} />
           </button>
         </div>
         {diceOpen && (
@@ -239,52 +334,75 @@ export default function Tabletop({
             role="region"
             aria-label="Dice roller"
           >
-            <label>
-              D6 dice{" "}
-              <input
-                type="number"
-                min="1"
-                max="100"
-                value={diceCount}
-                onChange={(e) => setDiceCount(Number(e.target.value))}
-              />
-            </label>
-            <button
-              disabled={
-                !Number.isInteger(diceCount) || diceCount < 1 || diceCount > 100
-              }
-              onClick={() => {
-                setDice(rollLocalDice(diceCount));
-              }}
-            >
-              Roll locally
-            </button>
-            <button
-              className="tabletop-share-roll"
-              disabled={
-                !connected ||
-                !Number.isInteger(diceCount) ||
-                diceCount < 1 ||
-                diceCount > 100
-              }
-              onClick={() => {
-                api
-                  .tableLive({ type: "roll_dice", count: diceCount })
-                  .catch((e) =>
-                    dispatch({
-                      type: "failed",
-                      requestId: "",
-                      message: errorOf(e).message,
-                    }),
-                  );
-              }}
-            >
-              Roll for everyone
-            </button>
-            <span>
-              Local rolls are visible only to you. Shared rolls are generated by
-              the server.
-            </span>
+            <div className="tabletop-popover-heading">
+              <strong>Quick roll</strong>
+              <button aria-label="Close dice" onClick={closeDice}>
+                <X size={18} />
+              </button>
+            </div>
+            <div className="tabletop-dice-count">
+              <button
+                disabled={diceCount <= 1}
+                aria-label="Remove die"
+                onClick={() => setDiceCount((n) => Math.max(1, n - 1))}
+              >
+                <Minus size={16} />
+              </button>
+              <label>
+                D6
+                <input
+                  type="number"
+                  min="1"
+                  max="100"
+                  value={diceCount}
+                  onChange={(e) => setDiceCount(Number(e.target.value))}
+                />
+              </label>
+              <button
+                disabled={diceCount >= 100}
+                aria-label="Add die"
+                onClick={() => setDiceCount((n) => Math.min(100, n + 1))}
+              >
+                <Plus size={16} />
+              </button>
+            </div>
+            <div className="tabletop-roll-actions">
+              <button
+                disabled={
+                  !Number.isInteger(diceCount) ||
+                  diceCount < 1 ||
+                  diceCount > 100
+                }
+                onClick={() => {
+                  setDice(rollLocalDice(diceCount));
+                }}
+              >
+                Roll locally
+              </button>
+              <button
+                className="tabletop-share-roll primary"
+                title="The server rolls and shares the result with everyone at the table"
+                disabled={
+                  !connected ||
+                  !Number.isInteger(diceCount) ||
+                  diceCount < 1 ||
+                  diceCount > 100
+                }
+                onClick={() => {
+                  api
+                    .tableLive({ type: "roll_dice", count: diceCount })
+                    .catch((e) =>
+                      dispatch({
+                        type: "failed",
+                        requestId: "",
+                        message: errorOf(e).message,
+                      }),
+                    );
+                }}
+              >
+                Roll for everyone
+              </button>
+            </div>
             {state.rolls.length > 0 && (
               <div
                 className="tabletop-roll-history"
@@ -294,8 +412,10 @@ export default function Tabletop({
                 {state.rolls.map((roll) => (
                   <div key={roll.id}>
                     <strong title={roll.actorId}>
-                      {rollNames.get(roll.actorId) ??
-                        `Player ${roll.actorId.slice(0, 8)}`}
+                      {roll.actorId === playerId
+                        ? "You"
+                        : (playerNames.get(roll.actorId) ??
+                          `Player ${roll.actorId.slice(0, 8)}`)}
                     </strong>
                     <span>
                       {roll.dice.filter((die) => die >= 4).length} /{" "}
@@ -340,6 +460,11 @@ export default function Tabletop({
       <div className="tabletop">
         {transition.displayed && displayedScene ? (
           <TabletopBoard
+            boardMode={boardMode}
+            zoomRequest={zoomRequest}
+            onZoomChange={setZoom}
+            undoAnnotationRequest={undoAnnotations}
+            clearAnnotationsRequest={clearAnnotations}
             view={transition.displayed.view}
             scene={displayedScene}
             mapImage={transition.displayed.image}
@@ -368,8 +493,11 @@ export default function Tabletop({
             select={(id) => {
               if (!transition.waiting) {
                 setSelected(gm ? id : null);
+                if (!id && section === "editor") setPanelOpen(false);
                 if (gm && id) {
-                  setEditorFocus((n) => n + 1);
+                  setSection("editor");
+                  setPanelOpen(true);
+                  closeDice();
                   scrollPanelTop();
                 }
               }
@@ -434,7 +562,27 @@ export default function Tabletop({
             hidden={!panelOpen}
             className="panel tabletop-panel"
           >
+            <div className="tabletop-panel-heading">
+              <strong>
+                {
+                  {
+                    scenes: "Scenes",
+                    tokens: "Tokens",
+                    settings: "Settings",
+                    editor: "Token",
+                    fog: "Fog",
+                  }[section]
+                }
+              </strong>
+              <button
+                aria-label="Close controls"
+                onClick={() => setPanelOpen(false)}
+              >
+                <X size={18} />
+              </button>
+            </div>
             <TabletopPanel
+              section={section}
               campaign={campaign}
               playerId={playerId}
               species={catalog.species}
@@ -445,10 +593,11 @@ export default function Tabletop({
                 setSelected(null);
                 scrollPanelTop();
               }}
-              editorFocus={editorFocus}
-              scrollToTop={scrollPanelTop}
               token={gm ? token : null}
-              selectToken={setSelected}
+              selectToken={(id) => {
+                setSelected(id);
+                if (!id) setPanelOpen(false);
+              }}
               send={send}
               preloadMap={(hash) => live({ type: "preload_map", hash })}
               uploadImage={async (file, original) =>
@@ -459,6 +608,7 @@ export default function Tabletop({
               tool={tool}
               setTool={(next) => {
                 setTool(next);
+                setBoardMode("select");
                 setPointerMode(false);
               }}
               disabled={!connected}
@@ -466,6 +616,154 @@ export default function Tabletop({
           </aside>
         )}
       </div>
-    </>
+      <div className="tabletop-floating-tools" aria-label="Board tools">
+        {(
+          [
+            ["pan", Hand, "Pan"],
+            ["select", MousePointer2, "Select"],
+            ["ruler", Ruler, "Measure"],
+            ["pen", Pencil, "Draw"],
+          ] as const
+        ).map(([mode, Icon, label]) => (
+          <button
+            disabled={noBoard}
+            key={mode}
+            title={label}
+            aria-label={label}
+            aria-pressed={
+              boardMode === mode && !pointerMode && tool.kind === "move"
+            }
+            onClick={() => {
+              setBoardMode(mode);
+              setPointerMode(false);
+              setTool({ kind: "move" });
+            }}
+          >
+            <Icon size={20} />
+          </button>
+        ))}
+        <button
+          title="Pointer"
+          aria-label="Pointer"
+          aria-pressed={pointerMode}
+          disabled={!connected || !scene || transition.waiting}
+          onClick={() => {
+            setPointerMode((v) => !v);
+            setBoardMode("select");
+            setTool({ kind: "move" });
+          }}
+        >
+          <Crosshair size={20} />
+        </button>
+        {gm && (
+          <button
+            disabled={!scene || transition.waiting}
+            aria-pressed={
+              tool.kind !== "move" || (panelOpen && section === "fog")
+            }
+            title="Fog controls"
+            aria-label="Fog controls"
+            onClick={() => openPanel("fog")}
+          >
+            <Cloud size={20} />
+          </button>
+        )}
+        {boardMode === "pen" && (
+          <button
+            title="Clear drawings"
+            disabled={noBoard}
+            aria-label="Clear drawings"
+            onClick={() => setClearAnnotations((n) => n + 1)}
+          >
+            <X size={20} />
+          </button>
+        )}
+        {(drawing || gm) && (
+          <button
+            title={undoLabel}
+            aria-label={undoLabel}
+            disabled={noBoard || (!drawing && !connected)}
+            onClick={() => {
+              if (drawing) setUndoAnnotations((n) => n + 1);
+              else if (scene) send({ type: "undo_token", scene_id: scene.id });
+            }}
+          >
+            <Undo2 size={20} />
+          </button>
+        )}
+      </div>
+      <div className="tabletop-dock" aria-label="Tabletop controls">
+        {gm && (
+          <button
+            disabled={!view}
+            aria-pressed={panelOpen && section === "scenes"}
+            onClick={() => openPanel("scenes")}
+          >
+            <Images size={20} />
+            Scenes
+          </button>
+        )}
+        {gm && (
+          <button
+            disabled={!view}
+            aria-pressed={panelOpen && section === "tokens"}
+            onClick={() => openPanel("tokens")}
+          >
+            <Users size={20} />
+            Tokens
+          </button>
+        )}
+        <button aria-pressed={diceOpen} onClick={toggleDice}>
+          <Dices size={20} />
+          Dice{unreadRolls > 0 && ` (${unreadRolls})`}
+        </button>
+        <button
+          disabled={!view}
+          aria-pressed={panelOpen && section === "settings"}
+          onClick={() => openPanel("settings")}
+        >
+          <Settings size={20} />
+          Settings
+        </button>
+      </div>
+      <div className="tabletop-zoom">
+        <button
+          disabled={noBoard}
+          aria-label="Zoom out"
+          onClick={() =>
+            setZoomRequest((v) => ({ id: v.id + 1, direction: -1 }))
+          }
+        >
+          <Minus size={18} />
+        </button>
+        <span>{zoom}%</span>
+        <button
+          disabled={noBoard}
+          aria-label="Zoom in"
+          onClick={() =>
+            setZoomRequest((v) => ({ id: v.id + 1, direction: 1 }))
+          }
+        >
+          <Plus size={18} />
+        </button>
+        <button
+          disabled={noBoard}
+          aria-label="Fit map"
+          onClick={() => setFitRequest((n) => n + 1)}
+        >
+          <Maximize size={18} />
+        </button>
+      </div>
+      {immersive && (
+        <button
+          className="tabletop-restore"
+          aria-label="Show controls (Esc)"
+          title="Show controls (Esc)"
+          onClick={() => setImmersive(false)}
+        >
+          <Maximize size={16} />
+        </button>
+      )}
+    </div>
   );
 }

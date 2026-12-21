@@ -1,6 +1,4 @@
-// The tabletop's controls beside the board: everything for the GM (scenes,
-// map, grid, tokens), a hint for players. Plain controls in the workspace's
-// existing styles (docs/VIRTUAL-TABLETOP.md, step 5).
+// Floating tabletop panels stay mounted so switching tools preserves drafts.
 import { useEffect, useRef, useState } from "react";
 import TableImageStorage from "./TableImageStorage";
 import {
@@ -58,91 +56,91 @@ export type PanelProps = {
   tool: FogTool;
   setTool: (tool: FogTool) => void;
   disabled: boolean;
-  editorFocus?: number;
-  scrollToTop?: () => void;
+  section?: "scenes" | "tokens" | "settings" | "editor" | "fog";
 };
 
 export default function TabletopPanel(props: PanelProps) {
-  const { campaign, playerId, scene, snap, setSnap } = props;
-  const [tab, setTab] = useState<"controls" | "library">("controls");
-  useEffect(() => {
-    if (props.token) setTab("controls");
-  }, [props.token?.id, props.editorFocus]);
-  const snapToggle = (
-    <label className="tabletop-check">
-      <input
-        type="checkbox"
-        checked={snap}
-        onChange={(event) => setSnap(event.target.checked)}
-      />
-      Snap tokens to the grid
-    </label>
-  );
-  if (campaign.gm_id !== playerId)
-    return (
-      <div className="tabletop-controls">
-        <h2>Table</h2>
-        <p>Drag your own tokens. Alt+click the board to ping.</p>
-        {snapToggle}
-      </div>
-    );
+  const {
+    campaign,
+    playerId,
+    scene,
+    snap,
+    setSnap,
+    section = "scenes",
+  } = props;
+  const gm = campaign.gm_id === playerId;
   return (
     <div className="tabletop-controls">
-      <div className="tabletop-row tabletop-tabs" aria-label="Tabletop panel">
-        <button
-          aria-pressed={tab === "controls"}
-          onClick={() => {
-            setTab("controls");
-            props.scrollToTop?.();
-          }}
-        >
-          Controls
-        </button>
-        <button
-          aria-pressed={tab === "library"}
-          onClick={() => {
-            setTab("library");
-            props.scrollToTop?.();
-          }}
-        >
-          Token library
-        </button>
-      </div>
-      <div hidden={tab !== "library"}>
-        {scene ? (
-          <TokenAdder key={`add-${scene.id}`} {...props} scene={scene} />
-        ) : (
-          <p>Create a scene first.</p>
-        )}
-      </div>
-      <div hidden={tab !== "controls"}>
-        {scene && props.token && (
-          <TokenEditor
-            key={props.token.id}
-            {...props}
-            scene={scene}
-            token={props.token}
+      {gm && (
+        <>
+          <div hidden={section !== "scenes"}>
+            {scene && <SceneEditor key={scene.id} {...props} scene={scene} />}
+            <SceneList
+              key={JSON.stringify([campaign.id, playerId])}
+              {...props}
+            />
+          </div>
+          <div hidden={section !== "tokens"}>
+            {scene ? (
+              <TokenAdder key={scene.id} {...props} scene={scene} />
+            ) : (
+              <p>Create a scene first.</p>
+            )}
+          </div>
+          <div hidden={section !== "editor"}>
+            {scene && props.token ? (
+              <TokenEditor
+                key={props.token.id}
+                {...props}
+                scene={scene}
+                token={props.token}
+              />
+            ) : (
+              <p>Select a token to edit it.</p>
+            )}
+          </div>
+          <div hidden={section !== "fog"}>
+            {scene ? (
+              <FogControls key={scene.id} {...props} scene={scene} />
+            ) : (
+              <p>Create a scene first.</p>
+            )}
+          </div>
+        </>
+      )}
+      <div hidden={section !== "settings"}>
+        <label className="tabletop-check">
+          <input
+            type="checkbox"
+            checked={snap}
+            onChange={(event) => setSnap(event.target.checked)}
+          />
+          Snap tokens to the grid
+        </label>
+        {gm && (
+          <TableImageStorage
+            campaignId={campaign.id}
+            disabled={props.disabled}
           />
         )}
-        {scene && <SceneEditor key={scene.id} {...props} scene={scene} />}
-        {scene && (
-          <details className="tabletop-disclosure">
-            <summary>Fog controls</summary>
-            <FogControls key={`fog-${scene.id}`} {...props} scene={scene} />
-          </details>
-        )}
-        <SceneList key={JSON.stringify([campaign.id, playerId])} {...props} />
-        <TableImageStorage campaignId={campaign.id} disabled={props.disabled} />
-        <details className="tabletop-disclosure">
-          <summary>Board controls</summary>
-          <section>
-            {snapToggle}
-            <p className="tabletop-hint">
-              Drag the board to move around, scroll to zoom, Alt+click to ping.
-              Click a token to edit it.
-            </p>
-          </section>
-        </details>
+        <section className="tabletop-guide">
+          <h3>Board controls</h3>
+          <p>
+            {gm ? "Select a token to edit it." : "Drag your own tokens."} Scroll
+            to zoom and drag the map to pan.
+          </p>
+          <p>
+            <kbd>Alt</kbd> + click to ping. Hold and drag the pointer to show a
+            laser to others.
+          </p>
+          <p>
+            Measure in grid cells. Drawings and measurements are local to your
+            board.
+          </p>
+          <p>
+            <kbd>Tab</kbd> toggles the interface when the board has focus.
+          </p>
+        </section>
       </div>
     </div>
   );
@@ -223,6 +221,7 @@ function SceneList({
           "details.scene-tree-actions[open]",
         )
         .forEach((item) => {
+          event.preventDefault();
           item.open = false;
           item.querySelector("summary")?.focus();
         });
@@ -313,7 +312,7 @@ function SceneList({
   );
   return (
     <section ref={treeRef}>
-      <h2>Scenes</h2>
+      <h3>Scene tree</h3>
       {view.scenes.length === 0 && <p>No scenes yet. Create one to start.</p>}
       <p className="tabletop-hint">Folders are local to this device.</p>
       {storageUnavailable && (
@@ -632,13 +631,6 @@ function SceneEditor({
           {shownToPlayers ? "Stop showing" : "Show to players"}
         </button>
       </div>
-      <button
-        disabled={disabled}
-        title="Undo recent GM token moves or deletions in this scene. History lasts until the server restarts."
-        onClick={() => send({ type: "undo_token", scene_id: scene.id })}
-      >
-        Undo token action
-      </button>
       {preloadRequested && preloadRequested === settings.map?.hash && (
         <p role="status">
           Preload requested for connected players. Repeat after reconnecting;
@@ -868,7 +860,6 @@ function FogControls({
     setTool({ kind: next.shape ?? shape, reveal: next.reveal ?? reveal });
   return (
     <section>
-      <h3>Fog</h3>
       <label className="tabletop-check">
         <input
           type="checkbox"

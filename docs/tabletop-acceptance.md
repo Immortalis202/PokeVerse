@@ -46,15 +46,17 @@ run", never "pass".
    and apply: the lines disappear.
 6. Pan by dragging the board and zoom with the wheel: the zoom follows the
    cursor, and the map stays sharp at high zoom.
-7. Hide and show the controls. Check that the board fills the available
-   width, keeps a manually chosen zoom and preserves unsaved scene fields.
-8. Open **Dice** and roll six dice. Check the faces, sum and number of
+7. Switch between **Scenes**, **Tokens** and **Settings**. Check that the
+   board fills the window, keeps a manually chosen zoom and preserves unsaved
+   scene fields. Click the board, press Tab and restore the controls with Esc.
+   Measure a grid cell. Draw a stroke, confirm B cannot see it, then undo it.
+8. Open **Dice** and roll six dice locally. Check the faces, sum and number of
    results of 4 or higher. Check that B receives no roll and that the
    map stays in place. Try 0, 1.5 and 101 dice. Each should prevent a roll.
 
 ## 2. Tokens and showing (A and B)
 
-1. In **Token library**, search for B's Pokémon and add it directly. It shows
+1. In **Tokens**, search for B's Pokémon and add it directly. It shows
    the species sprite and **Moved by** defaults to B. Add a token for B's
    trainer: it shows initials, and the panel explains why.
 2. Add a species token (for example a wild Pokémon) and an uploaded

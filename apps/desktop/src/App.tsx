@@ -78,7 +78,12 @@ export default function App() {
       setPendingNavigation(() => action);
     else action();
   };
-  const navigateSafely = (next: string) => guardNavigation(() => setPage(next));
+  const beforeTabletop = useRef("Library");
+  const navigateSafely = (next: string) =>
+    guardNavigation(() => {
+      if (next === "Tabletop" && page !== next) beforeTabletop.current = page;
+      setPage(next);
+    });
   const [compendiumVisited, setCompendiumVisited] = useState(false);
   useEffect(() => {
     if (page === "Compendium") setCompendiumVisited(true);
@@ -448,6 +453,7 @@ export default function App() {
       await refresh();
     });
   const activeBattle = page === "Battle" && !!campaign?.battle?.active;
+  const activeTable = page === "Tabletop" && !!campaign && desktop;
   if (startupProblem) return <StartupProblem problem={startupProblem} />;
   if (!catalog)
     return (
@@ -477,15 +483,17 @@ export default function App() {
           </button>
         </div>
       )}
-      <WorkspaceRail
-        page={page}
-        navigate={navigateSafely}
-        connected={connected}
-        desktop={desktop}
-        isGm={!!campaign && campaign.gm_id === me}
-      />
+      {!activeTable && (
+        <WorkspaceRail
+          page={page}
+          navigate={navigateSafely}
+          connected={connected}
+          desktop={desktop}
+          isGm={!!campaign && campaign.gm_id === me}
+        />
+      )}
       <div className="workspace">
-        {!activeBattle && (
+        {!activeBattle && !activeTable && (
           <WorkspaceToolbar
             offlineView={offlineView}
             page={page}
@@ -542,7 +550,9 @@ export default function App() {
               ? "compendium-main"
               : page === "Library"
                 ? "library-main"
-                : undefined
+                : activeTable
+                  ? "tabletop-main"
+                  : undefined
           }
           ref={mainRef}
         >
@@ -1168,6 +1178,7 @@ export default function App() {
             <Suspense fallback={<p>Opening the tabletop…</p>}>
               <Tabletop
                 key={campaign.id}
+                onExit={() => navigateSafely(beforeTabletop.current)}
                 campaign={campaign}
                 playerId={me}
                 catalog={catalog}

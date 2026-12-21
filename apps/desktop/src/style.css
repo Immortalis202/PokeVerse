@@ -430,6 +430,12 @@ main {
   overflow: auto;
   scrollbar-gutter: stable;
 }
+main.tabletop-main {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
 .page-head {
   display: flex;
   justify-content: space-between;

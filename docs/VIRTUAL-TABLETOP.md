@@ -480,5 +480,4 @@ to all connected campaign members, including the sender. The client keeps
 
 ## Later
 
-- Distance ruler, drawing and notes.
-- A designed look for the tabletop page.
+- Shared drawing and notes. The current ruler and pen are local to the viewer.

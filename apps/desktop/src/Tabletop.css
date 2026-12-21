@@ -1,57 +1,3 @@
-/* The tabletop page: plain layout only (docs/VIRTUAL-TABLETOP.md). */
-.tabletop {
-  display: flex;
-  gap: 12px;
-  align-items: stretch;
-}
-.tabletop-toolbar-wrap {
-  position: relative;
-  z-index: 25;
-}
-.tabletop-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: nowrap;
-  margin-bottom: 8px;
-}
-.tabletop-toolbar button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.tabletop-toolbar strong {
-  margin-right: auto;
-  min-width: 0;
-  flex: 1 1 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tabletop-toolbar button {
-  min-height: 34px;
-  padding: 6px 10px;
-}
-.tabletop-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin-bottom: 14px;
-}
-.tabletop-controls .tabletop-tabs {
-  display: grid;
-  position: sticky;
-  top: -14px;
-  z-index: 20;
-  padding: 8px 0;
-  margin-top: -8px;
-  background: var(--surface);
-}
-.tabletop-tabs button {
-  justify-content: center;
-  min-width: 0;
-  padding: 7px 5px;
-}
 .tabletop-disclosure {
   margin: 10px 0 0;
   border: 1px solid var(--line);
@@ -72,43 +18,10 @@
 .tabletop-token-advanced {
   margin-top: 12px;
 }
-.tabletop-toolbar button[aria-pressed="true"],
 .tabletop-controls button[aria-pressed="true"] {
   border-color: var(--accent);
   color: var(--accent-ink);
   background: var(--accent);
-}
-.tabletop-dice {
-  position: absolute;
-  z-index: 20;
-  right: 0;
-  top: 100%;
-  width: min(360px, 90vw);
-  max-height: 60vh;
-  overflow-y: auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
-  align-items: end;
-  flex-wrap: wrap;
-}
-.tabletop-dice > span,
-.tabletop-dice > .tabletop-share-roll,
-.tabletop-dice > .dice-recap,
-.tabletop-dice > strong {
-  grid-column: 1 / -1;
-}
-.tabletop-dice > button {
-  align-self: end;
-}
-.tabletop-dice .dice-total {
-  gap: 12px;
-}
-.tabletop-dice input {
-  width: 100%;
-}
-.tabletop-dice > label {
-  margin: 0;
 }
 .tabletop-library {
   max-height: 240px;
@@ -288,12 +201,8 @@
   max-width: 100%;
 }
 .tabletop-board {
-  flex: 1;
-  min-width: 0;
-  min-height: 420px;
-  height: calc(100vh - 160px);
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
   background: var(--stage);
 }
@@ -302,15 +211,20 @@
   place-items: center;
   color: var(--muted);
 }
-.tabletop-panel {
-  width: 320px;
-  flex-shrink: 0;
-  height: calc(100vh - 160px);
-  min-height: 420px;
-  isolation: isolate;
-  max-height: calc(100vh - 160px);
-  overflow-y: auto;
-  padding: 14px;
+.tabletop-guide {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.tabletop-guide kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--line);
+}
+.tabletop-controls h3 {
+  overflow-wrap: anywhere;
 }
 .tabletop-scene-actions {
   display: grid;
