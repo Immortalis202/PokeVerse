@@ -1292,5 +1292,3 @@ async fn image_cleanup_rechecks_references_permissions_and_shared_files() {
     assert_eq!(stored_files(&t), 1);
     t.service.shutdown().await;
 }
-
-
