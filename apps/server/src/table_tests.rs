@@ -670,6 +670,7 @@ fn stored_files(t: &Table) -> usize {
 
 #[tokio::test]
 async fn the_gm_uploads_images_that_members_download_unchanged() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let mut t = table(Policy::default()).await;
     let bytes = png(1600, 1200, 7, 5000);
     let info = uploaded(&t, bytes.clone()).await;
@@ -680,6 +681,21 @@ async fn the_gm_uploads_images_that_members_download_unchanged() {
     // The same image again is stored once.
     assert_eq!(uploaded(&t, bytes.clone()).await, info);
     assert_eq!(stored_files(&t), 1);
+    let blob = crate::assets::directory(&t.config.data_dir)
+        .join(&info.hash[..2])
+        .join(&info.hash);
+    std::fs::remove_file(blob).unwrap();
+    assert_eq!(uploaded(&t, bytes.clone()).await, info);
+    assert_eq!(stored_files(&t), 1);
+    let db = rusqlite::Connection::open(t.config.data_dir.join("campaigns.db")).unwrap();
+    let (count, size): (i64, i64) = db
+        .query_row(
+            "SELECT count(*), sum(size) FROM table_assets WHERE campaign_id=?1",
+            [&t.campaign_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((count, size), (1, info.size as i64));
 
     let response = download(&t, &t.ash, &info.hash).await;
     assert_eq!(response.status().as_u16(), 200);
@@ -1276,3 +1292,5 @@ async fn image_cleanup_rechecks_references_permissions_and_shared_files() {
     assert_eq!(stored_files(&t), 1);
     t.service.shutdown().await;
 }
+
+

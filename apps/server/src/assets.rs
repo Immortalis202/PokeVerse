@@ -245,6 +245,9 @@ pub(crate) async fn upload(
         let info = inspect(&body)?;
         let store = lock(&host.store)?;
         if let Some(existing) = campaign_image(&store.campaigns, &campaign_id, &info.hash)? {
+            if !assets.exists(&info.hash) {
+                assets.put(&info.hash, &body)?;
+            }
             store.campaigns.execute(
                 "UPDATE table_assets SET uploaded_at=?1 WHERE campaign_id=?2 AND hash=?3",
                 params![now(), campaign_id, info.hash],
