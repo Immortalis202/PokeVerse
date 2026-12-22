@@ -105,7 +105,7 @@ Tauri uses the Windows application-data directory for `com.pokeverse.desktop` (n
 
 Use Settings → Create backup before experimenting with real campaign data. Restoration requires leaving the room, an explicit replacement checkbox, and a generated backup from the same player identity. A safety backup is created first.
 
-The server's campaign database owns accepted characters and battle state. Server administration is separate from the appointed GM: the administrator appoints the GM using the server CLI, and battle management and rewards require that GM. The GM connects as a client and can close the app without stopping the server. If the server is unreachable, shared play pauses and the app shows cached views read-only until it reconnects. Restart the same server data directory at the same address and port to reconnect; campaign tokens and device credentials persist. There is no automatic server migration.
+The server's campaign database owns accepted characters and battle state. Server administration is separate from the appointed GM: the administrator appoints the GM using the server CLI, and battle management and rewards require that GM. The GM connects as a client and can close the app without stopping the server. If the server is unreachable, shared play pauses and the app shows cached views read-only until it reconnects. Restart the same server data directory at the same address and port to reconnect; campaign tokens and device credentials persist. To move hosts, import a complete server backup into a new data directory as described in the [server guide](docs/server.md#backups).
 
 ## Architecture
 

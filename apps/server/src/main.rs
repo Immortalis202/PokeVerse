@@ -10,7 +10,7 @@ use pokeverse_server::{
 use std::{
     collections::HashMap,
     net::{IpAddr, SocketAddr},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::ExitCode,
     time::Duration,
 };
@@ -36,7 +36,8 @@ Commands:
   grant-admin <PLAYER>            Record an account as a server administrator
   revoke-admin <PLAYER>           Remove a server administrator
   admin-log                       Show the latest 50 administration entries
-  backup                          Write a backup of the server databases
+  import-backup <SOURCE>          Import a server backup into a new data directory
+  backup                          Back up server databases and referenced images
   restore-backup <ID>             Replace the databases with a backup (a folder
                                   name under <data-dir>/backups); only while the
                                   server is stopped, after a safety backup
@@ -79,6 +80,7 @@ enum Task {
     RemoveMember(String, String),
     Backup,
     RestoreBackup(String),
+    ImportBackup(String),
 }
 
 fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
@@ -149,6 +151,7 @@ fn parse(args: Vec<String>) -> Result<(Task, Config), String> {
         ["list-campaigns"] => Task::ListCampaigns,
         ["assign-gm", campaign, player] => Task::AssignGm((*campaign).into(), (*player).into()),
         ["backup"] => Task::Backup,
+        ["import-backup", source] => Task::ImportBackup((*source).into()),
         ["restore-backup", id] => Task::RestoreBackup((*id).into()),
         ["rotate-token", campaign] => Task::RotateToken((*campaign).into()),
         ["list-accounts"] => Task::ListAccounts,
@@ -196,7 +199,7 @@ fn request(task: &Task, config: &Config) -> Result<AdminRequest, AppError> {
         Task::Backup => AdminRequest::Backup {
             keep: u32::try_from(config.keep_backups).unwrap_or(u32::MAX),
         },
-        Task::Serve | Task::RestoreBackup(_) => {
+        Task::Serve | Task::RestoreBackup(_) | Task::ImportBackup(_) => {
             unreachable!("not sent to a running server")
         }
     })
@@ -331,7 +334,7 @@ fn admin(task: Task, config: &Config) -> Result<(), AppError> {
             };
             println!("{path}");
         }
-        Task::Serve | Task::RestoreBackup(_) => {
+        Task::Serve | Task::RestoreBackup(_) | Task::ImportBackup(_) => {
             unreachable!("not sent to a running server")
         }
     }
@@ -352,6 +355,83 @@ fn restore(backup_id: &str, config: &Config) -> Result<(), AppError> {
     data.restore_backup(backup_id)?;
     println!("Restored backup {backup_id}. A safety backup of the previous state is under the backups folder.");
     Ok(())
+}
+
+fn import_backup(source: &Path, config: &Config) -> Result<(), AppError> {
+    for name in [
+        "library.db-wal",
+        "library.db-journal",
+        "campaigns.db-wal",
+        "campaigns.db-journal",
+    ] {
+        match std::fs::metadata(source.join(name)) {
+            Ok(meta) if meta.len() > 0 => {
+                return Err(AppError::new(
+                    "validation",
+                    "Source contains active SQLite journal data; import a completed backup instead",
+                ))
+            }
+            Ok(_) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    let destination = &config.data_dir;
+    if std::fs::symlink_metadata(destination).is_ok() {
+        return Err(AppError::new(
+            "validation",
+            "Import destination already exists",
+        ));
+    }
+    let parent = destination
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let stage = parent.join(format!(".pokeverse-import-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir(&stage)?;
+    let result = (|| {
+        pokeverse_core::store::stage_server_backup(source, &stage)?;
+        let db = rusqlite::Connection::open_with_flags(
+            stage.join("campaigns.db"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?;
+        pokeverse_server::accounts::preflight_schema(&db)?;
+        drop(db);
+        let data = DataDir::open(&stage, &config.catalog)?;
+        let id = data.server_id().to_owned();
+        drop(data);
+        publish_stage(&stage, destination)?;
+        println!(
+            "Imported server identity {id} into {}",
+            destination.display()
+        );
+        Ok(())
+    })();
+    if stage.exists() {
+        std::fs::remove_dir_all(&stage)?;
+    }
+    result
+}
+
+#[cfg(target_os = "linux")]
+fn publish_stage(stage: &Path, destination: &Path) -> Result<(), AppError> {
+    use rustix::fs::{renameat_with, RenameFlags, CWD};
+    renameat_with(CWD, stage, CWD, destination, RenameFlags::NOREPLACE)
+        .map_err(|e| AppError::from(std::io::Error::from_raw_os_error(e.raw_os_error())))
+}
+
+#[cfg(windows)]
+fn publish_stage(stage: &Path, destination: &Path) -> Result<(), AppError> {
+    std::fs::rename(stage, destination)?;
+    Ok(())
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn publish_stage(_stage: &Path, _destination: &Path) -> Result<(), AppError> {
+    Err(AppError::new(
+        "unsupported",
+        "Atomic backup import is unsupported on this platform",
+    ))
 }
 
 async fn serve(config: &Config) -> Result<(), AppError> {
@@ -405,6 +485,7 @@ fn main() -> ExitCode {
             }
         }
         Task::RestoreBackup(id) => restore(&id, &config),
+        Task::ImportBackup(source) => import_backup(Path::new(&source), &config),
         task => admin(task, &config),
     };
     match result {
@@ -435,4 +516,95 @@ fn when(seconds: i64) -> String {
         time / 3_600,
         time % 3_600 / 60
     )
+}
+
+#[cfg(test)]
+mod import_tests {
+    use super::*;
+    fn config(dir: &Path) -> Config {
+        Config {
+            data_dir: dir.into(),
+            catalog: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../resources/catalog.db"),
+            listen: "127.0.0.1:0".parse().unwrap(),
+            backup_interval: None,
+            keep_backups: 2,
+            policy: Policy::default(),
+        }
+    }
+    #[test]
+    fn imports_identity_and_campaigns_and_refuses_existing_destination() {
+        let root = tempfile::tempdir().unwrap();
+        let original = config(&root.path().join("original"));
+        let data = DataDir::open(&original.data_dir, &original.catalog).unwrap();
+        let id = data.server_id().to_owned();
+        let campaign = data.create_campaign("Imported campaign").unwrap();
+        use sha2::{Digest, Sha256};
+        let bytes = b"synthetic image content";
+        let hash = format!("{:x}", Sha256::digest(bytes));
+        let image = original
+            .data_dir
+            .join("assets")
+            .join(&hash[..2])
+            .join(&hash);
+        std::fs::create_dir_all(image.parent().unwrap()).unwrap();
+        std::fs::write(&image, bytes).unwrap();
+        data.store
+            .lock()
+            .unwrap()
+            .campaigns
+            .execute(
+                "INSERT INTO table_assets VALUES (?1,?2,'image/png',?3,1,1,0)",
+                rusqlite::params![campaign.campaign.id, hash, bytes.len() as i64],
+            )
+            .unwrap();
+        let backup = data.backup(2).unwrap();
+        drop(data);
+        let dest = config(&root.path().join("new"));
+        import_backup(&backup, &dest).unwrap();
+        std::fs::remove_dir_all(&original.data_dir).unwrap();
+        assert_eq!(
+            std::fs::read(dest.data_dir.join("assets").join(&hash[..2]).join(&hash)).unwrap(),
+            bytes
+        );
+        let imported = DataDir::open(&dest.data_dir, &dest.catalog).unwrap();
+        assert_eq!(imported.server_id(), id);
+        assert!(imported
+            .campaigns()
+            .unwrap()
+            .iter()
+            .any(|c| c.campaign.id == campaign.campaign.id));
+        drop(imported);
+        assert!(import_backup(root.path(), &dest).is_err());
+    }
+    #[test]
+    fn rejects_invalid_source_without_creating_destination() {
+        let root = tempfile::tempdir().unwrap();
+        let dest = config(&root.path().join("new"));
+        assert!(import_backup(root.path(), &dest).is_err());
+        assert!(!dest.data_dir.exists());
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
+        std::fs::write(root.path().join("campaigns.db-wal"), b"pending").unwrap();
+        assert!(import_backup(root.path(), &dest).is_err());
+        assert!(!dest.data_dir.exists());
+    }
+    #[test]
+    fn rejects_desktop_and_future_server_schemas() {
+        let root = tempfile::tempdir().unwrap();
+        let desktop = root.path().join("desktop");
+        drop(pokeverse_core::store::Store::open(&desktop).unwrap());
+        let dest = config(&root.path().join("new"));
+        assert!(import_backup(&desktop, &dest).is_err());
+        assert!(!dest.data_dir.exists());
+        let original = config(&root.path().join("server"));
+        drop(DataDir::open(&original.data_dir, &original.catalog).unwrap());
+        let db = rusqlite::Connection::open(original.data_dir.join("campaigns.db")).unwrap();
+        db.execute(
+            "UPDATE server_meta SET value='999' WHERE key='schema_version'",
+            [],
+        )
+        .unwrap();
+        drop(db);
+        assert!(import_backup(&original.data_dir, &dest).is_err());
+        assert!(!dest.data_dir.exists());
+    }
 }

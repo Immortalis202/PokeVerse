@@ -21,6 +21,9 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 imagesize.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+rustix = { version = "1", features = ["fs"] }
+
 [dev-dependencies]
 # The test suite's players connect through the real client, and some
 # tests speak the wire protocol directly.

@@ -2758,6 +2758,7 @@ dependencies = [
  "rand",
  "reqwest",
  "rusqlite",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",

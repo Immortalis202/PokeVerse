@@ -341,15 +341,14 @@ Account commands (see [Administration](#administration)):
   Device pairings and revocations made by players are recorded too, with
   the player as the actor.
 
-A data directory is created at its current schema in one step; there are
-no upgrade steps. One written by an earlier development build is refused
-with a message saying so: start the server with a new data directory. One
-written by a newer server is refused too.
+Server schema upgrades and compatibility checks are described in
+[schema migrations](schema-migrations.md). Preserve the matching databases and
+backups before upgrading.
 
 ## Backups
 
 The server writes a backup every `--backup-interval-minutes` to
-`<data-dir>/backups/<id>/` (`library.db`, `campaigns.db`). It keeps the
+`<data-dir>/backups/<id>/` (both databases and referenced tabletop images). It keeps the
 newest `--keep-backups` and deletes older generated backups. Other folders
 in `backups/` are never deleted. `backup` writes one immediately. Copy the
 backups off the machine regularly (for example with `restic` or `rsync`):
@@ -376,11 +375,26 @@ player who resends such a command applies it again.
 To restore a backup copied back from another machine, put its folder
 under `<data-dir>/backups/` first; its folder name is the ID.
 
-**Tabletop images** are not in backups: they live in `<data-dir>/assets/`,
-one file per image, named by its SHA-256. Files there never change and
-the server never deletes them, so a restored backup always finds the
-images it refers to. Copy `assets/` off the machine alongside the backups
-(`rsync` copies only new files).
+For a new host, stop the old server after the final backup and copy the complete
+backup folder to the new machine. Install a compatible server and catalog, then run:
+
+```sh
+pokeverse-server import-backup /path/to/backup --data-dir /path/to/new-data --catalog /path/to/catalog.db
+```
+
+The destination must not exist; its parent must exist. Import validates and stages
+both databases and referenced tabletop images, preserving the server identity,
+campaigns, accounts and device credentials. Start the new server using that data
+directory and update its address or DNS. Do not run both hosts against the same
+campaigns. Same-server `restore-backup` still requires a matching identity.
+
+New backups include referenced images and a versioned database integrity manifest. Older backups may rely on the original
+`assets/` directory: keep them under the original data directory's `backups/`
+with its assets available when importing, or use a newer complete backup.
+Missing or corrupt images cause import to fail. Keep off-machine copies; backup
+retention deletes old generated backups. Allow disk space for the source, staged
+copy, and retained backups. See [schema upgrades](schema-migrations.md) and
+[server packaging](server-packaging.md).
 
 ## Operations
 
@@ -410,7 +424,7 @@ images it refers to. Copy `assets/` off the machine alongside the backups
 | Accepted changes must be undone         | Battle steps: the GM's rollback in the app. Anything else: `restore-backup` to a backup from before (later changes are lost).                                                               |
 | A player cannot connect                 | Look for their address in `room handshake refused` or `connection refused` lines (below).                                                                                                   |
 | The disk fills up                       | Lower `--keep-backups`, copy older backups off the machine, and check the log's size (journald rotates it).                                                                                 |
-| The server must move to another machine | `backup`, copy the backup folder and `assets/` and set up the new machine; on it, put `assets/` in the new data directory, the backup folder under its `backups/`, and `restore-backup` it. |
+| The server must move to another machine | `backup`, copy the complete backup to the new machine, then use `import-backup` with a new data directory. |
 
 **Reading the log** (`journalctl -u pokeverse`):
 
