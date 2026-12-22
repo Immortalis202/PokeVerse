@@ -96,6 +96,21 @@ describe("tabletop panel", () => {
     expect(html).not.toContain("Save token");
   });
 
+  it("shows preload feedback for each online player", () => {
+    const html = render({
+      preloadStatus: { ["a".repeat(64)]: { ash: "ready", misty: "error" } },
+      onlinePlayers: ["ash", "misty", "brock"],
+      playerNames: new Map([
+        ["ash", "Ash"],
+        ["misty", "Misty"],
+        ["brock", "Brock"],
+      ]),
+    });
+    expect(html).toContain("Ash: ready");
+    expect(html).toContain("Misty: error");
+    expect(html).toContain("Brock: waiting");
+  });
+
   it("keeps the other tools mounted and hidden while browsing scenes", () => {
     const html = render();
     expect(html).toMatch(/<div hidden=""><section><h3>Add a token/);

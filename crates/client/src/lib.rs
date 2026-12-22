@@ -99,10 +99,8 @@ impl TableSender {
         Ok(request_id)
     }
     /// Sends a drag or a ping; one that cannot go is dropped.
-    pub fn live(&self, live: LiveOp) {
-        if let Ok(text) = serde_json::to_string(&RoomLive { live }) {
-            let _ = self.queue(text);
-        }
+    pub fn live(&self, live: LiveOp) -> Result<()> {
+        self.queue(serde_json::to_string(&RoomLive { live })?)
     }
     /// Asks for this player's table view, which arrives as `Table`.
     pub fn refresh(&self) -> Result<()> {

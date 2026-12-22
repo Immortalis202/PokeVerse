@@ -33,8 +33,8 @@ import {
 } from "./sceneFolders";
 import {
   fogPointsUsed,
+  newTokenPosition,
   MAX_FOG_POINTS,
-  sceneArea,
   tokenOwners,
   type FogTool,
 } from "./tabletopState";
@@ -50,6 +50,9 @@ export type PanelProps = {
   selectToken: (tokenId: string | null) => void;
   send: (op: TableOp) => void;
   preloadMap?: (hash: string) => void;
+  preloadStatus?: Record<string, Record<string, string>>;
+  onlinePlayers?: string[];
+  playerNames?: Map<string, string>;
   uploadImage: (file: File, original: boolean) => Promise<ImageInfo>;
   snap: boolean;
   setSnap: (snap: boolean) => void;
@@ -560,6 +563,9 @@ function SceneEditor({
   scene,
   send,
   preloadMap,
+  preloadStatus,
+  onlinePlayers = [],
+  playerNames,
   uploadImage,
   disabled,
 }: PanelProps & { scene: Scene }) {
@@ -578,7 +584,6 @@ function SceneEditor({
     () => `${settings.name.slice(0, 53)} copy`,
   );
   const [partySource, setPartySource] = useState("");
-  const [preloadRequested, setPreloadRequested] = useState<string | null>(null);
   const update = (changes: Partial<SceneSettings>) =>
     send({
       type: "update_scene",
@@ -608,7 +613,6 @@ function SceneEditor({
           onClick={() => {
             if (settings.map && preloadMap) {
               preloadMap(settings.map.hash);
-              setPreloadRequested(settings.map.hash);
             }
           }}
         >
@@ -631,11 +635,18 @@ function SceneEditor({
           {shownToPlayers ? "Stop showing" : "Show to players"}
         </button>
       </div>
-      {preloadRequested && preloadRequested === settings.map?.hash && (
-        <p role="status">
-          Preload requested for connected players. Repeat after reconnecting;
-          readiness is not confirmed.
-        </p>
+      {settings.map && preloadStatus?.[settings.map.hash] && (
+        <div role="status">
+          {onlinePlayers.length === 0
+            ? "No other players online."
+            : onlinePlayers.map((id) => (
+                <div key={id}>
+                  {playerNames?.get(id) ?? `Player ${id.slice(0, 8)}`}:{" "}
+                  {preloadStatus[settings.map!.hash]?.[id] ?? "waiting"}
+                </div>
+              ))}
+          <small>Preload again to retry players who report an error.</small>
+        </div>
       )}
       <details className="tabletop-disclosure">
         <summary>Scene settings</summary>
@@ -1001,6 +1012,7 @@ function TokenAdder({
   campaign,
   species,
   scene,
+  snap,
   send,
   uploadImage,
   disabled,
@@ -1057,7 +1069,6 @@ function TokenAdder({
         ? { type: "species", species_id: directSpecies.AppId }
         : image;
     if (!addedImage) return;
-    const area = sceneArea(scene);
     const token: TokenSettings = {
       label: (
         directSheet?.name ||
@@ -1075,11 +1086,11 @@ function TokenAdder({
       owner_id: directSheet ? null : owner || null,
       hidden: directSheet ? false : hidden,
     };
+    const position = newTokenPosition(scene, token.size, snap);
     send({
       type: "add_token",
       scene_id: scene.id,
-      x: area.width / 2,
-      y: area.height / 2,
+      ...position,
       token,
     });
     setLabel("");

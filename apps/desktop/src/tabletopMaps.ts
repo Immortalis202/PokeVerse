@@ -7,6 +7,7 @@ type Entry = {
   promise: Promise<HTMLImageElement>;
   bytes: number;
   pending: boolean;
+  image?: HTMLImageElement;
 };
 const maps = new Map<string, Entry>();
 let generation = 0;
@@ -51,6 +52,7 @@ export function preloadTableMap(
       if (image.decode) await image.decode();
       entry.bytes = image.naturalWidth * image.naturalHeight * 4;
       entry.pending = false;
+      entry.image = image;
       if (maps.get(hash) === entry) {
         let total = [...maps.values()].reduce(
           (sum, item) => sum + item.bytes,
@@ -73,6 +75,10 @@ export function preloadTableMap(
   });
   maps.set(hash, entry);
   return entry.promise;
+}
+/** A decoded map is immediately usable for a scene switch. */
+export function cachedTableMap(hash: string): HTMLImageElement | undefined {
+  return maps.get(hash)?.image;
 }
 export function clearTableMaps() {
   generation++;

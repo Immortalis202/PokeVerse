@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearTableMaps, preloadTableMap } from "./tabletopMaps";
+import {
+  cachedTableMap,
+  clearTableMaps,
+  preloadTableMap,
+} from "./tabletopMaps";
 import { api } from "./api";
 
 vi.mock("./api", () => ({ api: { tableImage: vi.fn() } }));
@@ -33,6 +37,8 @@ describe("decoded map cache", () => {
       preloadTableMap("a"),
     ]);
     expect(a).toBe(b);
+    expect(cachedTableMap("a")).toBe(a);
+    expect(cachedTableMap("missing")).toBeUndefined();
     expect(await preloadTableMap("a")).toBe(a);
     expect(api.tableImage).toHaveBeenCalledTimes(1);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:test");

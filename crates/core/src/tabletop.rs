@@ -270,13 +270,19 @@ pub enum TableOp {
 pub enum LiveOp {
     RollDice {
         count: u8,
+        request_id: String,
     },
     DiceResult {
         id: String,
+        request_id: String,
         dice: Vec<u8>,
     },
     PreloadMap {
         hash: String,
+    },
+    PreloadStatus {
+        hash: String,
+        status: String,
     },
     /// A token being dragged; the drop is a [`TableOp::MoveToken`].
     Drag {
@@ -859,7 +865,8 @@ fn check_new_id(table: &Tabletop, id: &str) -> Result<()> {
 /// a move; players ping only the scene shown to everyone.
 pub fn authorize_live(table: &Tabletop, ctx: &Context, actor: &str, op: &LiveOp) -> Result<()> {
     match op {
-        LiveOp::RollDice { count } if (1..=100).contains(count) => {}
+        LiveOp::RollDice { count, request_id }
+            if (1..=100).contains(count) && !request_id.is_empty() && request_id.len() <= 128 => {}
         LiveOp::RollDice { .. } => return Err(denied("Roll between 1 and 100 dice")),
         LiveOp::DiceResult { .. } => {
             return Err(denied("Only the server may produce dice results"))
@@ -876,6 +883,14 @@ pub fn authorize_live(table: &Tabletop, ctx: &Context, actor: &str, op: &LiveOp)
                     .is_some_and(|map| &map.hash == hash)
             }) {
                 return Err(missing("Map not found"));
+            }
+        }
+        LiveOp::PreloadStatus { hash, status } => {
+            if ctx.is_gm(actor)
+                || hash.is_empty()
+                || !matches!(status.as_str(), "loading" | "ready" | "error")
+            {
+                return Err(denied("Invalid preload status"));
             }
         }
         LiveOp::Drag {
@@ -1026,6 +1041,9 @@ fn segments_touch(a: [i32; 2], b: [i32; 2], c: [i32; 2], d: [i32; 2]) -> bool {
 /// players only those in the shown scene, no drags of tokens they cannot
 /// see, and no drags through fog of tokens that hide in it.
 pub fn live_visible(table: &Tabletop, ctx: &Context, viewer: &str, op: &LiveOp) -> bool {
+    if matches!(op, LiveOp::PreloadStatus { .. }) {
+        return ctx.is_gm(viewer);
+    }
     if matches!(
         op,
         LiveOp::PreloadMap { .. } | LiveOp::RollDice { .. } | LiveOp::DiceResult { .. }
@@ -1039,7 +1057,10 @@ pub fn live_visible(table: &Tabletop, ctx: &Context, viewer: &str, op: &LiveOp) 
         LiveOp::Drag { scene_id, .. }
         | LiveOp::Ping { scene_id, .. }
         | LiveOp::Laser { scene_id, .. } => scene_id,
-        LiveOp::PreloadMap { .. } | LiveOp::RollDice { .. } | LiveOp::DiceResult { .. } => {
+        LiveOp::PreloadMap { .. }
+        | LiveOp::PreloadStatus { .. }
+        | LiveOp::RollDice { .. }
+        | LiveOp::DiceResult { .. } => {
             unreachable!()
         }
     };
@@ -1062,7 +1083,10 @@ pub fn live_visible(table: &Tabletop, ctx: &Context, viewer: &str, op: &LiveOp) 
                 seen_at(s, ctx, t, t.x, t.y) && seen_at(s, ctx, t, *x, *y)
             }),
         LiveOp::Ping { .. } | LiveOp::Laser { .. } => true,
-        LiveOp::PreloadMap { .. } | LiveOp::RollDice { .. } | LiveOp::DiceResult { .. } => true,
+        LiveOp::PreloadMap { .. }
+        | LiveOp::PreloadStatus { .. }
+        | LiveOp::RollDice { .. }
+        | LiveOp::DiceResult { .. } => true,
     }
 }
 

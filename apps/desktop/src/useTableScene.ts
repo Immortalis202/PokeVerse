@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Scene } from "./bindings/Scene";
 import type { Tabletop } from "./bindings/Tabletop";
-import { preloadTableMap } from "./tabletopMaps";
+import { cachedTableMap, preloadTableMap } from "./tabletopMaps";
 
 type Displayed = {
   scene: Scene;
@@ -9,7 +9,7 @@ type Displayed = {
   image: HTMLImageElement | null;
 };
 
-/** Hold the last complete scene while its replacement's map decodes. */
+/** Show cached scenes immediately; hide the old scene while a map decodes. */
 export function useTableScene(
   view: Tabletop | null,
   scene: Scene | null,
@@ -46,14 +46,20 @@ export function useTableScene(
       current = false;
     };
   }, [view, scene, attempt, connected]);
-  const waiting =
-    !!scene &&
-    (!displayed ||
-      displayed.scene.id !== scene.id ||
-      displayed.scene.settings.map?.hash !== scene.settings.map?.hash);
+  const hash = scene?.settings.map?.hash;
+  const cached = hash ? cachedTableMap(hash) : undefined;
+  const current =
+    view && scene && (!hash || cached)
+      ? { scene, view, image: cached ?? null }
+      : view &&
+          scene &&
+          displayed?.scene.id === scene.id &&
+          displayed.scene.settings.map?.hash === hash
+        ? { scene, view, image: displayed.image }
+        : null;
   return {
-    displayed: scene ? displayed : null,
-    waiting,
+    displayed: current,
+    waiting: !!scene && !current,
     error,
     retry: () => setAttempt((n) => n + 1),
   };

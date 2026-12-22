@@ -345,22 +345,50 @@ async fn observers_receive_a_saved_drop_even_at_its_starting_point() {
 #[tokio::test]
 async fn shared_dice_are_server_generated_and_seen_by_everyone() {
     let mut t = table(Policy::default()).await;
-    t.ash.live(LiveOp::RollDice { count: 4 }).await;
+    t.ash
+        .live(LiveOp::RollDice {
+            count: 4,
+            request_id: "roll-1".into(),
+        })
+        .await;
     let roller = t.ash.drain().await;
     let gm = t.gm.drain().await;
     let other = t.misty.drain().await;
     assert!(
-        matches!(&roller[..], [ServerMessage::TableLive { actor_id, op: LiveOp::DiceResult { id, dice } }] if *actor_id == t.ash.id && !id.is_empty() && dice.len() == 4 && dice.iter().all(|d| (1..=6).contains(d)))
+        matches!(&roller[..], [ServerMessage::TableLive { actor_id, op: LiveOp::DiceResult { id, dice, .. } }] if *actor_id == t.ash.id && !id.is_empty() && dice.len() == 4 && dice.iter().all(|d| (1..=6).contains(d)))
     );
     assert_eq!(format!("{roller:?}"), format!("{gm:?}"));
     assert_eq!(format!("{roller:?}"), format!("{other:?}"));
+    // Retrying the same request broadcasts the same result, not a new roll.
+    t.ash
+        .live(LiveOp::RollDice {
+            count: 4,
+            request_id: "roll-1".into(),
+        })
+        .await;
+    assert_eq!(format!("{roller:?}"), format!("{:?}", t.ash.drain().await));
+    assert_eq!(format!("{gm:?}"), format!("{:?}", t.gm.drain().await));
+    let _ = t.misty.drain().await;
+    t.ash
+        .live(LiveOp::RollDice {
+            count: 5,
+            request_id: "roll-1".into(),
+        })
+        .await;
+    assert!(t.gm.drain().await.is_empty());
     t.ash
         .live(LiveOp::DiceResult {
             id: "forged".into(),
+            request_id: "forged".into(),
             dice: vec![6],
         })
         .await;
-    t.ash.live(LiveOp::RollDice { count: 0 }).await;
+    t.ash
+        .live(LiveOp::RollDice {
+            count: 0,
+            request_id: "invalid".into(),
+        })
+        .await;
     assert!(t.gm.drain().await.is_empty());
     assert!(t.ash.drain().await.is_empty());
 }
@@ -611,7 +639,7 @@ async fn preload_is_gm_only_and_relays_only_a_map_hash() {
         hash: token_image.hash.clone(),
     };
     t.gm.ok(TableOp::AddToken {
-        scene_id: private,
+        scene_id: private.clone(),
         token: settings,
         x: 1.0,
         y: 1.0,
@@ -639,6 +667,66 @@ async fn preload_is_gm_only_and_relays_only_a_map_hash() {
         matches!(&messages[..], [ServerMessage::TableLive { actor_id, op }] if *actor_id == t.gm.id && *op == preload)
     );
     assert_eq!(t.misty.drain().await.len(), 1);
+    t.ash
+        .live(LiveOp::PreloadStatus {
+            hash: map.hash.clone(),
+            status: "ready".into(),
+        })
+        .await;
+    let status = t.gm.drain().await;
+    assert!(
+        matches!(&status[..], [ServerMessage::TableLive { actor_id, op: LiveOp::PreloadStatus { hash, status } }] if *actor_id == t.ash.id && *hash == map.hash && status == "ready")
+    );
+    assert!(t.misty.drain().await.is_empty());
+    t.ash
+        .live(LiveOp::PreloadStatus {
+            hash: "stale".into(),
+            status: "ready".into(),
+        })
+        .await;
+    assert!(t.gm.drain().await.is_empty());
+    let _ = t.ash.read_table().await;
+    assert!(
+        matches!(t.ash.next().await, Some(ServerMessage::TableLive { op: LiveOp::PreloadMap { hash }, .. }) if hash == map.hash)
+    );
+    // Reconnect and refresh receives the outstanding preload as well.
+    t.ash.socket.take();
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    t.ash.connect(&t.service, &t.token).await;
+    let _ = t.ash.read_table().await;
+    assert!(
+        matches!(t.ash.next().await, Some(ServerMessage::TableLive { op: LiveOp::PreloadMap { hash }, .. }) if hash == map.hash)
+    );
+    let _ = t.gm.read_table().await;
+    assert!(
+        matches!(t.gm.next().await, Some(ServerMessage::TableLive { op: LiveOp::PreloadMap { hash }, .. }) if hash == map.hash)
+    );
+    assert!(
+        matches!(t.ash.next().await, Some(ServerMessage::TableLive { op: LiveOp::PreloadMap { hash }, .. }) if hash == map.hash)
+    );
+    let _ = t.misty.drain().await;
+    t.ash
+        .live(LiveOp::PreloadStatus {
+            hash: map.hash.clone(),
+            status: "loading".into(),
+        })
+        .await;
+    assert!(
+        matches!(t.gm.next().await, Some(ServerMessage::TableLive { op: LiveOp::PreloadStatus { status, .. }, .. }) if status == "loading")
+    );
+    assert!(t.misty.drain().await.is_empty());
+    t.gm.ok(TableOp::UpdateScene {
+        scene_id: private,
+        scene: SceneSettings {
+            name: "Private".into(),
+            map: None,
+            grid: Grid::default(),
+        },
+    })
+    .await;
+    let _ = t.ash.drain().await;
+    let _ = t.ash.read_table().await;
+    assert!(t.ash.next().await.is_none());
     t.service.shutdown().await;
 }
 async fn download(t: &Table, player: &Player, hash: &str) -> reqwest::Response {
@@ -1001,12 +1089,15 @@ async fn table_messages_travel_through_the_desktop_client() {
         .unwrap()
         .to_owned();
 
-    ash.remote().table.live(LiveOp::Drag {
-        scene_id: scene.clone(),
-        token_id: token.clone(),
-        x: 50.0,
-        y: 60.0,
-    });
+    ash.remote()
+        .table
+        .live(LiveOp::Drag {
+            scene_id: scene.clone(),
+            token_id: token.clone(),
+            x: 50.0,
+            y: 60.0,
+        })
+        .unwrap();
     let live = gm.message("table_live", |_| true).await;
     assert_eq!(live["actor_id"], ash.player_id().as_str());
     assert_eq!(live["op"]["type"], "drag");

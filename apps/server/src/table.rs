@@ -13,6 +13,12 @@ use rand::Rng;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::sync::Arc;
 
+#[derive(Default)]
+pub(crate) struct LiveState {
+    preload: Option<(String, String)>,
+    rolls: std::collections::VecDeque<(String, String, u8, LiveOp)>,
+}
+
 /// What a host announces to its connections; each builds its own view.
 #[derive(Debug, Clone)]
 pub enum TableChange {
@@ -62,6 +68,13 @@ impl Host {
             save(&store.campaigns, &self.campaign_id, &next)?;
         }
         *table = next.clone();
+        {
+            let mut state = lock(&self.live_state)?;
+            if let Some((owner, _)) = &state.preload {
+                let owner = owner.clone();
+                Self::validate_preload(&table, &owner, &mut state);
+            }
+        }
         let next = Arc::new(next);
         // Announced while locked, so announcements arrive in revision order.
         let _ = self.table_changes.send(TableChange::Saved(next.clone()));
@@ -113,16 +126,63 @@ impl Host {
             .map(Some)
             .ok_or_else(|| AppError::new("missing", "Upload the image to this campaign first"))
     }
+    /// Serialize preload authorization with GM changes in the campaign store.
+    pub(crate) fn preload_live(&self, actor: &str, op: LiveOp) -> Result<()> {
+        let store = lock(&self.store)?;
+        let gm: String = store.campaigns.query_row(
+            "SELECT json_extract(data,'$.gm_id') FROM campaigns WHERE id=?1",
+            [&self.campaign_id],
+            |r| r.get(0),
+        )?;
+        self.live(actor, &gm, op)
+    }
     /// Checks a live operation by `actor` and announces it.
     pub fn live(&self, actor: &str, gm_id: &str, op: LiveOp) -> Result<()> {
-        tabletop::authorize_live(&*lock(&self.table)?, &Context::for_gm(gm_id), actor, &op)?;
+        let table = lock(&self.table)?;
+        tabletop::authorize_live(&table, &Context::for_gm(gm_id), actor, &op)?;
+        let mut state = lock(&self.live_state)?;
+        Self::validate_preload(&table, gm_id, &mut state);
         let op = match op {
-            LiveOp::RollDice { count } => LiveOp::DiceResult {
-                id: uuid::Uuid::new_v4().to_string(),
-                dice: (0..count)
-                    .map(|_| rand::rng().random_range(1..=6))
-                    .collect(),
-            },
+            LiveOp::RollDice { count, request_id } => {
+                if let Some((_, _, previous_count, result)) = state
+                    .rolls
+                    .iter()
+                    .find(|(owner, id, _, _)| owner == actor && id == &request_id)
+                {
+                    if *previous_count != count {
+                        return Err(AppError::new(
+                            "validation",
+                            "Roll request ID reused with a different count",
+                        ));
+                    }
+                    result.clone()
+                } else {
+                    let result = LiveOp::DiceResult {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        request_id: request_id.clone(),
+                        dice: (0..count)
+                            .map(|_| rand::rng().random_range(1..=6))
+                            .collect(),
+                    };
+                    state
+                        .rolls
+                        .push_back((actor.into(), request_id, count, result.clone()));
+                    if state.rolls.len() > 1024 {
+                        state.rolls.pop_front();
+                    }
+                    result
+                }
+            }
+            LiveOp::PreloadMap { hash } => {
+                state.preload = Some((gm_id.into(), hash.clone()));
+                LiveOp::PreloadMap { hash }
+            }
+            LiveOp::PreloadStatus { hash, status } => {
+                if state.preload.as_ref().map(|(_, current)| current) != Some(&hash) {
+                    return Err(AppError::new("validation", "Preload is no longer current"));
+                }
+                LiveOp::PreloadStatus { hash, status }
+            }
             other => other,
         };
         let _ = self.table_changes.send(TableChange::Live {
@@ -130,6 +190,38 @@ impl Host {
             op,
         });
         Ok(())
+    }
+    fn validate_preload(table: &Tabletop, gm_id: &str, state: &mut LiveState) {
+        if let Some((owner, hash)) = &state.preload {
+            if owner != gm_id
+                || tabletop::authorize_live(
+                    table,
+                    &Context::for_gm(gm_id),
+                    gm_id,
+                    &LiveOp::PreloadMap { hash: hash.clone() },
+                )
+                .is_err()
+            {
+                state.preload = None;
+            }
+        }
+    }
+    pub(crate) fn clear_preload(&self) -> Result<()> {
+        lock(&self.live_state)?.preload = None;
+        Ok(())
+    }
+    /// Replay only a preload still authorized for the current GM and table.
+    pub(crate) fn current_preload(&self) -> Result<Option<(String, String)>> {
+        let store = lock(&self.store)?;
+        let gm: String = store.campaigns.query_row(
+            "SELECT json_extract(data,'$.gm_id') FROM campaigns WHERE id=?1",
+            [&self.campaign_id],
+            |r| r.get(0),
+        )?;
+        let table = lock(&self.table)?;
+        let mut state = lock(&self.live_state)?;
+        Self::validate_preload(&table, &gm, &mut state);
+        Ok(state.preload.clone())
     }
     /// Whether `viewer` may receive a live operation, against the current table.
     pub fn live_visible(&self, viewer: &str, gm_id: &str, op: &LiveOp) -> bool {

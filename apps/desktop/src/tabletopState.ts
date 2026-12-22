@@ -43,6 +43,7 @@ export type TableState = {
     { sceneId: string; points: (Point & { at: number })[] }
   >;
   rolls: { id: string; actorId: string; dice: number[] }[];
+  earlyAnswers: Record<string, true>;
   error: string | null;
 };
 export type TableEvent =
@@ -69,6 +70,7 @@ export const emptyTable: TableState = {
   pings: [],
   lasers: {},
   rolls: [],
+  earlyAnswers: {},
   error: null,
 };
 let pingIds = 0;
@@ -113,7 +115,12 @@ export function reduceTable(state: TableState, event: TableEvent): TableState {
     }
     case "live": {
       const op = event.op;
-      if (op.type === "preload_map" || op.type === "roll_dice") return state;
+      if (
+        op.type === "preload_map" ||
+        op.type === "preload_status" ||
+        op.type === "roll_dice"
+      )
+        return state;
       if (op.type === "dice_result") {
         if (!event.actorId || state.rolls.some((roll) => roll.id === op.id))
           return state;
@@ -180,6 +187,15 @@ export function reduceTable(state: TableState, event: TableEvent): TableState {
         },
       };
     case "rekey":
+      if (state.earlyAnswers[event.to]) {
+        const earlyAnswers = { ...state.earlyAnswers };
+        delete earlyAnswers[event.to];
+        return {
+          ...state,
+          moved: without(state.moved, event.from),
+          earlyAnswers,
+        };
+      }
       return {
         ...state,
         moved: Object.fromEntries(
@@ -191,11 +207,16 @@ export function reduceTable(state: TableState, event: TableEvent): TableState {
       };
     case "accepted":
       // The new view arrived just before the answer.
-      return { ...state, moved: without(state.moved, event.requestId) };
+      return {
+        ...state,
+        moved: without(state.moved, event.requestId),
+        earlyAnswers: rememberEarly(state, event.requestId),
+      };
     case "failed":
       return {
         ...state,
         moved: without(state.moved, event.requestId),
+        earlyAnswers: rememberEarly(state, event.requestId),
         error: event.message,
       };
     case "expire": {
@@ -221,10 +242,34 @@ export function reduceTable(state: TableState, event: TableEvent): TableState {
       return { ...state, drags, pings, lasers };
     }
     case "connection":
-      return { ...state, moved: {}, drags: {}, lasers: {} };
+      return {
+        ...state,
+        view: null,
+        moved: {},
+        drags: {},
+        lasers: {},
+        pings: [],
+        earlyAnswers: {},
+      };
     case "dismiss":
       return { ...state, error: null };
   }
+}
+function rememberEarly(
+  state: TableState,
+  requestId: string,
+): Record<string, true> {
+  if (
+    !requestId ||
+    Object.values(state.moved).some((m) => m.requestId === requestId) ||
+    !Object.values(state.moved).some((m) => m.requestId.startsWith("local-"))
+  )
+    return state.earlyAnswers;
+  return Object.fromEntries(
+    [...Object.keys(state.earlyAnswers), requestId]
+      .slice(-100)
+      .map((id) => [id, true]),
+  );
 }
 function without(
   moved: TableState["moved"],
@@ -288,6 +333,50 @@ export function snapToGrid(point: Point, grid: Grid, size: number): Point {
   const axis = (value: number, offset: number) =>
     offset + Math.round((value - half - offset) / grid.cell) * grid.cell + half;
   return { x: axis(point.x, grid.offset_x), y: axis(point.y, grid.offset_y) };
+}
+
+/** Find a nearby free grid position for a new token, or use the centre if full. */
+export function newTokenPosition(
+  scene: Scene,
+  size: number,
+  snap: boolean,
+): Point {
+  const area = sceneArea(scene);
+  const centre = { x: area.width / 2, y: area.height / 2 };
+  if (!snap) return centre;
+  const grid = scene.settings.grid;
+  const origin = snapToGrid(centre, grid, size);
+  const half = (size * grid.cell) / 2;
+  // Search near the centre with a fixed limit even on very large maps.
+  for (let radius = 0; radius <= 50; radius++) {
+    for (let dy = -radius; dy <= radius; dy++) {
+      for (let dx = -radius; dx <= radius; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== radius) continue;
+        const point = {
+          x: origin.x + dx * grid.cell,
+          y: origin.y + dy * grid.cell,
+        };
+        if (
+          point.x - half < 0 ||
+          point.y - half < 0 ||
+          point.x + half > area.width ||
+          point.y + half > area.height
+        )
+          continue;
+        if (
+          scene.tokens.every((token) => {
+            const distance = ((size + token.settings.size) * grid.cell) / 2;
+            return (
+              Math.abs(point.x - token.x) >= distance ||
+              Math.abs(point.y - token.y) >= distance
+            );
+          })
+        )
+          return point;
+      }
+    }
+  }
+  return origin;
 }
 
 /** An image's size after shrinking to fit `max`, keeping its proportions; never enlarged. */

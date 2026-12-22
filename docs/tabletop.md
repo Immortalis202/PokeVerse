@@ -18,7 +18,7 @@ Use **Fit map** at the bottom right to restore the view after panning or zooming
 
 In **Scene settings**, **Duplicate scene** creates a private copy with its map, fog and tokens. **Copy party from** copies visible tokens linked to player-owned active characters into the selected scene, leaving the source unchanged. Characters already present are skipped. The formation moves together to fit the destination, and the request is refused if it cannot fit.
 
-Client and server must both use protocol 127.
+Client and server must both use protocol 128.
 
 ## For the GM
 
@@ -53,27 +53,30 @@ Open a campaign, then **Tabletop** in the navigation rail.
 
    Set the label, the size in grid cells (1 to 6), who may move it
    (**Moved by**) and whether it is **Hidden from players**. New tokens
-   appear in the middle of the map; drag them into place. At most 200
-   tokens per scene.
+   appear near the middle of the map. With snapping on, the app looks for
+   a free grid position near the middle; if it cannot find one, it uses
+   the snapped center. With snapping off, it uses the center. Drag tokens
+   into place. At most 200 tokens per scene.
 
 5. **Prepare the next map.** Select the next scene and press **Preload**.
    This sends its map image to connected players in the
    background. The image is available on their computers before the
    scene is shown, so use this only for maps you are ready to share.
    Scene names, tokens and fog stay private. Allow time for the download.
-   The request does not confirm that every player has finished.
-   Repeat it for players who reconnect or open the tabletop later.
+   The GM sees each connected player's readiness or error; press Preload
+   again to retry. The server repeats the request when a player opens or
+   reconnects to the tabletop. Presence can take a short time to update.
 
 6. **Show the scene.** **Show to players** puts the scene on every
    player's board. **Stop showing** takes it away. Only one
    scene is shown at a time. You can keep editing other scenes while one
    is shown: choose them in the list.
 
-When switching, players keep seeing the previous scene until the new map
-has downloaded and decoded. Interaction pauses during that wait. Prepared
-maps switch without a blank frame. The first map still needs to download.
-Map preparation uses a limited memory cache, so older maps may need to
-download again.
+When switching, the previous scene is hidden while the new map downloads
+and decodes, and interaction pauses during that wait. A map that remains
+in the prepared cache appears immediately. The first map still needs to
+download. Map preparation uses a limited memory cache, so older maps may
+need to download again.
 
 ### Organize scenes by city
 
@@ -146,7 +149,11 @@ a note that none is shown yet.
   for a private roll or **Roll for everyone** for a server roll. Connected
   users with the tabletop open see the same faces and count of successes
   (4 or higher). The Dice button flags unread results. Each open tabletop
-  keeps the latest 20 shared rolls. Neither option spends a battle action
+  keeps the latest 20 shared rolls. If a shared roll is not confirmed, use
+  Retry same roll after reconnecting. The running server remembers the last
+  1,024 requests per campaign to avoid rolling twice. A server restart or
+  eviction clears that protection, so a retry may then produce a new roll.
+  Neither option spends a battle action
   or adds an entry to the campaign log.
 - Drag the empty board to move around and scroll to zoom. A newly shown
   scene starts fitted to the window.
@@ -213,7 +220,7 @@ the grid or apply other scene settings.
 | Uploads fail behind nginx, even small ones    | nginx accepts 1 MB request bodies by default: the `/assets/` block needs `client_max_body_size 26m`.                                                                                                                          |
 | "Upload a PNG, JPEG or WebP image"            | The file is another format, or damaged. Save it as PNG, JPEG or WebP.                                                                                                                                                         |
 | "An image is at most 6144 pixels per side"    | Only with **Upload original**: untick it to let the app shrink the image.                                                                                                                                                     |
-| "This campaign's images would exceed 500 MB"  | Open **Controls → Image storage** to review and remove unused uploads.                                                                                                                 |
+| "This campaign's images would exceed 500 MB"  | Open **Controls → Image storage** to review and remove unused uploads.                                                                                                                                                        |
 | A Linux GM's maps stay large                  | The Linux app's web engine may not encode WebP. The app then uploads the original, or a shrunk PNG when the image had to shrink. Use a Windows machine to upload, or convert maps to WebP or JPEG beforehand.                 |
 | A player cannot move a token                  | Only the GM and the token's owner move it, only in the shown scene, and never while it is hidden. Check **Moved by** on the token.                                                                                            |
 | "This scene's fog is too detailed"            | A scene holds at most 2,000 fog corners in all (the panel shows how many are used). **Undo last shape**, or **Cover everything…** and draw fewer, larger shapes.                                                              |

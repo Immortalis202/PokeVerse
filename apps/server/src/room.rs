@@ -448,6 +448,7 @@ pub struct Host {
     /// The campaign's tabletop, saved beside it ([`crate::table`]).
     pub(crate) table: Mutex<pokeverse_core::tabletop::Tabletop>,
     pub(crate) table_changes: broadcast::Sender<crate::table::TableChange>,
+    pub(crate) live_state: Mutex<crate::table::LiveState>,
 }
 impl Host {
     pub fn members(&self) -> Result<Vec<String>> {
@@ -795,6 +796,9 @@ impl Host {
             params![next.id, cmd.id, actor],
         )?;
         tx.commit()?;
+        if current.gm_id != next.gm_id {
+            let _ = self.clear_preload();
+        }
         tracing::info!(campaign = %next.id, revision = next.revision, actor, command = %cmd.id, "command accepted");
         let viewer = store.player_id.clone();
         drop(store);
@@ -1045,6 +1049,7 @@ pub fn open_host(
         accounts,
         table: Mutex::new(table),
         table_changes,
+        live_state: Mutex::new(crate::table::LiveState::default()),
     });
     host.snapshot()?;
     Ok(host)
@@ -1982,10 +1987,24 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
                     last_seen=std::time::Instant::now();
                     // A read (older history) is answered to this connection only.
                     if let Ok(read)=serde_json::from_str::<RoomRead>(&text) {
+                        let is_table = matches!(read.read, ReadRequest::Table);
                         let reply=if bucket.take() {host.read(&hello.player_id,&read)} else {
                             ServerMessage::ReadFailed{request_id:read.request_id.clone(),error:AppError::new("rate_limited","Too many requests; wait a moment, then retry")}
                         };
+                        let successful_table = if let ServerMessage::Table { view } = &reply {
+                            table_delivered = view.revision;
+                            true
+                        } else { false };
                         if !send(&mut socket,reply).await {break;}
+                        if is_table && successful_table {
+                            if let Ok(Some((owner, hash))) = host.current_preload() {
+                                let op = pokeverse_core::tabletop::LiveOp::PreloadMap { hash };
+                                if !send(&mut socket, ServerMessage::TableLive { actor_id: owner.clone(), op: op.clone() }).await { break; }
+                                if hello.player_id == owner {
+                                    let _ = host.table_changes.send(crate::table::TableChange::Live { actor_id: owner, op });
+                                }
+                            }
+                        }
                         continue;
                     }
                     // A tabletop change: its view goes first, then the answer.
@@ -2010,7 +2029,10 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
                     // Drags and pings: relayed or dropped, never answered.
                     if let Ok(live)=serde_json::from_str::<RoomLive>(&text) {
                         if live_bucket.take() {
-                            if let Err(e)=host.live(&hello.player_id,&gm_id,live.live) {
+                            let result = if matches!(live.live, pokeverse_core::tabletop::LiveOp::PreloadMap { .. } | pokeverse_core::tabletop::LiveOp::PreloadStatus { .. }) {
+                                host.preload_live(&hello.player_id, live.live)
+                            } else { host.live(&hello.player_id, &gm_id, live.live) };
+                            if let Err(e)=result {
                                 tracing::debug!(player = %hello.player_id, code = %e.code, "live tabletop operation refused");
                             }
                         }
@@ -2061,7 +2083,16 @@ async fn serve_socket(rooms: Arc<Rooms>, mut socket: WebSocket, mut ticket: Tick
                         table_delivered=table.revision;
                         ServerMessage::Table{view:pokeverse_core::tabletop::view_for(&table,&pokeverse_core::tabletop::Context::for_gm(&gm_id),&hello.player_id)}
                     }),
-                    Ok(TableChange::Live{actor_id,op})=>((actor_id!=hello.player_id || matches!(op, pokeverse_core::tabletop::LiveOp::DiceResult { .. })) && host.live_visible(&hello.player_id,&gm_id,&op)).then_some(ServerMessage::TableLive{actor_id,op}),
+                    Ok(TableChange::Live{actor_id,op})=>{
+                        let visible = match &op {
+                            pokeverse_core::tabletop::LiveOp::PreloadStatus { hash, .. } =>
+                                host.current_preload().is_ok_and(|p| p.is_some_and(|(owner, current)| owner == hello.player_id && current == *hash)),
+                            pokeverse_core::tabletop::LiveOp::PreloadMap { hash } =>
+                                host.current_preload().is_ok_and(|p| p.is_some_and(|(owner, current)| owner == actor_id && current == *hash)),
+                            _ => host.live_visible(&hello.player_id,&gm_id,&op),
+                        };
+                        ((actor_id!=hello.player_id || matches!(op, pokeverse_core::tabletop::LiveOp::DiceResult { .. })) && visible).then_some(ServerMessage::TableLive{actor_id,op})
+                    },
                     // Missed changes: send the current view instead.
                     Err(broadcast::error::RecvError::Lagged(_))=>host.table_view(&hello.player_id,&gm_id).ok().map(|view| {
                         table_delivered=view.revision;

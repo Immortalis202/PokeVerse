@@ -383,8 +383,7 @@ async fn table_send(state: State<'_, AppState>, op: TableOp) -> Result<String> {
 /// Sends a drag or a ping; dropped while disconnected.
 #[tauri::command]
 async fn table_live(state: State<'_, AppState>, op: LiveOp) -> Result<()> {
-    table_session(&state).await?.0.live(op);
-    Ok(())
+    table_session(&state).await?.0.live(op)
 }
 /// Asks for this player's tabletop view, which arrives as a `table` room
 /// message. The interface calls it on opening the tabletop and after

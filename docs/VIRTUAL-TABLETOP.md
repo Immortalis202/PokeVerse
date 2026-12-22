@@ -456,10 +456,7 @@ Selecting this action makes the map image available to players before
 activation. It does not expose private tokens, fog or scene names.
 
 Clients download and decode the image into a limited memory cache.
-Preparation requests are transient, with no readiness acknowledgement.
-The GM should allow the download time and repeat the request after a
-player reconnects. Scene activation keeps the last complete scene
-visible and disables interaction until the replacement map is ready.
+Preparation requests are transient. Players report loading, ready or error to the GM, and a successful table refresh replays the latest valid request after a reconnect. The server discards it when its map is no longer used or its GM changes. Scene activation hides the previous scene and disables interaction until the replacement map is ready; cached maps display immediately.
 
 Validation: TypeScript, all 230 frontend tests, all 177 core library tests
 and all 15 tabletop server integration tests pass. The three local review
@@ -481,3 +478,12 @@ to all connected campaign members, including the sender. The client keeps
 ## Later
 
 - Shared drawing and notes. The current ruler and pen are local to the viewer.
+
+## Protocol 128
+
+Shared dice requests carry a request ID. The server remembers the latest 1024
+requests per hosted campaign, scoped by player and ID, and broadcasts the same
+result on retry. Reusing an ID with a different count is refused; the cache is
+in-memory and bounded, so it does not survive host restart or eviction. Map
+preload status is sent only to the GM and is accepted only for the current map.
+Refreshing the GM table requests fresh status from connected players.

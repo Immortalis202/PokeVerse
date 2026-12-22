@@ -17,6 +17,7 @@ import {
   DRAG_TIMEOUT,
   LASER_TIMEOUT,
   emptyTable,
+  newTokenPosition,
   fitWithin,
   PING_LIFETIME,
   reduceTable,
@@ -110,7 +111,62 @@ function table(revision: number, tokens: Token[] = [token("t1")]): Tabletop {
   };
 }
 
+describe("new token placement", () => {
+  it("keeps the centre when snapping is disabled", () => {
+    expect(newTokenPosition(table(1).scenes[0]!, 1, false)).toEqual({
+      x: 1000,
+      y: 750,
+    });
+  });
+  it("finds a free snapped cell without overlapping a large token", () => {
+    const scene = table(1).scenes[0]!;
+    const first = newTokenPosition({ ...scene, tokens: [] }, 1, true);
+    scene.tokens = [token("occupied", first.x, first.y, { size: 2 })];
+    const next = newTokenPosition(scene, 1, true);
+    expect(next).not.toEqual(first);
+    expect(
+      Math.abs(next.x - first.x) >= 105 || Math.abs(next.y - first.y) >= 105,
+    ).toBe(true);
+    expect((next.x - 35) % 70).toBe(0);
+    expect((next.y - 35) % 70).toBe(0);
+  });
+});
+
 describe("table state", () => {
+  it("accepts restored lower revisions after reconnect", () => {
+    let state = reduceTable(emptyTable, { type: "view", view: table(8) });
+    state = reduceTable(state, { type: "connection" });
+    state = reduceTable(state, { type: "view", view: table(2) });
+    expect(state.view?.revision).toBe(2);
+  });
+
+  it("retires an optimistic move if its answer precedes rekey", () => {
+    for (const answer of ["accepted", "failed"] as const) {
+      let state = reduceTable(emptyTable, {
+        type: "moved",
+        tokenId: "t1",
+        requestId: "local-1",
+        x: 5,
+        y: 6,
+      });
+      state =
+        answer === "accepted"
+          ? reduceTable(state, { type: answer, requestId: "server-1" })
+          : reduceTable(state, {
+              type: answer,
+              requestId: "server-1",
+              message: "denied",
+            });
+      state = reduceTable(state, {
+        type: "rekey",
+        from: "local-1",
+        to: "server-1",
+      });
+      expect(state.moved).toEqual({});
+      if (answer === "failed") expect(state.error).toBe("denied");
+    }
+  });
+
   it("never lets an older view replace a newer one", () => {
     let state = reduceTable(emptyTable, { type: "view", view: table(5) });
     state = reduceTable(state, { type: "view", view: table(4, []) });
@@ -567,7 +623,12 @@ describe("shared dice", () => {
         type: "live",
         actorId: "player",
         at: i,
-        op: { type: "dice_result", id: String(i), dice: [1, 6] },
+        op: {
+          type: "dice_result",
+          id: String(i),
+          request_id: String(i),
+          dice: [1, 6],
+        },
       });
     }
     expect(state.rolls).toHaveLength(20);
@@ -581,7 +642,7 @@ describe("shared dice", () => {
         type: "live",
         actorId: "player",
         at: 26,
-        op: { type: "dice_result", id: "24", dice: [1, 6] },
+        op: { type: "dice_result", id: "24", request_id: "24", dice: [1, 6] },
       }),
     ).toBe(state);
   });

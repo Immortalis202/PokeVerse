@@ -139,51 +139,173 @@ export default function Tabletop({
     return names;
   }, [campaign.sheets, campaign.gm_id]);
 
+  const [preloadStatus, setPreloadStatus] = useState<
+    Record<string, Record<string, string>>
+  >({});
+  const [pendingRoll, setPendingRoll] = useState<{
+    requestId: string;
+    count: number;
+    waiting: boolean;
+  } | null>(null);
+  const seenRolls = useRef(new Set<string>());
   useEffect(() => {
-    if (!desktop) return;
-    const stop = listen<ServerMessage>("room-message", ({ payload: m }) => {
-      if (m.type === "table") dispatch({ type: "view", view: m.view });
-      else if (m.type === "table_live" && m.op.type === "preload_map") {
-        preloadTableMap(m.op.hash).catch(() => undefined);
-      } else if (m.type === "table_live") {
-        if (m.op.type === "dice_result" && !diceOpenRef.current)
-          setUnreadRolls((n) => Math.min(n + 1, 99));
-        dispatch({
-          type: "live",
-          op: m.op,
-          at: Date.now(),
-          actorId: m.actor_id,
-        });
-      } else if (m.type === "table_accepted")
-        dispatch({ type: "accepted", requestId: m.request_id });
-      else if (m.type === "table_failed")
-        dispatch({
-          type: "failed",
-          requestId: m.request_id,
-          message: m.error.message,
-        });
-      // Other reads wait for their own answers; an unclaimed failure is the table's.
-      else if (m.type === "read_failed")
-        dispatch({ type: "failed", requestId: "", message: m.error.message });
-    });
+    setPreloadStatus((old) =>
+      Object.fromEntries(
+        Object.entries(old).map(([hash, statuses]) => [
+          hash,
+          Object.fromEntries(
+            Object.entries(statuses).filter(([id]) => online.includes(id)),
+          ),
+        ]),
+      ),
+    );
+  }, [online]);
+  useEffect(() => {
+    dispatch({ type: "connection" });
+    setPreloadStatus({});
+    setPendingRoll((pending) =>
+      pending ? { ...pending, waiting: false } : null,
+    );
+    if (!desktop || !connected) return;
+    let active = true;
+    let unlisten: (() => void) | undefined;
+    const preloadSequence = new Map<string, number>();
+    void (async () => {
+      try {
+        const stop = await listen<ServerMessage>(
+          "room-message",
+          ({ payload: m }) => {
+            if (!active) return;
+            if (m.type === "table") dispatch({ type: "view", view: m.view });
+            else if (m.type === "table_live" && m.op.type === "preload_map") {
+              const hash = m.op.hash;
+              if (gm) {
+                setPreloadStatus((old) => ({ ...old, [hash]: {} }));
+              } else {
+                const sequence = (preloadSequence.get(hash) ?? 0) + 1;
+                preloadSequence.set(hash, sequence);
+                const current = () =>
+                  active && preloadSequence.get(hash) === sequence;
+                void (async () => {
+                  try {
+                    await api.tableLive({
+                      type: "preload_status",
+                      hash,
+                      status: "loading",
+                    });
+                    await preloadTableMap(hash);
+                    if (current())
+                      await api.tableLive({
+                        type: "preload_status",
+                        hash,
+                        status: "ready",
+                      });
+                  } catch {
+                    if (current())
+                      void api
+                        .tableLive({
+                          type: "preload_status",
+                          hash,
+                          status: "error",
+                        })
+                        .catch(() => undefined);
+                  }
+                })();
+              }
+            } else if (
+              m.type === "table_live" &&
+              m.op.type === "preload_status"
+            ) {
+              const { hash, status } = m.op;
+              setPreloadStatus((old) => ({
+                ...old,
+                [hash]: { ...old[hash], [m.actor_id]: status },
+              }));
+            } else if (m.type === "table_live") {
+              if (m.op.type === "dice_result") {
+                const result = m.op;
+                setPendingRoll((pending) =>
+                  pending?.requestId === result.request_id &&
+                  m.actor_id === playerId
+                    ? null
+                    : pending,
+                );
+                if (seenRolls.current.has(result.id)) return;
+                seenRolls.current.add(result.id);
+                if (seenRolls.current.size > 1024)
+                  seenRolls.current.delete(
+                    seenRolls.current.values().next().value!,
+                  );
+                if (!diceOpenRef.current)
+                  setUnreadRolls((n) => Math.min(n + 1, 99));
+              }
+              dispatch({
+                type: "live",
+                op: m.op,
+                at: Date.now(),
+                actorId: m.actor_id,
+              });
+            } else if (m.type === "table_accepted")
+              dispatch({ type: "accepted", requestId: m.request_id });
+            else if (m.type === "table_failed")
+              dispatch({
+                type: "failed",
+                requestId: m.request_id,
+                message: m.error.message,
+              });
+            else if (m.type === "read_failed")
+              dispatch({
+                type: "failed",
+                requestId: "",
+                message: m.error.message,
+              });
+          },
+        );
+        if (!active) {
+          stop();
+          return;
+        }
+        unlisten = stop;
+        await api.tableRefresh();
+      } catch (e) {
+        if (active)
+          dispatch({
+            type: "failed",
+            requestId: "",
+            message: errorOf(e).message,
+          });
+      }
+    })();
     return () => {
-      stop.then((unlisten) => unlisten());
+      active = false;
+      unlisten?.();
     };
-  }, []);
-  // Losing or regaining the connection ends every pending drop and drag;
-  // the view asked for on reconnecting shows where tokens really are.
-  useEffect(() => dispatch({ type: "connection" }), [connected]);
-  // The view on opening, and again after every reconnect.
+  }, [connected, playerId, gm]);
   useEffect(() => {
-    if (desktop && connected)
-      api.tableRefresh().catch((e) =>
-        dispatch({
-          type: "failed",
-          requestId: "",
-          message: errorOf(e).message,
-        }),
+    if (!pendingRoll?.waiting) return;
+    const timer = setTimeout(
+      () =>
+        setPendingRoll((pending) =>
+          pending?.requestId === pendingRoll.requestId
+            ? { ...pending, waiting: false }
+            : pending,
+        ),
+      5000,
+    );
+    return () => clearTimeout(timer);
+  }, [pendingRoll]);
+  const sendSharedRoll = (requestId: string, count: number) => {
+    setPendingRoll({ requestId, count, waiting: true });
+    void api
+      .tableLive({ type: "roll_dice", count, request_id: requestId })
+      .catch(() =>
+        setPendingRoll((pending) =>
+          pending?.requestId === requestId
+            ? { ...pending, waiting: false }
+            : pending,
+        ),
       );
-  }, [connected]);
+  };
   useEffect(
     () => () => {
       clearTableImages();
@@ -384,25 +506,38 @@ export default function Tabletop({
                 title="The server rolls and shares the result with everyone at the table"
                 disabled={
                   !connected ||
+                  !!pendingRoll ||
                   !Number.isInteger(diceCount) ||
                   diceCount < 1 ||
                   diceCount > 100
                 }
-                onClick={() => {
-                  api
-                    .tableLive({ type: "roll_dice", count: diceCount })
-                    .catch((e) =>
-                      dispatch({
-                        type: "failed",
-                        requestId: "",
-                        message: errorOf(e).message,
-                      }),
-                    );
-                }}
+                onClick={() => sendSharedRoll(crypto.randomUUID(), diceCount)}
               >
                 Roll for everyone
               </button>
             </div>
+            {pendingRoll && (
+              <p role="status">
+                {pendingRoll.waiting
+                  ? "Waiting for shared roll…"
+                  : "Shared roll not confirmed. If the server restarted, retrying may produce a new roll."}{" "}
+                {!pendingRoll.waiting && (
+                  <button
+                    disabled={!connected}
+                    onClick={() =>
+                      sendSharedRoll(pendingRoll.requestId, pendingRoll.count)
+                    }
+                  >
+                    Retry same roll
+                  </button>
+                )}
+                {!pendingRoll.waiting && (
+                  <button onClick={() => setPendingRoll(null)}>
+                    Dismiss unconfirmed roll
+                  </button>
+                )}
+              </p>
+            )}
             {state.rolls.length > 0 && (
               <div
                 className="tabletop-roll-history"
@@ -599,7 +734,19 @@ export default function Tabletop({
                 if (!id) setPanelOpen(false);
               }}
               send={send}
-              preloadMap={(hash) => live({ type: "preload_map", hash })}
+              preloadMap={(hash) => {
+                setPreloadStatus((old) => ({ ...old, [hash]: {} }));
+                void api.tableLive({ type: "preload_map", hash }).catch((e) =>
+                  dispatch({
+                    type: "failed",
+                    requestId: "",
+                    message: errorOf(e).message,
+                  }),
+                );
+              }}
+              preloadStatus={preloadStatus}
+              onlinePlayers={online.filter((id) => id !== playerId)}
+              playerNames={playerNames}
               uploadImage={async (file, original) =>
                 api.tableUpload(await prepareImage(file, original))
               }

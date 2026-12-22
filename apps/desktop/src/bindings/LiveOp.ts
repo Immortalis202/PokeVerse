@@ -4,9 +4,10 @@
  * A momentary action relayed to the other players and never saved.
  */
 export type LiveOp =
-  | { type: "roll_dice"; count: number }
-  | { type: "dice_result"; id: string; dice: number[] }
+  | { type: "roll_dice"; count: number; request_id: string }
+  | { type: "dice_result"; id: string; request_id: string; dice: number[] }
   | { type: "preload_map"; hash: string }
+  | { type: "preload_status"; hash: string; status: string }
   | { type: "drag"; scene_id: string; token_id: string; x: number; y: number }
   | { type: "ping"; scene_id: string; x: number; y: number }
   | { type: "laser"; scene_id: string; x: number; y: number; active: boolean };
