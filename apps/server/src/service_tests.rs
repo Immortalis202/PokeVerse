@@ -4906,3 +4906,50 @@ async fn workspace_loopback_routes_private_results_and_reassignment() {
     b.task.abort();
     service.shutdown().await;
 }
+
+#[test]
+fn restores_legacy_server_schema_within_rollback_protection() {
+    for version in [2, 3] {
+        let data = tempfile::tempdir().unwrap();
+        let admin = DataDir::open(data.path(), &catalog_path()).unwrap();
+        let backup = {
+            let mut store = room::lock(&admin.store).unwrap();
+            store
+                .campaigns
+                .execute_batch("DROP TABLE table_assets;")
+                .unwrap();
+            if version == 2 {
+                store.campaigns.execute_batch("DROP TABLE tabletops; UPDATE server_meta SET value='2' WHERE key='schema_version';").unwrap();
+            }
+            let backup = PathBuf::from(store.backup().unwrap());
+            crate::accounts::ensure_schema(&mut store.campaigns).unwrap();
+            backup
+        };
+        let backup_id = backup.file_name().unwrap().to_str().unwrap();
+        admin.restore_backup(backup_id).unwrap();
+        let store = room::lock(&admin.store).unwrap();
+        assert_eq!(
+            crate::accounts::schema_version(&store.campaigns).unwrap(),
+            3
+        );
+        assert!(store
+            .campaigns
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='table_assets')",
+                [],
+                |r| r.get::<_, bool>(0)
+            )
+            .unwrap());
+        assert_eq!(
+            store
+                .campaigns
+                .query_row(
+                    "SELECT count(*) FROM admin_log WHERE action='restore_backup'",
+                    [],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+            1
+        );
+    }
+}

@@ -39,15 +39,17 @@ pub fn schema_version(db: &Connection) -> Result<u32> {
     if !exists {
         return Ok(0);
     }
-    Ok(db
+    let value = db
         .query_row(
             "SELECT value FROM server_meta WHERE key='schema_version'",
             [],
             |r| r.get::<_, String>(0),
         )
-        .optional()?
+        .optional()?;
+    value
         .and_then(|v| v.parse().ok())
-        .unwrap_or(0))
+        .filter(|v| *v > 0)
+        .ok_or_else(|| AppError::new("version", "Invalid or missing server schema version"))
 }
 
 /// The server's own tables (accounts, devices, administration and each
@@ -103,6 +105,140 @@ const SCHEMA: &str = "
         uploaded_at INTEGER NOT NULL,
         PRIMARY KEY(campaign_id,hash));";
 
+/// Read-only validation for an existing server database before restore or upgrade.
+pub fn preflight_schema(db: &Connection) -> Result<()> {
+    let version = schema_version(db)?;
+    if !(2..=SCHEMA_VERSION).contains(&version) {
+        return Err(AppError::new(
+            "version",
+            "This data directory was written by an earlier development build or an unsupported server version; preserve it and use a compatible version",
+        ));
+    }
+    let missing_assets = version == 3
+        && !db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='table_assets')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )?;
+    // Version 2 predates tabletops. Validate its known account layout before
+    // making a durable snapshot and applying the additive upgrade.
+    for (table, expected) in [
+        ("server_meta", "key,value"),
+        ("accounts", "player_id,display_name,created_at,disabled_at"),
+        (
+            "devices",
+            "id,player_id,credential_hash,name,created_at,last_seen_at,revoked_at",
+        ),
+        ("identities", "issuer,subject,player_id,email,created_at"),
+        ("server_admins", "player_id,granted_at"),
+        ("admin_log", "id,at,actor,action,target,detail"),
+        ("pairing_codes", "code_hash,player_id,created_at,expires_at"),
+        ("retired_tokens", "token,campaign_id"),
+    ] {
+        let actual: String = db.query_row(
+            "SELECT coalesce(group_concat(name, ','), '') FROM pragma_table_info(?1)",
+            [table],
+            |r| r.get(0),
+        )?;
+        if actual != expected {
+            return Err(AppError::new(
+                "version",
+                format!("Unrecognized server schema: {table}"),
+            ));
+        }
+    }
+    // Compare the actual CREATE TABLE definitions as well as column names:
+    // a version number alone does not establish constraints or foreign keys.
+    let reference = Connection::open_in_memory()?;
+    let reference_schema = SCHEMA.split("    CREATE TABLE tabletops").next().unwrap();
+    reference.execute_batch(reference_schema)?;
+    for table in [
+        "server_meta",
+        "accounts",
+        "devices",
+        "identities",
+        "server_admins",
+        "admin_log",
+        "pairing_codes",
+        "retired_tokens",
+    ] {
+        let sql = |conn: &Connection| -> rusqlite::Result<String> {
+            conn.query_row(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name=?1",
+                [table],
+                |r| r.get(0),
+            )
+        };
+        let normalize = |value: String| {
+            value
+                .to_ascii_lowercase()
+                .split_whitespace()
+                .collect::<String>()
+                .replace("ifnotexists", "")
+        };
+        if normalize(sql(db)?) != normalize(sql(&reference)?) {
+            return Err(AppError::new(
+                "version",
+                format!("Unrecognized server schema definition: {table}"),
+            ));
+        }
+    }
+    let conflicts: i64 = db.query_row(
+        "SELECT count(*) FROM sqlite_master WHERE name IN ('tabletops','table_assets')",
+        [],
+        |r| r.get(0),
+    )?;
+    if conflicts
+        != if version == 2 {
+            0
+        } else if missing_assets {
+            1
+        } else {
+            2
+        }
+    {
+        return Err(AppError::new(
+            "version",
+            "Unrecognized server schema: unexpected tabletop tables",
+        ));
+    }
+    if version == 3 {
+        let actual: String = db.query_row(
+            "SELECT sql FROM sqlite_master WHERE type='table' AND name='tabletops'",
+            [],
+            |r| r.get(0),
+        )?;
+        let normalized = actual
+            .to_ascii_lowercase()
+            .split_whitespace()
+            .collect::<String>();
+        if normalized != "createtabletabletops(campaign_idtextprimarykey,datatextnotnull)" {
+            return Err(AppError::new("version", "Unrecognized tabletop schema"));
+        }
+    }
+    if version == 3 && !missing_assets {
+        let reference = Connection::open_in_memory()?;
+        reference.execute_batch(SCHEMA)?;
+        let sql = |conn: &Connection| -> rusqlite::Result<String> {
+            conn.query_row(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name='table_assets'",
+                [],
+                |r| r.get(0),
+            )
+        };
+        let normalize = |value: String| {
+            value
+                .to_ascii_lowercase()
+                .split_whitespace()
+                .collect::<String>()
+        };
+        if normalize(sql(db)?) != normalize(sql(&reference)?) {
+            return Err(AppError::new("version", "Unrecognized table assets schema"));
+        }
+    }
+    Ok(())
+}
+
 /// Creates the account tables in a server's `campaigns.db` the first time,
 /// and otherwise checks they are at [`SCHEMA_VERSION`]. Data written by an
 /// earlier development build (with members but no accounts, or an older
@@ -115,7 +251,42 @@ pub fn ensure_schema(db: &mut Connection) -> Result<()> {
             "This data directory was written by a newer PokeVerse server",
         ));
     }
-    if version == SCHEMA_VERSION {
+    let missing_assets = version == SCHEMA_VERSION
+        && !db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='table_assets')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )?;
+    if version == SCHEMA_VERSION && !missing_assets {
+        return preflight_schema(db);
+    }
+    if version == 2 || missing_assets {
+        preflight_schema(db)?;
+        let path: String = db.query_row(
+            "SELECT file FROM pragma_database_list WHERE name='main'",
+            [],
+            |r| r.get(0),
+        )?;
+        if path.is_empty() {
+            return Err(AppError::new(
+                "migration",
+                "Cannot preserve an in-memory database before migration",
+            ));
+        }
+        let backup = format!("{path}.pre-server-v{version}-{}.db", id());
+        db.execute("VACUUM main INTO ?1", [&backup])?;
+        let tx = db.transaction()?;
+        if version == 2 {
+            tx.execute_batch(
+                "CREATE TABLE tabletops(campaign_id TEXT PRIMARY KEY,data TEXT NOT NULL);",
+            )?;
+        }
+        tx.execute_batch("CREATE TABLE table_assets(campaign_id TEXT NOT NULL,hash TEXT NOT NULL,format TEXT NOT NULL,size INTEGER NOT NULL,width INTEGER NOT NULL,height INTEGER NOT NULL,uploaded_at INTEGER NOT NULL,PRIMARY KEY(campaign_id,hash));")?;
+        tx.execute(
+            "UPDATE server_meta SET value=?1 WHERE key='schema_version'",
+            [SCHEMA_VERSION.to_string()],
+        )?;
+        tx.commit()?;
         return Ok(());
     }
     let members: i64 = db.query_row("SELECT count(*) FROM members", [], |r| r.get(0))?;
@@ -585,4 +756,88 @@ pub fn admin_log(db: &Connection, limit: u32) -> Result<Vec<LogEntry>> {
         })?
         .collect::<std::result::Result<_, _>>()?;
     Ok(entries)
+}
+
+#[cfg(test)]
+mod migration_tests {
+    use super::*;
+
+    #[test]
+    fn upgrades_server_v2_and_preserves_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("campaigns.db");
+        let mut db = Connection::open(&path).unwrap();
+        let legacy = SCHEMA.split("    CREATE TABLE tabletops").next().unwrap();
+        db.execute_batch(legacy).unwrap();
+        db.execute("INSERT INTO server_meta VALUES ('schema_version','2')", [])
+            .unwrap();
+        db.execute(
+            "INSERT INTO accounts(player_id,created_at) VALUES ('alice',1)",
+            [],
+        )
+        .unwrap();
+        ensure_schema(&mut db).unwrap();
+        assert_eq!(schema_version(&db).unwrap(), 3);
+        assert_eq!(
+            db.query_row("SELECT count(*) FROM accounts", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+        let backups: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .filter(|p| p.to_string_lossy().contains("pre-server-v2-"))
+            .collect();
+        assert_eq!(backups.len(), 1);
+        let backup = Connection::open(&backups[0]).unwrap();
+        assert_eq!(schema_version(&backup).unwrap(), 2);
+        assert_eq!(
+            backup
+                .query_row("SELECT count(*) FROM accounts", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+    }
+
+    #[test]
+    fn upgrades_early_v3_without_assets() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut db = Connection::open(dir.path().join("campaigns.db")).unwrap();
+        let legacy = SCHEMA
+            .split("    CREATE TABLE table_assets")
+            .next()
+            .unwrap();
+        db.execute_batch(legacy).unwrap();
+        db.execute("INSERT INTO server_meta VALUES ('schema_version','3')", [])
+            .unwrap();
+        ensure_schema(&mut db).unwrap();
+        assert!(db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='table_assets')",
+                [],
+                |r| r.get::<_, bool>(0)
+            )
+            .unwrap());
+        assert_eq!(
+            std::fs::read_dir(dir.path())
+                .unwrap()
+                .filter_map(|e| e.ok())
+                .filter(|e| e.file_name().to_string_lossy().contains("pre-server-v3-"))
+                .count(),
+            1
+        );
+    }
+
+    #[test]
+    fn rejects_invalid_version_without_modification() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch("CREATE TABLE server_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL); INSERT INTO server_meta VALUES ('schema_version','broken');").unwrap();
+        assert!(ensure_schema(&mut db).is_err());
+        assert_eq!(
+            db.query_row("SELECT value FROM server_meta", [], |r| r
+                .get::<_, String>(0))
+                .unwrap(),
+            "broken"
+        );
+    }
 }

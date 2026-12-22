@@ -7,6 +7,7 @@ use crate::{
     room::{self, Notify, Policy, Rooms, Served, SharedStore},
 };
 use pokeverse_core::{catalog::Catalog, model::*, store::Store};
+use rusqlite::OptionalExtension;
 use std::{
     fs::{File, OpenOptions},
     net::SocketAddr,
@@ -60,6 +61,53 @@ impl DataDir {
                 ),
             )
         })?;
+        // An existing server identity must never be silently replaced when one
+        // database is missing or damaged.
+        let library_path = data_dir.join("library.db");
+        let campaigns_path = data_dir.join("campaigns.db");
+        if library_path.exists() != campaigns_path.exists() {
+            return Err(AppError::new("migration", "Server data directory is incomplete; preserve it and restore both databases from a matching backup"));
+        }
+        if library_path.exists() {
+            let library = rusqlite::Connection::open_with_flags(
+                &library_path,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )?;
+            let identity: Option<String> = library
+                .query_row(
+                    "SELECT value FROM metadata WHERE key='player_id'",
+                    [],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let library_version: u32 =
+                library.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+            let cache_columns: i64 = library.query_row(
+                "SELECT count(*) FROM pragma_table_info('campaign_cache') WHERE name IN ('cached_at','server','player_id')", [], |r| r.get(0),
+            )?;
+            if library_version != 4 || cache_columns != 3 {
+                return Err(AppError::new("migration", "Unsupported library database; preserve the data directory and use a compatible version"));
+            }
+            if identity.as_deref().is_none_or(str::is_empty) {
+                return Err(AppError::new("migration", "Server identity is missing; preserve the data directory and restore a matching backup"));
+            }
+            let campaigns = rusqlite::Connection::open_with_flags(
+                &campaigns_path,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )?;
+            let tables: i64 = campaigns.query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'", [], |r| r.get(0),
+            )?;
+            if tables == 0 {
+                return Err(AppError::new("migration", "Campaign database is empty; preserve the data directory and restore a matching backup"));
+            }
+            let campaign_version: u32 =
+                campaigns.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+            if campaign_version != 6 {
+                return Err(AppError::new("migration", "Unsupported campaign database; preserve the data directory and use a compatible version"));
+            }
+            accounts::preflight_schema(&campaigns)?;
+        }
         let catalog = Catalog::open(catalog_path)?;
         let mut store = Store::open(data_dir)?;
         accounts::ensure_schema(&mut store.campaigns)?;
@@ -193,9 +241,26 @@ impl DataDir {
     /// current state is written first. Recorded in the administration log.
     pub fn restore_backup(&self, backup_id: &str) -> Result<()> {
         let mut store = room::lock(&self.store)?;
-        store.restore_backup(backup_id)?;
-        accounts::ensure_schema(&mut store.campaigns)?;
-        accounts::log(&store.campaigns, CLI_ACTOR, "restore_backup", backup_id, "")
+        if uuid::Uuid::parse_str(backup_id).is_err() {
+            return Err(AppError::new("validation", "Select a generated backup ID"));
+        }
+        let root = store.directory.join("backups").canonicalize()?;
+        let backup = root.join(backup_id).canonicalize()?;
+        if !backup.starts_with(&root) {
+            return Err(AppError::new(
+                "validation",
+                "Backup is outside application data",
+            ));
+        }
+        let db = rusqlite::Connection::open_with_flags(
+            backup.join("campaigns.db"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?;
+        accounts::preflight_schema(&db)?;
+        store.restore_backup_with(backup_id, |campaigns| {
+            accounts::ensure_schema(campaigns)?;
+            accounts::log(campaigns, CLI_ACTOR, "restore_backup", backup_id, "")
+        })
     }
 }
 
@@ -350,4 +415,81 @@ pub(crate) fn host_all(data: &DataDir, rooms: &Rooms, notify: &Notify) {
 
 fn log_updates() -> Notify {
     Arc::new(|event, _| tracing::debug!(event, "room update"))
+}
+
+#[cfg(test)]
+mod directory_safety_tests {
+    use super::*;
+
+    #[test]
+    fn refuses_incomplete_pair_without_creating_other_database() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("library.db"), []).unwrap();
+        let err = DataDir::open(dir.path(), &dir.path().join("absent-catalog"))
+            .err()
+            .unwrap();
+        assert_eq!(err.code, "migration");
+        assert!(!dir.path().join("campaigns.db").exists());
+    }
+
+    #[test]
+    fn refuses_missing_identity_without_replacing_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = rusqlite::Connection::open(dir.path().join("library.db")).unwrap();
+        lib.execute_batch("CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TABLE campaign_cache(cached_at INTEGER,server TEXT,player_id TEXT); PRAGMA user_version=4;").unwrap();
+        rusqlite::Connection::open(dir.path().join("campaigns.db")).unwrap();
+        let err = DataDir::open(dir.path(), &dir.path().join("absent-catalog"))
+            .err()
+            .unwrap();
+        assert_eq!(err.code, "migration");
+        assert_eq!(
+            lib.query_row("SELECT count(*) FROM metadata", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+    }
+
+    #[test]
+    fn refuses_newer_server_before_portrait_upgrade() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path()).unwrap();
+        accounts::ensure_schema(&mut store.campaigns).unwrap();
+        store.campaigns.execute_batch("DROP TABLE trainer_images; UPDATE server_meta SET value='999' WHERE key='schema_version';").unwrap();
+        drop(store);
+        assert!(DataDir::open(dir.path(), &dir.path().join("absent-catalog")).is_err());
+        let db = rusqlite::Connection::open(dir.path().join("campaigns.db")).unwrap();
+        assert!(!db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='trainer_images')",
+                [],
+                |r| r.get::<_, bool>(0)
+            )
+            .unwrap());
+        assert!(!std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .any(|e| e.file_name().to_string_lossy().contains("pre-portraits-")));
+    }
+
+    #[test]
+    fn refuses_empty_campaign_database_without_initializing_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let lib = rusqlite::Connection::open(dir.path().join("library.db")).unwrap();
+        lib.execute_batch("CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL); INSERT INTO metadata VALUES ('player_id','original'); CREATE TABLE campaign_cache(cached_at INTEGER,server TEXT,player_id TEXT); PRAGMA user_version=4;").unwrap();
+        rusqlite::Connection::open(dir.path().join("campaigns.db")).unwrap();
+        let err = DataDir::open(dir.path(), &dir.path().join("absent-catalog"))
+            .err()
+            .unwrap();
+        assert_eq!(err.code, "migration");
+        let db = rusqlite::Connection::open(dir.path().join("campaigns.db")).unwrap();
+        assert_eq!(
+            db.query_row(
+                "SELECT count(*) FROM sqlite_master WHERE type='table'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+            0
+        );
+    }
 }

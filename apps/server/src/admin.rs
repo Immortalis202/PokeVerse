@@ -236,19 +236,14 @@ impl Authority {
 
     /// Writes a backup and keeps only the newest `keep` generated backups.
     pub fn backup(&self, keep: usize) -> Result<PathBuf> {
-        let (path, directory) = {
-            let store = room::lock(&self.store)?;
-            (
-                PathBuf::from(store.backup()?),
-                store.directory.join("backups"),
-            )
-        };
-        prune_backups(&directory, keep.max(1))?;
+        let store = room::lock(&self.store)?;
+        let path = PathBuf::from(store.backup()?);
+        prune_backups(&store.directory.join("backups"), keep.max(1), &path)?;
         Ok(path)
     }
 }
 
-fn prune_backups(directory: &Path, keep: usize) -> Result<()> {
+fn prune_backups(directory: &Path, keep: usize, latest: &Path) -> Result<()> {
     let mut generated = vec![];
     for entry in std::fs::read_dir(directory)? {
         let entry = entry?;
@@ -258,7 +253,11 @@ fn prune_backups(directory: &Path, keep: usize) -> Result<()> {
             generated.push((entry.metadata()?.modified()?, entry.path()));
         }
     }
-    generated.sort_by(|a, b| b.0.cmp(&a.0));
+    generated.sort_by(|a, b| {
+        (b.1 == latest)
+            .cmp(&(a.1 == latest))
+            .then_with(|| b.0.cmp(&a.0))
+    });
     for (_, path) in generated.into_iter().skip(keep) {
         std::fs::remove_dir_all(path)?;
     }

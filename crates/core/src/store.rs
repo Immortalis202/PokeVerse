@@ -2,6 +2,164 @@ use crate::model::*;
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::{Path, PathBuf};
 
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BackupManifest {
+    version: u32,
+    library_sha256: String,
+    campaigns_sha256: String,
+}
+
+fn backup_file_hash(path: &Path) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    let mut file = std::fs::File::open(path)?;
+    let mut digest = Sha256::new();
+    let mut buffer = [0u8; 65536];
+    loop {
+        let count = file.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        digest.update(&buffer[..count]);
+    }
+    Ok(format!("{:x}", digest.finalize()))
+}
+
+fn make_backup_manifest(directory: &Path) -> Result<BackupManifest> {
+    Ok(BackupManifest {
+        version: 1,
+        library_sha256: backup_file_hash(&directory.join("library.db"))?,
+        campaigns_sha256: backup_file_hash(&directory.join("campaigns.db"))?,
+    })
+}
+
+fn verify_backup_manifest(directory: &Path) -> Result<()> {
+    let marker = directory.join("assets.complete");
+    if !marker.exists() {
+        return Ok(());
+    } // legacy snapshot
+    let manifest: BackupManifest = serde_json::from_slice(&std::fs::read(marker)?)
+        .map_err(|_| AppError::new("validation", "Invalid backup integrity manifest"))?;
+    let actual = make_backup_manifest(directory)?;
+    if manifest.version != 1
+        || manifest.library_sha256 != actual.library_sha256
+        || manifest.campaigns_sha256 != actual.campaigns_sha256
+    {
+        return Err(AppError::new(
+            "validation",
+            "Backup database integrity check failed",
+        ));
+    }
+    Ok(())
+}
+
+/// Validate and stage a complete backup for a new server directory.
+/// Legacy snapshots may use verified assets from their original data directory.
+pub fn stage_server_backup(source: &Path, stage: &Path) -> Result<()> {
+    if stage.exists() && std::fs::read_dir(stage)?.next().is_some() {
+        return Err(AppError::new("validation", "Restore stage must be empty"));
+    }
+    if source.join("assets.incomplete").exists() {
+        return Err(AppError::new("validation", "Backup has missing assets"));
+    }
+    verify_backup_manifest(source)?;
+    for (name, version) in [
+        ("library.db", LIBRARY_VERSION),
+        ("campaigns.db", CAMPAIGNS_VERSION),
+    ] {
+        let db = Connection::open_with_flags(
+            source.join(name),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?;
+        if db.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))? != "ok"
+            || db.query_row("PRAGMA user_version", [], |r| r.get::<_, u32>(0))? != version
+        {
+            return Err(AppError::new(
+                "validation",
+                "Invalid or incompatible backup",
+            ));
+        }
+        if name == "library.db" {
+            check_library(&source.join(name), &db)?;
+        }
+    }
+    std::fs::create_dir_all(stage)?;
+    for name in ["library.db", "campaigns.db"] {
+        std::fs::copy(source.join(name), stage.join(name))?;
+    }
+    let db = Connection::open_with_flags(
+        source.join("campaigns.db"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )?;
+    copy_backup_assets(&db, source, stage)?;
+    Ok(())
+}
+
+fn copy_backup_assets(db: &Connection, source: &Path, destination: &Path) -> Result<()> {
+    use sha2::{Digest, Sha256};
+    let exists: bool = db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='table_assets')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !exists {
+        return Ok(());
+    }
+    let mut stmt = db.prepare("SELECT DISTINCT hash, size FROM table_assets")?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))?;
+    for row in rows {
+        let (hash, size) = row?;
+        if hash.len() != 64
+            || !hash
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+        {
+            return Err(AppError::new("validation", "Invalid asset hash in backup"));
+        }
+        let rel = Path::new("assets").join(&hash[..2]).join(&hash);
+        let mut path = source.join(&rel);
+        // Pre-asset snapshots can only be restored if the original files remain.
+        if !path.exists()
+            && !source.join("assets.complete").exists()
+            && source
+                .parent()
+                .and_then(Path::file_name)
+                .is_some_and(|n| n == "backups")
+        {
+            if let Some(data) = source.parent().and_then(Path::parent) {
+                path = data.join(&rel);
+            }
+        }
+        let bytes = std::fs::read(path).map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                AppError::new("missing_asset", "Missing asset")
+            } else {
+                e.into()
+            }
+        })?;
+        if size < 0 || bytes.len() as i64 != size || format!("{:x}", Sha256::digest(&bytes)) != hash
+        {
+            return Err(AppError::new(
+                "corrupt_asset",
+                "Missing or corrupt backup asset",
+            ));
+        }
+        let target = destination.join(rel);
+        std::fs::create_dir_all(target.parent().unwrap())?;
+        if target.exists() {
+            let existing = std::fs::read(&target)?;
+            if existing == bytes {
+                continue;
+            }
+        }
+        let partial = target.with_extension(format!("{}.partial", id()));
+        std::fs::write(&partial, &bytes)?;
+        std::fs::rename(&partial, &target)?;
+    }
+    Ok(())
+}
+
 pub struct Store {
     pub library: Connection,
     pub campaigns: Connection,
@@ -78,14 +236,65 @@ fn open_database(path: &Path, version: u32, schema: &str) -> Result<Connection> 
     if found < version {
         return Err(earlier_build(path));
     }
+    if version == CAMPAIGNS_VERSION && schema.contains("CREATE TABLE campaigns(") {
+        ensure_portrait_schema(&mut c, path, schema)?;
+    }
     Ok(c)
+}
+
+fn ensure_portrait_schema(c: &mut Connection, path: &Path, schema: &str) -> Result<()> {
+    let has_images: bool = c.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='trainer_images')",
+        [],
+        |r| r.get(0),
+    )?;
+    if !has_images {
+        // Schema 6 predates portraits. Compare every original campaign
+        // table before applying this previously unversioned change.
+        let reference = Connection::open_in_memory()?;
+        reference.execute_batch(schema)?;
+        for table in [
+            "campaigns",
+            "members",
+            "receipts",
+            "room_tokens",
+            "characters",
+            "events",
+            "character_ops",
+            "battles",
+            "battle_checkpoints",
+        ] {
+            let sql = |db: &Connection| -> rusqlite::Result<String> {
+                db.query_row(
+                    "SELECT sql FROM sqlite_master WHERE type='table' AND name=?1",
+                    [table],
+                    |r| r.get(0),
+                )
+            };
+            let normalize = |v: String| {
+                v.to_ascii_lowercase()
+                    .split_whitespace()
+                    .collect::<String>()
+                    .replace("ifnotexists", "")
+            };
+            if normalize(sql(c)?) != normalize(sql(&reference)?) {
+                return Err(earlier_build(path));
+            }
+        }
+        let backup = path.with_extension(format!("pre-portraits-{}.db", id()));
+        c.execute("VACUUM main INTO ?1", [backup.to_string_lossy().as_ref()])?;
+        let tx = c.transaction()?;
+        tx.execute_batch("CREATE TABLE trainer_images(campaign_id TEXT NOT NULL, trainer_id TEXT NOT NULL, version INTEGER NOT NULL, pixels BLOB NOT NULL, PRIMARY KEY(campaign_id,trainer_id));")?;
+        tx.commit()?;
+    }
+    Ok(())
 }
 
 fn earlier_build(path: &Path) -> AppError {
     AppError::new(
         "migration",
         format!(
-            "{} was written by an earlier development build of PokeVerse; delete it to start fresh",
+            "{} was written by an unsupported earlier development build of PokeVerse; preserve the data and use a compatible version",
             path.display()
         ),
     )
@@ -575,6 +784,16 @@ fn read_campaign_with(db: &Connection, row: &str, recent: Option<usize>) -> Resu
     }
     Ok(c)
 }
+fn campaigns_schema() -> String {
+    format!(
+                "CREATE TABLE campaigns(id TEXT PRIMARY KEY,data TEXT NOT NULL);
+                 CREATE TABLE members(campaign_id TEXT NOT NULL,player_id TEXT NOT NULL,credential_hash TEXT NOT NULL,PRIMARY KEY(campaign_id,player_id));
+                 CREATE TABLE receipts(campaign_id TEXT NOT NULL,id TEXT NOT NULL,actor_id TEXT NOT NULL,PRIMARY KEY(campaign_id,id));
+                 CREATE TABLE room_tokens(campaign_id TEXT PRIMARY KEY,token TEXT NOT NULL);
+                 {CAMPAIGN_TABLES}"
+            )
+}
+
 impl Store {
     /// Opens (creating when new) this computer's or server's databases in
     /// `directory`.
@@ -586,13 +805,7 @@ impl Store {
         let campaigns = open_database(
             &directory.join("campaigns.db"),
             CAMPAIGNS_VERSION,
-            &format!(
-                "CREATE TABLE campaigns(id TEXT PRIMARY KEY,data TEXT NOT NULL);
-                 CREATE TABLE members(campaign_id TEXT NOT NULL,player_id TEXT NOT NULL,credential_hash TEXT NOT NULL,PRIMARY KEY(campaign_id,player_id));
-                 CREATE TABLE receipts(campaign_id TEXT NOT NULL,id TEXT NOT NULL,actor_id TEXT NOT NULL,PRIMARY KEY(campaign_id,id));
-                 CREATE TABLE room_tokens(campaign_id TEXT PRIMARY KEY,token TEXT NOT NULL);
-                 {CAMPAIGN_TABLES}"
-            ),
+            &campaigns_schema(),
         )?;
         let player_id = library
             .query_row(
@@ -770,20 +983,51 @@ impl Store {
         Ok(())
     }
     pub fn backup(&self) -> Result<String> {
-        let directory = self.directory.join("backups").join(id());
-        std::fs::create_dir_all(&directory)?;
-        for (name, c) in [
-            ("library.db", &self.library),
-            ("campaigns.db", &self.campaigns),
-        ] {
-            c.execute(
-                "VACUUM INTO ?1",
-                [directory.join(name).to_string_lossy().as_ref()],
+        let root = self.directory.join("backups");
+        std::fs::create_dir_all(&root)?;
+        let backup_id = id();
+        let directory = root.join(format!(".{backup_id}.partial"));
+        std::fs::create_dir(&directory)?;
+        let result = (|| -> Result<()> {
+            for (name, c) in [
+                ("library.db", &self.library),
+                ("campaigns.db", &self.campaigns),
+            ] {
+                c.execute(
+                    "VACUUM INTO ?1",
+                    [directory.join(name).to_string_lossy().as_ref()],
+                )?;
+            }
+            let snapshot = Connection::open_with_flags(
+                directory.join("campaigns.db"),
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
             )?;
+            copy_backup_assets(&snapshot, &self.directory, &directory)?;
+            drop(snapshot);
+            let manifest = make_backup_manifest(&directory)?;
+            std::fs::write(
+                directory.join("assets.complete"),
+                serde_json::to_vec(&manifest)?,
+            )?;
+            std::fs::rename(&directory, root.join(&backup_id))?;
+            Ok(())
+        })();
+        if result.is_err() {
+            let _ = std::fs::remove_dir_all(&directory);
         }
-        Ok(directory.to_string_lossy().into())
+        result?;
+        Ok(root.join(backup_id).to_string_lossy().into())
     }
     pub fn restore_backup(&mut self, backup_id: &str) -> Result<()> {
+        self.restore_backup_with(backup_id, |_| Ok(()))
+    }
+
+    /// Run application-specific finalization under the same rollback protection.
+    pub fn restore_backup_with(
+        &mut self,
+        backup_id: &str,
+        finalize: impl FnOnce(&mut Connection) -> Result<()>,
+    ) -> Result<()> {
         if uuid::Uuid::parse_str(backup_id).is_err() {
             return Err(AppError::new("validation", "Select a generated backup ID"));
         }
@@ -795,6 +1039,10 @@ impl Store {
                 "Backup is outside application data",
             ));
         }
+        if directory.join("assets.incomplete").exists() {
+            return Err(AppError::new("validation", "Backup has missing assets"));
+        }
+        verify_backup_manifest(&directory)?;
         let open = |name: &str| -> Result<Connection> {
             let connection = Connection::open_with_flags(
                 directory.join(name),
@@ -835,7 +1083,30 @@ impl Store {
         check_library(&directory.join("library.db"), &library)
             .map_err(|_| AppError::new("validation", "Invalid or incompatible backup"))?;
         campaigns.prepare("SELECT data FROM campaigns")?;
-        let rollback = self.backup()?;
+        // A pre-restore snapshot remains available after success. If live assets
+        // are already missing, retain a clearly marked database-only snapshot.
+        let rollback = match self.backup() {
+            Ok(path) => PathBuf::from(path),
+            Err(error) if error.code == "missing_asset" || error.code == "corrupt_asset" => {
+                let root = self.directory.join("backups");
+                std::fs::create_dir_all(&root)?;
+                let path = root.join(id());
+                std::fs::create_dir(&path)?;
+                std::fs::write(path.join("assets.incomplete"), b"1")?;
+                for (name, db) in [
+                    ("library.db", &self.library),
+                    ("campaigns.db", &self.campaigns),
+                ] {
+                    db.execute(
+                        "VACUUM INTO ?1",
+                        [path.join(name).to_string_lossy().as_ref()],
+                    )?;
+                }
+                path
+            }
+            Err(error) => return Err(error),
+        };
+        copy_backup_assets(&campaigns, &directory, &self.directory)?;
         fn copy(source: &Connection, destination: &mut Connection) -> Result<()> {
             rusqlite::backup::Backup::new(source, destination)?.run_to_completion(
                 100,
@@ -844,18 +1115,232 @@ impl Store {
             )?;
             Ok(())
         }
-        let result =
-            copy(&library, &mut self.library).and_then(|_| copy(&campaigns, &mut self.campaigns));
+        let result = copy(&library, &mut self.library)
+            .and_then(|_| copy(&campaigns, &mut self.campaigns))
+            .and_then(|_| {
+                ensure_portrait_schema(
+                    &mut self.campaigns,
+                    &self.directory.join("campaigns.db"),
+                    &campaigns_schema(),
+                )
+            })
+            .and_then(|_| finalize(&mut self.campaigns));
         if let Err(error) = result {
             for (name, destination) in [
                 ("library.db", &mut self.library),
                 ("campaigns.db", &mut self.campaigns),
             ] {
-                let previous = Connection::open(std::path::Path::new(&rollback).join(name))?;
+                let previous = Connection::open(rollback.join(name))?;
                 copy(&previous, destination)?;
             }
             return Err(error);
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod backup_asset_tests {
+    use super::*;
+    use sha2::{Digest, Sha256};
+
+    #[test]
+    fn finalizer_failure_restores_both_live_databases() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path()).unwrap();
+        store
+            .library
+            .execute("INSERT INTO metadata VALUES ('marker','old')", [])
+            .unwrap();
+        store
+            .campaigns
+            .execute_batch("CREATE TABLE marker(value TEXT); INSERT INTO marker VALUES ('old');")
+            .unwrap();
+        let backup = PathBuf::from(store.backup().unwrap());
+        store
+            .library
+            .execute("UPDATE metadata SET value='live' WHERE key='marker'", [])
+            .unwrap();
+        store
+            .campaigns
+            .execute("UPDATE marker SET value='live'", [])
+            .unwrap();
+        let error = store
+            .restore_backup_with(backup.file_name().unwrap().to_str().unwrap(), |db| {
+                db.execute("UPDATE marker SET value='partial'", [])?;
+                Err(AppError::new("forced", "test finalization failure"))
+            })
+            .unwrap_err();
+        assert_eq!(error.code, "forced");
+        assert_eq!(
+            store
+                .library
+                .query_row("SELECT value FROM metadata WHERE key='marker'", [], |r| {
+                    r.get::<_, String>(0)
+                })
+                .unwrap(),
+            "live"
+        );
+        assert_eq!(
+            store
+                .campaigns
+                .query_row("SELECT value FROM marker", [], |r| r.get::<_, String>(0))
+                .unwrap(),
+            "live"
+        );
+    }
+
+    #[test]
+    fn mixed_databases_are_rejected_before_restore_or_import() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut store = Store::open(temp.path()).unwrap();
+        store
+            .campaigns
+            .execute_batch("CREATE TABLE marker(value TEXT); INSERT INTO marker VALUES ('first');")
+            .unwrap();
+        let first = PathBuf::from(store.backup().unwrap());
+        store
+            .campaigns
+            .execute("UPDATE marker SET value='second'", [])
+            .unwrap();
+        let second = PathBuf::from(store.backup().unwrap());
+        std::fs::copy(second.join("campaigns.db"), first.join("campaigns.db")).unwrap();
+        let id = first.file_name().unwrap().to_str().unwrap();
+        let count = std::fs::read_dir(temp.path().join("backups"))
+            .unwrap()
+            .count();
+        assert!(store.restore_backup(id).is_err());
+        assert_eq!(
+            store
+                .campaigns
+                .query_row("SELECT value FROM marker", [], |r| r.get::<_, String>(0))
+                .unwrap(),
+            "second"
+        );
+        assert_eq!(
+            std::fs::read_dir(temp.path().join("backups"))
+                .unwrap()
+                .count(),
+            count
+        );
+        let stage = tempfile::tempdir().unwrap();
+        assert!(stage_server_backup(&first, stage.path()).is_err());
+        assert_eq!(std::fs::read_dir(stage.path()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn assets_survive_cleanup_and_corruption_is_rejected() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut store = Store::open(temp.path()).unwrap();
+        store
+            .campaigns
+            .execute_batch("CREATE TABLE table_assets(hash TEXT, size INTEGER)")
+            .unwrap();
+        let bytes = b"test image";
+        let hash = format!("{:x}", Sha256::digest(bytes));
+        store
+            .campaigns
+            .execute(
+                "INSERT INTO table_assets VALUES (?1,?2)",
+                params![hash, bytes.len() as i64],
+            )
+            .unwrap();
+        let path = temp.path().join("assets").join(&hash[..2]).join(&hash);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, bytes).unwrap();
+        let backup = PathBuf::from(store.backup().unwrap());
+        std::fs::remove_file(&path).unwrap();
+        let id = backup.file_name().unwrap().to_str().unwrap();
+        store.restore_backup(id).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        assert!(
+            std::fs::read_dir(temp.path().join("backups"))
+                .unwrap()
+                .count()
+                >= 2
+        );
+        std::fs::write(&path, b"corrupt live").unwrap();
+        store.restore_backup(id).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        let legacy = PathBuf::from(store.backup().unwrap());
+        std::fs::remove_file(legacy.join("assets.complete")).unwrap();
+        std::fs::remove_dir_all(legacy.join("assets")).unwrap();
+        let stage = tempfile::tempdir().unwrap();
+        stage_server_backup(&legacy, stage.path()).unwrap();
+        assert_eq!(
+            std::fs::read(stage.path().join("assets").join(&hash[..2]).join(&hash)).unwrap(),
+            bytes
+        );
+
+        std::fs::write(
+            backup.join("assets").join(&hash[..2]).join(&hash),
+            b"corrupt",
+        )
+        .unwrap();
+        assert!(store.restore_backup(id).is_err());
+        let stage = tempfile::tempdir().unwrap();
+        assert!(stage_server_backup(&backup, stage.path()).is_err());
+    }
+}
+
+#[cfg(test)]
+mod portrait_migration_tests {
+    use super::*;
+
+    #[test]
+    fn restores_pre_portrait_backup_with_portrait_schema() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(dir.path()).unwrap();
+        store
+            .campaigns
+            .execute_batch("DROP TABLE trainer_images")
+            .unwrap();
+        let backup = PathBuf::from(store.backup().unwrap());
+        store.campaigns.execute_batch("CREATE TABLE trainer_images(campaign_id TEXT NOT NULL, trainer_id TEXT NOT NULL, version INTEGER NOT NULL, pixels BLOB NOT NULL, PRIMARY KEY(campaign_id,trainer_id));").unwrap();
+        store
+            .restore_backup(backup.file_name().unwrap().to_str().unwrap())
+            .unwrap();
+        assert!(store
+            .campaigns
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='trainer_images')",
+                [],
+                |r| r.get::<_, bool>(0)
+            )
+            .unwrap());
+    }
+
+    #[test]
+    fn adds_images_to_legacy_six_after_snapshot() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("campaigns.db");
+        let schema = format!("CREATE TABLE campaigns(id TEXT PRIMARY KEY,data TEXT NOT NULL);
+            CREATE TABLE members(campaign_id TEXT NOT NULL,player_id TEXT NOT NULL,credential_hash TEXT NOT NULL,PRIMARY KEY(campaign_id,player_id));
+            CREATE TABLE receipts(campaign_id TEXT NOT NULL,id TEXT NOT NULL,actor_id TEXT NOT NULL,PRIMARY KEY(campaign_id,id));
+            CREATE TABLE room_tokens(campaign_id TEXT PRIMARY KEY,token TEXT NOT NULL); {CAMPAIGN_TABLES}");
+        let db = open_database(&path, CAMPAIGNS_VERSION, &schema).unwrap();
+        db.execute_batch("DROP TABLE trainer_images").unwrap();
+        drop(db);
+        let upgraded = open_database(&path, CAMPAIGNS_VERSION, &schema).unwrap();
+        assert!(upgraded
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='trainer_images')",
+                [],
+                |r| r.get::<_, bool>(0)
+            )
+            .unwrap());
+        let backup = std::fs::read_dir(dir.path())
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .find(|e| e.file_name().to_string_lossy().contains("pre-portraits-"))
+            .unwrap();
+        let old = Connection::open(backup.path()).unwrap();
+        assert!(!old
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='trainer_images')",
+                [],
+                |r| r.get::<_, bool>(0)
+            )
+            .unwrap());
     }
 }
