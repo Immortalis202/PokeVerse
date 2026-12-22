@@ -4608,7 +4608,7 @@ async fn batch_7_acceptance_complete_workflow() {
         campaign_id: Some(campaign_id.clone()),
         ..hello("")
     };
-    {
+    let applied = {
         use futures_util::{SinkExt, StreamExt};
         let mut socket = None;
         for _ in 0..50 {
@@ -4633,9 +4633,10 @@ async fn batch_7_acceptance_complete_workflow() {
             ))
             .await
             .unwrap();
-        // Gone before any reply is read.
-    }
-    let applied = gm_view.reaches(c.revision + 1).await;
+        // Wait until another client observes the commit, without reading Bob's
+        // acknowledgement. Closing immediately after send can discard the frame.
+        gm_view.reaches(c.revision + 1).await
+    };
     assert_eq!(
         applied.sheets[&bob_trainer.id].notes,
         "Sent as the connection dropped"
@@ -4650,6 +4651,36 @@ async fn batch_7_acceptance_complete_workflow() {
     .await
     .unwrap();
     assert_eq!(retried.revision, applied.revision, "applied once");
+
+    // A command lost before delivery has no receipt. Its first retry applies
+    // it, and a second retry with that same ID must return the receipt.
+    let unsent_id = id();
+    let unsent_action = notes(
+        &retried.sheets[&bob_trainer.id],
+        "Retried after being lost before delivery",
+    );
+    let delivered = command_with_id(
+        &bob_view.remote,
+        &unsent_id,
+        retried.revision,
+        unsent_action.clone(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(delivered.revision, retried.revision + 1);
+    assert_eq!(
+        delivered.sheets[&bob_trainer.id].notes,
+        "Retried after being lost before delivery"
+    );
+    let duplicate = command_with_id(
+        &bob_view.remote,
+        &unsent_id,
+        retried.revision,
+        unsent_action,
+    )
+    .await
+    .unwrap();
+    assert_eq!(duplicate.revision, delivered.revision);
 
     // 4. A role change while everyone is connected: Bob becomes GM. His GM
     // command goes through, the former GM's is refused, and each view

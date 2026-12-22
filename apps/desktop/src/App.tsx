@@ -60,6 +60,8 @@ import type { KnownServer } from "./bindings/KnownServer";
 import TrainerRollHistory from "./TrainerRollHistory";
 import CharacterHistory from "./CharacterHistory";
 import { prunePending } from "./offline";
+import { readPending, writePending } from "./pendingStorage";
+import { roomUpdate } from "./roomUpdate";
 import SavedCampaigns from "./SavedCampaigns";
 import ServerAddressField from "./ServerAddressField";
 import { defaultServer } from "./server";
@@ -150,6 +152,9 @@ export default function App() {
   const [restoreId, setRestoreId] = useState("");
   const [confirmRestore, setConfirmRestore] = useState(false);
   const [pending, setPending] = useState<Command | null>(null);
+  const pendingRef = useRef<Command | null>(null);
+  const pendingBlocked = useRef(false);
+  const inFlight = useRef(false);
   const campaignRef = useRef<Campaign | null>(null);
   // Whether the last campaign save from the editor was a proposal to the GM.
   const proposed = useRef(false);
@@ -182,13 +187,13 @@ export default function App() {
         (showArchived || !s.archived),
     )
     .sort((a, b) => a.squad_order - b.squad_order);
-  const setRoom = (next: Campaign) => {
-    if (
-      !campaignRef.current ||
-      next.id !== campaignRef.current.id ||
-      next.revision >= campaignRef.current.revision
-    ) {
-      if (campaignRef.current?.id !== next.id) setDiceRolls([]);
+  const setRoom = (next: Campaign, authoritative = false) => {
+    const update = roomUpdate(campaignRef.current, next, authoritative);
+    if (update.accept) {
+      if (update.resetDice) {
+        diceCursor.current.reset();
+        setDiceRolls([]);
+      }
       const rolls = diceCursor.current.consume(next, diceLive.current);
       if (rolls.length) setDiceRolls((previous) => [...previous, ...rolls]);
       campaignRef.current = next;
@@ -205,7 +210,11 @@ export default function App() {
     setCampaigns(cs);
     setSaved(ct);
     // Retained commands of campaigns no longer saved here go with them.
-    prunePending(localStorage, new Set(cs.map((c) => c.id)));
+    try {
+      prunePending(localStorage, new Set(cs.map((c) => c.id)));
+    } catch {
+      /* Storage may be unavailable; loading a command will report it. */
+    }
     setServers(ss);
     setCampaignPlayers(ps);
   };
@@ -223,6 +232,8 @@ export default function App() {
       campaignRef.current = null;
       setOfflineView(false);
       setPending(null);
+      pendingRef.current = null;
+      pendingBlocked.current = false;
     }
   }, [campaigns, campaign, offlineView]);
   async function run(work: () => Promise<void>) {
@@ -276,7 +287,11 @@ export default function App() {
           setCampaigns(cs);
           setBackups(bs);
           setSaved(ct);
-          prunePending(localStorage, new Set(cs.map((c) => c.id)));
+          try {
+            prunePending(localStorage, new Set(cs.map((c) => c.id)));
+          } catch {
+            /* Storage may be unavailable; loading a command will report it. */
+          }
           setServers(ss);
           setCampaignPlayers(ps);
         })
@@ -286,7 +301,10 @@ export default function App() {
       ? [
           listen<ServerMessage>("room-message", (event) => {
             const m = event.payload;
-            if ("campaign" in m) setRoom(m.campaign);
+            // The open call installs its initial view. Ignore delayed events
+            // from a room that has since been left or replaced.
+            if ("campaign" in m && campaignRef.current?.id === m.campaign.id)
+              setRoom(m.campaign, m.type === "snapshot");
             if (m.type === "error" && !m.command_id) setError(m.error);
           }),
           listen<RoomStatus>("room-status", (event) => {
@@ -313,29 +331,39 @@ export default function App() {
     }
   }, [toast]);
   const rememberPending = (cmd: Command | null, cid: string) => {
-    setPending(cmd);
-    if (cmd && cmd.action.type !== "start_prepared_battle")
-      localStorage.setItem(`pending:${cid}`, JSON.stringify(cmd));
-    else localStorage.removeItem(`pending:${cid}`);
+    writePending(localStorage, cid, cmd);
+    if (campaignRef.current?.id === cid) {
+      pendingRef.current = cmd;
+      setPending(cmd);
+    }
   };
   const loadPending = (cid: string) => {
     try {
-      const saved = JSON.parse(
-        localStorage.getItem(`pending:${cid}`) ?? "null",
-      ) as Command | null;
-      if (saved?.action.type === "start_prepared_battle") {
-        localStorage.removeItem(`pending:${cid}`);
-        setPending(null);
-      } else setPending(saved);
+      const saved = readPending(localStorage, cid);
+      pendingBlocked.current = false;
+      pendingRef.current = saved;
+      setPending(saved);
     } catch {
+      pendingBlocked.current = true;
+      pendingRef.current = null;
       setPending(null);
+      setError({
+        code: "storage",
+        message:
+          "Cannot read the retained action. Restore access to local storage before sending actions.",
+        conflicts: [],
+      });
     }
   };
   async function send(action: Action) {
     const c = campaignRef.current;
     if (!c || c.id !== campaign?.id)
       throw new Error("Reopen the campaign before saving.");
-    if (pending)
+    if (pendingBlocked.current)
+      throw new Error(
+        "Cannot access retained actions. Restore local storage before sending.",
+      );
+    if (pendingRef.current || inFlight.current)
       throw new Error(
         "Resolve the unacknowledged command before submitting another action.",
       );
@@ -345,19 +373,47 @@ export default function App() {
       action,
       dice_appearance: readDiceAppearance(installId),
     };
-    rememberPending(cmd, c.id);
+    inFlight.current = true;
     try {
-      const result = await api.command(cmd);
-      setRoom(result);
-      rememberPending(null, c.id);
-      return result;
-    } catch (value) {
-      const e = errorOf(value);
-      // The originating editor may have been dismissed while awaiting the server.
-      setError(e);
-      if (!["timeout", "disconnected", "pending"].includes(e.code))
+      // Do not send unless the original ID can be retained for retry.
+      try {
+        rememberPending(cmd, c.id);
+      } catch {
+        pendingBlocked.current = true;
+        throw new Error(
+          "Cannot retain the action in local storage. Restore storage access before sending.",
+        );
+      }
+      let result: Campaign;
+      try {
+        result = await api.command(cmd);
+      } catch (value) {
+        const e = errorOf(value);
+        if (!["timeout", "disconnected", "pending"].includes(e.code)) {
+          try {
+            rememberPending(null, c.id);
+          } catch {
+            throw new Error(
+              "Cannot clear the retained action. Restore storage access and retry its original ID.",
+            );
+          }
+        }
+        throw e;
+      }
+      if (campaignRef.current?.id === c.id) setRoom(result);
+      try {
         rememberPending(null, c.id);
-      throw e;
+      } catch {
+        setError({
+          code: "storage",
+          message:
+            "Action acknowledged, but its retained ID could not be cleared. Restore storage access and retry it.",
+          conflicts: [],
+        });
+      }
+      return result;
+    } finally {
+      inFlight.current = false;
     }
   }
   // Migrate at most one preference per command. The server checks absence
@@ -450,6 +506,8 @@ export default function App() {
       campaignRef.current = null;
       setRoomConnection(null);
       setPending(null);
+      pendingRef.current = null;
+      pendingBlocked.current = false;
       await refresh();
     });
   const activeBattle = page === "Battle" && !!campaign?.battle?.active;
@@ -636,6 +694,39 @@ export default function App() {
               onLeave={leaveRoom}
             />
           )}
+          {pendingBlocked.current && campaign && (
+            <div className="notice">
+              <strong>Retained action unavailable.</strong> Restore local
+              storage access and reopen the campaign. If the record is corrupt,
+              you can discard it; its server outcome may be unknown.
+              <button
+                onClick={() => {
+                  if (
+                    !window.confirm(
+                      "Discard the retained action? Its server outcome may be unknown.",
+                    )
+                  )
+                    return;
+                  try {
+                    writePending(localStorage, campaign.id, null);
+                    pendingBlocked.current = false;
+                    pendingRef.current = null;
+                    setPending(null);
+                    setError(null);
+                  } catch {
+                    setError({
+                      code: "storage",
+                      message:
+                        "Cannot clear the retained action. Restore local storage access first.",
+                      conflicts: [],
+                    });
+                  }
+                }}
+              >
+                Discard retained action
+              </button>
+            </div>
+          )}
           {pending && campaign && (
             <div className="notice">
               <div>
@@ -647,19 +738,51 @@ export default function App() {
                 disabled={busy || !connected}
                 onClick={() =>
                   run(async () => {
+                    const cid = campaign.id;
+                    if (
+                      inFlight.current ||
+                      pendingRef.current?.id !== pending.id ||
+                      campaignRef.current?.id !== cid
+                    )
+                      throw new Error(
+                        "The retained action is no longer available for retry.",
+                      );
+                    inFlight.current = true;
                     try {
-                      const result = await api.command(pending);
-                      setRoom(result);
-                      rememberPending(null, campaign.id);
+                      let result: Campaign;
+                      try {
+                        result = await api.command(pending);
+                      } catch (value) {
+                        const e = errorOf(value);
+                        if (
+                          !["timeout", "disconnected", "pending"].includes(
+                            e.code,
+                          )
+                        ) {
+                          try {
+                            rememberPending(null, cid);
+                          } catch {
+                            throw new Error(
+                              "Cannot clear the retained action. Restore storage access and retry its original ID.",
+                            );
+                          }
+                        }
+                        throw e;
+                      }
+                      if (campaignRef.current?.id === cid) setRoom(result);
+                      try {
+                        rememberPending(null, cid);
+                      } catch {
+                        setError({
+                          code: "storage",
+                          message:
+                            "Action acknowledged, but its retained ID could not be cleared. Restore storage access and retry it.",
+                          conflicts: [],
+                        });
+                      }
                       setToast("Original command acknowledged.");
-                    } catch (e) {
-                      if (
-                        !["timeout", "disconnected", "pending"].includes(
-                          errorOf(e).code,
-                        )
-                      )
-                        rememberPending(null, campaign.id);
-                      throw e;
+                    } finally {
+                      inFlight.current = false;
                     }
                   })
                 }
@@ -880,10 +1003,10 @@ export default function App() {
                           const c = await connectTo(() =>
                             api.openServerCampaign(address, campaignId),
                           );
-                          await refresh();
                           setRoom(c);
                           setOfflineView(false);
                           loadPending(c.id);
+                          await refresh();
                         })
                       }
                     />
@@ -920,10 +1043,10 @@ export default function App() {
                             const c = await connectTo(() =>
                               api.join(address, token),
                             );
-                            await refresh();
                             setRoom(c);
                             setOfflineView(false);
                             loadPending(c.id);
+                            await refresh();
                           })
                         }
                       >
